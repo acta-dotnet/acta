@@ -67,6 +67,63 @@ public sealed class ListEventsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(seen.Count, withTotal.TotalCount);
     }
 
+    [Fact(
+        DisplayName = "IncludeChildren lists a job's events and its direct children's as one timeline, newest first across pages, with their total, and no grandchild's or other job's"
+    )]
+    public async Task IncludeChildren_lists_the_job_and_its_direct_children_as_one_timeline()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var input = JobPayload.Json(new AddNumbers(1, 2));
+        var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", input), ct);
+        var first = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", input, ParentJobId: parent.JobId), ct);
+        var second = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", input, ParentJobId: parent.JobId), ct);
+        var grandchild = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", input, ParentJobId: first.JobId), ct);
+        var other = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", input), ct);
+        foreach (var job in new[] { first, grandchild, second, other, parent })
+        {
+            await Runtime.RunOnceAsync(job.JobId, ct);
+        }
+
+        var seen = new List<ListEventsItem>();
+        string? cursor = null;
+        do
+        {
+            var page = await Jobs.Ledger.ListEventsAsync(
+                new ListEventsQuery(Job: parent.JobRef, IncludeChildren: true, PageSize: 2, Cursor: cursor),
+                ct
+            );
+            seen.AddRange(page.Items);
+            cursor = page.NextCursor;
+            Assert.True(seen.Count < 200, "pagination did not terminate");
+        } while (cursor is not null);
+
+        // Every event of the three jobs, each once, and none of the grandchild's or the unrelated job's.
+        var family = new[] { parent.JobId, first.JobId, second.JobId };
+        var each = new List<ListEventsItem>();
+        foreach (var job in new[] { parent, first, second })
+        {
+            each.AddRange((await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: job.JobRef, PageSize: 100), ct)).Items);
+        }
+        Assert.Equal(each.Select(e => e.EventId).Order(), seen.Select(e => e.EventId).Order());
+        Assert.Equal(family.Order(), seen.Select(e => e.EntityId).Distinct().Order());
+        Assert.Equal(
+            seen.OrderByDescending(e => e.CreatedAtUtc).ThenByDescending(e => e.EventId).Select(e => e.EventId),
+            seen.Select(e => e.EventId)
+        );
+
+        var counted = await Jobs.Ledger.ListEventsAsync(
+            new ListEventsQuery(Job: parent.JobRef, IncludeChildren: true, PageSize: 1, IncludeTotal: true),
+            ct
+        );
+        Assert.Equal(seen.Count, counted.TotalCount);
+
+        // A cursor of the family's timeline does not page the job's own, and the flag needs the job it widens.
+        await Assert.ThrowsAsync<InvalidPageCursorException>(() =>
+            Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: parent.JobRef, PageSize: 2, Cursor: counted.NextCursor), ct)
+        );
+        await Assert.ThrowsAsync<InvalidQueryException>(() => Jobs.Ledger.ListEventsAsync(new ListEventsQuery(IncludeChildren: true), ct));
+    }
+
     [Fact(DisplayName = "ListJobEvents returns the keyset page and the job-scoped total from one command")]
     public async Task Combined_read_returns_page_and_filter_wide_total()
     {

@@ -1932,7 +1932,8 @@ sealed class Acta.ListEventsItem
     System.String? Subject { get;init; }
     System.String? TenantName { get;init; }
 sealed record Acta.ListEventsQuery
-    .ctor(System.Nullable<Acta.JobLookup> Job = null, System.String? JobNamespace = null, System.Nullable<Acta.EventCode> EventCode = null, System.Nullable<Acta.EntityKind> Entity = null, System.Nullable<System.Int64> EntityId = null, System.Nullable<System.Int32> DefinitionId = null, System.Nullable<System.Int32> TenantId = null, System.String? TenantName = null, System.Nullable<Acta.WorkerRef> Worker = null, System.Nullable<System.DateTime> CreatedFromUtc = null, System.Nullable<System.DateTime> CreatedToUtc = null, System.Nullable<System.Int32> PageSize = null, System.String? Cursor = null, System.Boolean IncludeTotal = false)
+    .ctor(System.Nullable<Acta.JobLookup> Job = null, System.String? JobNamespace = null, System.Nullable<Acta.EventCode> EventCode = null, System.Nullable<Acta.EntityKind> Entity = null, System.Nullable<System.Int64> EntityId = null, System.Nullable<System.Int32> DefinitionId = null, System.Nullable<System.Int32> TenantId = null, System.String? TenantName = null, System.Nullable<Acta.WorkerRef> Worker = null, System.Nullable<System.DateTime> CreatedFromUtc = null, System.Nullable<System.DateTime> CreatedToUtc = null, System.Nullable<System.Int32> PageSize = null, System.String? Cursor = null, System.Boolean IncludeTotal = false, System.Boolean IncludeChildren = false)
+    System.Boolean IncludeChildren { get;init; }
     System.Boolean IncludeTotal { get;init; }
     System.Nullable<Acta.EntityKind> Entity { get;init; }
     System.Nullable<Acta.EventCode> EventCode { get;init; }

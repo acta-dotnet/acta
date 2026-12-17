@@ -344,6 +344,9 @@ internal static partial class ActaSchema
         /// </summary>
         public static readonly DbValueSpec<bool?> IncludeTotalFlag = new("p_include_total", DbKind.Boolean);
 
+        /// <summary>Event-list toggle: non-null widens the job filter to the job and its direct children; NULL is the job alone.</summary>
+        public static readonly DbValueSpec<bool?> IncludeChildrenFlag = new("p_include_children", DbKind.Boolean);
+
         /// <summary>
         /// List-read name search: non-null restricts to rows whose name LIKE the bound pattern (the
         /// caller wraps the term in '%' on both sides, so this is a contains match, matching how the

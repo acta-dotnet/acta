@@ -26,6 +26,8 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         var ct = TestContext.Current.CancellationToken;
         var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "mssql-events-cluster-def", AlertProfile.OnFailure, ct);
         var (jobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
+        var (parentId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
+        var (childId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
 
         await using var conn = new SqlConnection(Schema.ConnectionString);
         await conn.OpenAsync(ct);
@@ -95,6 +97,63 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         AssertNoEventsScan(purgePlans);
         AssertHasEventsSeek(purgePlans, "[ix_events_namespace_created]");
         AssertHasEventsSeek(purgePlans, "[pk_events]");
+
+        // 5. One job's timeline, alone and with its direct children, seeks ix_events_entity_timeline with zero scans on events.
+        //    Its rows are seeded here, after the reads above, whose plans stand on the first seed's statistics. The first
+        //    seed gives one job every event, where a ledger holds a few events for each of many jobs: the second insert
+        //    makes it so, since the children's ids are not known when the statement is planned and their share of the
+        //    table is estimated from the events of an average job.
+        await using (var family = conn.CreateCommand())
+        {
+            family.CommandText = $"""
+                UPDATE {schema}.jobs SET parent_job_id = @parent WHERE job_id = @child;
+
+                INSERT INTO {schema}.events (
+                    namespace_id, worker_id, created_at_utc, entity_code, entity_id,
+                    event_code, definition_id, lineage_root_job_id, execution_number, duration_ms, wait_ms
+                )
+                SELECT @ns, 1, DATEADD(SECOND, g.n, CAST('2026-01-02T00:00:00' AS DATETIME2(3))), 4, ids.id, 11, @def, @parent, 1, 5, 1
+                FROM (VALUES (1), (2), (3), (4), (5), (6), (7), (8), (9), (10)) AS g (n)
+                CROSS JOIN (VALUES (@parent), (@child)) AS ids (id);
+
+                WITH nums AS (
+                    SELECT TOP (4000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n
+                    FROM sys.all_columns a
+                    CROSS JOIN sys.all_columns b
+                )
+                INSERT INTO {schema}.events (
+                    namespace_id, worker_id, created_at_utc, entity_code, entity_id,
+                    event_code, definition_id, lineage_root_job_id, execution_number, duration_ms, wait_ms
+                )
+                SELECT
+                    1, 1, DATEADD(SECOND, n, CAST('2026-01-03T00:00:00' AS DATETIME2(3))), 4, 9000000000 + n / 4,
+                    11, @def, 9000000000 + n / 4, 1, 5, 1
+                FROM nums;
+
+                UPDATE STATISTICS {schema}.events WITH FULLSCAN;
+                """;
+            family.Parameters.AddWithValue("@ns", TestNamespaceId);
+            family.Parameters.AddWithValue("@def", defId);
+            family.Parameters.AddWithValue("@parent", parentId);
+            family.Parameters.AddWithValue("@child", childId);
+            await family.ExecuteNonQueryAsync(ct);
+        }
+
+        var jobPlans = await CaptureListEventsPlansAsync(conn, listSql, namespaceName: null, workerId: null, ct, jobId: parentId);
+        AssertNoEventsScan(jobPlans);
+        AssertHasEventsSeek(jobPlans, "[ix_events_entity_timeline]");
+
+        var familyPlans = await CaptureListEventsPlansAsync(
+            conn,
+            listSql,
+            namespaceName: null,
+            workerId: null,
+            ct,
+            jobId: parentId,
+            includeChildren: true
+        );
+        AssertNoEventsScan(familyPlans);
+        AssertHasEventsSeek(familyPlans, "[ix_events_entity_timeline]");
     }
 
     private static async Task AssertPhysicalMetadataAsync(SqlConnection conn, string schema, CancellationToken ct)
@@ -170,9 +229,11 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
     private static async Task<List<XDocument>> CaptureListEventsPlansAsync(
         SqlConnection conn,
         string sql,
-        string namespaceName,
+        string? namespaceName,
         int? workerId,
-        CancellationToken ct
+        CancellationToken ct,
+        long? jobId = null,
+        bool includeChildren = false
     )
     {
         await using var tx = (SqlTransaction)await conn.BeginTransactionAsync(ct);
@@ -183,8 +244,9 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
 
         await using var cmd = new SqlCommand(sql, conn, tx);
         cmd.Parameters.Add("@p_take", SqlDbType.Int).Value = 50;
-        cmd.Parameters.Add("@p_job_id", SqlDbType.BigInt).Value = DBNull.Value;
-        cmd.Parameters.Add("@p_namespace_name", SqlDbType.VarChar, 128).Value = namespaceName;
+        cmd.Parameters.Add("@p_job_id", SqlDbType.BigInt).Value = jobId is { } id ? id : DBNull.Value;
+        cmd.Parameters.Add("@p_include_children", SqlDbType.Bit).Value = includeChildren ? true : DBNull.Value;
+        cmd.Parameters.Add("@p_namespace_name", SqlDbType.VarChar, 128).Value = namespaceName is null ? DBNull.Value : namespaceName;
         cmd.Parameters.Add("@p_event_code", SqlDbType.TinyInt).Value = DBNull.Value;
         cmd.Parameters.Add("@p_entity_code", SqlDbType.TinyInt).Value = DBNull.Value;
         cmd.Parameters.Add("@p_entity_id", SqlDbType.BigInt).Value = DBNull.Value;

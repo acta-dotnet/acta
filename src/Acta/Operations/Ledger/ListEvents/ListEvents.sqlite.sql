@@ -35,7 +35,19 @@ LEFT JOIN {{schema}}.workers wkr ON wkr.worker_id = e.worker_id
 LEFT JOIN {{schema}}.alerts al ON e.entity_code = 1 /* EntityKind.Alert */ AND al.alert_id = e.entity_id
 LEFT JOIN {{schema}}.calendars cal ON e.entity_code = 2 /* EntityKind.Calendar */ AND cal.calendar_id = e.entity_id
 WHERE
-    (@p_job_id IS NULL OR (e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = @p_job_id))
+    (
+        @p_job_id IS NULL
+        OR (@p_include_children IS NULL AND e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = @p_job_id)
+        OR (
+            @p_include_children IS NOT NULL
+            AND e.entity_code = 4 /* EntityKind.Job */
+            AND e.entity_id IN (
+                SELECT @p_job_id
+                UNION ALL
+                SELECT c.job_id FROM {{schema}}.jobs c WHERE c.parent_job_id = @p_job_id
+            )
+        )
+    )
     AND (
         @p_namespace_name IS NULL
         OR e.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)
@@ -63,7 +75,19 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
     LEFT JOIN {{schema}}.tenants t
         ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityKind.Tenant */ THEN e.entity_id END)
     WHERE
-        (@p_job_id IS NULL OR (e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = @p_job_id))
+        (
+            @p_job_id IS NULL
+            OR (@p_include_children IS NULL AND e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = @p_job_id)
+            OR (
+                @p_include_children IS NOT NULL
+                AND e.entity_code = 4 /* EntityKind.Job */
+                AND e.entity_id IN (
+                    SELECT @p_job_id
+                    UNION ALL
+                    SELECT c.job_id FROM {{schema}}.jobs c WHERE c.parent_job_id = @p_job_id
+                )
+            )
+        )
         AND (
             @p_namespace_name IS NULL
             OR e.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name)

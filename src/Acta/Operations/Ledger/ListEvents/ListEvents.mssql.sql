@@ -1,3 +1,5 @@
+-- The job filter has an arm for the job alone and one for the job with its direct children. The bound flag leaves one
+-- of them under OPTION (RECOMPILE), so one job's timeline keeps its seek in time order.
 -- A tenant event's subject is its tenant, so the tenant join and filters read the subject when the dimension is NULL.
 SELECT TOP (@p_take)
     e.event_id,
@@ -35,7 +37,19 @@ LEFT JOIN {{schema}}.workers wkr WITH (FORCESEEK) ON wkr.worker_id = e.worker_id
 LEFT JOIN {{schema}}.alerts al WITH (FORCESEEK) ON e.entity_code = 1 /* EntityKind.Alert */ AND al.alert_id = e.entity_id
 LEFT JOIN {{schema}}.calendars cal WITH (FORCESEEK) ON e.entity_code = 2 /* EntityKind.Calendar */ AND cal.calendar_id = e.entity_id
 WHERE
-    (@p_job_id IS NULL OR (e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = @p_job_id))
+    (
+        @p_job_id IS NULL
+        OR (@p_include_children IS NULL AND e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = @p_job_id)
+        OR (
+            @p_include_children IS NOT NULL
+            AND e.entity_code = 4 /* EntityKind.Job */
+            AND e.entity_id IN (
+                SELECT @p_job_id
+                UNION ALL
+                SELECT c.job_id FROM {{schema}}.jobs c WHERE c.parent_job_id = @p_job_id
+            )
+        )
+    )
     AND (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
     AND (@p_event_code IS NULL OR e.event_code = @p_event_code)
     AND (@p_entity_code IS NULL OR e.entity_code = @p_entity_code)
@@ -62,7 +76,19 @@ SELECT
         LEFT JOIN {{schema}}.tenants t
             ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityKind.Tenant */ THEN e.entity_id END)
         WHERE
-            (@p_job_id IS NULL OR (e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = @p_job_id))
+            (
+                @p_job_id IS NULL
+                OR (@p_include_children IS NULL AND e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id = @p_job_id)
+                OR (
+                    @p_include_children IS NOT NULL
+                    AND e.entity_code = 4 /* EntityKind.Job */
+                    AND e.entity_id IN (
+                        SELECT @p_job_id
+                        UNION ALL
+                        SELECT c.job_id FROM {{schema}}.jobs c WHERE c.parent_job_id = @p_job_id
+                    )
+                )
+            )
             AND (@p_namespace_name IS NULL OR ns.namespace_name = @p_namespace_name)
             AND (@p_event_code IS NULL OR e.event_code = @p_event_code)
             AND (@p_entity_code IS NULL OR e.entity_code = @p_entity_code)

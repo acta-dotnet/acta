@@ -18,6 +18,16 @@ internal static class QueryParameterDocExtensions
         new("includeTotal", QueryParameterKind.Bool, "Also compute the filter-wide row count (an extra aggregate read)."),
     ];
 
+    /// <summary>The flag that widens one job's timeline to its direct children.</summary>
+    public static readonly ImmutableArray<QueryParameterDoc> IncludeChildren =
+    [
+        new(
+            "includeChildren",
+            QueryParameterKind.Bool,
+            "Also list the events of the job's direct children, in the same timeline; needs the job. The read grows with the number of children."
+        ),
+    ];
+
     /// <summary>The repeatable exact-tag filter block (AND semantics across repeats).</summary>
     public static readonly ImmutableArray<QueryParameterDoc> TagFilter =
     [

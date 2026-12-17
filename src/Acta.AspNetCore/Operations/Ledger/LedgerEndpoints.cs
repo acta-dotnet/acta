@@ -81,6 +81,7 @@ internal static class LedgerEndpoints
                     (
                         Query: new ListEventsQuery(
                             IncludeTotal: query.Bool("includeTotal") == true,
+                            IncludeChildren: query.Bool("includeChildren") == true,
                             JobNamespace: query.Text("jobNamespace"),
                             EventCode: query.Code("eventCode", EventCodeExtensions.FromCode),
                             TenantName: query.Text("tenantName"),
@@ -110,6 +111,7 @@ internal static class LedgerEndpoints
                 [
                     new QueryParameterDoc("jobNamespace", QueryParameterKind.String, "Only events recorded in this namespace."),
                     new QueryParameterDoc("jobRef", QueryParameterKind.String, "Only events for this job ref." + RouteKeys.Addressed),
+                    .. QueryParameterDocExtensions.IncludeChildren,
                     .. QueryParameterDocExtensions.EventCode,
                     new QueryParameterDoc(
                         "entity",
@@ -155,12 +157,14 @@ internal static class LedgerEndpoints
                             EventCode: query.Code("eventCode", EventCodeExtensions.FromCode),
                             PageSize: query.Int("pageSize"),
                             Cursor: query.Text("cursor"),
-                            IncludeTotal: query.Bool("includeTotal") ?? false
+                            IncludeTotal: query.Bool("includeTotal") ?? false,
+                            IncludeChildren: query.Bool("includeChildren") ?? false
                         )
                     ),
                 static async (call, bound) =>
                     await call.Jobs.Ledger.ListEventsAsync(bound.Query with { Job = await call.JobIdAsync(bound.Job) }, call.Ct),
                 [
+                    .. QueryParameterDocExtensions.IncludeChildren,
                     .. QueryParameterDocExtensions.EventCode,
                     .. QueryParameterDocExtensions.PagingCore,
                     .. QueryParameterDocExtensions.IncludeTotal,

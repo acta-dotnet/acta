@@ -2249,6 +2249,7 @@
 - **Contract:** ListJobEvents pages a job timeline newest first by cursor and reads the page plus an opt-in job-scoped count in one command.
 - **Guarantees:**
   - A job timeline pages newest first with only that job's events and a job-scoped TotalCount matching the walk
+  - IncludeChildren lists a job's events and its direct children's as one timeline, newest first across pages, with their total, and no grandchild's or other job's
   - ListJobEvents returns the keyset page and the job-scoped total from one command
   - A timeline whose events share one instant pages every event once
 

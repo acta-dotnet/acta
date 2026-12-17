@@ -8428,6 +8428,9 @@
             }
           },
           {
+            "$ref": "#/components/parameters/IncludeChildren"
+          },
+          {
             "$ref": "#/components/parameters/EventCode"
           },
           {
@@ -8581,6 +8584,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/JobRef"
+          },
+          {
+            "$ref": "#/components/parameters/IncludeChildren"
           },
           {
             "$ref": "#/components/parameters/EventCode"
@@ -16967,6 +16973,14 @@
         "description": "Exact event code as its kebab string.",
         "schema": {
           "$ref": "#/components/schemas/EventCode"
+        }
+      },
+      "IncludeChildren": {
+        "name": "includeChildren",
+        "in": "query",
+        "description": "Also list the events of the job's direct children, in the same timeline; needs the job. The read grows with the number of children.",
+        "schema": {
+          "type": "boolean"
         }
       },
       "IncludeTotal": {

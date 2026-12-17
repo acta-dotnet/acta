@@ -29,6 +29,9 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
         var ct = TestContext.Current.CancellationToken;
         var defId = await Seeder.SeedJobDefinitionAsync(TestNamespaceId, "plan-events-cluster-def", AlertProfile.OnFailure, ct);
         var (jobId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
+        var (parentId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
+        var (firstChildId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
+        var (secondChildId, _) = await Seeder.SeedJobAsync(TestNamespaceId, defId, ct: ct);
 
         await using var conn = new NpgsqlConnection(Schema.ConnectionString);
         await conn.OpenAsync(ct);
@@ -64,6 +67,15 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
                     (@ns, 1, TIMESTAMPTZ '2026-01-01T00:00:00Z', 7, 1, 47),
                     (@ns, 1, TIMESTAMPTZ '2026-01-01T00:10:00Z', 7, 1, 48);
 
+                UPDATE {schema}.jobs SET parent_job_id = @parent WHERE job_id IN (@child1, @child2);
+
+                INSERT INTO {schema}.events (
+                    namespace_id, worker_id, created_at_utc, entity_code, entity_id, event_code, lineage_root_job_id
+                )
+                SELECT @ns, 1, TIMESTAMPTZ '2026-01-02T00:00:00Z' + (g * INTERVAL '1 second'), 4, ids.id, 11, @parent
+                FROM generate_series(1, 10) AS g
+                CROSS JOIN (VALUES (@parent), (@child1), (@child2)) AS ids (id);
+
                 ANALYZE {schema}.events;
                 ANALYZE {schema}.namespaces;
                 ANALYZE {schema}.definitions;
@@ -76,6 +88,9 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
             seed.Parameters.AddWithValue("ns", TestNamespaceId);
             seed.Parameters.AddWithValue("job", jobId);
             seed.Parameters.AddWithValue("def", defId);
+            seed.Parameters.AddWithValue("parent", parentId);
+            seed.Parameters.AddWithValue("child1", firstChildId);
+            seed.Parameters.AddWithValue("child2", secondChildId);
             await seed.ExecuteNonQueryAsync(ct);
         }
 
@@ -112,6 +127,28 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
         {
             var nodes = Nodes(lifecycleDoc.RootElement[0].GetProperty("Plan")).ToList();
             Assert.Contains(nodes, n => Text(n, "Index Name") is "ix_events_entity_timeline" or "ix_events_namespace_timeline");
+            Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
+        }
+
+        // 4. One job's timeline seeks ix_events_entity_timeline by the one id, as it did before the list took children: the
+        //    children arm is gone from the plan.
+        var jobTimelinePlanJson = await ExplainListEventsAsync(conn, listSql, null, take: 20, jobId: parentId, ct: ct);
+        using (var jobDoc = JsonDocument.Parse(jobTimelinePlanJson))
+        {
+            var nodes = Nodes(jobDoc.RootElement[0].GetProperty("Plan")).ToList();
+            var seek = Assert.Single(nodes, n => Text(n, "Index Name") == "ix_events_entity_timeline");
+            Assert.DoesNotContain("ANY", Text(seek, "Index Cond"), StringComparison.Ordinal);
+            Assert.DoesNotContain(nodes, n => Text(n, "Subplan Name").Length > 0);
+            Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
+        }
+
+        // 5. The job with its direct children seeks the same index by the list of their ids, and sorts what it read.
+        var familyPlanJson = await ExplainListEventsAsync(conn, listSql, null, take: 20, jobId: parentId, includeChildren: true, ct: ct);
+        using (var familyDoc = JsonDocument.Parse(familyPlanJson))
+        {
+            var nodes = Nodes(familyDoc.RootElement[0].GetProperty("Plan")).ToList();
+            var seek = Assert.Single(nodes, n => Text(n, "Index Name") == "ix_events_entity_timeline");
+            Assert.Contains("entity_id = ANY", Text(seek, "Index Cond"), StringComparison.Ordinal);
             Assert.DoesNotContain(nodes, n => Text(n, "Node Type") == "Seq Scan" && Text(n, "Relation Name") == "events");
         }
 
@@ -157,19 +194,21 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
     private static async Task<string> ExplainListEventsAsync(
         NpgsqlConnection conn,
         string sql,
-        string namespaceName,
+        string? namespaceName,
         int? workerId = null,
         EventCode? eventCode = null,
         EntityKind? entity = null,
         long? entityId = null,
         int take = 50,
+        long? jobId = null,
+        bool includeChildren = false,
         CancellationToken ct = default
     )
     {
         var bound = ParamToken()
             .Replace(sql, m => m.Value switch
                 {
-                    "@p_namespace_name" => $"'{namespaceName}'::varchar",
+                    "@p_namespace_name" => namespaceName is null ? "NULL::varchar" : $"'{namespaceName}'::varchar",
                     "@p_take" => take.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     "@p_worker_id" => workerId is { } w
                         ? $"{w.ToString(System.Globalization.CultureInfo.InvariantCulture)}::int4"
@@ -183,7 +222,11 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
                     "@p_entity_id" => entityId is { } eid
                         ? $"{eid.ToString(System.Globalization.CultureInfo.InvariantCulture)}::bigint"
                         : "NULL::bigint",
-                    "@p_job_id" or "@p_cursor_id" => "NULL::bigint",
+                    "@p_job_id" => jobId is { } id
+                        ? $"{id.ToString(System.Globalization.CultureInfo.InvariantCulture)}::bigint"
+                        : "NULL::bigint",
+                    "@p_include_children" => includeChildren ? "TRUE" : "NULL::boolean",
+                    "@p_cursor_id" => "NULL::bigint",
                     "@p_definition_id" or "@p_tenant_id" => "NULL::int4",
                     "@p_tenant_name" => "NULL::varchar",
                     "@p_created_from_utc" or "@p_created_to_utc" or "@p_cursor_created_at_utc" => "NULL::timestamptz",

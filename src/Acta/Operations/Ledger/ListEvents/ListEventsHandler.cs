@@ -22,6 +22,11 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
             throw new InvalidQueryException("IncludeTotal on ListEvents requires Job or EntityId; a global event count is unbounded work.");
         }
 
+        if (query.IncludeChildren && query.Job is null)
+        {
+            throw new InvalidQueryException("IncludeChildren on ListEvents requires Job; the children are that job's.");
+        }
+
         QueryValidation.ValidatePositiveId((long?)query.TenantId, nameof(query.TenantId));
         var tenantName = QueryValidation.ValidateExtendedName(query.TenantName, nameof(query.TenantName));
 
@@ -52,6 +57,7 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
             query.PageSize,
             [
                 ("job", jobId?.ToString(CultureInfo.InvariantCulture)),
+                ("children", query.IncludeChildren ? "1" : null),
                 ("ns", jobNamespace),
                 ("event", ((byte?)query.EventCode)?.ToString(CultureInfo.InvariantCulture)),
                 ("kind", ((byte?)query.Entity)?.ToString(CultureInfo.InvariantCulture)),
@@ -107,6 +113,7 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
                 cmd.Add(session.Dialect, ActaSchema.Sql.CursorId, (long?)paging.After?[1]);
                 cmd.Add(session.Dialect, ActaSchema.Sql.PageTake, paging.Fetch);
                 cmd.Add(session.Dialect, ActaSchema.Sql.IncludeTotalFlag, query.IncludeTotal ? true : (bool?)null);
+                cmd.Add(session.Dialect, ActaSchema.Sql.IncludeChildrenFlag, query.IncludeChildren ? true : (bool?)null);
             },
             reader => read(reader).ToItem(),
             ct
