@@ -1,6 +1,6 @@
 # Acta 1.0.0-rc.17: benchmark and release validation
 
-The 1.0.0-rc.17 release evidence, measured by the project on its own machine: an Acta Verify release run on `49440938d` on PostgreSQL, SQL Server, and SQLite. Every correctness, fault, and chaos scenario passed, and every trial's ledger passed the ledger checks. The tagged commit adds only documentation to the commit measured.
+The 1.0.0-rc.17 release evidence, measured by the project on its own machine: an Acta Verify release run on `49440938d` on PostgreSQL, SQL Server, and SQLite. Every correctness, fault, and chaos scenario passed, and every trial's ledger passed the ledger checks. The tagged commit adds documentation and test fixes to the commit measured, and changes nothing the engine or Acta Verify runs.
 
 - A first run, a day earlier on an earlier commit of the candidate, found no failure and was inconclusive in one scenario: the overload it offered on PostgreSQL and SQL Server no longer grew a backlog on the faster engine, so there was nothing to recover from. The overload is now three times what the workers were seen to complete, and the whole suite ran again.
 - PostgreSQL's four workers held 38,100/s offered for 60 s and again for 120 s, completing 38,096 jobs a second with p99 1.4 s. One worker, woken in process, completed 19,988 a second with p99 1.1 s. SQL Server completed 17,195 a second on four workers (p99 1.0 s) and 12,100 on one (p99 1.3 s). SQLite completed 536 a second on one worker with p99 135 ms.
