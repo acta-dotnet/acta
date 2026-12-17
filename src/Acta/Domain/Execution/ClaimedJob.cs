@@ -6,7 +6,7 @@ namespace Acta;
 /// <c>ExecutionNumber</c>, which only a claim moves, and trusts as the claim read them <c>Kind</c>,
 /// <c>ParentJobId</c>, and <c>LaneId</c>, which never change after insert, and <c>EventRecording</c>, which only a
 /// recurring slot changes, and a slot never lands plain. <c>FailureCount</c> feeds the failure budget computed at
-/// completion; <c>WaitMs</c> is how long the job sat due before this claim, which its completion records.
+/// completion; <c>WaitMs</c> is how long the job sat due before this claim, at <c>ClaimedAtUtc</c> on the database's clock.
 /// </summary>
 internal sealed record ClaimedJob(
     long JobId,
@@ -26,7 +26,8 @@ internal sealed record ClaimedJob(
     long ExecutionNumber,
     int FailureCount,
     DateTime CreatedAtUtc,
-    int? WaitMs
+    int? WaitMs,
+    DateTime? ClaimedAtUtc
 )
 {
     /// <summary>Reads a job row of either claim routine; the horizon sentinel row is the claim scan's own.</summary>
@@ -49,7 +50,8 @@ internal sealed record ClaimedJob(
             ExecutionNumber: Required(row.ExecutionNumber, "execution_number"),
             FailureCount: Required(row.FailureCount, "failure_count"),
             CreatedAtUtc: Required(row.CreatedAtUtc, "created_at_utc"),
-            WaitMs: row.NextRunAtUtc is { } dueAtUtc && row.DbNowUtc is { } claimedAtUtc ? WaitMsBetween(dueAtUtc, claimedAtUtc) : null
+            WaitMs: row.NextRunAtUtc is { } dueAtUtc && row.DbNowUtc is { } claimedAtUtc ? WaitMsBetween(dueAtUtc, claimedAtUtc) : null,
+            ClaimedAtUtc: row.DbNowUtc
         );
 
     /// <summary>

@@ -34,8 +34,8 @@ JOIN {{schema}}.jobs_state c ON c.job_id = cj.job_id
 WHERE @p_child_job_ref IS NOT NULL AND cj.job_ref = @p_child_job_ref AND c.job_status_code <> @p_child_status;
 
 -- First raise wins: a signal never changes once raised, so a repeat writes nothing. The same value again is already
--- in state, and another value, or any raise at a wait that expired, is rejected. A child's latch keeps rewriting,
--- since a restarted child's next landing must reach its parent.
+-- in state; another value, or a raise past the wait's deadline, settled Expired or still Pending, is rejected: the
+-- deadline is the cutoff, not the job's next entry. A child's latch is exempt, since a restarted child lands again.
 DROP TABLE IF EXISTS temp._raise_settled;
 CREATE TEMP TABLE _raise_settled AS
 SELECT
@@ -53,7 +53,10 @@ WHERE
     AND c.checkpoint_kind_code = @p_checkpoint_kind_code
     AND c.checkpoint_name = @p_checkpoint_name
     AND @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
-    AND c.checkpoint_status_code IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */);
+    AND (
+        c.checkpoint_status_code IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
+        OR (c.checkpoint_status_code = 10 /* CheckpointStatus.Pending */ AND c.due_at_utc <= {{now}})
+    );
 
 -- A child's landing names the child as its parent named it, and how it ended; one with no name, or purged, by its ref.
 DROP TABLE IF EXISTS temp._raise_landing;
@@ -209,7 +212,8 @@ WHERE
     AND r.job_status_code = 20 /* JobStatus.Suspended */
     AND j.event_recording_code = 20 /* EventRecording.Audit */
     AND EXISTS (SELECT 1 FROM temp._raise_pending)
-    AND NOT EXISTS (SELECT 1 FROM temp._raise_stale);
+    AND NOT EXISTS (SELECT 1 FROM temp._raise_stale)
+    AND NOT EXISTS (SELECT 1 FROM temp._raise_settled);
 
 UPDATE {{schema}}.jobs_state
 SET
@@ -221,7 +225,8 @@ WHERE
     job_id = @p_job_id
     AND job_status_code = 20 /* JobStatus.Suspended */
     AND EXISTS (SELECT 1 FROM temp._raise_pending)
-    AND NOT EXISTS (SELECT 1 FROM temp._raise_stale);
+    AND NOT EXISTS (SELECT 1 FROM temp._raise_stale)
+    AND NOT EXISTS (SELECT 1 FROM temp._raise_settled);
 
 SELECT
     CASE

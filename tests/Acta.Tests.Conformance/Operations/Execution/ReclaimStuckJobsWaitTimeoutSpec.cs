@@ -15,15 +15,15 @@ namespace Acta.Tests.Conformance.Operations.Execution;
 /// instant the suspend cached on the jobs_state row - and hands the job back Suspended on that same past
 /// deadline, uncharged, for the replay to resolve as the waiting overload defines it.
 ///
-/// <para>Uncharged is not unwatched. Spending no budget means a worker dying on the same wait every
-/// time would loop without ever reaching MaxAttempts, so the reclaim's own event is alertable and each
-/// pass raises the job's incident - the operator channel is what bounds the loop instead.</para>
+/// <para>Only that attempt is free. The checkpoint carries the execution that expired it, so a later attempt, which
+/// replays past the Expired checkpoint into the handler's own code, is charged when it loses its worker: a handler that
+/// kills its worker after a timeout reaches MaxAttempts. The uncharged reclaim's event is alertable all the same.</para>
 /// </summary>
 [ConformanceSpec(
     "reclaim-wait-timeout.recovery",
     "Reclaiming a crashed timeout resolution costs the job no retry budget",
     Area = "Recovery",
-    Contract = "An expired-lease attempt whose awaited wait had already expired returns to Suspended uncharged, and still raises the job's automatic incident."
+    Contract = "A lost attempt that itself expired its awaited wait returns to Suspended uncharged with the job's incident raised, and a later lost attempt is charged."
 )]
 [Deploys("job-wait-signal-outcome", "job-wait-signal-outcome-then-hold", "job-wait-signal-timeout")]
 public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ReclaimStuckJobsWaitTimeoutSpec>>
@@ -72,6 +72,27 @@ public sealed class ReclaimStuckJobsWaitTimeoutSpec : ActaRuntimeTestBase<Confor
         Assert.Equal(0, settled.FailureCount);
         Assert.NotNull(settled.RetentionUntilUtc);
         Assert.Equal(EventReason.WaitTimedOut, EventDetail(await ReadLatestEventAsync(enqueued.JobId, EventCode.JobFailed, ct), "reason"));
+    }
+
+    [Fact(DisplayName = "A second crash after the wait expired is charged, so a handler that dies past a timeout spends its budget")]
+    public async Task A_second_crash_after_the_wait_expired_is_charged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var worker = await ChaosSpecHelpers.WorkerIdAsync(Db, ns, ct);
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-outcome", JobPayload.None), ct);
+        await ReclaimAfterResolvedWaitAsync(enqueued, ns, ct);
+
+        // The next attempt replays, reads the wait as the first left it, and dies in the code after it.
+        var lost = await ChaosSpecHelpers.StrandExecutingAsync(Services, ns, worker, enqueued.JobId, ct);
+        var replayed = await Services
+            .GetRequiredService<SignalsOperations>()
+            .WaitJobSignalAsync(lost, CheckpointKind.Signal, "go", timeoutSeconds: null, dueAtUtc: null, ct);
+        Assert.Equal(WaitJobSignalOutcomeCode.TimedOut, replayed.Outcome);
+        Assert.Equal(1, (await RecoverySweep.ReclaimAtLeastOneAsync(Services, ns, ct)).Reclaimed);
+
+        var reclaimed = await ReadJobAsync(enqueued.JobId, ct);
+        Assert.Equal((JobStatus.Ready, 1), (reclaimed.Status, reclaimed.FailureCount));
     }
 
     [Fact(DisplayName = "A crash before the wait expired is charged and re-armed the ordinary way")]

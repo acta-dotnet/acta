@@ -583,7 +583,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261216084113_init to schema acta
+applied M20261217131851_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1363,8 +1363,8 @@ Check the signal name and target identity:
 - A signal name is a data name (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without leading or trailing `-` or `_`), trimmed and lowercased, so `Payment.Received_1` and `payment.received_1` are one signal. It is scoped to one job.
 - A terminal job rejects new signals.
 - A paused job records the signal but stays paused.
-- A raise that arrives after a bounded wait timed out releases nothing: it answers `Rejected` with the
-  reason `wait-expired`.
+- A raise that arrives at or after a bounded wait's deadline releases nothing, whether or not the job has
+  woken yet: it answers `Rejected` with the reason `wait-expired`.
 - HTTP signal endpoints require controls to be enabled and the same confirmation as other control
   requests: the header `X-Acta-Control: true`, a JSON content type, or a `Bearer` authorization header.
   It is the cross-site request forgery barrier, not authentication.

@@ -69,6 +69,39 @@ public sealed class OpenCallerTransactionSpec : ActaRuntimeTestBase<ConformanceF
         await application.RollbackAsync(ct);
     }
 
+    [Theory(DisplayName = "A job runs to its end while a transaction that enqueued a child of it, alone or in a batch, is open")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_parent_runs_while_an_enqueue_of_its_child_is_open(bool batch)
+    {
+        Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite runs one writer at a time, so an open transaction holds every writer.");
+        var ct = TestContext.Current.CancellationToken;
+        var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "echo", JobPayload.Json(new Echo("parent"))), ct);
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var application = await connection.BeginTransactionAsync(ct);
+        var child = new EnqueueJobRequest(
+            TestNamespace,
+            "echo",
+            JobPayload.Json(new Echo("child")),
+            DelaySeconds: 3600,
+            ParentJobId: parent.JobId
+        );
+        if (batch)
+        {
+            await Jobs.EnqueueJobsAsync(application, [child, child], ct);
+        }
+        else
+        {
+            await Jobs.EnqueueAsync(application, child, ct);
+        }
+
+        // The enqueue holds the parent's jobs row, which no claim, attempt or completion takes.
+        await PromptlyAsync("the parent's run", async () => Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct)));
+
+        await application.RollbackAsync(ct);
+    }
+
     /// <summary>Runs <paramref name="act"/> and fails, naming it, when it does not return inside the gate.</summary>
     private static async Task PromptlyAsync(string what, Func<Task> act)
     {

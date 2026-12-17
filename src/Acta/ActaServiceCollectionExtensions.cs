@@ -324,6 +324,7 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<UpdateTenantHandler>();
         services.TryAddSingleton<TenantsOperations>();
 
+        services.TryAddSingleton<ExtendJobLeaseHandler>();
         services.TryAddSingleton<ExtendWorkerLeasesHandler>();
         services.TryAddSingleton<GetWorkerHandler>();
         services.TryAddSingleton<ListWorkersHandler>();

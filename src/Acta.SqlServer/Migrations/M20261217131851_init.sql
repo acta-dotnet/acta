@@ -2403,18 +2403,25 @@ BEGIN
                             THROW 50012, 'ACTA:EXECUTION_FENCED:enqueue_job: the parent job is no longer executing this attempt.', 1;
                     END;
 
+                -- The parent's jobs row is locked alone, and the statement after it reads the parent's status: a child
+                -- enqueued behind its parent's cancel is refused, and no engine pass waits for the enqueue's transaction
+                -- (docs/sql-internals.md, "A read after a lock").
                 SELECT
                     @lineage = COALESCE(pj.lineage_root_job_id, pj.job_id),
                     @parent_corr = pj.correlation_key,
                     @parent_tenant = pj.tenant_id
-                FROM {{schema}}.jobs_state pr WITH (FORCESEEK)
-                INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
-                WHERE
-                    pr.job_id = @p_parent_job_id
-                    AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
-                OPTION (FORCE ORDER, LOOP JOIN);
+                FROM {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK)
+                WHERE pj.job_id = @p_parent_job_id;
 
-                IF @lineage IS NULL
+                IF
+                    @lineage IS NULL
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM {{schema}}.jobs_state pr WITH (FORCESEEK)
+                        WHERE
+                            pr.job_id = @p_parent_job_id
+                            AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+                    )
                     BEGIN
                         THROW 50002, 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.', 1;
                     END;
@@ -3081,9 +3088,9 @@ BEGIN
 
                 IF EXISTS (SELECT 1 FROM @p_batch WHERE parent_job_id IS NOT NULL)
                     BEGIN
-                        -- An unfenced batch can name several parents: one pass in id order holds each one's state row
-                        -- and then locks its jobs row (docs/sql-internals.md, "Job lock order"), so it never waits for
-                        -- a state row with a jobs row held, and two batches naming the same parents never deadlock.
+                        -- An unfenced batch can name several parents: one pass in id order locks each one's jobs row
+                        -- alone, so two batches naming the same parents never deadlock and no engine pass waits for the
+                        -- batch. The statement after it reads their status (docs/sql-internals.md, "A read after a lock").
                         IF @p_parent_execution_number IS NULL
                             BEGIN
                                 DECLARE @parent_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
@@ -3095,8 +3102,7 @@ BEGIN
 
                                 SELECT @parents_locked = COUNT(*)
                                 FROM @parent_locks x
-                                INNER JOIN {{schema}}.jobs_state pr WITH (HOLDLOCK, ROWLOCK, FORCESEEK) ON pr.job_id = x.job_id
-                                INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
+                                INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = x.job_id
                                 OPTION (FORCE ORDER, LOOP JOIN);
                             END;
 
@@ -3669,6 +3675,7 @@ BEGIN
         DECLARE @existing TINYINT;
         DECLARE @fmt TINYINT;
         DECLARE @val VARBINARY(MAX);
+        DECLARE @due DATETIME2(3);
         DECLARE @expired BIT = 0;
         DECLARE @message NVARCHAR(512);
         DECLARE @landing NVARCHAR(512);
@@ -3698,7 +3705,7 @@ BEGIN
         WHERE r.job_id = @p_job_id
         OPTION (FORCE ORDER, LOOP JOIN);
 
-        SELECT @existing = checkpoint_status_code, @fmt = value_format_id, @val = value
+        SELECT @existing = checkpoint_status_code, @fmt = value_format_id, @val = value, @due = due_at_utc
         FROM {{schema}}.checkpoints WITH (UPDLOCK)
         WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name;
 
@@ -3750,12 +3757,15 @@ BEGIN
                 GOTO Finish;
             END;
 
-        -- First raise wins: a signal never changes once raised, so a repeat writes nothing, already in state with the
-        -- same value and rejected with another or at an expired wait, while a child's latch keeps rewriting. Lengths are
-        -- compared too, so a value that differs only in trailing zero bytes is never taken for the same one.
+        -- First raise wins: a repeat writes nothing, already in state with the same value (lengths compared, so trailing
+        -- zero bytes never match) and rejected with another, or past the wait's deadline, settled Expired or still
+        -- Pending: the deadline is the cutoff, not the job's next entry. A child's latch is exempt and keeps rewriting.
         IF
             @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
-            AND @existing IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
+            AND (
+                @existing IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
+                OR (@existing = 10 /* CheckpointStatus.Pending */ AND @due <= @now)
+            )
             BEGIN
                 SELECT
                     CAST(
@@ -4151,9 +4161,9 @@ BEGIN
                 CASE WHEN r.failure_count >= 32767 THEN 32767 ELSE r.failure_count + 1 END AS new_failure_count,
                 jd.max_attempts_effective AS max_attempts,
                 jd.retention_seconds_effective AS retention_seconds,
-                /* The job was parked on THIS checkpoint: the suspend copied its due into
-                   next_run_at_utc, so the equality names the wait this attempt woke for, and an
-                   unbounded wait (NULL due) matches nothing. Expired means the timeout had resolved. */
+                /* The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc, so
+                   the equality names the wait this attempt woke for, and an unbounded wait (NULL due) matches
+                   nothing. Expired by this attempt: a later one replays past it and is charged. */
                 CASE WHEN EXISTS (
                     SELECT 1
                     FROM {{schema}}.checkpoints c WITH (FORCESEEK)
@@ -4162,6 +4172,7 @@ BEGIN
                         AND c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
                         AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
                         AND c.due_at_utc = r.next_run_at_utc
+                        AND c.execution_number = r.execution_number
                 ) THEN 1 ELSE 0 END AS wait_resolved,
                 -- A slot's spent budget returns it to Idle with its firing settled Failed, never to Failed itself.
                 CASE WHEN j.job_kind_code = 20 /* JobKind.Permanent */ THEN 1 ELSE 0 END AS is_slot
@@ -5603,7 +5614,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261216084113_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261217131851_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261216084113_init', {{content_hash}});
+VALUES ('M20261217131851_init', {{content_hash}});
 GO

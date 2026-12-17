@@ -426,9 +426,10 @@ so a crash between your commit and the raise leaves the wait to time out: let th
 record. A raise that comes before the handler reaches its wait
 is stored, and the wait reads it without parking. The deadline is stored once, as
 database time plus the timeout, so restarts and downtime never lengthen it; on SQLite, database time is SQLite's
-clock, which can trail `DateTime.UtcNow` by a clock tick (about 16 ms on Windows). A raise wins until the parked
-job re-enters, even after the deadline has passed: the job wakes at its deadline, and only its re-entry settles
-the wait expired. A wait's timeout rounds up to whole seconds, at least one, so a wait whose span is zero or less
+clock, which can trail `DateTime.UtcNow` by a clock tick (about 16 ms on Windows). A signal's deadline is the
+cutoff: a raise at or after it answers `Rejected` (`Reason` `wait-expired`) whether or not the job has woken yet,
+and a signal raised before it is delivered however late the job re-enters. A child that lands after the deadline but
+before its parent re-enters still counts. A wait's timeout rounds up to whole seconds, at least one, so a wait whose span is zero or less
 still parks about a second before it times out (a sleep of zero or less returns at once). A deadline shared by
 several waits is an instant: `await ctx.WaitSignalAsync("approval", deadline)` takes a `DateTimeOffset` and
 stores it as the wait's expiration, and a wait first armed at or past it times out at once. The expiry writes `job.wait-expired` naming the signal or child and its deadline. An expired wait stays expired, and a late raise answers
@@ -672,7 +673,9 @@ must be refused, and give an enum a first value that grants nothing (`Unset`).
   source treats such variants as one.
 - The enqueue `idempotencyKey` prevents a second job ROW, not a second side effect; execution
   stays at-least-once either way. The handle tells which: `handle.Action` is `EnqueueJobAction.Deduplicated` when
-  the key matched a job already there, `Inserted` when the enqueue created it. A key holds for as long as
+  the key matched a job already there, `Inserted` when the enqueue created it. A key names one job: a repeat's input
+  is not compared with the stored one and is dropped, so put whatever makes a request a different one into its key.
+  A key holds for as long as
   the job that has it exists, finished or not; retention frees it.
 - An updated input does not recompute what already ran: a restart keeps every succeeded step, so those
   steps return what they computed from the old input. To recompute, enqueue a new job under a new

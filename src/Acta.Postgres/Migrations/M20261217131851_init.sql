@@ -3400,6 +3400,7 @@ DECLARE
     v_existing SMALLINT;
     v_fmt SMALLINT;
     v_val BYTEA;
+    v_due TIMESTAMPTZ;
     v_expired BOOLEAN := FALSE;
     v_message VARCHAR;
     v_landing VARCHAR;
@@ -3460,7 +3461,7 @@ BEGIN
         RETURN;
     END IF;
 
-    SELECT js.checkpoint_status_code, js.value_format_id, js.value INTO v_existing, v_fmt, v_val
+    SELECT js.checkpoint_status_code, js.value_format_id, js.value, js.due_at_utc INTO v_existing, v_fmt, v_val, v_due
     FROM {{schema}}.checkpoints js
     WHERE
         js.job_id = p_job_id
@@ -3480,11 +3481,14 @@ BEGIN
     END IF;
 
     -- First raise wins: a signal never changes once raised, so a repeat writes nothing. The same value again is already
-    -- in state, and another value, or any raise at a wait that expired, is rejected. A child's latch keeps rewriting,
-    -- since a restarted child's next landing must reach its parent.
+    -- in state; another value, or a raise past the wait's deadline, settled Expired or still Pending, is rejected: the
+    -- deadline is the cutoff, not the job's next entry. A child's latch is exempt, since a restarted child lands again.
     IF
         p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
-        AND v_existing IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
+        AND (
+            v_existing IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
+            OR (v_existing = 10 /* CheckpointStatus.Pending */ AND v_due <= v_now)
+        )
     THEN
         RETURN QUERY SELECT
             CASE
@@ -3922,7 +3926,7 @@ BEGIN
             jd.retention_seconds_effective AS retention_seconds,
             /* The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc,
                so the equality names the wait this attempt woke for, and an unbounded wait (NULL due)
-               matches nothing. Expired means the timeout had already resolved durably. */
+               matches nothing. Expired by this attempt: a later one replays past it and is charged. */
             EXISTS (
                 SELECT 1
                 FROM {{schema}}.checkpoints c
@@ -3931,6 +3935,7 @@ BEGIN
                     AND c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
                     AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
                     AND c.due_at_utc = r.next_run_at_utc
+                    AND c.execution_number = r.execution_number
             ) AS wait_resolved,
             -- A slot's spent budget returns it to Idle with its firing settled Failed, never to Failed itself.
             j.job_kind_code = 20 /* JobKind.Permanent */ AS is_slot,
@@ -5282,5 +5287,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261216084113_init', {{content_hash}})
+VALUES ('M20261217131851_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

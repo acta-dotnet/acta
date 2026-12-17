@@ -24,7 +24,8 @@ internal static class ClaimTestOps
         long executionNumber = 1,
         int failureCount = 0,
         DateTime createdAtUtc = default,
-        int? waitMs = null
+        int? waitMs = null,
+        DateTime? claimedAtUtc = null
     ) =>
         new(
             jobId,
@@ -44,6 +45,7 @@ internal static class ClaimTestOps
             executionNumber,
             failureCount,
             createdAtUtc,
-            waitMs
+            waitMs,
+            claimedAtUtc
         );
 }

@@ -182,18 +182,25 @@ BEGIN
                             THROW 50012, 'ACTA:EXECUTION_FENCED:enqueue_job: the parent job is no longer executing this attempt.', 1;
                     END;
 
+                -- The parent's jobs row is locked alone, and the statement after it reads the parent's status: a child
+                -- enqueued behind its parent's cancel is refused, and no engine pass waits for the enqueue's transaction
+                -- (docs/sql-internals.md, "A read after a lock").
                 SELECT
                     @lineage = COALESCE(pj.lineage_root_job_id, pj.job_id),
                     @parent_corr = pj.correlation_key,
                     @parent_tenant = pj.tenant_id
-                FROM {{schema}}.jobs_state pr WITH (FORCESEEK)
-                INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
-                WHERE
-                    pr.job_id = @p_parent_job_id
-                    AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
-                OPTION (FORCE ORDER, LOOP JOIN);
+                FROM {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK)
+                WHERE pj.job_id = @p_parent_job_id;
 
-                IF @lineage IS NULL
+                IF
+                    @lineage IS NULL
+                    OR NOT EXISTS (
+                        SELECT 1
+                        FROM {{schema}}.jobs_state pr WITH (FORCESEEK)
+                        WHERE
+                            pr.job_id = @p_parent_job_id
+                            AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+                    )
                     BEGIN
                         THROW 50002, 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.', 1;
                     END;

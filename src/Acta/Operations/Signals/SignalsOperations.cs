@@ -7,8 +7,9 @@ namespace Acta;
 internal sealed class SignalsOperations(RaiseJobSignalHandler raiseJobSignal, WaitJobSignalHandler waitJobSignal)
 {
     /// <summary>
-    /// Upserts the <c>(job_id, kind_code, name)</c> checkpoint to Set, last writer wins, and flips a suspended job to
-    /// Ready under the shared checkpoint-then-runtime lock order; a terminal target is rejected unwritten.
+    /// Sets the <c>(job_id, kind_code, name)</c> checkpoint and flips a job suspended on it to Ready. A signal's first raise
+    /// wins and one past its wait's deadline is rejected, while a child's latch is rewritten by each landing; a finished
+    /// job takes only a child's latch.
     /// </summary>
     public Task<RaiseJobSignalResponse> RaiseJobSignalAsync(RaiseJobSignalCheckpoint raise, CancellationToken ct) =>
         raiseJobSignal.RaiseCheckpointAsync(raise, ct);

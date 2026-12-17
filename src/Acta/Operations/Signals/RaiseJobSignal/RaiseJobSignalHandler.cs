@@ -59,8 +59,8 @@ internal sealed class RaiseJobSignalHandler(
     }
 
     /// <summary>
-    /// Why a raise was rejected, read after it on that rare path: the job had finished, or the signal's wait had expired,
-    /// or the signal held another value. Null when the signal is gone by the time of the read.
+    /// Why a raise was rejected, read after it on that rare path: the job had finished, or the signal held another value,
+    /// or its wait had expired, settled or still pending past its deadline. Null when the signal is gone by the read.
     /// </summary>
     private async Task<string?> RejectionReasonAsync(long jobId, string name, JobStatus? status, CancellationToken ct)
     {
@@ -74,7 +74,7 @@ internal sealed class RaiseJobSignalHandler(
             var page = await listJobCheckpoints.HandleAsync(new ListJobCheckpointsQuery(JobLookup.ById(jobId), 100, cursor), ct);
             if (page.Items.FirstOrDefault(c => c.Kind == CheckpointKind.Signal && c.Name == name) is { } signal)
             {
-                return signal.Status == CheckpointStatus.Expired ? "wait-expired" : "value-differs";
+                return signal.Status == CheckpointStatus.Set ? "value-differs" : "wait-expired";
             }
 
             if (!page.HasMore)

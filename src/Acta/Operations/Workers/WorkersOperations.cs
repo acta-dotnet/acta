@@ -7,6 +7,7 @@ internal sealed class WorkersOperations(
     StartWorkerHandler startWorker,
     StopWorkerHandler stopWorker,
     ExtendWorkerLeasesHandler extendWorkerLeases,
+    ExtendJobLeaseHandler extendJobLease,
     MarkDeadWorkersHandler markDeadWorkers,
     ReleaseGoneWorkersHandler releaseGoneWorkers
 ) : IWorkers
@@ -44,6 +45,13 @@ internal sealed class WorkersOperations(
     /// </summary>
     internal Task<ExtendWorkerLeasesResponse> ExtendWorkerLeasesAsync(ExtendWorkerLeasesCommand command, CancellationToken ct) =>
         extendWorkerLeases.HandleAsync(command, ct);
+
+    /// <summary>
+    /// Renews one held execution, waiting for its row where <see cref="ExtendWorkerLeasesAsync"/> skips a row another
+    /// transaction holds. Renewed when the worker still leases the row at that execution.
+    /// </summary>
+    internal Task<ExtendJobLeaseResponse> ExtendJobLeaseAsync(ExtendJobLeaseCommand command, CancellationToken ct) =>
+        extendJobLease.HandleAsync(command, ct);
 
     /// <summary>
     /// Dead-worker sweep across all namespaces: flips Active and Draining <c>workers</c> rows whose own

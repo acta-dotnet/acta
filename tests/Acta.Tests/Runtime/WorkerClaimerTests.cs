@@ -992,7 +992,8 @@ public sealed class WorkerClaimerTests
             ExecutionNumber: 1,
             FailureCount: 0,
             CreatedAtUtc: due,
-            WaitMs: null
+            WaitMs: null,
+            ClaimedAtUtc: null
         );
 
     private static IReadOnlyList<RecordingLogger.Entry> ClaimErrors(RecordingLogger log) =>

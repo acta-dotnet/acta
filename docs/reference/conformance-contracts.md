@@ -714,6 +714,7 @@
 - **Contract:** A bounded child wait resolves TimedOut once, cancels the awaited child and its descendants, and leaves the parent free to continue.
 - **Guarantees:**
   - A child that lands before the deadline resolves Completed with its succeeded outcome
+  - A child that lands after the deadline but before its parent re-enters still sets its latch
   - A child that fails or is cancelled before the deadline rides its status back to the parent
   - An expired child wait cancels the awaited subtree, spares the sibling, and leaves the parent running
   - A parent that timed out on one child stays active and joins a replacement child
@@ -723,6 +724,14 @@
   - An unbounded wait replayed over an expired child latch resumes with the timed-out outcome
   - A bounded wait on a job that is not this job's child times out without cancelling it
   - An unbounded child wait still suspends with no due instant and stays unclaimable
+
+## Children
+
+### A child enqueue and a cancel of its parent wait for each other
+- **Contract:** A cancel waits for an open transaction that enqueued a child of the job and cancels that child, and a child enqueued behind the cancel is refused.
+- **Guarantees:**
+  - A cancel waits for an open transaction that enqueued a child of the job, alone or in a batch, and cancels the child
+  - A child enqueued behind a cancel of its parent, alone or in a batch, is refused and not stored
 
 ## Claim
 
@@ -972,6 +981,7 @@
 - **Contract:** Every engine pass and dashboard read returns while an application's transaction holds an uncommitted laned enqueue and child.
 - **Guarantees:**
   - An idle claim, recovery, retention, alerts, a retire, and the dashboard reads return while an enqueue is open
+  - A job runs to its end while a transaction that enqueued a child of it, alone or in a batch, is open
 
 ### Single enqueues that wait for a writer share one batch statement
 - **Contract:** Single enqueues that wait for a writer are stored together by one batch statement, and each caller is answered with the id and ref of its own job.
@@ -1231,6 +1241,7 @@
   - Strict leaves a job suspended on an unbounded wait alone and cancels it when it is next claimed
   - A restart of a job past its Strict deadline is rejected, and the job stays as it ended
   - Advisory never auto-terminates
+  - A deadline is judged by the database's clock as the claim read it, whatever the host's clock reads
 
 ### A handler that ignores its timeout and returns late is recorded Succeeded
 - **Contract:** A handler that runs past its ExecutionTimeout keeps its concurrency slot until it returns, and a normal return is recorded Succeeded with its result.
@@ -1311,6 +1322,13 @@
 - **Contract:** A lease renewal skips an in-flight row another transaction holds, reporting it unrenewed, so it never waits on a completing child.
 - **Guarantees:**
   - A lease renewal racing a held child completion finishes without a deadlock
+
+### A beat waits for a held row its skipping asks could not renew
+- **Contract:** A beat renews an execution whose row every skipping ask found held by waiting for the row, and a wait that is cancelled leaves the lease as it was.
+- **Guarantees:**
+  - A beat renews a running job whose row stayed held through its skipping asks, once the holder ends
+  - A waiting renewal whose wait is cancelled ends as a cancellation and leaves the lease as it was
+  - A waiting renewal answers false for an execution the worker no longer holds, and moves no lease
 
 ### CompleteExecutions no-op outcomes return exact action enums
 - **Contract:** No-op CompleteExecutions outcomes (wrong owner, already-terminal) never emit events and return the exact discriminated action.
@@ -2366,9 +2384,10 @@
   - A reclaim that fails a charged root for good behind a retire leaves the retired schedule as the retire left it
 
 ### Reclaiming a crashed timeout resolution costs the job no retry budget
-- **Contract:** An expired-lease attempt whose awaited wait had already expired returns to Suspended uncharged, and still raises the job's automatic incident.
+- **Contract:** A lost attempt that itself expired its awaited wait returns to Suspended uncharged with the job's incident raised, and a later lost attempt is charged.
 - **Guarantees:**
   - A crash after the wait expired re-arms the job Suspended on the same deadline with no attempt charged
+  - A second crash after the wait expired is charged, so a handler that dies past a timeout spends its budget
   - A crash before the wait expired is charged and re-armed the ordinary way
   - An expired checkpoint the handler already passed does not make a later crash free
   - The uncharged reclaim still opens an incident under the job's own alert profile
@@ -2878,6 +2897,7 @@
   - Catalog re-registration preserves operator pause state
   - Orphaning a timed-paused schedule clears the pause deadline along with the status
   - A pause or a resume that changes nothing answers AlreadyInState and records no event
+  - A pause end between two milliseconds is stored at the earlier one, and its repeat changes nothing
   - Pause and resume are recorded against the slot job at every recording level
 
 ### An operator pause landing inside a firing keeps the schedule paused
@@ -3206,7 +3226,7 @@
   - An expired bounded wait resumes the handler exactly once with a TimedOut outcome
   - The typed outcome carries the payload before the deadline and a null value after it
   - A replay asking for a longer wait does not move the stored expiration
-  - A raise after the deadline but before the wait re-enters still wins
+  - A raise after the deadline is rejected before the wait re-enters too, and the wait times out
   - A raise on an expired checkpoint is rejected, writes nothing, and the replayed wait stays TimedOut
   - An unbounded wait replayed over an expired checkpoint fails the job with the timeout instead of parking
   - A replay carrying a bound arms the deadline an unbounded wait never had
@@ -3228,6 +3248,7 @@
   - A first wait arms a Pending checkpoint and answers SuspendPending without touching the job
   - A repeat wait while Pending answers SuspendPending and leaves the checkpoint untouched
   - A wait on a Set checkpoint continues with the stored payload
+  - A signal raised before the stored expiry continues the wait that reads it after the expiry
   - A bounded wait stores its expiry once, and a later wait neither moves nor clears it
   - Once the stored expiry passes the checkpoint turns Expired and every later wait answers TimedOut
   - A wait bounded by an instant stores that instant, and a later instant neither moves nor clears it
@@ -3596,6 +3617,7 @@
 | `EnqueueJobs` | yes | yes | yes |
 | `EnsureMigrations` | yes | yes | yes |
 | `ExplainJob` | yes | yes | yes |
+| `ExtendJobLease` | yes | yes | yes |
 | `ExtendWorkerLeases` | yes | yes | yes |
 | `GetAlert` | yes | yes | yes |
 | `GetAlertFloor` | yes | yes | yes |

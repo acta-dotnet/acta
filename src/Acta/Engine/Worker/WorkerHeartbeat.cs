@@ -27,6 +27,9 @@ internal sealed class WorkerHeartbeat(
     private readonly int _leaseTtlSeconds = options.Value.Advanced.LeaseTtlSeconds;
     private readonly TimeSpan _leaseRunway = InFlightJob.LeaseRunway(options.Value);
 
+    // How long one beat waits, in all, for the rows every skipping ask found held.
+    private readonly TimeSpan _skippedRenewalWait = options.Value.Advanced.HeartbeatInterval / 4;
+
     // The recovery passes this loop took, chained so one runs at a time; the beat never waits on one.
     private Task _recovery = Task.CompletedTask;
 
@@ -242,10 +245,12 @@ internal sealed class WorkerHeartbeat(
     internal static readonly TimeSpan SkippedRenewalPause = TimeSpan.FromMilliseconds(25);
 
     /// <summary>
-    /// Asks again, a few times within this beat, for the held rows the renewal skipped. Every handler write holds its
-    /// job's row until it commits (docs/sql-internals.md, "Execution fence"), so a handler that writes in a tight loop
-    /// would otherwise lose beat after beat until its lease deadline stopped it. Each ask skips locked rows like the
-    /// first and never waits on one; a fault is the tick's, which then moves nothing.
+    /// Asks again, a few times within this beat, for the held rows the renewal skipped, each ask skipping locked rows
+    /// like the first, then once more with a renewal that waits for the row. Every handler write holds its job's row
+    /// until it commits, and a child's landing holds its parent's (docs/sql-internals.md, "Execution fence"), so a
+    /// handler that writes or whose children land without a gap would otherwise lose beat after beat until its lease
+    /// deadline stopped it. The waits end together after a quarter of a beat; a fault is the tick's, which then
+    /// moves nothing.
     /// </summary>
     private async Task RenewSkippedAsync(
         int workerId,
@@ -274,6 +279,31 @@ internal sealed class WorkerHeartbeat(
                     skipped.Add((lease.JobId, lease.ExecutionNumber));
                 }
             }
+        }
+
+        if (skipped.Count == 0)
+        {
+            return;
+        }
+
+        // A row held at every ask is held without a gap: its handler writes back to back, or its children land in a
+        // stream, each landing holding its parent's row. A renewal that waits takes its turn behind them.
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(_skippedRenewalWait);
+        try
+        {
+            foreach (var (jobId, executionNumber) in skipped)
+            {
+                var command = new ExtendJobLeaseCommand(workerId, _leaseTtlSeconds, jobId, executionNumber);
+                if ((await workers.ExtendJobLeaseAsync(command, wait.Token)).Renewed)
+                {
+                    renewed.Add((jobId, executionNumber));
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Still held when the wait ran out: the row stays live and unrenewed, and the next beat asks again.
         }
     }
 

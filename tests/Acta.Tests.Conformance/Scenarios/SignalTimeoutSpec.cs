@@ -183,30 +183,31 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(armed, (await ReadJobAsync(enqueued.JobId, ct)).NextRunAtUtc);
     }
 
-    [Fact(DisplayName = "A raise after the deadline but before the wait re-enters still wins")]
-    public async Task Completion_wins_the_race_against_an_overdue_checkpoint()
+    [Fact(DisplayName = "A raise after the deadline is rejected before the wait re-enters too, and the wait times out")]
+    public async Task The_deadline_is_the_cutoff_not_the_re_entry()
     {
         var ct = TestContext.Current.CancellationToken;
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-outcome-typed", JobPayload.None), ct);
         Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
-
-        // Deterministic staging of the race the checkpoint lock arbitrates: the checkpoint is already overdue when
-        // the raise lands, and the wait has not re-entered yet. The wait had not resolved, so the raise
-        // is not late and completion must win.
         await ExpireWaitAsync(Db, enqueued.JobId, "review", ct);
-        Assert.Equal(
-            ControlAction.Applied,
-            (await Jobs.RaiseSignalAsync(enqueued, "review", new ReviewDecision(true, "just in time"), ct: ct)).Action
-        );
+        var parked = await ReadJobAsync(enqueued.JobId, ct);
+
+        // The checkpoint is overdue and still Pending: no entry has settled it yet.
+        var late = await Jobs.RaiseSignalAsync(enqueued, "review", new ReviewDecision(true, "too late"), ct: ct);
+
+        Assert.Equal((ControlAction.Rejected, JobStatus.Suspended, "wait-expired"), (late.Action, late.Status, late.Reason));
+        Assert.Equal(parked.Version, (await ReadJobAsync(enqueued.JobId, ct)).Version);
+        var review = Assert.Single(await ReadSignalsAsync(enqueued.JobId, ct));
+        Assert.Equal((CheckpointStatus.Pending, (byte)0), (review.Status, review.ValueFormatId));
+        Assert.Equal(0, await CountEventsAsync(enqueued.JobId, EventCode.JobSignalRaised, ct));
+        Assert.Equal(0, await CountEventsAsync(enqueued.JobId, EventCode.JobResumed, ct));
 
         Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
-
         Assert.Equal(
-            new WaitTimeoutReport(TimedOut: false, Received: true, "just in time"),
+            new WaitTimeoutReport(TimedOut: true, Received: false, null),
             await Jobs.GetResultAsync<WaitTimeoutReport>(enqueued, ct)
         );
-        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
-        Assert.Equal(0, await CountReasonAsync(enqueued.JobId, EventReason.WaitTimedOut, ct));
+        Assert.Equal(CheckpointStatus.Expired, (await ReadSignalsAsync(enqueued.JobId, ct)).Single().Status);
     }
 
     [Fact(DisplayName = "A raise on an expired checkpoint is rejected, writes nothing, and the replayed wait stays TimedOut")]

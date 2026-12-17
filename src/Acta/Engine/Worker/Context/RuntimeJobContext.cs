@@ -134,6 +134,15 @@ internal sealed partial class RuntimeJobContext(
     public override Guid? FiringId { get; } = firing?.FiringId;
     public override DateTime? DeadlineAtUtc { get; } = deadlineAtUtc;
 
+    private readonly long _claimedAt = inFlightJob?.ClaimedAtTimestamp ?? Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// The database's clock, which stamped the creation a deadline counts from: its instant at the claim plus the time
+    /// run since, so a host whose clock is wrong or moves judges a deadline as every other host does.
+    /// </summary>
+    private protected override DateTime DeadlineNowUtc =>
+        job.ClaimedAtUtc is { } claimedAtUtc ? claimedAtUtc + Stopwatch.GetElapsedTime(_claimedAt) : base.DeadlineNowUtc;
+
     private protected override Task SetProgressCoreAsync<T>(T value, CancellationToken ct)
     {
         var payload = JsonSerializer().Serialize(value);

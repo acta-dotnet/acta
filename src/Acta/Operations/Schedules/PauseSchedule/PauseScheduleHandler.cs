@@ -18,7 +18,11 @@ internal sealed class PauseScheduleHandler(GetScheduleTargetHandler getScheduleT
             return NotFound;
         }
 
-        if (command.UntilUtc is { } until && until <= target.NowUtc)
+        // Cut to the millisecond, the finest instant every provider stores, so a repeat of the same end compares equal.
+        DateTime? untilUtc = command.UntilUtc is { } asked
+            ? new DateTime(asked.Ticks - asked.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc)
+            : null;
+        if (untilUtc <= target.NowUtc)
         {
             return Rejected;
         }
@@ -29,7 +33,7 @@ internal sealed class PauseScheduleHandler(GetScheduleTargetHandler getScheduleT
             cmd =>
             {
                 cmd.Add(session.Dialect, ActaSchema.Schedule.ScheduleId, target.ScheduleId);
-                cmd.Add(session.Dialect, ActaSchema.Schedule.PausedUntilUtc, command.UntilUtc);
+                cmd.Add(session.Dialect, ActaSchema.Schedule.PausedUntilUtc, untilUtc);
                 cmd.Add(session.Dialect, ActaSchema.Schedule.PauseMessage, ScheduleControl.Reason(command.ReasonMessage));
                 ScheduleControl.BindTail(cmd, session.Dialect, name, command.Actor, command.ReasonMessage);
             },

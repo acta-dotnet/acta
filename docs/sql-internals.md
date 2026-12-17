@@ -183,9 +183,7 @@ reads like a held one, so an attempt whose job row is gone stops at its lease de
 next beat. A child's completion
 holds its own `jobs_state` row and its parent's while it waits for the parent's latch, so a renewal that waited
 on either would hold its worker's heartbeat behind that wait. The caller cancels an attempt only
-when its pair is not answered, and moves its lease deadline only when the row was renewed. A handler write holds its job's row to commit
-("Execution fence"), so the worker asks again for a skipped row a few times within the beat, each ask skipping like
-the first; a row still skipped is renewed on the next beat, well inside the lease window. The lock holds renew first and without skipping, then the `jobs_state` rows with
+when its pair is not answered, and moves its lease deadline only when the row was renewed. The lock holds renew first and without skipping, then the `jobs_state` rows with
 skipping, so the routine never waits on a `jobs_state` row while it holds a `locks` row. The answer also carries the namespace's
 newest `definitions.modified_at_utc`, on which the worker re-reads its policy.
 
@@ -370,6 +368,15 @@ so three rules decide every read on SQL Server:
    change after the row is inserted, so the dirty read returns the committed name. The lists' lane filter
    reads only `ux_lanes_namespace_name`, which that update does not lock, so it neither waits nor skips.
 
+A handler write holds its job's row to commit ("Execution fence"), and a child's landing holds its parent's row. A
+handler that writes back to back, or whose children land in a stream, leaves no gap for a renewal that skips: its row
+is held at every ask, beat after beat, until the worker stops the attempt at its lease deadline. So the worker asks
+again for a skipped row a few times within the beat, each ask skipping like the first, and then renews a row still
+skipped with `ExtendJobLease`, one statement for one row that waits for it. A waiting statement takes its turn behind
+the transactions that hold the row, which a skipping one never does. It holds nothing while it waits, so it cannot
+deadlock, and the waits of one beat end together after a quarter of the heartbeat interval, so a row held that long
+does not hold the heartbeat: it stays unrenewed and the next beat asks again.
+
 An update or a delete that skips held rows names `UPDLOCK` beside `READPAST`, so its read takes each row's lock or
 passes the row. Under optimized locking, which Azure SQL Database always runs and SQL Server 2025 offers, `READPAST`
 alone reads the row without a lock and then waits for it at the write. The claim, the lease renewal, the dead-worker
@@ -388,8 +395,8 @@ for such a scan, and a page with one uncommitted row in it stops the read.
 The enqueue routines only seek, since they run in the caller's transaction, where `READPAST` raises error
 650 under SERIALIZABLE. Retire can leave a job another transaction holds at that instant unfinished
 under the retired definition. A tree cancel lists each node's children without skipping, since a
-skipped child would keep running, so with the option off it waits for a transaction that is enqueuing a
-child into the tree; it holds no lock while it waits. Without the option a statement is not one
+skipped child would keep running. In both modes its cancel of the node has waited by then, on the node's `jobs`
+row, for a transaction that was enqueuing a child of it ("A read after a lock"). Without the option a statement is not one
 snapshot either: Explain can read a step and a checkpoint from either side of a transaction that
 changes both.
 
@@ -535,7 +542,9 @@ lock is held.
   parent's cancel was stored under the cancelled parent, after the cancel had listed the children it walks.
 - A caller's REPEATABLE READ transaction keeps one snapshot for all its statements, so its second read is no newer
   than its first (docs/known-limitations.md).
-- SQL Server's cancel holds only the `jobs_state` row, so a child's enqueue does not wait for it there.
+- SQL Server does the same with update locks, since a statement there reads the rows it does not lock from its own
+  snapshot when read committed snapshot is on: `enqueue_job` and `enqueue_jobs` lock the parents' `jobs` rows alone,
+  the statement after reads their status, and a cancel locks both of the job's rows.
 
 CockroachDB answers a whole routine call from the snapshot the call began with. A call that waited on a row lock can
 go on reading from before the holder's commit, unless the holder wrote the row it locked: then the call runs again on
@@ -763,7 +772,7 @@ the lock.
 A statement that locks one job takes its `jobs_state` row before its `jobs` row. The retention delete locks the
 rows of an expired job in that order and then deletes them, and a control operation (restart, cancel, pause,
 resume, reschedule, reprioritize, reset state, update input, record note) reads the same two rows under an
-update lock on the state row. On SQL Server without read committed snapshot the plain read of `jobs` takes a shared
+update lock on the state row; a cancel update-locks the `jobs` row too ("A read after a lock"). On SQL Server without read committed snapshot the plain read of `jobs` takes a shared
 lock, and a server free to read `jobs` first holds it while it waits for the state row: with the delete holding the
 state row and waiting for `jobs`, that is a deadlock. Each of those reads therefore states its join order,
 `OPTION (FORCE ORDER, LOOP JOIN)`, with `jobs_state` written first. PostgreSQL and SQLite take no lock for the read.
@@ -771,11 +780,16 @@ state row and waiting for `jobs`, that is a deadlock. Each of those reads theref
 A deploy keeps the order for a recurring job's slot, which a handler that starts a child holds by its state row while
 it asks for the `jobs` row. `RegisterSchedules` locks the existing slots' `jobs_state` rows in id order, in a lock-only
 statement, before it writes their `jobs` rows, and `UpdateDefinitionOverrides` writes the slot's state row before its
-`jobs` row; on SQL Server it takes the same lock-only statement first, since its reads lock too.
+`jobs` row; on SQL Server it takes the same lock-only statement first, since its reads lock too. On SQL Server that
+statement takes each slot's `jobs` row after its state row as well.
 
-An enqueue that names parents from outside a handler locks their `jobs` rows. On SQL Server one pass in id order holds
-each parent's `jobs_state` row shared and then takes its `jobs` row, so the read of the parents' status that follows
-waits for nothing. PostgreSQL reads the status without a lock and locks the `jobs` rows alone.
+An enqueue that names parents from outside a handler locks their `jobs` rows alone, in id order, and reads their status
+after. It holds no state row, so no claim, attempt or completion of a parent waits for the enqueue's transaction.
+PostgreSQL reads the status without a lock. So does SQL Server with read committed snapshot on; with it off the read
+takes a shared lock on the state row while the `jobs` row is held, against the order above. That lock waits only for a
+transaction that has written the state row, and no transaction asks for a job's `jobs` row with a written state row
+held: `UpdateJobInput` writes the `jobs` row first, a cancel and the retention delete lock both rows before they write,
+and a deploy's lock-only statement has the slot's `jobs` row by then.
 
 ### Ledger lock
 

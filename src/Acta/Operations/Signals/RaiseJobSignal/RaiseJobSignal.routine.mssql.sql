@@ -24,6 +24,7 @@ BEGIN
         DECLARE @existing TINYINT;
         DECLARE @fmt TINYINT;
         DECLARE @val VARBINARY(MAX);
+        DECLARE @due DATETIME2(3);
         DECLARE @expired BIT = 0;
         DECLARE @message NVARCHAR(512);
         DECLARE @landing NVARCHAR(512);
@@ -53,7 +54,7 @@ BEGIN
         WHERE r.job_id = @p_job_id
         OPTION (FORCE ORDER, LOOP JOIN);
 
-        SELECT @existing = checkpoint_status_code, @fmt = value_format_id, @val = value
+        SELECT @existing = checkpoint_status_code, @fmt = value_format_id, @val = value, @due = due_at_utc
         FROM {{schema}}.checkpoints WITH (UPDLOCK)
         WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name;
 
@@ -105,12 +106,15 @@ BEGIN
                 GOTO Finish;
             END;
 
-        -- First raise wins: a signal never changes once raised, so a repeat writes nothing, already in state with the
-        -- same value and rejected with another or at an expired wait, while a child's latch keeps rewriting. Lengths are
-        -- compared too, so a value that differs only in trailing zero bytes is never taken for the same one.
+        -- First raise wins: a repeat writes nothing, already in state with the same value (lengths compared, so trailing
+        -- zero bytes never match) and rejected with another, or past the wait's deadline, settled Expired or still
+        -- Pending: the deadline is the cutoff, not the job's next entry. A child's latch is exempt and keeps rewriting.
         IF
             @p_checkpoint_kind_code <> 50 /* CheckpointKind.Child */
-            AND @existing IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
+            AND (
+                @existing IN (110 /* CheckpointStatus.Set */, 150 /* CheckpointStatus.Expired */)
+                OR (@existing = 10 /* CheckpointStatus.Pending */ AND @due <= @now)
+            )
             BEGIN
                 SELECT
                     CAST(

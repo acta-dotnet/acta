@@ -90,7 +90,7 @@ BEGIN TRY
         AND (d.rate_limit IS NOT NULL OR d.rate_limit_override IS NOT NULL)
         AND LOWER(COALESCE(d.rate_name, d.definition_name)) = @meter;
 
-    -- The slot's state row, before any statement below reads or writes its jobs row (docs/sql-internals.md,
+    -- The slot's state row and then its jobs row, before any statement below writes either (docs/sql-internals.md,
     -- "Job lock order").
     DECLARE @slot_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
     DECLARE @slots_locked INT;
@@ -102,6 +102,7 @@ BEGIN TRY
     SELECT @slots_locked = COUNT(*)
     FROM @slot_locks x
     INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = x.job_id
+    INNER JOIN {{schema}}.jobs sj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON sj.job_id = r.job_id
     OPTION (FORCE ORDER, LOOP JOIN);
 
     -- An Idle slot takes the new effective priority here; one an attempt or an operator holds keeps its own until a

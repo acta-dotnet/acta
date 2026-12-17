@@ -18,8 +18,9 @@ BEGIN TRY
     -- Every read of a permanent table seeks its own keys, slots through ux_jobs_slot, so a registration never touches
     -- another namespace's rows (docs/sql-internals.md, "Locking reads seek").
 
-    -- The existing slots' state rows, in id order, before any statement below reads or writes their jobs rows
-    -- (docs/sql-internals.md, "Job lock order"): a deploy never holds a slot's jobs row while it waits for a state row.
+    -- The existing slots' state rows and then their jobs rows, in id order, before any statement below writes either
+    -- (docs/sql-internals.md, "Job lock order"): a deploy never holds a slot's jobs row while it waits for a state row,
+    -- and never a state row it wrote while it waits for a jobs row that an enqueue of a child holds.
     DECLARE @slot_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
     DECLARE @slots_locked INT;
     INSERT INTO @slot_locks (job_id)
@@ -31,6 +32,7 @@ BEGIN TRY
     SELECT @slots_locked = COUNT(*)
     FROM @slot_locks AS x
     INNER JOIN {{schema}}.jobs_state AS r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = x.job_id
+    INNER JOIN {{schema}}.jobs AS sj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON sj.job_id = r.job_id
     OPTION (FORCE ORDER, LOOP JOIN);
 
     -- The permanent jobs whose input this deploy changes, read before the update below overwrites it. An input write

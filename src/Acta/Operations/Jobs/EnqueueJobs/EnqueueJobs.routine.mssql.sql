@@ -482,9 +482,9 @@ BEGIN
 
                 IF EXISTS (SELECT 1 FROM @p_batch WHERE parent_job_id IS NOT NULL)
                     BEGIN
-                        -- An unfenced batch can name several parents: one pass in id order holds each one's state row
-                        -- and then locks its jobs row (docs/sql-internals.md, "Job lock order"), so it never waits for
-                        -- a state row with a jobs row held, and two batches naming the same parents never deadlock.
+                        -- An unfenced batch can name several parents: one pass in id order locks each one's jobs row
+                        -- alone, so two batches naming the same parents never deadlock and no engine pass waits for the
+                        -- batch. The statement after it reads their status (docs/sql-internals.md, "A read after a lock").
                         IF @p_parent_execution_number IS NULL
                             BEGIN
                                 DECLARE @parent_locks TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
@@ -496,8 +496,7 @@ BEGIN
 
                                 SELECT @parents_locked = COUNT(*)
                                 FROM @parent_locks x
-                                INNER JOIN {{schema}}.jobs_state pr WITH (HOLDLOCK, ROWLOCK, FORCESEEK) ON pr.job_id = x.job_id
-                                INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = pr.job_id
+                                INNER JOIN {{schema}}.jobs pj WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON pj.job_id = x.job_id
                                 OPTION (FORCE ORDER, LOOP JOIN);
                             END;
 

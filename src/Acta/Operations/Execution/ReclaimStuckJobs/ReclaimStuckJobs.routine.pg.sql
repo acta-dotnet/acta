@@ -272,7 +272,7 @@ BEGIN
             jd.retention_seconds_effective AS retention_seconds,
             /* The job was parked on THIS checkpoint: the suspend copied its due into next_run_at_utc,
                so the equality names the wait this attempt woke for, and an unbounded wait (NULL due)
-               matches nothing. Expired means the timeout had already resolved durably. */
+               matches nothing. Expired by this attempt: a later one replays past it and is charged. */
             EXISTS (
                 SELECT 1
                 FROM {{schema}}.checkpoints c
@@ -281,6 +281,7 @@ BEGIN
                     AND c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
                     AND c.checkpoint_status_code = 150 /* CheckpointStatus.Expired */
                     AND c.due_at_utc = r.next_run_at_utc
+                    AND c.execution_number = r.execution_number
             ) AS wait_resolved,
             -- A slot's spent budget returns it to Idle with its firing settled Failed, never to Failed itself.
             j.job_kind_code = 20 /* JobKind.Permanent */ AS is_slot,

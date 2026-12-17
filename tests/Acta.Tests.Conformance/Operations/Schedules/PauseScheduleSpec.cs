@@ -337,6 +337,26 @@ public sealed class PauseScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Single(events, e => e.EventCode == EventCode.ScheduleResumed);
     }
 
+    [Fact(DisplayName = "A pause end between two milliseconds is stored at the earlier one, and its repeat changes nothing")]
+    public async Task A_pause_end_is_cut_to_the_millisecond()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (db, dialect) = Store();
+        var now = FloorSeconds(await NowAsync(ct));
+        var jobName = Unique("fine");
+        var defId = await CreateDefinitionAsync(db, dialect, jobName, ct);
+        await RegisterAsync(db, dialect, defId, jobName, [Slot("only", now.AddMinutes(30))], ct);
+        var lookup = Lookup(jobName, "only");
+        var whole = now.AddMinutes(10).AddMilliseconds(7);
+        var between = whole.AddTicks(1234);
+
+        var paused = await Schedules.PauseAsync(lookup, untilUtc: between, ct: ct);
+        var again = await Schedules.PauseAsync(lookup, untilUtc: between, ct: ct);
+
+        Assert.Equal((ControlAction.Applied, whole), (paused.Action, paused.PausedUntilUtc));
+        Assert.Equal((ControlAction.AlreadyInState, whole, paused.Version), (again.Action, again.PausedUntilUtc, again.Version));
+    }
+
     [Theory(DisplayName = "Pause and resume are recorded against the slot job at every recording level")]
     [InlineData(EventRecording.Audit)]
     [InlineData(EventRecording.Failures)]

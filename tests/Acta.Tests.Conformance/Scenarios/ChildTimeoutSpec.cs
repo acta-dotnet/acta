@@ -63,6 +63,25 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(0, await CountReasonAsync(child, EventReason.WaitTimedOut, ct));
     }
 
+    [Fact(DisplayName = "A child that lands after the deadline but before its parent re-enters still sets its latch")]
+    public async Task Child_landing_past_the_deadline_before_the_re_entry_still_lands()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var parent = await StartParentAsync("job-child-quick", ct);
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
+        var child = await OnlyChildAsync(parent.JobId, ct);
+        await ExpireChildWaitAsync(Db, parent.JobId, child, ct);
+
+        // A signal's deadline cuts a raise off. A child's does not: its work is done, and the parent has not timed out yet.
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child, ct));
+        Assert.Equal(CheckpointStatus.Set, (await ReadSignalsAsync(parent.JobId, ct)).Single().Status);
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
+
+        var report = await Jobs.GetResultAsync<ChildWaitReport>(parent, ct);
+        Assert.Equal((false, true), (report.TimedOut, report.Completed));
+        Assert.Equal(0, await CountReasonAsync(parent.JobId, EventReason.WaitTimedOut, ct));
+    }
+
     [Fact(DisplayName = "A child that fails or is cancelled before the deadline rides its status back to the parent")]
     public async Task Child_status_before_the_deadline_rides_back_to_the_parent()
     {

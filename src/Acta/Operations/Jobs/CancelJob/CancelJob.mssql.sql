@@ -23,6 +23,8 @@ BEGIN TRY
         FROM {{schema}}.lanes l WITH (UPDLOCK, ROWLOCK)
         WHERE l.lane_id = @lane_id;
 
+    -- Both of the job's rows: an enqueue of a child from outside a handler holds the jobs row, so the cancel waits for
+    -- that transaction and its walk finds the child (docs/sql-internals.md, "A read after a lock").
     SELECT
         @from_status = r.job_status_code,
         @namespace_id = j.namespace_id,
@@ -36,7 +38,7 @@ BEGIN TRY
         @worker_id = r.leased_by_worker_id,
         @version = r.version
     FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
-    INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
+    INNER JOIN {{schema}}.jobs j WITH (UPDLOCK, ROWLOCK) ON j.job_id = r.job_id
     WHERE r.job_id = @p_job_id
     OPTION (FORCE ORDER, LOOP JOIN);
 

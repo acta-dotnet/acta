@@ -135,6 +135,35 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.DoesNotContain(events, e => e.Reason == EventReason.DeadlineExceeded);
     }
 
+    // The host's clock reads neither year, so an answer from it fails one row.
+    [Theory(DisplayName = "A deadline is judged by the database's clock as the claim read it, whatever the host's clock reads")]
+    [InlineData(2000, 1, false)]
+    [InlineData(2100, -1, true)]
+    public async Task A_deadline_is_judged_by_the_database_clock(int databaseYear, int deadlineInHours, bool overdue)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var worker = await ChaosSpecHelpers.WorkerIdAsync(Db, namespaceId, ct);
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "deadline-advisory-probe", JobPayload.None), ct);
+        var databaseNow = new DateTime(databaseYear, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var left = TimeSpan.FromHours(deadlineInHours);
+
+        using var attempt = await ClaimedAttempt.ClaimAsync(
+            Services,
+            TestNamespace,
+            namespaceId,
+            "deadline-advisory-probe",
+            enqueued,
+            worker,
+            ct,
+            claimedAtUtc: databaseNow,
+            deadlineAtUtc: databaseNow + left
+        );
+
+        Assert.Equal(overdue, attempt.Ctx.IsOverdue);
+        Assert.InRange(attempt.Ctx.TimeUntilDeadline!.Value, left - SpecWaits.Gate, left);
+    }
+
     // A read checks no fence, so any execution of the job reads its slot.
     private async Task<bool> HasVariableAsync(long jobId, string name, CancellationToken ct) =>
         await CheckpointAccess.GetAsync(

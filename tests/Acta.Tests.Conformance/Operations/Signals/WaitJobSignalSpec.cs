@@ -105,6 +105,27 @@ public sealed class WaitJobSignalSpec : ActaRuntimeTestBase<ConformanceFixture, 
         Assert.Equal(payload.Data.ToArray(), decision.Value);
     }
 
+    [Fact(DisplayName = "A signal raised before the stored expiry continues the wait that reads it after the expiry")]
+    public async Task A_raise_before_the_expiry_wins_however_late_it_is_read()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobId = await EnqueueAsync(ct);
+        await WaitAsync(jobId, "review", 60, ct);
+        var payload = JobPayload.Json(new ReviewDecision(true, "just in time"));
+        Assert.Equal(ControlAction.Applied, (await Jobs.RaiseSignalAsync(JobLookup.ById(jobId), "review", payload, ct: ct)).Action);
+        var past = DateTime.UtcNow.AddMinutes(-1);
+        await Db.From<CheckpointEntity>()
+            .Where(c => c.JobId == jobId && c.Kind == CheckpointKind.Signal && c.CheckpointName == "review")
+            .UpdateOnlyAsync(() => new CheckpointEntity { DueAtUtc = past }, ct);
+
+        var decision = await WaitAsync(jobId, "review", 60, ct);
+
+        Assert.Equal(WaitJobSignalOutcomeCode.ContinueSet, decision.Outcome);
+        Assert.Equal(payload.Data.ToArray(), decision.Value);
+        Assert.Equal(CheckpointStatus.Set, (await ReadCheckpointAsync(jobId, CheckpointKind.Signal, "review", ct)).Status);
+        Assert.Equal(0, await CountEventsAsync(jobId, EventCode.JobWaitExpired, ct));
+    }
+
     [Fact(DisplayName = "A bounded wait stores its expiry once, and a later wait neither moves nor clears it")]
     public async Task Expiry_is_armed_once()
     {

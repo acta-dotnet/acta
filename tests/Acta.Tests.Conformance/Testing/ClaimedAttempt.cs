@@ -12,7 +12,10 @@ internal sealed record ClaimedAttempt(ClaimedJob Claim, int WorkerId, InFlightJo
 
     public void Dispose() => Entry.Dispose();
 
-    /// <summary>Claims <paramref name="job"/> for <paramref name="workerId"/> and builds the context over that claim.</summary>
+    /// <summary>
+    /// Claims <paramref name="job"/> for <paramref name="workerId"/> and builds the context over that claim. A spec of
+    /// the deadline says what the database's clock read at the claim, and the deadline.
+    /// </summary>
     public static async Task<ClaimedAttempt> ClaimAsync(
         IServiceProvider services,
         string jobNamespace,
@@ -20,11 +23,15 @@ internal sealed record ClaimedAttempt(ClaimedJob Claim, int WorkerId, InFlightJo
         string jobName,
         EnqueueJobResponse job,
         int workerId,
-        CancellationToken ct
+        CancellationToken ct,
+        DateTime? claimedAtUtc = null,
+        DateTime? deadlineAtUtc = null
     )
     {
         var execution = services.GetRequiredService<ExecutionOperations>();
         var claim = Assert.Single(await execution.ClaimJobAsync(namespaceId, workerId, LeaseTtlSeconds, job, ct));
+        Assert.NotNull(claim.ClaimedAtUtc);
+        claim = claim with { ClaimedAtUtc = claimedAtUtc ?? claim.ClaimedAtUtc };
         var entry = new InFlightJob(claim, leaseRunway: null, ct);
         var ctx = new RuntimeJobContext(
             claim,
@@ -39,7 +46,7 @@ internal sealed record ClaimedAttempt(ClaimedJob Claim, int WorkerId, InFlightJo
             serializers: services.GetRequiredService<IJobPayloadSerializerRegistry>(),
             locks: services.GetRequiredService<LocksOperations>(),
             firing: null,
-            deadlineAtUtc: null,
+            deadlineAtUtc: deadlineAtUtc,
             ct: entry.AttemptToken,
             inFlightJob: entry,
             workerId: workerId,

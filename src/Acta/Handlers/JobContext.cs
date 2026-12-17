@@ -110,12 +110,15 @@ public abstract partial class JobContext
     /// <summary>
     /// Whether the job is past its deadline now. False when no deadline is configured.
     /// </summary>
-    public bool IsOverdue => DeadlineAtUtc is { } due && due <= DateTime.UtcNow;
+    public bool IsOverdue => DeadlineAtUtc is { } due && due <= DeadlineNowUtc;
 
     /// <summary>
     /// Time remaining until the deadline; negative when overdue, null when no deadline is configured.
     /// </summary>
-    public TimeSpan? TimeUntilDeadline => DeadlineAtUtc is { } due ? due - DateTime.UtcNow : null;
+    public TimeSpan? TimeUntilDeadline => DeadlineAtUtc is { } due ? due - DeadlineNowUtc : null;
+
+    /// <summary>The instant the deadline is judged at: the host's clock, for a context no worker built.</summary>
+    private protected virtual DateTime DeadlineNowUtc => DateTime.UtcNow;
 
     /// <summary>
     /// Whether <paramref name="exception"/>, left uncaught, ends this job with no further attempt: <see cref="FailAsync"/>
