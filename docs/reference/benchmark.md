@@ -1,66 +1,40 @@
-# Acta 1.0.0-rc.16: benchmark and release validation
+# Acta 1.0.0-rc.17: benchmark and release validation
 
-The 1.0.0-rc.16 release evidence, measured by the project on its own machine: an Acta Verify release run on `697889a3e` on PostgreSQL, SQL Server, and SQLite, and a rerun of the whole suite on SQL Server on `3e3508502`. Every correctness, fault, and chaos scenario passed, every trial's ledger passed the ledger checks, and every performance floor held.
+The 1.0.0-rc.17 release evidence, measured by the project on its own machine: an Acta Verify release run on `49440938d` on PostgreSQL, SQL Server, and SQLite. Every correctness, fault, and chaos scenario passed, and every trial's ledger passed the ledger checks. The tagged commit adds only documentation to the commit measured.
 
-- The first run stopped short on SQL Server. Two of Verify's ledger checks compared text in two collations, which SQL Server refuses, so every SQL Server case was left incomplete and none failed. The fix, `3e3508502`, changes only Verify and its test, and SQL Server was run again whole on that commit, 3 h 7 min alone on the machine. Its results stand for SQL Server on this page.
-- `697889a3e` is the release branch before its commits were squashed, and its tree is the tree of `605d5aeae`. Changed after the runs: the dashboard's layout in wider fonts than Windows has (the Overview's time column and a phone's lineage line) and its tests, CI configuration, Verify's publish, which takes a database's whole rerun as its results, and documentation. The engine, the schema, and the providers are the ones measured, and the full gates passed on the tagged tree.
-- PostgreSQL's four workers held 15,000/s offered in all three 30 s passes and in the 120 s confirmation, completing 15,049 jobs a second with p99 1.1 s. One worker, woken in process, completed 7,500 a second with p99 52 ms. SQL Server held 5,000/s on four workers (4,991 a second, p99 936 ms) and on one (5,003, p99 877 ms). SQLite held 250 a second on one worker with p99 113 ms.
-- Both PostgreSQL sixteen-worker ladders held every written rate up to 15,000/s: 15,314 jobs a second on two namespaces with p99 714 ms, and 15,213 on one with p99 882 ms.
-- The crash-recovery chaos runs finished a million jobs each on PostgreSQL and SQL Server while a worker was killed every five seconds, with 84 and 82 busy kills reclaimed, and ten thousand on SQLite with 50.
-- This is measurement version 3, as in rc.15, and `acta-verify compare` sets each run beside rc.15's, all on .NET 10.0.15. All 227 scenario runs they share passed both times, and the three scenarios new in rc.16 ran only here. Of the 94 measured cells, 28 read faster, 47 the same, and 19 slower, each from one run per release, and the tool's verdict word for that is "regression".
-- Sixteen of the nineteen are p99s at rates both runs held, each inside its floor. One of them was run again: PostgreSQL's hot lane, p99 373 ms at 120/s against rc.15's 90 ms, which alone on fresh containers held 120/s on rc.15 (p99 67 ms) and 180/s on rc.16 (p99 28 ms). Three are rates: PostgreSQL's four-worker drain, 38,071 a second against 43,330; SQLite's one-worker drain, 5,955 against 7,085; and SQL Server's hot lane, which held 150/s against 200/s.
-- The three were run on both releases in turn, twice each. PostgreSQL's four-worker drain read 35,686 and 46,727 a second on rc.15 and 42,055 and 44,983 on rc.16. SQLite's one-worker drain read 6,089 and 7,311 on rc.15 and 7,501 and 7,513 on rc.16. SQL Server's hot lane held 200/s on rc.15 and missed it on rc.16 in the first pair (183 a second), and the other way round in the second (193 on rc.15, 200 held on rc.16). No gap held up.
+- A first run, a day earlier on an earlier commit of the candidate, found no failure and was inconclusive in one scenario: the overload it offered on PostgreSQL and SQL Server no longer grew a backlog on the faster engine, so there was nothing to recover from. The overload is now three times what the workers were seen to complete, and the whole suite ran again.
+- PostgreSQL's four workers held 38,100/s offered for 60 s and again for 120 s, completing 38,096 jobs a second with p99 1.4 s. One worker, woken in process, completed 19,988 a second with p99 1.1 s. SQL Server completed 17,195 a second on four workers (p99 1.0 s) and 12,100 on one (p99 1.3 s). SQLite completed 536 a second on one worker with p99 135 ms.
+- The crash-recovery chaos runs finished a million jobs each on PostgreSQL and SQL Server while a worker was killed every five seconds, with 84 and 81 busy kills reclaimed, and ten thousand on SQLite with 35.
+- This is measurement version 4, where rc.16 was version 3, so `acta-verify compare` does not set the two runs side by side. Version 4 holds each rate for 60 s instead of three 30 s passes, searches for the highest rate a headline scenario holds instead of trying written rates, keeps up to 512 enqueue calls in flight on PostgreSQL instead of 256, and no longer waits for a quiet disk before each trial.
+- Set beside rc.16 by hand, every drain ran as fast or faster, and four workers completed 38,096 jobs a second against 15,049 on PostgreSQL, 17,195 against 5,000 on SQL Server, and 536 against 250 on SQLite.
+- Five p99s read clearly higher than rc.16's, and each was run on both releases in turn, twice. Four were faster on rc.17 both times. One held: one SQL Server lane at a steady 100 jobs a second, where each job waits for the one before it, had a median p99 of 53 ms on rc.17 against 36 ms on rc.16 over thirteen runs of each, inside the 2 s target. The lane's limit was the same on both, and with SQL Server's commits not waiting for the disk the two matched. The gap is accepted for rc.17 and checked again before 1.0.0; the release notes give every figure.
 
-# Acta Verify: PASS after reruns
+# Acta Verify: PASS
 
-The release suite on PostgreSQL, SQL Server, SQLite, commit `697889a3e`, started 2026-12-05 21:08 UTC, 6 h 18 min, on Intel(R) Core(TM) i9-14900K. SQL Server's results are from its rerun, started 2026-12-06 07:05 UTC, on commit `3e3508502`, which changes only Verify and the tests.
+The release suite on PostgreSQL, SQL Server, SQLite, commit `49440938d`, started 2026-12-16 21:29 UTC, 4 h 28 min, on Intel(R) Core(TM) i9-14900K.
 
 | | PostgreSQL | SQL Server | SQLite |
 |---|---|---|---|
 | Correctness | pass | pass | pass |
-| Crash-recovery chaos | pass, 1,000,000 jobs, 84 busy kills reclaimed | pass, 1,000,000 jobs, 82 busy kills reclaimed | pass, 10,000 jobs, 50 busy kills reclaimed |
-| Ledger checks | pass, 166 trials checked | pass, 155 trials checked | pass, 133 trials checked |
-| Performance floors | held | held | held |
-| Drain | 82,687 jobs/s | 46,717 jobs/s | 6,566 jobs/s |
-| Throughput | 15,049 jobs/s | 4,991 jobs/s | 250 jobs/s |
-| Throughput, one worker | 7,500 jobs/s | 5,003 jobs/s | not written |
+| Crash-recovery chaos | pass, 1,000,000 jobs, 84 busy kills reclaimed | pass, 1,000,000 jobs, 81 busy kills reclaimed | pass, 10,000 jobs, 35 busy kills reclaimed |
+| Ledger checks | pass, 123 trials checked | pass, 127 trials checked | pass, 107 trials checked |
+| Drain | 105,075 jobs/s | 50,575 jobs/s | 6,755 jobs/s |
+| Throughput | 38,096 jobs/s | 17,195 jobs/s | 536 jobs/s |
+| Throughput, one worker | 19,988 jobs/s | 12,100 jobs/s | not written |
 
-> **15,049 fully executed, durably completed jobs per second** on PostgreSQL: 4 workers polling for work, one job per enqueue call, held 3 × 30 s and 120 s at 15,000/s offered, p99 1.1 s, Intel(R) Core(TM) i9-14900K.
+> **38,096 fully executed, durably completed jobs per second** on PostgreSQL: 4 workers polling for work, one job per enqueue call, up to 512 calls in flight, held 120 s at 38,100/s offered, p99 1.4 s, Intel(R) Core(TM) i9-14900K.
 
-> **4,991 fully executed, durably completed jobs per second** on SQL Server: 4 workers polling for work, one job per enqueue call, held 3 × 30 s and 120 s at 5,000/s offered, p99 936 ms, Intel(R) Core(TM) i9-14900K.
+> **17,195 fully executed, durably completed jobs per second** on SQL Server: 4 workers polling for work, one job per enqueue call, up to 256 calls in flight, held 120 s at 17,300/s offered, p99 1.0 s, Intel(R) Core(TM) i9-14900K.
 
-> **250 fully executed, durably completed jobs per second** on SQLite: 1 worker, woken in process, one job per enqueue call, held 3 × 30 s and 120 s at 250/s offered, p99 113 ms, Intel(R) Core(TM) i9-14900K.
+> **536 fully executed, durably completed jobs per second** on SQLite: 1 worker, woken in process, one job per enqueue call, up to 8 calls in flight, held 120 s at 536/s offered, p99 135 ms, Intel(R) Core(TM) i9-14900K.
 
-> **7,500 fully executed, durably completed jobs per second** on PostgreSQL: 1 worker, woken in process, one job per enqueue call, held 3 × 30 s and 120 s at 7,500/s offered, p99 52 ms, Intel(R) Core(TM) i9-14900K.
+> **19,988 fully executed, durably completed jobs per second** on PostgreSQL: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 20,000/s offered, p99 1.1 s, Intel(R) Core(TM) i9-14900K.
 
-> **5,003 fully executed, durably completed jobs per second** on SQL Server: 1 worker, woken in process, one job per enqueue call, held 3 × 30 s and 120 s at 5,000/s offered, p99 877 ms, Intel(R) Core(TM) i9-14900K.
-
-## Rates to raise
-
-These written rates ask less than the database ran; they decide nothing in this run.
-
-- **Enqueue in batches of 100** on PostgreSQL: the floor of 10,000/s also held at 40,000/s.
-- **Enqueue in batches of 1,000** on PostgreSQL: the floor of 20,000/s also held at 80,000/s.
-- **Throughput, sixteen workers** on PostgreSQL: every written rate held, up to 15,000/s, so the ladder found no ceiling.
-- **Throughput, sixteen workers on one namespace** on PostgreSQL: every written rate held, up to 15,000/s, so the ladder found no ceiling.
-- **Transient failure and retry** on SQLite: the floor of 160/s also held at 640/s.
-- **Fixed CPU work** on SQLite: the floor of 160/s also held at 640/s.
-- **Payloads of 4 KB** on SQLite: the floor of 120/s also held at 480/s.
-- **Payloads of 256 B, 4 KB and 64 KB mixed** on SQLite: the floor of 160/s also held at 640/s.
-- **Payloads of 64 KB** on SQLite: the floor of 40/s also held at 160/s.
-- **A thousand lanes** on SQL Server: the floor of 1,000/s also held at 4,000/s.
-- **Operator queries during processing** on SQLite: the floor of 120/s also held at 480/s.
-- **Parked work alongside** on SQL Server: the floor of 500/s also held at 2,000/s.
-- **Parked work alongside** on SQLite: the floor of 160/s also held at 640/s.
-- **Future high-priority work alongside** on SQL Server: the floor of 320/s also held at 1,280/s.
-- **Ten children and a join** on SQLite: the floor of 8/s also held at 32/s.
-- **One hot concurrency key** on PostgreSQL: the floor of 1/s also held at 4/s.
-- **One hot concurrency key** on SQL Server: the floor of 1/s also held at 4/s.
-- **One hot concurrency key** on SQLite: the floor of 4/s also held at 16/s.
+> **12,100 fully executed, durably completed jobs per second** on SQL Server: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 12,100/s offered, p99 1.3 s, Intel(R) Core(TM) i9-14900K.
 
 ## Performance
 
-Each scenario's first written rate is its floor, which this suite requires to hold.
+Speed is a number of the machine the run names and decides no verdict. Every job of every trial below was still reconciled, one by one, whether its rate held or not.
 
 ### Drain
 
@@ -68,87 +42,42 @@ How fast do eight workers over two namespaces run and durably complete a backlog
 
 Setup: workers: 8 on PostgreSQL, 8 on SQL Server, 1 on SQLite; namespaces: 2 on PostgreSQL, 2 on SQL Server, 1 on SQLite; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.
 
-| Database | Pass | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
-|---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1 | 1,000,000 | 82,687 jobs/s | 13.4 s | 0.0949 / 0.316 ms | held |
-| PostgreSQL | 2 | 1,000,000 | 55,242 jobs/s | 17.8 s | 2.82 / 11.4 ms | held |
-| PostgreSQL | 3 | 1,000,000 | 86,496 jobs/s | 12.1 s | 0.0603 / 0.171 ms | held |
-| SQL Server | 1 | 1,000,000 | 37,104 jobs/s | 29.9 s | 0.925 / 0.168 ms | held |
-| SQL Server | 2 | 1,000,000 | 46,717 jobs/s | 22.6 s | 2.65 / 0.54 ms | held |
-| SQL Server | 3 | 1,000,000 | 47,578 jobs/s | 22.3 s | 0.302 / 1.9 ms | held |
-| SQLite | 1 | 100,000 | 6,460 jobs/s | 15.8 s | 0.0465 / 0.542 ms | held |
-| SQLite | 2 | 100,000 | 6,566 jobs/s | 15.6 s | 0.0423 / 0.0637 ms | held |
-| SQLite | 3 | 100,000 | 6,581 jobs/s | 15.7 s | 0.0406 / 0.0604 ms | held |
+| Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
+|---|---:|---:|---:|---:|---|
+| PostgreSQL | 1,000,000 | 105,075 jobs/s | 10.9 s | 8.95 / 28.9 ms | held |
+| SQL Server | 1,000,000 | 50,575 jobs/s | 20.8 s | 3 / 44.9 ms | held |
+| SQLite | 100,000 | 6,755 jobs/s | 15.6 s | 0.0399 / 0.0616 ms | held |
 
 ### Sustained throughput
 
 How many jobs per second, one per enqueue call, does Acta enqueue, run and durably complete with a flat backlog and p99 under 2 s?
 
-Setup: workers: 4 on PostgreSQL, 4 on SQL Server, 1 on SQLite; namespaces: 2 on PostgreSQL, 2 on SQL Server, 1 on SQLite; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling on PostgreSQL, by polling on SQL Server, in process on SQLite; p99 target: 2.0 s.
+Setup: workers: 4 on PostgreSQL, 4 on SQL Server, 1 on SQLite; namespaces: 2 on PostgreSQL, 2 on SQL Server, 1 on SQLite; executors per worker: the product default; enqueue calls in flight: 512 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling on PostgreSQL, by polling on SQL Server, in process on SQLite; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 10,000 | 1 | 9,995 | 1.0 s | 0.0509 / 0.0531 ms | held |
-| PostgreSQL | 10,000 | 2 | 10,103 | 1.0 s | 0.0499 / 0.0547 ms | held |
-| PostgreSQL | 10,000 | 3 | 9,710 | 1.0 s | 0.0479 / 0.0549 ms | held |
-| PostgreSQL | 12,500 | 1 | 12,310 | 1.0 s | 0.135 / 0.988 ms | held |
-| PostgreSQL | 12,500 | 2 | 12,446 | 1.0 s | 0.429 / 3.31 ms | held |
-| PostgreSQL | 12,500 | 3 | 12,230 | 1.0 s | 0.0395 / 0.0511 ms | held |
-| PostgreSQL | 15,000 | 1 | 14,741 | 1.0 s | 0.0402 / 0.0424 ms | held |
-| PostgreSQL | 15,000 | 2 | 15,126 | 1.0 s | 0.134 / 1.54 ms | held |
-| PostgreSQL | 15,000 | 3 | 14,985 | 999 ms | 0.967 / 17.6 ms | held |
-| PostgreSQL | 17,500 | 1 | 17,391 | 1.4 s | 0.0553 / 0.0681 ms | held |
-| PostgreSQL | 17,500 | 2 | 16,156 | 3.8 s | 0.0619 / 0.0681 ms | missed: backlog grew 1,245 jobs/s, 175 allowed |
-| PostgreSQL | 17,500 | 3 | 17,056 | 2.0 s | 0.065 / 0.0678 ms | missed: backlog grew 501 jobs/s, 175 allowed |
-| PostgreSQL | 20,000 | 1 | 16,819 | 8.4 s | 0.0597 / 0.0678 ms | missed: backlog grew 3,394 jobs/s, 200 allowed |
-| PostgreSQL | 25,000 | | | | | not run by rule |
-| PostgreSQL | 30,000 | | | | | not run by rule |
-| PostgreSQL | 15,000 | confirm, 120 s | 15,049 | 1.1 s | 0.265 / 0.42 ms | held |
-| SQL Server | 5,000 | 1 | 5,084 | 946 ms | 0.032 / 0.108 ms | held |
-| SQL Server | 5,000 | 2 | 4,997 | 916 ms | 0.267 / 11.2 ms | held |
-| SQL Server | 5,000 | 3 | 4,860 | 916 ms | 0.337 / 13.2 ms | held |
-| SQL Server | 7,500 | 1 | 6,261 | 7.1 s | 0.103 / 0.955 ms | missed: backlog grew 1,221 jobs/s, 75 allowed |
-| SQL Server | 7,500 | 2 | 6,554 | 5.6 s | 0.237 / 0.771 ms | missed: backlog grew 955 jobs/s, 75 allowed |
-| SQL Server | 7,500 | 3 | 6,918 | 3.6 s | 0.0691 / 0.939 ms | missed: backlog grew 543 jobs/s, 75 allowed |
-| SQL Server | 10,000 | | | | | not run by rule |
-| SQL Server | 12,500 | | | | | not run by rule |
-| SQL Server | 15,000 | | | | | not run by rule |
-| SQL Server | 5,000 | confirm, 120 s | 4,991 | 936 ms | 0.323 / 1.41 ms | held |
-| SQLite | 250 | 1 | 250 | 101 ms | 0.0296 / 0.0306 ms | held |
-| SQLite | 250 | 2 | 250 | 106 ms | 0.0303 / 0.031 ms | held |
-| SQLite | 250 | 3 | 250 | 103 ms | 0.0304 / 0.0312 ms | held |
-| SQLite | 500 | 1 | 449 | 6.6 s | 0.0269 / 0.0311 ms | missed: backlog grew 65.3 jobs/s, 5 allowed |
-| SQLite | 500 | 2 | 464 | 5.5 s | 0.0258 / 0.0298 ms | missed: backlog grew 23.6 jobs/s, 5 allowed |
-| SQLite | 500 | 3 | 407 | 11.2 s | 0.0286 / 0.032 ms | missed: backlog grew 121 jobs/s, 5 allowed |
-| SQLite | 1,000 | | | | | not run by rule |
-| SQLite | 2,000 | | | | | not run by rule |
-| SQLite | 250 | confirm, 120 s | 250 | 113 ms | 0.0304 / 0.0313 ms | held |
+| PostgreSQL | 40,000 | 60 s | 36,830 | 6.8 s | 0.812 / 2.45 ms | missed: backlog grew 3,197 jobs/s, 400 allowed |
+| PostgreSQL | 33,000 | 60 s | 32,867 | 1.0 s | 0.82 / 4.55 ms | held |
+| PostgreSQL | 36,300 | 60 s | 36,442 | 1.0 s | 1.49 / 1.46 ms | held |
+| PostgreSQL | 38,100 | 60 s | 37,958 | 1.1 s | 4.37 / 2.3 ms | held |
+| PostgreSQL | 38,100 | 120 s | 38,096 | 1.4 s | 5.96 / 19.2 ms | held |
+| SQL Server | 15,000 | 60 s | 14,990 | 1.0 s | 1.88 / 1.72 ms | held |
+| SQL Server | 17,300 | 60 s | 17,386 | 1.2 s | 0.231 / 0.906 ms | held |
+| SQL Server | 23,100 | 60 s | 18,885 | 14.8 s | 1.57 / 1.28 ms | missed: backlog grew 4,040 jobs/s, 231 allowed |
+| SQL Server | 20,000 | 60 s | 18,287 | 6.5 s | 0.53 / 1.73 ms | missed: backlog grew 1,598 jobs/s, 200 allowed |
+| SQL Server | 18,200 | 60 s | 17,981 | 1.4 s | 2 / 26.4 ms | held |
+| SQL Server | 19,100 | 60 s | 19,122 | 1.0 s | 0.497 / 1.5 ms | held |
+| SQL Server | 19,100 | 120 s | 18,365 | 5.5 s | 1.55 / 2.66 ms | missed: backlog grew 660 jobs/s, 191 allowed |
+| SQL Server | 17,300 | 120 s | 17,195 | 1.0 s | 1.24 / 1.86 ms | held |
+| SQLite | 750 | 60 s | 555 | 17.9 s | 0.0308 / 0.0358 ms | missed: backlog grew 207 jobs/s, 7.5 allowed |
+| SQLite | 487 | 60 s | 487 | 40 ms | 0.0339 / 0.0345 ms | held |
+| SQLite | 590 | 60 s | 578 | 1.6 s | 0.031 / 0.0337 ms | held |
+| SQLite | 649 | 60 s | 558 | 9.8 s | 0.0323 / 0.0337 ms | missed: backlog grew 92.7 jobs/s, 6.49 allowed |
+| SQLite | 619 | 60 s | 565 | 6.3 s | 0.0318 / 0.0339 ms | missed: backlog grew 53.3 jobs/s, 6.19 allowed |
+| SQLite | 590 | 120 s | 559 | 7.1 s | 0.0331 / 0.0344 ms | missed: backlog grew 32 jobs/s, 5.9 allowed |
+| SQLite | 536 | 120 s | 536 | 135 ms | 0.0338 / 0.0348 ms | held |
 
-Highest rate held in every pass: PostgreSQL 15,000/s; SQL Server 5,000/s; SQLite 250/s.
-
-### Sustained throughput, woken through Redis
-
-With Redis carrying each enqueue's wake to the worker processes, how many jobs per second, one per enqueue call, does Acta enqueue, run and durably complete with a flat backlog and p99 under 2 s?
-
-Setup: workers: 4 on PostgreSQL, 4 on SQL Server, 1 on SQLite; namespaces: 2 on PostgreSQL, 2 on SQL Server, 1 on SQLite; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: through Redis on PostgreSQL, through Redis on SQL Server, in process on SQLite; p99 target: 2.0 s.
-
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
-|---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 10,000 | 1 | 10,003 | 101 ms | 0.0452 / 0.0509 ms | held |
-| PostgreSQL | 12,500 | 1 | 12,497 | 135 ms | 0.0477 / 0.192 ms | held |
-| PostgreSQL | 15,000 | 1 | 15,024 | 97 ms | 0.0505 / 0.0649 ms | held |
-| PostgreSQL | 17,500 | 1 | 17,062 | 1.3 s | 0.064 / 0.0672 ms | missed: backlog grew 408 jobs/s, 175 allowed |
-| PostgreSQL | 20,000 | | | | | not run by rule |
-| PostgreSQL | 25,000 | | | | | not run by rule |
-| PostgreSQL | 30,000 | | | | | not run by rule |
-| SQL Server | 5,000 | 1 | 5,001 | 152 ms | 0.153 / 2.5 ms | held |
-| SQL Server | 7,500 | 1 | 6,419 | 6.4 s | 0.057 / 0.454 ms | missed: backlog grew 1,075 jobs/s, 75 allowed |
-| SQL Server | 10,000 | | | | | not run by rule |
-| SQL Server | 12,500 | | | | | not run by rule |
-| SQL Server | 15,000 | | | | | not run by rule |
-| SQLite | | | | | | SQLite runs its one worker in the controller's process, where an enqueue wakes it without a transport. |
-
-Highest rate held in every pass: PostgreSQL 15,000/s; SQL Server 5,000/s.
+Result: PostgreSQL 38,096 jobs/s; SQL Server 17,195 jobs/s; SQLite 536 jobs/s.
 
 ### Sustained throughput, one worker
 
@@ -156,34 +85,24 @@ How many jobs per second does one worker of default executors, in the process th
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 1 | 5,001 | 52 ms | 0.034 / 0.044 ms | held |
-| PostgreSQL | 5,000 | 2 | 5,001 | 55 ms | 0.0355 / 0.0381 ms | held |
-| PostgreSQL | 5,000 | 3 | 5,003 | 77 ms | 0.0337 / 0.0352 ms | held |
-| PostgreSQL | 7,500 | 1 | 7,501 | 429 ms | 0.0338 / 0.036 ms | held |
-| PostgreSQL | 7,500 | 2 | 7,505 | 50 ms | 0.0412 / 0.0424 ms | held |
-| PostgreSQL | 7,500 | 3 | 7,501 | 42 ms | 0.0383 / 0.117 ms | held |
-| PostgreSQL | 10,000 | 1 | 9,694 | 936 ms | 0.0498 / 0.171 ms | missed: backlog grew 299 jobs/s, 100 allowed |
-| PostgreSQL | 10,000 | 2 | 10,146 | 242 ms | 0.0364 / 0.046 ms | held |
-| PostgreSQL | 10,000 | 3 | 9,054 | 2.9 s | 0.106 / 1.23 ms | missed: backlog grew 886 jobs/s, 100 allowed |
-| PostgreSQL | 12,500 | 2 | 7,876 | 13.4 s | 0.0454 / 0.0521 ms | missed: backlog grew 4,815 jobs/s, 125 allowed |
-| PostgreSQL | 15,000 | | | | | not run by rule |
-| PostgreSQL | 7,500 | confirm, 120 s | 7,500 | 52 ms | 0.0884 / 0.0619 ms | held |
-| SQL Server | 2,500 | 1 | 2,500 | 88 ms | 0.0823 / 3.42 ms | held |
-| SQL Server | 2,500 | 2 | 2,502 | 99 ms | 0.108 / 1.44 ms | held |
-| SQL Server | 2,500 | 3 | 2,503 | 91 ms | 0.115 / 3.83 ms | held |
-| SQL Server | 5,000 | 1 | 5,005 | 303 ms | 0.0579 / 0.237 ms | held |
-| SQL Server | 5,000 | 2 | 5,001 | 489 ms | 0.0442 / 0.274 ms | held |
-| SQL Server | 5,000 | 3 | 4,998 | 239 ms | 0.0704 / 0.427 ms | held |
-| SQL Server | 7,500 | 1 | 5,993 | 10.0 s | 0.145 / 0.729 ms | missed: backlog grew 1,476 jobs/s, 75 allowed |
-| SQL Server | 7,500 | 2 | 5,990 | 10.1 s | 0.179 / 0.829 ms | missed: backlog grew 1,403 jobs/s, 75 allowed |
-| SQL Server | 7,500 | 3 | 6,180 | 9.2 s | 0.25 / 0.754 ms | missed: backlog grew 1,235 jobs/s, 75 allowed |
-| SQL Server | 10,000 | | | | | not run by rule |
-| SQL Server | 5,000 | confirm, 120 s | 5,003 | 877 ms | 0.214 / 1.39 ms | held |
+| PostgreSQL | 20,000 | 60 s | 20,127 | 566 ms | 5.4 / 0.0469 ms | held |
+| PostgreSQL | 23,100 | 60 s | 22,428 | 2.6 s | 2.21 / 0.051 ms | missed: backlog grew 766 jobs/s, 231 allowed |
+| PostgreSQL | 21,000 | 60 s | 21,150 | 373 ms | 1.77 / 12.8 ms | held |
+| PostgreSQL | 22,000 | 60 s | 21,807 | 1.2 s | 2.2 / 23.3 ms | held |
+| PostgreSQL | 22,000 | 120 s | 20,630 | 8.3 s | 4.41 / 10.5 ms | missed: backlog grew 1,897 jobs/s, 220 allowed |
+| PostgreSQL | 20,000 | 120 s | 19,988 | 1.1 s | 3.15 / 4.06 ms | held |
+| SQL Server | 10,000 | 60 s | 9,999 | 76 ms | 0.14 / 0.0998 ms | held |
+| SQL Server | 11,500 | 60 s | 11,561 | 259 ms | 1.66 / 0.965 ms | held |
+| SQL Server | 15,400 | 60 s | 13,584 | 9.9 s | 0.766 / 7.66 ms | missed: backlog grew 1,735 jobs/s, 154 allowed |
+| SQL Server | 13,300 | 60 s | 13,412 | 1.1 s | 0.965 / 0.128 ms | held |
+| SQL Server | 14,000 | 60 s | 13,577 | 3.4 s | 2.63 / 2.49 ms | missed: backlog grew 470 jobs/s, 140 allowed |
+| SQL Server | 13,300 | 120 s | 13,360 | 3.2 s | 1.2 / 2.71 ms | missed: p99 3.2 s against a 2.0 s target |
+| SQL Server | 12,100 | 120 s | 12,154 | 1.3 s | 1.28 / 1.19 ms | held |
 | SQLite | | | | | | The scenario writes no rate for sqlite. |
 
-Highest rate held in every pass: PostgreSQL 7,500/s; SQL Server 5,000/s.
+Result: PostgreSQL 19,988 jobs/s; SQL Server 12,100 jobs/s.
 
 ### Enqueue, one job per call
 
@@ -191,13 +110,13 @@ How fast are single-job enqueue calls acknowledged, each in its own transaction,
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 10,000 | 1 | 0 | 159 ms | 0.0609 / 0.0482 ms | held |
-| SQL Server | 5,000 | 1 | 0 | 31 ms | 0.0871 / 0.0853 ms | held |
-| SQLite | 200 | 1 | 0 | 23 ms | 0.0459 / 1.26 ms | held |
+| PostgreSQL | 10,000 | 60 s | 0 | 24 ms | 0.413 / 0.0333 ms | held |
+| SQL Server | 5,000 | 60 s | 0 | 35 ms | 0.785 / 0.0288 ms | held |
+| SQLite | 200 | 60 s | 0 | 24 ms | 0.0573 / 0.0616 ms | held |
 
-Highest rate held in every pass: PostgreSQL 10,000/s, every written rate, so the ceiling is above the ladder; SQL Server 5,000/s, every written rate, so the ceiling is above the ladder; SQLite 200/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 10,000/s offered; SQL Server held 5,000/s offered; SQLite held 200/s offered.
 
 ### Enqueue in batches of 100
 
@@ -205,13 +124,13 @@ How fast are batches of 100 jobs acknowledged, before any worker runs?
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 100; workers learn of new work: by polling; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 10,000 | 1 | 0 | 25 ms | 0.271 / 0.0484 ms | held |
-| SQL Server | 5,000 | 1 | 0 | 48 ms | 0.916 / 0.0472 ms | held |
-| SQLite | 5,000 | 1 | 0 | 30 ms | 0.0328 / 0.0427 ms | held |
+| PostgreSQL | 10,000 | 60 s | 0 | 26 ms | 1.02 / 0.0471 ms | held |
+| SQL Server | 5,000 | 60 s | 0 | 46 ms | 0.0518 / 0.0973 ms | held |
+| SQLite | 5,000 | 60 s | 0 | 29 ms | 0.0401 / 0.0554 ms | held |
 
-Highest rate held in every pass: PostgreSQL 10,000/s, every written rate, so the ceiling is above the ladder; SQL Server 5,000/s, every written rate, so the ceiling is above the ladder; SQLite 5,000/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 10,000/s offered; SQL Server held 5,000/s offered; SQLite held 5,000/s offered.
 
 ### Enqueue in batches of 1,000
 
@@ -219,13 +138,13 @@ How fast are batches of 1,000 jobs acknowledged, before any worker runs?
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1,000; workers learn of new work: by polling; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 20,000 | 1 | 0 | 54 ms | 0.0465 / 0.195 ms | held |
-| SQL Server | 10,000 | 1 | 0 | 208 ms | 0.353 / 0.0432 ms | held |
-| SQLite | 10,000 | 1 | 0 | 81 ms | 0.0591 / 0.133 ms | held |
+| PostgreSQL | 20,000 | 60 s | 0 | 53 ms | 3.62 / 2.38 ms | held |
+| SQL Server | 10,000 | 60 s | 0 | 153 ms | 0.209 / 0.213 ms | held |
+| SQLite | 10,000 | 60 s | 0 | 52 ms | 0.0567 / 0.145 ms | held |
 
-Highest rate held in every pass: PostgreSQL 20,000/s, every written rate, so the ceiling is above the ladder; SQL Server 10,000/s, every written rate, so the ceiling is above the ladder; SQLite 10,000/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 20,000/s offered; SQL Server held 10,000/s offered; SQLite held 10,000/s offered.
 
 ### Drain, one worker
 
@@ -233,11 +152,11 @@ How fast does one worker run and durably complete a backlog enqueued before it s
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.
 
-| Database | Pass | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
-|---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1 | 200,000 | 18,363 jobs/s | 11.2 s | 0.0497 / 0.0886 ms | held |
-| SQL Server | 1 | 200,000 | 13,521 jobs/s | 15 s | 0.0397 / 0.29 ms | held |
-| SQLite | 1 | 50,000 | 6,284 jobs/s | 8.04 s | 0.0587 / 0.165 ms | held |
+| Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
+|---|---:|---:|---:|---:|---|
+| PostgreSQL | 200,000 | 30,674 jobs/s | 7.3 s | 0.925 / 3.1 ms | held |
+| SQL Server | 200,000 | 13,765 jobs/s | 14.8 s | 7.59 / 28.7 ms | held |
+| SQLite | 50,000 | 8,718 jobs/s | 5.34 s | 0.037 / 0.0498 ms | held |
 
 ### Drain, four workers
 
@@ -245,11 +164,11 @@ How fast do four workers over two namespaces drain a backlog enqueued before the
 
 Setup: workers: 4; namespaces: 2; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.
 
-| Database | Pass | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
-|---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1 | 200,000 | 43,256 jobs/s | 4.69 s | 1.75 / 3.45 ms | held |
-| SQL Server | 1 | 200,000 | 37,485 jobs/s | 5.3 s | 0.0585 / 0.233 ms | held |
-| SQLite | | | | | | The scenario writes no cohort for sqlite. |
+| Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
+|---|---:|---:|---:|---:|---|
+| PostgreSQL | 200,000 | 59,615 jobs/s | 3.51 s | 3.29 / 6.48 ms | held |
+| SQL Server | 200,000 | 40,858 jobs/s | 4.94 s | 2.67 / 12.9 ms | held |
+| SQLite | | | | | The scenario writes no cohort for sqlite. |
 
 ### Drain, sixteen workers
 
@@ -257,11 +176,11 @@ How fast do sixteen workers over two namespaces drain a backlog enqueued before 
 
 Setup: workers: 16; namespaces: 2; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.
 
-| Database | Pass | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
-|---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1 | 1,000,000 | 73,311 jobs/s | 14.6 s | 10 / 40.5 ms | held |
-| SQL Server | 1 | 1,000,000 | 45,035 jobs/s | 23.8 s | 3.09 / 0.621 ms | held |
-| SQLite | | | | | | The scenario writes no cohort for sqlite. |
+| Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
+|---|---:|---:|---:|---:|---|
+| PostgreSQL | 1,000,000 | 81,702 jobs/s | 13.3 s | 15.7 / 56.1 ms | held |
+| SQL Server | 1,000,000 | 48,232 jobs/s | 22.9 s | 3.87 / 36.5 ms | held |
+| SQLite | | | | | The scenario writes no cohort for sqlite. |
 
 ### Throughput, sixteen workers
 
@@ -269,28 +188,13 @@ Do sixteen worker processes over two namespaces hold a high offered rate with p9
 
 Setup: workers: 16; namespaces: 2; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 12,500 | 1 | 12,578 | 916 ms | 0.0385 / 0.0431 ms | held |
-| PostgreSQL | 15,000 | 1 | 15,314 | 714 ms | 0.0942 / 0.812 ms | held |
-| SQL Server | 4,000 | 1 | 4,003 | 726 ms | 0.862 / 10.3 ms | held |
+| PostgreSQL | 12,500 | 60 s | 12,406 | 983 ms | 2.57 / 12.1 ms | held |
+| SQL Server | 4,000 | 60 s | 4,006 | 655 ms | 1.05 / 1.09 ms | held |
 | SQLite | | | | | | The scenario writes no rate for sqlite. |
 
-Highest rate held in every pass: PostgreSQL 15,000/s, every written rate, so the ceiling is above the ladder; SQL Server 4,000/s, every written rate, so the ceiling is above the ladder.
-
-### Throughput, sixteen workers, woken through Redis
-
-With Redis carrying each enqueue's wake, do sixteen worker processes over two namespaces hold a high offered rate with p99 under 2 s?
-
-Setup: workers: 16; namespaces: 2; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: through Redis; p99 target: 2.0 s.
-
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
-|---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 12,500 | 1 | 12,920 | 1.1 s | 0.276 / 4.49 ms | held |
-| SQL Server | 4,000 | 1 | 4,056 | 627 ms | 0.177 / 1.25 ms | held |
-| SQLite | | | | | | SQLite is one process's database; sixteen worker processes are not a SQLite topology. |
-
-Highest rate held in every pass: PostgreSQL 12,500/s, every written rate, so the ceiling is above the ladder; SQL Server 4,000/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 12,500/s offered; SQL Server held 4,000/s offered.
 
 ### Throughput, sixteen workers on one namespace
 
@@ -298,14 +202,13 @@ Do sixteen worker processes sharing one namespace hold a high offered rate with 
 
 Setup: workers: 16; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 12,500 | 1 | 12,439 | 754 ms | 0.0428 / 0.065 ms | held |
-| PostgreSQL | 15,000 | 1 | 15,213 | 882 ms | 0.0419 / 0.0489 ms | held |
-| SQL Server | 4,000 | 1 | 4,000 | 451 ms | 0.0319 / 0.105 ms | held |
+| PostgreSQL | 12,500 | 60 s | 12,506 | 706 ms | 3.09 / 0.0449 ms | held |
+| SQL Server | 4,000 | 60 s | 4,000 | 398 ms | 0.268 / 0.894 ms | held |
 | SQLite | | | | | | The scenario writes no rate for sqlite. |
 
-Highest rate held in every pass: PostgreSQL 15,000/s, every written rate, so the ceiling is above the ladder; SQL Server 4,000/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 12,500/s offered; SQL Server held 4,000/s offered.
 
 ### Throughput, 32 executors
 
@@ -313,13 +216,13 @@ Does one worker with 32 executors hold the stream its default configuration hold
 
 Setup: workers: 1; namespaces: 1; executors per worker: 32; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 1 | 5,001 | 393 ms | 0.0348 / 0.0382 ms | held |
-| SQL Server | 2,500 | 1 | 2,502 | 88 ms | 0.0888 / 1.33 ms | held |
-| SQLite | 160 | 1 | 160 | 96 ms | 0.0346 / 0.341 ms | held |
+| PostgreSQL | 5,000 | 60 s | 5,000 | 33 ms | 0.169 / 0.0293 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 47 ms | 0.0363 / 0.0701 ms | held |
+| SQLite | 160 | 60 s | 160 | 47 ms | 0.0341 / 0.0365 ms | held |
 
-Highest rate held in every pass: PostgreSQL 5,000/s, every written rate, so the ceiling is above the ladder; SQL Server 2,500/s, every written rate, so the ceiling is above the ladder; SQLite 160/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 160/s offered.
 
 ### Three persisted steps
 
@@ -327,13 +230,41 @@ Do jobs that commit three checkpoints each hold their offered rate with p99 unde
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000 | 1 | 999 | 107 ms | 0.025 / 0.0281 ms | held |
-| SQL Server | 1,000 | 1 | 1,001 | 107 ms | 0.0297 / 0.228 ms | held |
-| SQLite | 40 | 1 | 40 | 50 ms | 0.0341 / 0.0518 ms | held |
+| PostgreSQL | 1,000 | 60 s | 1,000 | 40 ms | 0.0364 / 0.0287 ms | held |
+| SQL Server | 1,000 | 60 s | 1,000 | 59 ms | 0.0631 / 0.604 ms | held |
+| SQLite | 40 | 60 s | 40 | 36 ms | 0.0404 / 0.043 ms | held |
 
-Highest rate held in every pass: PostgreSQL 1,000/s, every written rate, so the ceiling is above the ladder; SQL Server 1,000/s, every written rate, so the ceiling is above the ladder; SQLite 40/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 1,000/s offered; SQL Server held 1,000/s offered; SQLite held 40/s offered.
+
+### Ten persisted steps
+
+How many jobs per second that each commit ten durable steps does Acta run and durably complete with a flat backlog and p99 under 5 s?
+
+Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.
+
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
+|---|---:|---:|---:|---:|---:|---|
+| PostgreSQL | 500 | 60 s | 500 | 68 ms | 0.0362 / 0.234 ms | held |
+| SQL Server | 500 | 60 s | 500 | 81 ms | 0.0303 / 0.0832 ms | held |
+| SQLite | 4 | 60 s | 4 | 48 ms | 0.0583 / 0.057 ms | held |
+
+Result: PostgreSQL held 500/s offered; SQL Server held 500/s offered; SQLite held 4/s offered.
+
+### A hundred persisted steps
+
+How many jobs per second that each commit a hundred durable steps does Acta run and durably complete with a flat backlog and p99 under 10 s?
+
+Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 10.0 s.
+
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
+|---|---:|---:|---:|---:|---:|---|
+| PostgreSQL | 50 | 60 s | 50 | 431 ms | 0.0338 / 0.0263 ms | held |
+| SQL Server | 50 | 60 s | 50 | 420 ms | 0.0299 / 0.0251 ms | held |
+| SQLite | 1 | 60 s | 1 | 242 ms | 0.121 / 0.292 ms | held |
+
+Result: PostgreSQL held 50/s offered; SQL Server held 50/s offered; SQLite held 1/s offered.
 
 ### Transient failure and retry
 
@@ -341,13 +272,13 @@ With one job in four failing twice before it succeeds, does the stream hold its 
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 10.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 1 | 5,001 | 2.1 s | 0.0359 / 0.0477 ms | held |
-| SQL Server | 2,500 | 1 | 2,503 | 2.2 s | 0.0728 / 0.428 ms | held |
-| SQLite | 160 | 1 | 160 | 2.3 s | 0.0343 / 0.0477 ms | held |
+| PostgreSQL | 5,000 | 60 s | 4,993 | 2.1 s | 0.888 / 10.8 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 2.1 s | 0.0805 / 0.19 ms | held |
+| SQLite | 400 | 60 s | 400 | 2.1 s | 0.0294 / 0.0321 ms | held |
 
-Highest rate held in every pass: PostgreSQL 5,000/s, every written rate, so the ceiling is above the ladder; SQL Server 2,500/s, every written rate, so the ceiling is above the ladder; SQLite 160/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 400/s offered.
 
 ### Fixed CPU work
 
@@ -355,13 +286,13 @@ Do jobs that each hash for a fixed number of rounds hold their offered rate with
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 4,000 | 1 | 4,003 | 66 ms | 0.0373 / 0.0416 ms | held |
-| SQL Server | 2,500 | 1 | 2,500 | 102 ms | 0.232 / 4.05 ms | held |
-| SQLite | 160 | 1 | 160 | 83 ms | 0.0326 / 0.0579 ms | held |
+| PostgreSQL | 4,000 | 60 s | 4,001 | 37 ms | 0.0981 / 0.0309 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 51 ms | 0.0826 / 0.287 ms | held |
+| SQLite | 400 | 60 s | 400 | 31 ms | 0.03 / 0.0311 ms | held |
 
-Highest rate held in every pass: PostgreSQL 4,000/s, every written rate, so the ceiling is above the ladder; SQL Server 2,500/s, every written rate, so the ceiling is above the ladder; SQLite 160/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 4,000/s offered; SQL Server held 2,500/s offered; SQLite held 400/s offered.
 
 ### Payloads of 256 B
 
@@ -369,13 +300,13 @@ Do jobs carrying a 256-byte payload hold their offered rate with p99 under 2 s?
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 4,000 | 1 | 4,003 | 107 ms | 0.0823 / 0.775 ms | held |
-| SQL Server | 2,500 | 1 | 2,500 | 85 ms | 0.0415 / 0.836 ms | held |
-| SQLite | 120 | 1 | 120 | 81 ms | 0.0359 / 0.0437 ms | held |
+| PostgreSQL | 4,000 | 60 s | 4,000 | 31 ms | 0.534 / 5.75 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 48 ms | 0.0331 / 0.0722 ms | held |
+| SQLite | 120 | 60 s | 120 | 23 ms | 0.0327 / 0.0346 ms | held |
 
-Highest rate held in every pass: PostgreSQL 4,000/s, every written rate, so the ceiling is above the ladder; SQL Server 2,500/s, every written rate, so the ceiling is above the ladder; SQLite 120/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 4,000/s offered; SQL Server held 2,500/s offered; SQLite held 120/s offered.
 
 ### Payloads of 4 KB
 
@@ -383,13 +314,13 @@ Do jobs carrying a 4 KB payload hold their offered rate with p99 under 2 s?
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 1 | 5,001 | 56 ms | 0.0444 / 0.0498 ms | held |
-| SQL Server | 2,500 | 1 | 2,501 | 93 ms | 0.462 / 12.6 ms | held |
-| SQLite | 120 | 1 | 120 | 85 ms | 0.0368 / 0.0524 ms | held |
+| PostgreSQL | 5,000 | 60 s | 5,000 | 181 ms | 5.37 / 0.0379 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 59 ms | 1.31 / 0.103 ms | held |
+| SQLite | 320 | 60 s | 320 | 27 ms | 0.0343 / 0.0365 ms | held |
 
-Highest rate held in every pass: PostgreSQL 5,000/s, every written rate, so the ceiling is above the ladder; SQL Server 2,500/s, every written rate, so the ceiling is above the ladder; SQLite 120/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 320/s offered.
 
 ### Payloads of 256 B, 4 KB and 64 KB mixed
 
@@ -397,13 +328,13 @@ Do jobs carrying payloads of three sizes in turn hold their offered rate with p9
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 2,500 | 1 | 2,499 | 77 ms | 0.0449 / 0.0569 ms | held |
-| SQL Server | 1,000 | 1 | 1,001 | 126 ms | 4.71 / 25.6 ms | held |
-| SQLite | 160 | 1 | 160 | 81 ms | 0.0327 / 0.0504 ms | held |
+| PostgreSQL | 2,500 | 60 s | 2,500 | 581 ms | 14.2 / 117 ms | held |
+| SQL Server | 1,000 | 60 s | 1,000 | 47 ms | 2.99 / 1.91 ms | held |
+| SQLite | 400 | 60 s | 400 | 88 ms | 0.0337 / 0.0365 ms | held |
 
-Highest rate held in every pass: PostgreSQL 2,500/s, every written rate, so the ceiling is above the ladder; SQL Server 1,000/s, every written rate, so the ceiling is above the ladder; SQLite 160/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 2,500/s offered; SQL Server held 1,000/s offered; SQLite held 400/s offered.
 
 ### Payloads of 64 KB
 
@@ -411,13 +342,13 @@ Do jobs carrying a 64 KB payload hold their offered rate with p99 under 2 s?
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000 | 1 | 1,002 | 93 ms | 0.0485 / 0.0639 ms | held |
-| SQL Server | 500 | 1 | 500 | 92 ms | 0.62 / 7.17 ms | held |
-| SQLite | 40 | 1 | 40 | 38 ms | 0.0438 / 0.0635 ms | held |
+| PostgreSQL | 1,000 | 60 s | 994 | 559 ms | 7.04 / 35.6 ms | held |
+| SQL Server | 500 | 60 s | 500 | 58 ms | 5.25 / 5.42 ms | held |
+| SQLite | 120 | 60 s | 120 | 98 ms | 0.0342 / 0.0387 ms | held |
 
-Highest rate held in every pass: PostgreSQL 1,000/s, every written rate, so the ceiling is above the ladder; SQL Server 500/s, every written rate, so the ceiling is above the ladder; SQLite 40/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 1,000/s offered; SQL Server held 500/s offered; SQLite held 120/s offered.
 
 ### A thousand lanes
 
@@ -425,13 +356,13 @@ Spread over a thousand ordered lanes, does the stream hold its rate with p99 und
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 4,000 | 1 | 4,003 | 58 ms | 0.0385 / 0.0407 ms | held |
-| SQL Server | 1,000 | 1 | 999 | 109 ms | 7.29 / 47 ms | held |
-| SQLite | 120 | 1 | 120 | 87 ms | 0.0376 / 0.0897 ms | held |
+| PostgreSQL | 4,000 | 60 s | 4,000 | 32 ms | 0.318 / 0.0308 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 54 ms | 7.21 / 0.189 ms | held |
+| SQLite | 120 | 60 s | 120 | 40 ms | 0.0331 / 0.0389 ms | held |
 
-Highest rate held in every pass: PostgreSQL 4,000/s, every written rate, so the ceiling is above the ladder; SQL Server 1,000/s, every written rate, so the ceiling is above the ladder; SQLite 120/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 4,000/s offered; SQL Server held 2,500/s offered; SQLite held 120/s offered.
 
 ### Operator queries during processing
 
@@ -439,13 +370,13 @@ While the stream runs, do the operator list queries answer quickly, and does the
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 1 | 4,997 | 55 ms | 0.0377 / 0.0383 ms | held |
-| SQL Server | 2,500 | 1 | 2,500 | 90 ms | 0.0959 / 1.2 ms | held |
-| SQLite | 120 | 1 | 120 | 90 ms | 0.037 / 0.0541 ms | held |
+| PostgreSQL | 5,000 | 60 s | 4,999 | 31 ms | 0.1 / 0.0315 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 47 ms | 0.066 / 0.237 ms | held |
+| SQLite | 320 | 60 s | 320 | 19 ms | 0.0344 / 0.0351 ms | held |
 
-Highest rate held in every pass: PostgreSQL 5,000/s, every written rate, so the ceiling is above the ladder; SQL Server 2,500/s, every written rate, so the ceiling is above the ladder; SQLite 120/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 320/s offered.
 
 ### Parked work alongside
 
@@ -453,13 +384,13 @@ With a large population of jobs parked on signals, does the stream hold its rate
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 1 | 4,999 | 135 ms | 0.0767 / 0.557 ms | held |
-| SQL Server | 500 | 1 | 499 | 108 ms | 0.225 / 0.888 ms | held |
-| SQLite | 160 | 1 | 160 | 80 ms | 0.0341 / 0.0464 ms | held |
+| PostgreSQL | 5,000 | 60 s | 5,000 | 42 ms | 0.304 / 2.31 ms | held |
+| SQL Server | 1,500 | 60 s | 1,500 | 44 ms | 0.0583 / 0.181 ms | held |
+| SQLite | 400 | 60 s | 400 | 30 ms | 0.034 / 0.0349 ms | held |
 
-Highest rate held in every pass: PostgreSQL 5,000/s, every written rate, so the ceiling is above the ladder; SQL Server 500/s, every written rate, so the ceiling is above the ladder; SQLite 160/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 5,000/s offered; SQL Server held 1,500/s offered; SQLite held 400/s offered.
 
 ### Future high-priority work alongside
 
@@ -467,13 +398,13 @@ With a large population of high-priority jobs due tomorrow, does the stream hold
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 1 | 5,001 | 56 ms | 0.602 / 6.08 ms | held |
-| SQL Server | 320 | 1 | 320 | 94 ms | 1.3 / 9.2 ms | held |
-| SQLite | 160 | 1 | 160 | 80 ms | 0.034 / 0.0758 ms | held |
+| PostgreSQL | 5,000 | 60 s | 4,999 | 31 ms | 0.43 / 3.3 ms | held |
+| SQL Server | 1,000 | 60 s | 1,000 | 35 ms | 0.806 / 0.0382 ms | held |
+| SQLite | 160 | 60 s | 160 | 29 ms | 0.0345 / 0.04 ms | held |
 
-Highest rate held in every pass: PostgreSQL 5,000/s, every written rate, so the ceiling is above the ladder; SQL Server 320/s, every written rate, so the ceiling is above the ladder; SQLite 160/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 5,000/s offered; SQL Server held 1,000/s offered; SQLite held 160/s offered.
 
 ### Ten children and a join
 
@@ -481,13 +412,27 @@ Do parents that fan out ten children and join them hold their offered rate with 
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 10.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 250 | 1 | 250 | 310 ms | 0.0333 / 0.0423 ms | held |
-| SQL Server | 200 | 1 | 200 | 346 ms | 0.109 / 0.842 ms | held |
-| SQLite | 8 | 1 | 8 | 223 ms | 0.0308 / 0.116 ms | held |
+| PostgreSQL | 250 | 60 s | 250 | 208 ms | 0.122 / 0.0298 ms | held |
+| SQL Server | 200 | 60 s | 200 | 261 ms | 0.227 / 1.18 ms | held |
+| SQLite | 24 | 60 s | 24.1 | 1.2 s | 0.0279 / 0.029 ms | held |
 
-Highest rate held in every pass: PostgreSQL 250/s, every written rate, so the ceiling is above the ladder; SQL Server 200/s, every written rate, so the ceiling is above the ladder; SQLite 8/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 250/s offered; SQL Server held 200/s offered; SQLite held 24/s offered.
+
+### Ten children and a join, two workers
+
+Do parents that fan out ten children and join them hold their offered rate with p99 under 10 s when two worker processes share the namespace?
+
+Setup: workers: 2; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling; p99 target: 10.0 s.
+
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
+|---|---:|---:|---:|---:|---:|---|
+| PostgreSQL | 250 | 60 s | 250 | 233 ms | 0.21 / 0.693 ms | held |
+| SQL Server | 200 | 60 s | 200 | 261 ms | 0.101 / 0.386 ms | held |
+| SQLite | | | | | | The scenario writes no rate for sqlite. |
+
+Result: PostgreSQL held 250/s offered; SQL Server held 200/s offered.
 
 ### Controlled I/O through an idempotent sink
 
@@ -495,13 +440,13 @@ Do jobs that each call an external idempotent sink for 5 ms hold their offered r
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 250 | 1 | 250 | 211 ms | 0.0217 / 0.048 ms | held |
-| SQL Server | 200 | 1 | 200 | 246 ms | 0.0231 / 0.0248 ms | held |
-| SQLite | 80 | 1 | 80.2 | 327 ms | 0.0345 / 0.05 ms | held |
+| PostgreSQL | 250 | 60 s | 250 | 38 ms | 0.0308 / 0.0341 ms | held |
+| SQL Server | 200 | 60 s | 200 | 55 ms | 0.0285 / 0.0384 ms | held |
+| SQLite | 80 | 60 s | 80 | 51 ms | 0.0352 / 0.0371 ms | held |
 
-Highest rate held in every pass: PostgreSQL 250/s, every written rate, so the ceiling is above the ladder; SQL Server 200/s, every written rate, so the ceiling is above the ladder; SQLite 80/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 250/s offered; SQL Server held 200/s offered; SQLite held 80/s offered.
 
 ### Short and long work mixed
 
@@ -509,13 +454,13 @@ Do no-op, CPU, sink, timer and fan-out jobs mixed in turn hold their offered rat
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 600 | 1 | 599 | 1.1 s | 0.0879 / 2.23 ms | held |
-| SQL Server | 500 | 1 | 500 | 1.1 s | 0.0577 / 0.343 ms | held |
-| SQLite | 80 | 1 | 80.3 | 1.1 s | 0.0244 / 0.0548 ms | held |
+| PostgreSQL | 600 | 60 s | 600 | 1.0 s | 0.091 / 0.638 ms | held |
+| SQL Server | 500 | 60 s | 500 | 1.1 s | 0.139 / 0.869 ms | held |
+| SQLite | 80 | 60 s | 80 | 1.1 s | 0.029 / 0.0308 ms | held |
 
-Highest rate held in every pass: PostgreSQL 600/s, every written rate, so the ceiling is above the ladder; SQL Server 500/s, every written rate, so the ceiling is above the ladder; SQLite 80/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 600/s offered; SQL Server held 500/s offered; SQLite held 80/s offered.
 
 ### Throughput, one executor
 
@@ -523,13 +468,13 @@ Does a worker with a single executor keep up with a modest stream, so the result
 
 Setup: workers: 1; namespaces: 1; executors per worker: 1; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 150 | 1 | 150 | 30 ms | 0.0218 / 0.0229 ms | held |
-| SQL Server | 150 | 1 | 150 | 62 ms | 0.0371 / 0.153 ms | held |
-| SQLite | 100 | 1 | 100 | 30 ms | 0.0324 / 0.0333 ms | held |
+| PostgreSQL | 150 | 60 s | 150 | 29 ms | 0.0231 / 0.0244 ms | held |
+| SQL Server | 150 | 60 s | 150 | 135 ms | 0.0254 / 0.0294 ms | held |
+| SQLite | 100 | 60 s | 100 | 28 ms | 0.0314 / 0.033 ms | held |
 
-Highest rate held in every pass: PostgreSQL 150/s, every written rate, so the ceiling is above the ladder; SQL Server 150/s, every written rate, so the ceiling is above the ladder; SQLite 100/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 150/s offered; SQL Server held 150/s offered; SQLite held 100/s offered.
 
 ### One hot lane
 
@@ -537,25 +482,13 @@ How fast does one ordered lane hand its jobs over, each waiting for the previous
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 60 | 1 | 60 | 24 ms | 0.0234 / 0.0241 ms | held |
-| PostgreSQL | 120 | 1 | 120 | 373 ms | 0.0237 / 0.0486 ms | held |
-| PostgreSQL | 180 | 1 | 100 | 19.8 s | 0.023 / 0.025 ms | missed: backlog grew 79.3 jobs/s, 1.8 allowed |
-| PostgreSQL | 220 | | | | | not run by rule |
-| PostgreSQL | 260 | | | | | not run by rule |
-| SQL Server | 100 | 1 | 100 | 32 ms | 0.156 / 3.62 ms | held |
-| SQL Server | 150 | 1 | 153 | 247 ms | 0.0227 / 0.038 ms | held |
-| SQL Server | 200 | 1 | 180 | 4.0 s | 0.0221 / 0.0232 ms | missed: backlog grew 11.4 jobs/s, 2 allowed |
-| SQL Server | 250 | | | | | not run by rule |
-| SQL Server | 300 | | | | | not run by rule |
-| SQLite | 80 | 1 | 80 | 31 ms | 0.0385 / 0.13 ms | held |
-| SQLite | 120 | 1 | 120 | 21 ms | 0.028 / 0.0595 ms | held |
-| SQLite | 160 | 1 | 160 | 21 ms | 0.0247 / 0.0386 ms | held |
-| SQLite | 200 | 1 | 200 | 19 ms | 0.0232 / 0.0331 ms | held |
-| SQLite | 240 | 1 | 221 | 3.0 s | 0.0231 / 0.0293 ms | missed: backlog grew 5.1 jobs/s, 2.4 allowed |
+| PostgreSQL | 60 | 60 s | 60 | 26 ms | 0.0296 / 0.0316 ms | held |
+| SQL Server | 100 | 60 s | 100 | 49 ms | 0.0261 / 0.0672 ms | held |
+| SQLite | 80 | 60 s | 80 | 27 ms | 0.032 / 0.036 ms | held |
 
-Highest rate held in every pass: PostgreSQL 120/s; SQL Server 150/s; SQLite 200/s.
+Result: PostgreSQL held 60/s offered; SQL Server held 100/s offered; SQLite held 80/s offered.
 
 ### One hot concurrency key
 
@@ -563,27 +496,27 @@ With every job sharing one concurrency key of limit one, does a stream of one a 
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 30.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1 | 1 | 1 | 44 ms | 0.634 / 4.82 ms | held |
-| SQL Server | 1 | 1 | 1 | 48 ms | 0.478 / 2.69 ms | held |
-| SQLite | 4 | 1 | 4 | 34 ms | 0.121 / 0.777 ms | held |
+| PostgreSQL | 1 | 60 s | 1 | 47 ms | 0.823 / 4.69 ms | held |
+| SQL Server | 1 | 60 s | 1 | 47 ms | 0.321 / 2.6 ms | held |
+| SQLite | 4 | 60 s | 4 | 27 ms | 0.0863 / 0.183 ms | held |
 
-Highest rate held in every pass: PostgreSQL 1/s, every written rate, so the ceiling is above the ladder; SQL Server 1/s, every written rate, so the ceiling is above the ladder; SQLite 4/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 1/s offered; SQL Server held 1/s offered; SQLite held 4/s offered.
 
-### Five-minute mixed soak
+### Fifteen-minute endurance, every durable write
 
-Does the mixed workload hold a steady rate for five minutes with p99 under 5 s and a flat backlog?
+Does a fifteen-minute workload that makes every durable write a handler can make keep a flat backlog, a bounded p99, and bounded database bloat and WAL/log growth?
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 700 | 1 | 700 | 1.2 s | 0.049 / 0.105 ms | held |
-| SQL Server | 350 | 1 | 350 | 1.1 s | 0.0759 / 0.464 ms | held |
-| SQLite | 56 | 1 | 56 | 1.1 s | 0.0295 / 0.0367 ms | held |
+| PostgreSQL | 700 | 900 s | 626 | 1.0 s | 0.0616 / 0.492 ms | held |
+| SQL Server | 350 | 900 s | 313 | 1.0 s | 0.116 / 0.566 ms | held |
+| SQLite | 56 | 900 s | 50.1 | 1.1 s | 0.0294 / 0.0311 ms | held |
 
-Highest rate held in every pass: PostgreSQL 700/s, every written rate, so the ceiling is above the ladder; SQL Server 350/s, every written rate, so the ceiling is above the ladder; SQLite 56/s, every written rate, so the ceiling is above the ladder.
+Result: PostgreSQL held 700/s offered; SQL Server held 350/s offered; SQLite held 56/s offered.
 
 ### Overload, then recovery
 
@@ -591,10 +524,14 @@ Offered more than it can run, does the backlog grow, and does it fall back once 
 
 Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; p99 target: 2.0 s.
 
-| Database | Offered/s | Pass | Completed/s | p99 | Disk write, mean / p95 | Result |
+| Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 13,000, then 2,500 | 1 | 7,750 | 8.6 s | 0.0441 / 0.0514 ms | pass: the backlog grew, then fell back |
-| SQL Server | 8,000, then 1,000 | 1 | 4,500 | 11.5 s | 0.182 / 0.268 ms | pass: the backlog grew, then fell back |
+| PostgreSQL | 20,000 | 60 s | 20,147 | 1.0 s | 2.56 / 0.194 ms | held |
+| PostgreSQL | 40,000 | 60 s | 23,810 | 44.7 s | 3.49 / 32.2 ms | missed: backlog grew 14,871 jobs/s, 400 allowed |
+| PostgreSQL | 71,431, then 2,381 | 60 s | 13,889 | 17.5 s | 0.944 / 0.0496 ms | pass: the backlog grew, then fell back in 19.5 s |
+| SQL Server | 10,000 | 60 s | 10,000 | 197 ms | 0.0506 / 0.139 ms | held |
+| SQL Server | 20,000 | 60 s | 12,590 | 38.6 s | 0.816 / 0.16 ms | missed: backlog grew 7,378 jobs/s, 200 allowed |
+| SQL Server | 37,770, then 1,259 | 60 s | 7,344 | 14.9 s | 0.0321 / 0.104 ms | pass: the backlog grew, then fell back in 16 s |
 | SQLite | | | | | | SQLite's one writer serves the enqueues and the worker alike, so an offer past what it absorbs queues in the caller, not in the database. |
 
 ## Correctness
@@ -622,7 +559,7 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 | Enqueue in a rolled-back transaction | pass | pass | pass |
 | Compatible step result change | pass | pass | pass |
 | Incompatible input type change | pass | pass | pass |
-| Schema upgrade from a supported release | skipped | skipped | skipped |
+| Schema upgrade from baseline | pass | pass | pass |
 | Cross-node failure and success stamps | skipped | skipped | skipped |
 
 ## Faults
@@ -631,7 +568,6 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 |---|---|---|---|
 | Crash after a checkpoint commits | pass | pass | pass |
 | Crash after an effect, before its checkpoint | pass | pass | pass |
-| Crash inside a step with a check | pass | pass | pass |
 | Crash inside an at-most-once step | pass | pass | pass |
 | Parent dies during fan-out | pass | pass | pass |
 | Last child against the join | pass | pass | pass |
@@ -665,32 +601,26 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 ## How this run was made
 
 - Command: `acta-verify release --db all`.
-- Commit `697889a3eb30948d72285dd80ed03c76fa60dd71`, measurement version 3, written standard `ed8d689656ee`.
-- Machine: Intel(R) Core(TM) i9-14900K, 24 cores, 32 logical processors, Microsoft Windows 10.0.26300, .NET 10.0.15.
-- Docker VM: 32 CPUs, 46.9 GB; measured containers capped at PostgreSQL 32031 MB.
-- PostgreSQL: peak 519 database connections; disk before measuring: quiet before 29 of 33 cells.
-- SQLite: peak 0 database connections; disk before measuring: quiet before 25 of 25 cells.
-- Wall time: performance on PostgreSQL 2 h 13 min, correctness on PostgreSQL 7 min, chaos on PostgreSQL 20 min, performance on SQLite 1 h 20 min, correctness on SQLite 9 min, chaos on SQLite 7 min; correctness runs on every database at once, chaos one database at a time.
-- Evidence: 24.1 MB of a 50 MB budget.
+- Commit `49440938dd498f022f60ae572633901ae6442c1d`, measurement version 4, written standard `62a4e3324006`.
+- Machine: Intel(R) Core(TM) i9-14900K, 24 cores, 32 logical processors, Microsoft Windows 10.0.26300, .NET 10.0.16.
+- Docker VM: 32 CPUs, 46.9 GB; measured containers capped at PostgreSQL 32031 MB, SQL Server 32031 MB.
+- PostgreSQL: peak 262 database connections.
+- SQL Server: peak 213 database connections.
+- SQLite: peak 0 database connections.
+- Wall time: performance on PostgreSQL 1 h 15 min, correctness on PostgreSQL 7 min, chaos on PostgreSQL 16 min, performance on SQL Server 1 h 19 min, correctness on SQL Server 12 min, chaos on SQL Server 31 min, performance on SQLite 53 min, correctness on SQLite 7 min, chaos on SQLite 7 min; correctness runs on every database at once, chaos one server at a time with SQLite beside them.
+- Evidence: 23.6 MB of a 50 MB budget.
 - A rate holds when every scheduled arrival reached an outcome and none was refused, the backlog trend stayed within 1% of the rate, p99 stayed within the target, at most 0.1% of arrivals were picked up late by the harness, and every job reconciled. These are the rc.6 criteria.
-- p99 runs from an arrival's scheduled instant to its job's durable completion, or to the enqueue call's answer in an enqueue-only scenario. A scenario that streams arrivals to one worker in one namespace runs that worker in the process that enqueues, as a single Acta host does: it shares that process's heap and thread pool and the enqueue calls' connection pool, and each enqueue wakes it at once. A worker process claims again while its claims return jobs; after an empty claim it waits up to its 1 s safety poll, or until Redis wakes it where the setup says so.
+- p99 runs from an arrival's scheduled instant to its job's durable completion, or to the enqueue call's answer in an enqueue-only scenario. A scenario that streams arrivals to one worker in one namespace runs that worker in the process that enqueues, as a single Acta host does: it shares that process's heap and thread pool and the enqueue calls' connection pool, and each enqueue wakes it at once. A worker process claims again while its claims return jobs; after an empty claim it waits up to its 1 s safety poll.
 
 | Disk, by phase and drive | Windows counters |
 |---|---|
-| before \| 0 c: | write 0.99 ms mean, 2.04 ms p95, 44 writes/s, 99% idle, 14 samples |
-| before \| 1 d: | write 2.28 ms mean, 7.29 ms p95, 9 writes/s, 99% idle, 14 samples |
-| chaos pg \| 0 c: | write 2.88 ms mean, 8.02 ms p95, 4 writes/s, 99% idle, 599 samples |
-| chaos pg \| 1 d: | write 0.06 ms mean, 0.07 ms p95, 819 writes/s, 52% idle, 599 samples |
-| chaos sqlite \| 0 c: | write 3.73 ms mean, 8.21 ms p95, 6 writes/s, 99% idle, 214 samples |
-| chaos sqlite \| 1 d: | write 0.38 ms mean, 2.42 ms p95, 1347 writes/s, 51% idle, 214 samples |
-| correctness \| 0 c: | write 3.36 ms mean, 8.11 ms p95, 10 writes/s, 99% idle, 359 samples |
-| correctness \| 1 d: | write 0.26 ms mean, 0.98 ms p95, 502 writes/s, 81% idle, 359 samples |
-| pg \| 0 c: | write 2.83 ms mean, 7.86 ms p95, 19 writes/s, 99% idle, 3976 samples |
-| pg \| 1 d: | write 1.12 ms mean, 6.25 ms p95, 687 writes/s, 69% idle, 3976 samples |
-| sqlite \| 0 c: | write 1.88 ms mean, 7.66 ms p95, 12 writes/s, 99% idle, 2391 samples |
-| sqlite \| 1 d: | write 0.75 ms mean, 5.95 ms p95, 779 writes/s, 73% idle, 2391 samples |
-| after \| 0 c: | write 2.02 ms mean, 7.75 ms p95, 8 writes/s, 99% idle, 15 samples |
-| after \| 1 d: | write 3.50 ms mean, 7.91 ms p95, 7 writes/s, 100% idle, 15 samples |
-
-- SQL Server's rerun: `20261206T070534957Z-696a484f6b254067bd7acaaa9de19bbc`.
-
+| chaos \| 0 c: | write 2.49 ms mean, 7.59 ms p95, 10 writes/s, 99% idle, 1436 samples |
+| chaos \| 1 d: | write 0.18 ms mean, 0.62 ms p95, 1151 writes/s, 48% idle, 1436 samples |
+| correctness \| 0 c: | write 2.77 ms mean, 7.62 ms p95, 9 writes/s, 99% idle, 367 samples |
+| correctness \| 1 d: | write 0.42 ms mean, 2.20 ms p95, 409 writes/s, 86% idle, 367 samples |
+| mssql \| 0 c: | write 2.88 ms mean, 7.65 ms p95, 6 writes/s, 99% idle, 2365 samples |
+| mssql \| 1 d: | write 0.82 ms mean, 1.68 ms p95, 1800 writes/s, 36% idle, 2365 samples |
+| pg \| 0 c: | write 2.85 ms mean, 7.71 ms p95, 9 writes/s, 99% idle, 2248 samples |
+| pg \| 1 d: | write 1.82 ms mean, 4.87 ms p95, 972 writes/s, 37% idle, 2248 samples |
+| sqlite \| 0 c: | write 4.07 ms mean, 8.32 ms p95, 4 writes/s, 99% idle, 1605 samples |
+| sqlite \| 1 d: | write 0.04 ms mean, 0.06 ms p95, 919 writes/s, 60% idle, 1605 samples |

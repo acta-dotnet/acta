@@ -5,7 +5,7 @@
 > SQL Server, or SQLite database. There is no broker and no separate server to run.
 
 Describes Acta 1.0.0-rc.17: the packages Acta.Sqlite, Acta.Postgres, Acta.SqlServer, Acta.Dashboard, and
-Acta.AspNetCore at that version. Verified 2026-12-11. When this file and an installed package disagree, the
+Acta.AspNetCore at that version. Verified 2026-12-17. When this file and an installed package disagree, the
 package wins: the compiler and `<app> jobs help` outrank this file. In an existing app, read its resolved Acta
 version first and follow the docs at that tag, github.com/acta-dotnet/acta/tree/v<version>; do not upgrade
 the app to match an example. An upgrade made on purpose applies the "What a consumer must change" items of every
