@@ -678,6 +678,7 @@
   - A restart rejected for a stale version leaves the parent's latch on the child as it was
   - A restart rejected because an unfinished ancestor sits in the child's lane leaves the parent's latch on the child as it was
   - On PostgreSQL a restart waits for a transaction that holds its parent's latch on it, then puts the latch that transaction set back to pending
+  - On PostgreSQL a raise of a child's first latch waits for a transaction that holds the child's row, and writes nothing once that restarted the child
 
 ### A finished child is kept until its parent's own retention is due
 - **Contract:** Retention keeps a finished child until its parent has finished and the parent's own retention is due.
@@ -722,7 +723,7 @@
   - A child landing terminal on an expired latch writes no checkpoint, releases no parent, and says so
   - A timed-out child lands Cancelled budget-neutrally with its retention stamped
   - An unbounded wait replayed over an expired child latch resumes with the timed-out outcome
-  - A bounded wait on a job that is not this job's child times out without cancelling it
+  - A wait on a job that is not this job's child fails the job at once and leaves that job alone
   - An unbounded child wait still suspends with no due instant and stays unclaimable
 
 ## Children

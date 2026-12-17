@@ -1,5 +1,6 @@
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using TestJobs;
 using Xunit;
 
@@ -381,6 +382,41 @@ public sealed class ChildRestartSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(child, ct));
         Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
         Assert.Equal(42, (await Jobs.GetResultAsync<ChildEchoResult>(parent, ct)).Doubled);
+    }
+
+    [Fact(
+        DisplayName = "On PostgreSQL a raise of a child's first latch waits for a transaction that holds the child's row, and writes nothing once that restarted the child"
+    )]
+    public async Task A_raise_of_a_first_latch_waits_for_a_restart_of_the_child()
+    {
+        // SQL Server queues the two on the latch's checkpoint lock, and SQLite runs one writer at a time.
+        Assert.SkipUnless(Db.Provider == DbProvider.Postgres, "Only PostgreSQL orders a restart and a raise on the child's row.");
+        var ct = TestContext.Current.CancellationToken;
+        // The parent never waited on the child, so there is no latch row for a restart and a raise to meet on.
+        var parent = await Jobs.EnqueueAsync(LaneStepRequest("", "parent"), ct);
+        var child = await Jobs.EnqueueAsync(LaneStepRequest("", "child") with { ParentJobId = parent.JobId }, ct);
+        await JobStateStaging.SetStatusAsync(Db, child.JobId, JobStatus.Cancelled, ct);
+
+        // A restart under way: it holds the child's row and has made the child ready again.
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var restart = await RowLockGate.HoldAsync(Db, connection, "jobs_state", "job_id", child.JobId, ct);
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.Transaction = restart;
+            cmd.CommandText =
+                $"UPDATE {Db.Qualify("jobs_state")} SET job_status_code = 10 /* JobStatus.Ready */, next_run_at_utc = now() "
+                + "WHERE job_id = @p_job";
+            AddParameter(cmd, "@p_job", child.JobId);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
+        }
+
+        var signals = Services.GetRequiredService<SignalsOperations>();
+        var raise = RaiseChildLatch.Run(signals, child.JobRef.Value, parent.JobId, JobStatus.Cancelled, ct);
+        await LockWaitProbe.WaitAsync(Db, "raise_job_signal", LockWait.Row, raise, restart, ct);
+        await restart.CommitAsync(ct);
+
+        Assert.False(await raise);
+        Assert.Empty(await ReadSignalsAsync(parent.JobId, ct));
     }
 
     private Task<JobHandle> StartTryWaitParentAsync(CancellationToken ct) =>

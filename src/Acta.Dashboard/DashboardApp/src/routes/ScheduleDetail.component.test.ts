@@ -118,4 +118,48 @@ describe('ScheduleDetail', () => {
     await fireEvent.click(screen.getByText('Actions'));
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   });
+
+  const stubPaused = (origin: 'declared' | 'dynamic') =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(input as string | URL);
+        if (url.pathname.endsWith('/capabilities')) {
+          return json({
+            controlsEnabled: true,
+            engineVersion: 'v',
+            provider: 'sqlite',
+            confirmationHeader: 'X-Acta-Control',
+            permissions: ['acta.read', 'acta.control']
+          });
+        }
+        if (url.pathname.endsWith('/events')) {
+          return json({ items: [], nextCursor: null, hasMore: false, pageSize: 100, totalCount: null });
+        }
+        return json({ ...detailBody(origin), status: 'paused' });
+      })
+    );
+
+  it('offers a paused declared schedule Resume alone', async () => {
+    location.hash = '#/schedules/billing/send-digest/nightly';
+    stubPaused('declared');
+
+    render(ScheduleDetailHarness, { props: { jobNamespace: 'billing', jobName: 'send-digest', scheduleName: 'nightly' } });
+
+    await screen.findByRole('button', { name: 'Resume' });
+    expect(screen.queryByRole('button', { name: 'Trigger now' })).toBeNull();
+    expect(screen.queryByText('Actions')).toBeNull();
+  });
+
+  it('offers a paused dynamic schedule Resume and Remove, and no trigger', async () => {
+    location.hash = '#/schedules/billing/send-digest/acme-daily';
+    stubPaused('dynamic');
+
+    render(ScheduleDetailHarness, { props: { jobNamespace: 'billing', jobName: 'send-digest', scheduleName: 'acme-daily' } });
+
+    await screen.findByRole('button', { name: 'Resume' });
+    await fireEvent.click(screen.getByText('Actions'));
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Trigger now' })).toBeNull();
+  });
 });

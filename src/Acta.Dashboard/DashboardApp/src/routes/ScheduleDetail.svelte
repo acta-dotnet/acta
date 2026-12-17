@@ -20,7 +20,7 @@
   import { eventFacts } from '../lib/eventFacts.ts';
   import { routes } from '../routes.ts';
   import { displayFormatter } from '../format.ts';
-  import { SCHEDULE_LAG_ENVELOPE_SECONDS } from '../components/scheduleControlState.ts';
+  import { SCHEDULE_LAG_ENVELOPE_SECONDS, scheduleControlState } from '../components/scheduleControlState.ts';
 
   let {
     jobNamespace,
@@ -40,6 +40,13 @@
 
   const capabilities = createQuery(() => capabilitiesQuery());
   let canControlNow = $derived(can(capabilities.data, Permission.control));
+  // The actions beside the focus panel's own: pausing a live schedule, removing a dynamic one. A paused declared
+  // schedule has none, so its panel is not drawn.
+  let hasMoreActions = $derived.by(() => {
+    if (!schedule || schedule.status === 'orphaned') return false;
+    const state = scheduleControlState(schedule.status, schedule.origin);
+    return state.canPause || state.canRemove;
+  });
   // The status panel calls an evaluation overdue past the Overview's envelope, so a normal fire delay never reads as a problem.
   // It is measured at the read the page shows, which does not poll: against the clock, a page left open would turn every
   // healthy schedule overdue.
@@ -102,9 +109,9 @@
 
 <Page title={schedule?.scheduleName ?? 'Schedule'}>
   {#snippet actions()}<PageFreshness dataUpdatedAt={detail.dataUpdatedAt} isFetching={detail.isFetching} isError={!!detail.error} onRefresh={() => detail.refetch()} />
-    {#if schedule && canControlNow}{@const currentSchedule = schedule}
+    {#if schedule && canControlNow && hasMoreActions}{@const currentSchedule = schedule}
       <DetailActions>
-        <section class="detail-panel"><h2>Schedule actions</h2><p class="detail-help">Trigger now fires once without moving the recurring cursor. Pausing holds future fires until the schedule resumes.{#if currentSchedule.origin === 'dynamic'} Removing permanently deletes this dynamic schedule.{/if}</p>
+        <section class="detail-panel"><h2>Schedule actions</h2><p class="detail-help">{#if currentSchedule.status === 'paused'}A paused schedule takes no trigger until it resumes.{:else}Trigger now fires once without moving the recurring cursor. Pausing holds future fires until the schedule resumes.{/if}{#if currentSchedule.origin === 'dynamic'} Removing permanently deletes this dynamic schedule.{/if}</p>
           <ScheduleControls
             mode="secondary"
             jobNamespace={currentSchedule.jobNamespace}

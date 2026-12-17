@@ -583,7 +583,7 @@ In production a deploy step applies Acta's migrations, never application startup
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261217133308_init to schema acta
+applied M20261217134847_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1035,7 +1035,7 @@ included, is one durable system.
 
 ## Alerting
 
-`sys.alerts` runs every minute in each worker namespace. It turns failure events into alert rows, then delivers due alerts to channels, so an alert appears up to about two minutes after the failure. Falling behind during a burst is lag, not loss.
+`sys.alerts` runs every minute in each worker namespace. It turns failure events into alert rows, then delivers due alerts to channels, so an alert appears up to about two minutes after the failure. A pass turns events into alerts for at most 30 seconds, so in a burst the projector takes at most half of one connection, and each pass sends one bounded batch. Falling behind during a burst is lag, not loss, and `acta.alerts.lag` shows it.
 
 ### Profiles
 

@@ -733,6 +733,8 @@ Minimum guaranteed surface categories:
 
 A child is started from its input, `ctx.CallChildAsync("ship", order)`, which finds the job by the input's type, or from the manifest's generated call, `ctx.CallChildAsync("ship", ShippingJobs.Ship(order))`, which names the job and, for a job with a result, answers `JobOutcome<TResult>` with no type argument. `EnqueueChildAsync` takes both forms too. Use the call when two jobs share an input type: it names the job and its namespace.
 
+`WaitChildAsync` and `WaitChildrenAsync` wait on this job's own children. A job enqueued any other way, `jobs.EnqueueAsync` from the handler among them, is not a child, and a wait on it fails the job at once: only a child tells its parent that it finished.
+
 ### Child-job groups: Map and WaitChildren
 
 | Convenience | Shape |

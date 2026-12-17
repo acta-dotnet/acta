@@ -11,6 +11,12 @@ namespace Acta;
 /// </summary>
 public readonly record struct Backoff
 {
+    /// <summary>
+    /// The largest multiplier the factory, the DSL and the generator's BackoffExpressionValidator take: a curve that
+    /// steep is its first delay, a step, and then its cap. A release may raise it and never lowers it.
+    /// </summary>
+    internal const double MaxMultiplier = 1000;
+
     private Backoff(TimeSpan initialDelay, TimeSpan maxDelay, double multiplier, double jitter)
     {
         InitialDelay = initialDelay;
@@ -64,8 +70,8 @@ public readonly record struct Backoff
         {
             throw new ArgumentOutOfRangeException(nameof(max), max, "Max delay must not be less than the initial delay.");
         }
-        return !double.IsFinite(multiplier) || multiplier < 1.0
-            ? throw new ArgumentOutOfRangeException(nameof(multiplier), multiplier, "Multiplier must be a finite number of at least 1.0.")
+        return !double.IsFinite(multiplier) || multiplier is < 1.0 or > MaxMultiplier
+            ? throw new ArgumentOutOfRangeException(nameof(multiplier), multiplier, "Multiplier must be between 1.0 and 1000.")
             : new Backoff(initial, max, multiplier, jitter: 0.1);
     }
 
@@ -175,17 +181,13 @@ public readonly record struct Backoff
         return text;
     }
 
-    /// <summary>
-    /// The upper bound mirrors the generator's BackoffExpressionValidator so a multiplier accepted
-    /// here (e.g. through a definition override) is never rejected in a [Job] declaration.
-    /// </summary>
     private static double ParsePositiveNumber(string text, string name)
     {
         return
             !double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
             || !double.IsFinite(number)
-            || number is < 1.0 or > 99999.9999
-            ? throw new FormatException($"{name} must be between 1.0 and 99999.9999.")
+            || number is < 1.0 or > MaxMultiplier
+            ? throw new FormatException($"{name} must be between 1.0 and 1000.")
             : number;
     }
 

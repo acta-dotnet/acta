@@ -291,6 +291,24 @@ public sealed class ControlEndpointTests
         Assert.Equal("because", Assert.Single(fakes.Jobs.ControlCalls).Reason);
     }
 
+    [Fact]
+    public async Task A_json_body_in_a_charset_the_server_cannot_read_is_a_415()
+    {
+        var fakes = new FakeOperations();
+        var (app, client) = await StartWithControlsAsync(fakes);
+        await using var _ = app;
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/acta/api/v1/jobs/{Found}/pause")
+        {
+            Content = new StringContent("""{"reasonMessage":"because"}"""),
+        };
+        request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json; charset=bogus");
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Empty(fakes.Jobs.ControlCalls);
+    }
+
     // A browser attaches Basic and Negotiate credentials by itself, never a bearer token, so only Bearer confirms.
     [Theory]
     [InlineData("Bearer", HttpStatusCode.OK)]

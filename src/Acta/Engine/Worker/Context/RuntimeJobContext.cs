@@ -341,11 +341,11 @@ internal sealed partial class RuntimeJobContext(
     /// </summary>
     private protected override async Task CancelTimedOutChildCoreAsync(EnqueueJobResponse child, CancellationToken ct)
     {
-        // Parentage is a safety rail, not an optimization. A wait on an id that is not this job's child
-        // can only ever expire, because nothing will raise a latch nobody writes, so a handler bug or a
-        // stale id reaches this method by construction, not by chance. Without the check it would cancel
-        // an unrelated job, in another namespace or tenant, irreversibly and silently. The child's own row is read by
-        // key, so a sibling another transaction is still enqueuing never holds the check up.
+        // Parentage is a safety rail, not an optimization. A wait refuses a job that is not this job's child before it
+        // stores anything, but an id whose row was not there to read passes that check, and its wait can only ever
+        // expire, because nothing will raise a latch nobody writes. Without the check here it would cancel whatever
+        // job holds that id by now, in another namespace or tenant, irreversibly and silently. The child's own row is
+        // read by key, so a sibling another transaction is still enqueuing never holds the check up.
         var stored = await jobOperations.GetAsync(JobLookup.ById(child.JobId), ct);
         if (stored?.ParentJobId != JobId)
         {
@@ -366,9 +366,32 @@ internal sealed partial class RuntimeJobContext(
         await FencedAsync(() => jobOperations.CancelTreeAsync(child.JobId, input, Fence, ct));
     }
 
-    /// <summary>The id lookup checks the ref's ledger and passes the id through without a read.</summary>
-    private protected override Task CheckChildLedgerCoreAsync(EnqueueJobResponse child, CancellationToken ct) =>
-        child.JobRef.Ledger is null ? Task.CompletedTask : jobOperations.GetIdAsync(child, ct);
+    /// <summary>
+    /// Only a child raises the latch its parent waits on, so a wait on any other job could do nothing but expire, and
+    /// with no bound would park this job for good. A child this attempt enqueued or found by name is this job's by
+    /// construction and costs no read; any other handle is read once. A row that is gone passes: a child's latch
+    /// outlives the child, and a replay still reads it.
+    /// </summary>
+    private protected override async Task CheckChildCoreAsync(EnqueueJobResponse child, CancellationToken ct)
+    {
+        if (child.JobRef.Ledger is not null)
+        {
+            // The id lookup checks the ref's ledger and passes the id through without a read.
+            await jobOperations.GetIdAsync(child, ct);
+        }
+
+        if (
+            _childNames?.ContainsKey(RaiseChildLatch.Name(child.JobRef.Value)) != true
+            && await jobOperations.GetAsync(JobLookup.ById(child.JobId), ct) is { } stored
+            && stored.ParentJobId != JobId
+        )
+        {
+            throw new NotSupportedException(
+                $"Job {stored.JobRef} is not a child of this job, and only a child tells its parent that it finished. "
+                    + "Enqueue it with EnqueueChildAsync to wait on it."
+            );
+        }
+    }
 
     private protected override T? DeserializeSignalPayload<T>(byte valueFormatId, byte[] value)
         where T : default

@@ -82,7 +82,7 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
     {
         var ct = TestContext.Current.CancellationToken;
         var parent = await EnqueueOnLedgerAsync("eu", ct);
-        var child = await EnqueueOnLedgerAsync("eu", ct);
+        var child = await EnqueueOnLedgerAsync("eu", ct, parent.JobId);
         var foreign = new EnqueueJobResponse(child.JobId, new JobRef(child.JobRef.Value, "zz"), EnqueueJobAction.Inserted);
         var ctx = new RuntimeJobContext(
             ClaimTestOps.Claimed(
@@ -148,7 +148,7 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
 
     // Deploys the add-numbers job into a namespace of its own, the ledger named as given, and enqueues one run of it, due
     // in an hour so nothing claims it.
-    private async Task<EnqueueJobResponse> EnqueueOnLedgerAsync(string? ledgerName, CancellationToken ct)
+    private async Task<EnqueueJobResponse> EnqueueOnLedgerAsync(string? ledgerName, CancellationToken ct, long? parentJobId = null)
     {
         var ns = Unique("ns");
         if (await Db.From<NamespaceEntity>().Where(n => n.NamespaceName == ns).SingleOrDefaultAsync(ct) is null)
@@ -163,7 +163,8 @@ public sealed class LedgerAddressSpec : LedgerSpecBase
                     ns,
                     DurableNamesFirstManifest.Job,
                     JobPayload.Json(new TestJobs.AddNumbers(1, 2)),
-                    DelaySeconds: 3600
+                    DelaySeconds: 3600,
+                    ParentJobId: parentJobId
                 ),
                 ct
             );

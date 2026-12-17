@@ -32,7 +32,36 @@ DECLARE
     v_execution_number BIGINT;
     v_event_recording SMALLINT;
     v_details BYTEA;
+    v_child_status SMALLINT;
+    v_locked_count BIGINT;
 BEGIN
+
+    -- A child's latch is raised under the child's row and its parent's, in job id order as a landing child takes them
+    -- (docs/sql-internals.md, "Locks on several rows"): a restart of the child waits for this raise and takes its outcome
+    -- back, or commits first and is read in the next statement. A purged child has no row.
+    IF p_child_job_ref IS NOT NULL THEN
+        SELECT count(*) INTO v_locked_count
+        FROM unnest(ARRAY(
+            SELECT x.job_id
+            FROM (
+                SELECT p_job_id AS job_id
+                UNION
+                SELECT cj.job_id FROM {{schema}}.jobs cj WHERE cj.job_ref = p_child_job_ref
+            ) x
+            ORDER BY x.job_id
+        )) AS k (job_id)
+        CROSS JOIN LATERAL (
+            SELECT 1
+            FROM {{schema}}.jobs_state r
+            WHERE r.job_id = k.job_id
+            FOR UPDATE OF r
+        ) locked_rows;
+
+        SELECT c.job_status_code INTO v_child_status
+        FROM {{schema}}.jobs cj
+        INNER JOIN {{schema}}.jobs_state c ON c.job_id = cj.job_id
+        WHERE cj.job_ref = p_child_job_ref;
+    END IF;
 
     -- The job's row comes before its checkpoint in every path (docs/sql-internals.md, "Step, checkpoint and rate locks").
     SELECT
@@ -89,12 +118,8 @@ BEGIN
     FOR UPDATE;
 
     -- A child latch for an outcome the child no longer holds writes nothing: the child was restarted since, and its
-    -- next landing raises the latch itself. A purged child has no row, and its latch is raised.
-    IF p_child_job_ref IS NOT NULL AND EXISTS (
-        SELECT 1
-        FROM {{schema}}.jobs cj
-        INNER JOIN {{schema}}.jobs_state c ON c.job_id = cj.job_id
-        WHERE cj.job_ref = p_child_job_ref AND c.job_status_code <> p_child_status) THEN
+    -- next landing raises the latch itself. A purged child read no status, and its latch is raised.
+    IF v_child_status <> p_child_status THEN
         RETURN QUERY SELECT 3 /* ControlAction.Rejected */::SMALLINT, v_from_status;
         RETURN;
     END IF;

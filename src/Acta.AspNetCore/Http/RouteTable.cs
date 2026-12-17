@@ -676,6 +676,9 @@ internal static class RawPayload
         }
 
         http.Response.Headers[FormatHeader] = stored.Format.Id.ToString(CultureInfo.InvariantCulture);
+
+        // The bytes are the application's own, markup among them: no browser is to guess a type for them.
+        http.Response.Headers.XContentTypeOptions = "nosniff";
         return Results.Bytes(stored.Data, BinaryContentType);
     }
 

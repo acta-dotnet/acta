@@ -309,8 +309,10 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
         Assert.Equal(1, await CountEventsAsync(child, EventCode.JobCancelled, ct));
     }
 
-    [Fact(DisplayName = "A bounded wait on a job that is not this job's child times out without cancelling it")]
-    public async Task Wait_on_a_foreign_job_times_out_and_cancels_nothing()
+    [Theory(DisplayName = "A wait on a job that is not this job's child fails the job at once and leaves that job alone")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Wait_on_a_foreign_job_fails_the_job_at_once(bool bounded)
     {
         var ct = TestContext.Current.CancellationToken;
         var foreign = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal", JobPayload.None), ct);
@@ -320,37 +322,26 @@ public sealed class ChildTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, J
             new EnqueueJobRequest(
                 TestNamespace,
                 "job-parent-try-wait-foreign-job",
-                JobPayload.Json(new TryWaitForeignStart(foreign.JobId, foreign.JobRef))
+                JobPayload.Json(new TryWaitForeignStart(foreign.JobId, foreign.JobRef, bounded))
             ),
             ct
         );
-        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
 
-        // Nothing raises a latch for a job that was never started here, so this wait can do nothing but
-        // expire. That makes a caller bug reach the cancel path by construction, which is why the
-        // parentage guard exists rather than trusting the id.
-        await ExpireChildWaitAsync(Db, parent.JobId, foreign.JobId, ct);
-        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(parent, ct));
+        // Only a child raises the latch its parent waits on, so this wait could do nothing but expire, or with no bound
+        // park the job for good. Not retried, with attempts left: a retry would wait on the same job.
+        Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(parent, ct));
 
-        var report = await Jobs.GetResultAsync<ChildWaitReport>(parent, ct);
-        Assert.True(report.TimedOut);
-        Assert.Equal(foreign.JobId, report.ChildJobId);
-        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(parent.JobId, ct)).Status);
-        // A job the parent did not start has no name the parent gave it, so the timeline names it by its ref.
-        Assert.Equal(
-            $"Child {foreign.JobRef} pending.",
-            (await ReadLatestEventAsync(parent.JobId, EventCode.JobSuspended, ct)).EventMessage
-        );
-        Assert.Equal(
-            $"The wait for child {foreign.JobRef} expired.",
-            (await ReadSingleEventAsync(parent.JobId, EventCode.JobWaitExpired, ct)).EventMessage
-        );
+        var job = await ReadJobAsync(parent.JobId, ct);
+        Assert.Equal((JobStatus.Failed, 1L), (job.Status, job.ExecutionNumber));
+        var failed = await ReadLatestEventAsync(parent.JobId, EventCode.JobFailed, ct);
+        Assert.Equal(EventReason.NonRetryableException, EventDetail(failed, "reason"));
+        Assert.Contains($"Job {foreign.JobRef} is not a child of this job", failed.EventMessage, StringComparison.Ordinal);
+        // Refused before the wait stored anything.
+        Assert.Empty(await ReadSignalsAsync(parent.JobId, ct));
 
         var untouched = await ReadJobAsync(foreign.JobId, ct);
         Assert.Equal(JobStatus.Suspended, untouched.Status);
-        Assert.Null(untouched.RetentionUntilUtc);
         Assert.Equal(0, await CountEventsAsync(foreign.JobId, EventCode.JobCancelled, ct));
-        Assert.Equal(0, await CountReasonAsync(foreign.JobId, EventReason.WaitTimedOut, ct));
     }
 
     [Fact(DisplayName = "An unbounded child wait still suspends with no due instant and stays unclaimable")]

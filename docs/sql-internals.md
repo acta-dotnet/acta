@@ -375,7 +375,8 @@ again for a skipped row a few times within the beat, each ask skipping like the 
 skipped with `ExtendJobLease`, one statement for one row that waits for it. A waiting statement takes its turn behind
 the transactions that hold the row, which a skipping one never does. It holds nothing while it waits, so it cannot
 deadlock, and the waits of one beat end together after a quarter of the heartbeat interval, so a row held that long
-does not hold the heartbeat: it stays unrenewed and the next beat asks again.
+does not hold the heartbeat: it stays unrenewed and the next beat asks again. A wait the database ends first, by a lock,
+statement or command timeout of its own, leaves the row the same way, and the beat keeps every other renewal.
 
 An update or a delete that skips held rows names `UPDLOCK` beside `READPAST`, so its read takes each row's lock or
 passes the row. Under optimized locking, which Azure SQL Database always runs and SQL Server 2025 offers, `READPAST`
@@ -457,7 +458,11 @@ waiting for that checkpoint row rather than passing it.
 
 A restart of a child then puts its parent's latch for it back to pending, and leaves the latch's deadline as it
 was. It waits for the latch row whatever its state, so a raise in flight lands first and the restart resets what
-it wrote.
+it wrote. A parent that has not waited on the child yet has no latch row for the two to meet on. So on PostgreSQL a
+raise of a child's latch locks the child's `jobs_state` row with the parent's, the two in job id order as a landing
+child takes them ("Locks on several rows"), and reads the child's status in the next statement. A restart takes the
+child's row first: it waits for the raise and resets what the raise wrote, or commits first, and the raise reads the
+child restarted and writes nothing.
 
 ### Outbox lock
 

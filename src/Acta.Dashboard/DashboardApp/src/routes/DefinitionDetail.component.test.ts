@@ -360,4 +360,31 @@ describe('DefinitionDetail overrides', () => {
     expect(put!.init?.method).toBe('PUT');
     expect(JSON.parse(String(put!.init?.body)).overrides).toStrictEqual(overrides);
   });
+
+  // parseInt read "86,400" as 86 and "30d" as 30, and the save reported them applied.
+  it.each(['86,400', '30d', '1o', 'ten', '-5', '1.5'])('refuses "%s" in a number field and sends nothing', async (typed) => {
+    const calls: URL[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(input as string | URL);
+        calls.push(url);
+        if (url.pathname.endsWith('/capabilities')) return adminCapabilities();
+        const panel = panelResponse(url);
+        if (panel) return panel;
+        if (url.pathname.endsWith('/events')) return pagedResponse([]);
+        return new Response(JSON.stringify(definition), { status: 200 });
+      })
+    );
+    render(DefinitionDetailHarness, { jobNamespace, jobName });
+
+    await screen.findByText('Save overrides');
+    const inputs = screen.getAllByPlaceholderText('inherit') as HTMLInputElement[];
+    // FIELDS order: the ninth field is Retention (s).
+    await fireEvent.input(inputs[8], { target: { value: typed } });
+    await fireEvent.click(screen.getByText('Save overrides'));
+
+    await screen.findByText('Retention (s) takes a whole number, or leave it blank to inherit.');
+    expect(calls.some((url) => url.pathname.endsWith('/overrides'))).toBe(false);
+  });
 });

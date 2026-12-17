@@ -137,6 +137,18 @@ internal static class ControlEndpointValidation
         {
             return (null, InvalidBody(ex, typeInfo));
         }
+        catch (InvalidOperationException)
+        {
+            // The content type names a charset this server has no encoding for; the JSON media type alone passed above.
+            return (
+                null,
+                Problem(
+                    StatusCodes.Status415UnsupportedMediaType,
+                    "Unsupported content type.",
+                    "The request body's charset is not one this server reads; send UTF-8."
+                )
+            );
+        }
 
         return body is null && required
             ? (null, Problem(StatusCodes.Status400BadRequest, "Missing request body.", "A control request requires a JSON body."))

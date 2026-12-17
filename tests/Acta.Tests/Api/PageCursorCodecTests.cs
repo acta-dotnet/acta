@@ -91,6 +91,17 @@ public sealed class PageCursorCodecTests
     }
 
     [Fact]
+    public void Rejects_text_that_is_half_a_surrogate_pair()
+    {
+        // Valid JSON, whose escaped text no string can hold: reading it throws, and a forged cursor must not be a fault.
+        var cursor = Convert.ToBase64String("""{"v":1,"op":"\ud800"}"""u8).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        Assert.Throws<InvalidPageCursorException>(() =>
+            PageCursorCodec.Decode(cursor, Op, Order, FilterHash, [CursorKeyKind.Utc, CursorKeyKind.Long])
+        );
+    }
+
+    [Fact]
     public void Rejects_unsupported_version()
     {
         var json = """{"v":2,"op":"ListJobs","o":"created_at_utc desc, id desc","f":"abc123","k":["2026-06-12T06:30:00.0000000Z",1]}""";

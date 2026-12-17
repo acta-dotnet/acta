@@ -225,7 +225,7 @@ internal static class BackoffExpressionValidator
                     return false;
                 }
                 seenMultiplier = true;
-                valid = TryNumber(part.Substring(1), out var multiplier) && multiplier >= 1.0 && multiplier <= 99999.9999;
+                valid = TryNumber(part.Substring(1), out var multiplier) && multiplier >= 1.0 && multiplier <= 1000.0;
             }
             else if (part.StartsWith("~", StringComparison.Ordinal))
             {

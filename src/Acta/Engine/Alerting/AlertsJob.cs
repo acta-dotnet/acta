@@ -40,14 +40,13 @@ internal sealed class AlertsJob(
     private const int GenerateBatchSize = 256;
 
     /// <summary>
-    /// The generate drain's two bounds. 40 batches of 256 is 10,240 events in one invocation: a burst clears in a tick
-    /// instead of the ~40 minutes one batch per minute took, while the pass still has a ceiling. The 30s budget is
-    /// soft and checked between batches, so the batch in flight always finishes and checkpoints; it makes a long pass
-    /// yield well inside the 300s execution timeout sys.alerts inherits as the backstop. Delivery is not drained this
-    /// way and stays at DeliverBatchSize per invocation: 10,000 webhooks in one tick would turn protecting the
-    /// database into an outage on the operator's own channel.
+    /// The generate drain's one bound is time: a pass a minute projects for 30s, so a burst of failing jobs gets half
+    /// of one connection and no more, and a fast database projects more in it than a slow one. The budget is soft and
+    /// checked between batches, so the batch in flight always finishes and checkpoints; it makes a long pass yield
+    /// well inside the 300s execution timeout sys.alerts inherits as the backstop. Delivery is not drained this way
+    /// and stays at DeliverBatchSize per invocation: 10,000 webhooks in one tick would turn protecting the database
+    /// into an outage on the operator's own channel.
     /// </summary>
-    private const int GenerateMaxBatches = 40;
     private static readonly TimeSpan GenerateTimeBudget = TimeSpan.FromSeconds(30);
 
     private readonly AlertsOperations _alerts = alerts;
@@ -63,16 +62,16 @@ internal sealed class AlertsJob(
     );
 
     /// <summary>
-    /// The shipped drain bounds as one value. Internal because the drain specs stage backlogs
+    /// The shipped drain bounds as one value, with no cap on batches. Internal because the drain specs stage backlogs
     /// relative to the real batch size rather than to a literal 256, so raising the constant keeps
     /// those specs spanning batches instead of quietly collapsing into single-batch passes.
     /// </summary>
-    internal static readonly AlertDrainBudget DefaultDrain = new(GenerateBatchSize, GenerateMaxBatches, GenerateTimeBudget);
+    internal static readonly AlertDrainBudget DefaultDrain = new(GenerateBatchSize, MaxBatches: int.MaxValue, GenerateTimeBudget);
 
     /// <summary>
     /// The bounds the generate drain runs under, defaulting to <see cref="DefaultDrain"/>. Init-only
-    /// and internal so the drain specs can reach the batch cap and spend the time budget without
-    /// staging ten thousand events or timing a wall clock; production never assigns it.
+    /// and internal so the drain specs can end a pass after a few batches and spend the time budget without
+    /// timing a wall clock; production never assigns it.
     /// </summary>
     internal AlertDrainBudget Drain { get; init; } = DefaultDrain;
 
@@ -471,9 +470,9 @@ internal sealed class AlertsJob(
 
 /// <summary>
 /// The bounds one <c>sys.alerts</c> generate pass drains within: how many events one batch reads
-/// (<c>BatchSize</c>), how many batches the pass may complete (<c>MaxBatches</c>), and the elapsed
-/// budget it spends (<c>TimeBudget</c>). The time budget is cooperative: replay checks between skips and the forward
-/// drain between batches, so a batch in flight finishes and checkpoints its cursor. The first bound ends the drain.
+/// (<c>BatchSize</c>), how many batches the pass may complete (<c>MaxBatches</c>, which only a spec sets), and the
+/// elapsed budget it spends (<c>TimeBudget</c>). The time budget is cooperative: replay checks between skips and the
+/// forward drain between batches, so a batch in flight finishes and checkpoints its cursor. The first bound ends the drain.
 /// </summary>
 internal sealed record AlertDrainBudget(int BatchSize, int MaxBatches, TimeSpan TimeBudget);
 

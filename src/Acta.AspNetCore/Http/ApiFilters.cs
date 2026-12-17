@@ -81,6 +81,17 @@ internal static class ApiFilters
             var transientFailure = false;
             for (var cause = ex; cause is not null; cause = cause.InnerException)
             {
+                // SQLSTATE class 22 is a data exception: a value of the request the database will not store, as PostgreSQL
+                // will not store a NUL in text. A retry meets the same answer, so it is the caller's 400, not an outage.
+                if (cause is System.Data.Common.DbException { SqlState: ['2', '2', ..] })
+                {
+                    return Results.Problem(
+                        statusCode: StatusCodes.Status400BadRequest,
+                        title: "Invalid request.",
+                        detail: "The database refused a value in the request."
+                    );
+                }
+
                 if (
                     cause
                     is System.Data.Common.DbException

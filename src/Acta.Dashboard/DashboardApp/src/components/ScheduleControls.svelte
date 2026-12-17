@@ -58,7 +58,7 @@
   let untilValue = $state('');
 
   // The server stays authoritative on legality; this only hides obviously inapplicable buttons.
-  let { paused, canTrigger, canRemove } = $derived(scheduleControlState(status, origin));
+  let { paused, canPause, canTrigger, canRemove } = $derived(scheduleControlState(status, origin));
   let showEditor = $derived(mode === 'all' || mode === 'editor');
   let showActions = $derived(mode !== 'editor');
 
@@ -177,11 +177,11 @@
   {#if showActions && canControlNow}
     {#if paused && mode !== 'secondary'}
       <button class:primary={mode === 'primary'} disabled={busy} onclick={() => (confirming = 'resume')}><Icon name="play" />Resume</button>
-    {:else if !paused && mode !== 'primary'}
+    {:else if canPause && mode !== 'primary'}
       <button disabled={busy} onclick={() => (confirming = 'pause')}><Icon name="pause" />Pause</button>
       <button disabled={busy} aria-expanded={pausingUntil} onclick={() => (pausingUntil = !pausingUntil)}><Icon name="clock" />Pause until...</button>
     {/if}
-    {#if canTrigger && (mode !== 'primary' || !paused) && (mode !== 'secondary' || paused)}
+    {#if canTrigger && mode !== 'secondary'}
       <button class:primary={mode === 'primary'} disabled={busy} onclick={() => (confirming = 'trigger')}><Icon name="play" />Trigger now</button>
     {/if}
     {#if canRemove && mode !== 'primary'}

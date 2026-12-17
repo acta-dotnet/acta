@@ -14,9 +14,21 @@ namespace Acta.Tests.Alerts;
 /// </summary>
 public sealed class AlertsJobDrainTests
 {
-    // Four per batch keeps a whole backlog legible in a fact; the cap and the budget are moved
-    // out of the way except in the facts that are about them.
-    private static readonly AlertDrainBudget SmallBatches = new(BatchSize: 4, MaxBatches: 40, TimeBudget: TimeSpan.FromSeconds(30));
+    // Four per batch keeps a whole backlog legible in a fact; the budget is the shipped one, with no cap on
+    // batches, except in the facts that are about a bound.
+    private static readonly AlertDrainBudget SmallBatches = AlertsJob.DefaultDrain with { BatchSize = 4 };
+
+    [Fact]
+    public async Task The_shipped_drain_stops_at_its_time_budget_alone()
+    {
+        // More batches than any count the drain once stopped at: only the time budget, far from spent here, ends a pass.
+        var store = new BacklogAlertStore(backlog: 4 * 100 + 1);
+        var ct = TestContext.Current.CancellationToken;
+
+        await CreateJob(store, SmallBatches).Handle(new CursorRecordingContext(), ct);
+
+        Assert.Equal(4 * 100 + 1, store.Raises);
+    }
 
     [Fact]
     public async Task Idle_pass_reads_once_and_checkpoints_the_horizon_alone()

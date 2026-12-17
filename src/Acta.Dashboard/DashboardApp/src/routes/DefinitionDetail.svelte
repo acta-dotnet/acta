@@ -151,19 +151,24 @@
 
   async function save() {
     if (!def) return;
-    saving = true;
     message = '';
     // The PUT requires every member of `overrides`: a blank field is sent as null, which clears that override.
     const overrides: DefinitionPolicyOverrides = { ...def.overrides };
     for (const f of FIELDS) {
       const raw = (inputs[f.key] ?? '').trim();
       if (f.kind === 'int') {
-        const n = parseInt(raw, 10);
-        overrides[f.key] = Number.isNaN(n) ? null : n;
+        // Digits only. A lenient parse read "86,400" as 86 and "30d" as 30 and saved them as the policy.
+        if (raw !== '' && !/^\d+$/.test(raw)) {
+          message = `${f.label} takes a whole number, or leave it blank to inherit.`;
+          messageKind = 'warn';
+          return;
+        }
+        overrides[f.key] = raw === '' ? null : Number(raw);
       } else {
         overrides[f.key] = raw === '' ? null : raw; // enum (kebab wire name) or string
       }
     }
+    saving = true;
     try {
       const res = await updateDefinitionOverrides(def.jobNamespace, def.jobName, def.version, overrides, note);
       message = definitionControlMessage('overrides', res.action);

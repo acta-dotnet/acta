@@ -5,8 +5,8 @@ namespace TestJobs;
 /// <summary>Which job a parameterized try-wait parent probe should start as its one child.</summary>
 public sealed record TryWaitChildStart(string ChildJobName);
 
-/// <summary>The id and ref of an unrelated job for the probe that awaits something it never started.</summary>
-public sealed record TryWaitForeignStart(long ForeignJobId, JobRef ForeignJobRef);
+/// <summary>The id and ref of a job the probe did not start itself, and whether its wait on that job has a bound.</summary>
+public sealed record TryWaitForeignStart(long ForeignJobId, JobRef ForeignJobRef, bool Bounded = true);
 
 /// <summary>What a parent handler observed after its bounded child wait resolved.</summary>
 public sealed record ChildWaitReport(bool TimedOut, bool Completed, long ChildJobId, ChildOutcomeEntry? Outcome);
@@ -83,13 +83,18 @@ public static class ChildTimeoutProbes
     }
 
     /// <summary>
-    /// Waits on a job that is not its child at all, which is the only shape a caller bug takes: no
-    /// latch is ever raised for it, so the wait can do nothing but expire.
+    /// Waits on the job its input names: its own child when a spec enqueued that job under it, and otherwise a job
+    /// that is not its child at all, the shape a caller bug takes.
     /// </summary>
     [Job("job-parent-try-wait-foreign-job")]
     public static async Task<ChildWaitReport> ParentTryWaitForeignJob(TryWaitForeignStart input, JobContext ctx, CancellationToken ct)
     {
         var foreign = new EnqueueJobResponse(input.ForeignJobId, input.ForeignJobRef, EnqueueJobAction.Deduplicated);
+        if (!input.Bounded)
+        {
+            (await ctx.WaitChildAsync(foreign)).ThrowIfFailed();
+        }
+
         var result = await ctx.WaitChildAsync(foreign, LongWait);
         await ctx.NoteAsync("foreign wait resumed");
         return Report(result);

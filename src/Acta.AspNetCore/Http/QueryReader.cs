@@ -127,10 +127,23 @@ internal sealed class QueryReader(HttpRequest request)
     // no zone. A general parse reads 11.12.2026 as 12 November and answers another day's rows with no refusal.
     private static readonly string[] InstantFormats = ["yyyy-MM-dd", "yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
 
+    // A clock that counts nanoseconds writes eight or nine fraction digits, as Go's and Java's do. An instant here keeps
+    // seven, so the rest is cut; refusing them would refuse those clients' own "now".
+    private static string CutToTicks(string text)
+    {
+        var point = text.IndexOf('.', StringComparison.Ordinal);
+        var end = point + 1;
+        while (point >= 0 && end < text.Length && char.IsAsciiDigit(text[end]))
+        {
+            end++;
+        }
+        return end - point - 1 is 8 or 9 ? string.Concat(text.AsSpan(0, point + 8), text.AsSpan(end)) : text;
+    }
+
     public DateTime? DateTime(string name) =>
         Text(name) is not { } text ? null
         : System.DateTime.TryParseExact(
-            text,
+            CutToTicks(text),
             InstantFormats,
             CultureInfo.InvariantCulture,
             DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,

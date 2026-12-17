@@ -41,6 +41,10 @@ test('a rejected schedule pause names its end, a rejected trigger what holds the
 
 test('schedule, outbox, and definition verbs word their own outcomes', () => {
   assert.equal(scheduleControlMessage('trigger', 'applied'), 'Schedule trigger applied.');
+  // A pause or resume that changes nothing is not a missing schedule.
+  assert.equal(scheduleControlMessage('pause', 'already-in-state'), 'The schedule is already paused until then.');
+  assert.equal(scheduleControlMessage('resume', 'already-in-state'), 'The schedule is not paused.');
+  assert.equal(scheduleControlMessage('pause', 'not-found'), 'Schedule not found.');
   assert.equal(scheduleControlMessage('remove', 'applied'), 'Schedule removed.');
   assert.equal(scheduleControlMessage('remove', 'rejected', 'declared in code'), 'Schedule remove rejected: declared in code');
   assert.match(scheduleControlMessage('remove', 'rejected'), /code-declared schedules cannot be removed/);

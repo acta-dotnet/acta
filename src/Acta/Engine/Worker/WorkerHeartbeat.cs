@@ -290,20 +290,27 @@ internal sealed class WorkerHeartbeat(
         // stream, each landing holding its parent's row. A renewal that waits takes its turn behind them.
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         wait.CancelAfter(_skippedRenewalWait);
-        try
+        foreach (var (jobId, executionNumber) in skipped)
         {
-            foreach (var (jobId, executionNumber) in skipped)
+            var command = new ExtendJobLeaseCommand(workerId, _leaseTtlSeconds, jobId, executionNumber);
+            try
             {
-                var command = new ExtendJobLeaseCommand(workerId, _leaseTtlSeconds, jobId, executionNumber);
                 if ((await workers.ExtendJobLeaseAsync(command, wait.Token)).Renewed)
                 {
                     renewed.Add((jobId, executionNumber));
                 }
             }
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            // Still held when the wait ran out: the row stays live and unrenewed, and the next beat asks again.
+            catch (OperationCanceledException) when (wait.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                // Still held when the wait ran out: the row stays live and unrenewed, and the next beat asks again.
+                return;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                // The database ended this wait first, by a lock, statement or command timeout of its own. The row gets
+                // the same answer, and the beat keeps what it renewed: thrown on, this would move no deadline at all.
+                ActaLog.LeaseExtensionFailed(_log, ex);
+            }
         }
     }
 

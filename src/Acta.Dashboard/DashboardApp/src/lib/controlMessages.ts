@@ -34,10 +34,13 @@ export function jobControlMessage(verb: string, action: string, reason?: string 
 }
 
 // Schedule verbs at schedules/{ns}/{job}/{schedule}: pause, resume, trigger, and remove (DELETE on dynamic schedules).
+// Pause and resume answer already-in-state: a pause until the instant it already holds, a resume of one not paused.
 export function scheduleControlMessage(verb: string, action: string, reason?: string | null): string {
   switch (action) {
     case 'applied':
       return verb === 'remove' ? 'Schedule removed.' : `Schedule ${verb} applied.`;
+    case 'already-in-state':
+      return verb === 'pause' ? 'The schedule is already paused until then.' : 'The schedule is not paused.';
     case 'rejected':
       if (verb === 'remove') return reason ? `Schedule remove rejected: ${reason}` : 'Schedule remove rejected: code-declared schedules cannot be removed at runtime.';
       if (verb === 'pause') return 'Schedule pause rejected: the time to pause until has already passed.';

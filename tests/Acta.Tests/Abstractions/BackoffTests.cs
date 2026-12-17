@@ -155,13 +155,26 @@ public sealed class BackoffTests
         Assert.False(Backoff.TryParse("99999999999999999999d", out _));
     }
 
-    // Parity with the generator's BackoffExpressionValidator: the multiplier bound must agree so an
-    // expression accepted at runtime (e.g. a definition override) is never rejected in a [Job] attribute.
-    [Fact]
-    public void Multiplier_bound_matches_the_generator()
+    // One bound in three places: text the factory writes is text the DSL reads, and an expression accepted at
+    // runtime (e.g. a definition override) is never rejected in a [Job] attribute.
+    [Theory]
+    [InlineData(1000, true)]
+    [InlineData(1000.0001, false)]
+    public void The_factory_the_DSL_and_the_generator_hold_one_multiplier_bound(double multiplier, bool accepted)
     {
-        Assert.Equal(99999.9999, Backoff.Parse("1s..2s x99999.9999").Multiplier);
-        Assert.False(Backoff.TryParse("1s..2s x100000", out _));
+        var expression = FormattableString.Invariant($"1s..2s x{multiplier}");
+        Backoff Build() => Backoff.Exponential(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), multiplier);
+
+        Assert.Equal(accepted, Backoff.TryParse(expression, out _));
+        Assert.Equal(accepted, Acta.Generators.BackoffExpressionValidator.TryParseBackoff(expression, out _));
+        if (accepted)
+        {
+            Assert.Equal(Build(), Backoff.Parse(Build().ToString()));
+        }
+        else
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Build());
+        }
     }
 
     // The same parity at the seconds ceiling: what a retry would refuse when it computes the delay is a build error.

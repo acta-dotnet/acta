@@ -87,6 +87,8 @@ public sealed class JobCheckpointValueEndpointTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/octet-stream", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal("1", Assert.Single(response.Headers.GetValues("X-Acta-Payload-Format")));
+        // The bytes are the application's own, markup among them, and no browser is to guess a type for them.
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
         Assert.Equal("{\"count\":9007199254740993}", await response.Content.ReadAsStringAsync(ct));
     }
 

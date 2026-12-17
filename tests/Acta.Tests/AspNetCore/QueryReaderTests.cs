@@ -20,6 +20,10 @@ public sealed class QueryReaderTests
     [InlineData("2026-12-11T10:30:05", "2026-12-11T10:30:05.0000000Z")]
     [InlineData("2026-12-11T10:30:05.123Z", "2026-12-11T10:30:05.1230000Z")]
     [InlineData("2026-12-11T10:30:05.1234567Z", "2026-12-11T10:30:05.1234567Z")]
+    // A clock that counts nanoseconds writes eight or nine digits, as Go's and Java's do; the instant keeps seven.
+    [InlineData("2026-12-11T10:30:05.12345678Z", "2026-12-11T10:30:05.1234567Z")]
+    [InlineData("2026-12-11T10:30:05.123456789Z", "2026-12-11T10:30:05.1234567Z")]
+    [InlineData("2026-12-11T10:30:05.123456789%2B01:00", "2026-12-11T09:30:05.1234567Z")]
     [InlineData("2026-12-11T10:30:05%2B01:00", "2026-12-11T09:30:05.0000000Z")]
     [InlineData("2026-12-11T10:30:05-05:00", "2026-12-11T15:30:05.0000000Z")]
     public void An_iso_8601_timestamp_is_read_as_utc(string raw, string expected)
@@ -41,6 +45,7 @@ public sealed class QueryReaderTests
     [InlineData("2026-12-11%2010:30")]
     [InlineData("10:30")]
     [InlineData("2026-12")]
+    [InlineData("2026-12-11T10:30:05.1234567890Z")]
     public void Any_other_form_is_refused_by_name(string raw)
     {
         var refusal = Assert.Throws<InvalidQueryException>(() => Read(raw));

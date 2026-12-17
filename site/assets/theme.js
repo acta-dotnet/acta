@@ -149,11 +149,9 @@
     };
 
     const draw = (advance) => {
-      const scale = Math.min(devicePixelRatio || 1, 2);
-      const width = Math.round(innerWidth * scale);
-      const height = Math.round(innerHeight * scale);
-      if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      // Page pixels, not the screen's: redrawn every frame at a zoomed or high-density screen's own resolution, a
+      // canvas this size starved scrolling on integrated graphics. Flakes are soft shapes and lose little.
+      if (canvas.width !== innerWidth || canvas.height !== innerHeight) Object.assign(canvas, { width: innerWidth, height: innerHeight });
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       ctx.lineCap = 'round';
       const day = root.dataset.theme === 'light';

@@ -64,7 +64,7 @@ public abstract partial class JobContext
     private async Task<(JobOutcome Outcome, long? ExecutionNumber)> WaitChildCoreAsync(EnqueueJobResponse child, TimeSpan? timeout)
     {
         int? seconds = timeout is { } bound ? ToWaitTimeoutSeconds(bound) : null;
-        await CheckChildLedgerCoreAsync(child, CancellationToken);
+        await CheckChildCoreAsync(child, CancellationToken);
         var latch = seconds is null
             ? await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), CancellationToken)
             : await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), seconds, CancellationToken);
@@ -115,10 +115,11 @@ public abstract partial class JobContext
     private protected virtual Task CancelTimedOutChildCoreAsync(EnqueueJobResponse child, CancellationToken ct) => Task.CompletedTask;
 
     /// <summary>
-    /// Subclass sink: refuse a child whose ref is addressed to another ledger, before any latch or deadline of its wait is
-    /// stored. The default checks nothing, so a <see cref="JobContext"/> subclass without a ledger keeps working.
+    /// Subclass sink: refuse a job this one cannot wait on, before any latch or deadline of its wait is stored: one whose
+    /// ref is addressed to another ledger, and one that is not this job's child. The default checks nothing, so a
+    /// <see cref="JobContext"/> subclass without a ledger keeps working.
     /// </summary>
-    private protected virtual Task CheckChildLedgerCoreAsync(EnqueueJobResponse child, CancellationToken ct) => Task.CompletedTask;
+    private protected virtual Task CheckChildCoreAsync(EnqueueJobResponse child, CancellationToken ct) => Task.CompletedTask;
 
     /// <summary>
     /// The one home of the group deadline rule; every group API funnels through it, and a null timeout is unbounded.
@@ -135,7 +136,7 @@ public abstract partial class JobContext
     {
         foreach (var child in children)
         {
-            await CheckChildLedgerCoreAsync(child, CancellationToken);
+            await CheckChildCoreAsync(child, CancellationToken);
         }
 
         DateTime? deadlineAtUtc = null;

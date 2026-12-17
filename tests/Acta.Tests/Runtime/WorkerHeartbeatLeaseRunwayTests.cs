@@ -172,16 +172,43 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     [Fact]
     public async Task A_skipped_row_keeps_running_on_its_unmoved_deadline()
     {
-        var heartbeat = Heartbeat(WorkerStore(_ => Lease(1, renewed: false)));
+        // The waiting renewal answers no row for a row it could not renew.
+        var heartbeat = Heartbeat(WorkerStore(call => call.Stem == "ExtendJobLease" ? null : Lease(1, renewed: false)));
         using var entry = Held(Entry(1, leaseRunway: ShortLease));
         var armedAt = Stopwatch.GetTimestamp();
 
-        await heartbeat.TickAsync(TestContext.Current.CancellationToken);
+        Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
 
         // Another transaction held the row: it is still this worker's, so the tick leaves it running, but its lease
         // did not move, so neither does its deadline.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(HangGuard, entry.AttemptToken));
         Assert.True(Stopwatch.GetElapsedTime(armedAt) >= ShortLease - TimerSlack);
+    }
+
+    [Fact]
+    public async Task A_waiting_renewal_the_database_ends_keeps_the_beats_other_renewals()
+    {
+        // Job 2's row is held at every ask, and the renewal that waits for it meets the database's own timeout.
+        var heartbeat = Heartbeat(
+            WorkerStore(call =>
+            {
+                if (call.Stem == "ExtendJobLease")
+                {
+                    throw new TimeoutException("synthetic lock timeout");
+                }
+                var first = ((string)call.Parameters["p_executions"]!).Contains("\"job_id\":1", StringComparison.Ordinal);
+                return first ? new[] { Lease(1), Lease(2, renewed: false) } : Lease(2, renewed: false);
+            })
+        );
+        using var renewed = Held(Entry(1, leaseRunway: ClaimRunway));
+        using var held = Held(Entry(2, leaseRunway: ClaimRunway));
+
+        // The beat is answered: one row's timeout is not the store's silence.
+        Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
+
+        Assert.True(renewed.LeaseHeadroom > ClaimRunway, $"the renewed job's deadline stood {renewed.LeaseHeadroom} out.");
+        Assert.True(held.LeaseHeadroom <= ClaimRunway, $"the held job's deadline moved to {held.LeaseHeadroom} out.");
+        Assert.False(held.AttemptToken.IsCancellationRequested);
     }
 
     [Fact]

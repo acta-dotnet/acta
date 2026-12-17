@@ -1703,7 +1703,7 @@
       "events_view": "f4d0009bbb6e470a3d5abb3b439a90365b7b9c12b84b160b054da54263158039",
       "extend_worker_leases": "05e3181da346c6d46a9e4efb36e79fec0ef4c4c2d9aeab057c06e5a25b176c95",
       "jobs_view": "4286938b279d0c41b93528d4b98e653043e5045862b8b9c84379726513d91273",
-      "raise_job_signal": "d29a0310e24f7f3248954bd86b4a35ad369ab4bdaa60138e00d21bd0d4d9681b",
+      "raise_job_signal": "aec7393330cb81c0c58fda4520320639a40f38433210c54f7561b7fe3ab6de97",
       "reclaim_stuck_jobs": "e729ec7110cd8d3ff94b362a14e56a71aed7069ca39b01a798212319706689ea",
       "record_job_step": "3ce97d05d98fa996b22919380e8a913bad2bce7b650627308e3cd4ebbe22cd79",
       "reserve_rate": "e53ccb6bbc4deb17d030c64ba6e4ecb95aec3a4636d58d22e778795eec515a9c",

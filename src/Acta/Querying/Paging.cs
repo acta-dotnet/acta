@@ -167,37 +167,47 @@ internal static class PageCursorCodec
 
         using (document)
         {
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
+            try
             {
-                throw new InvalidPageCursorException("Cursor payload is not a JSON object.");
+                return ReadKeys(document.RootElement, operation, order, filterHash, kinds);
             }
-
-            RequireNumber(root, "v", Version, "version");
-            RequireString(root, "op", operation, "operation");
-            RequireString(root, "o", order, "order");
-            RequireString(root, "f", filterHash, "filters");
-
-            if (!root.TryGetProperty("k", out var keysElement) || keysElement.ValueKind != JsonValueKind.Array)
+            catch (InvalidOperationException)
             {
-                throw new InvalidPageCursorException("Cursor carries no keyset values.");
+                // Valid JSON whose escaped text is half a surrogate pair: no string holds it, and reading it throws.
+                throw new InvalidPageCursorException("Cursor payload is not valid JSON.");
             }
-            if (keysElement.GetArrayLength() != kinds.Length)
-            {
-                throw new InvalidPageCursorException(
-                    $"Cursor carries {keysElement.GetArrayLength()} keyset values; expected {kinds.Length}."
-                );
-            }
-
-            var keys = new object[kinds.Length];
-            var index = 0;
-            foreach (var element in keysElement.EnumerateArray())
-            {
-                keys[index] = ReadKey(element, kinds[index], index);
-                index++;
-            }
-            return keys;
         }
+    }
+
+    private static object[] ReadKeys(JsonElement root, string operation, string order, string filterHash, ReadOnlySpan<CursorKeyKind> kinds)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidPageCursorException("Cursor payload is not a JSON object.");
+        }
+
+        RequireNumber(root, "v", Version, "version");
+        RequireString(root, "op", operation, "operation");
+        RequireString(root, "o", order, "order");
+        RequireString(root, "f", filterHash, "filters");
+
+        if (!root.TryGetProperty("k", out var keysElement) || keysElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidPageCursorException("Cursor carries no keyset values.");
+        }
+        if (keysElement.GetArrayLength() != kinds.Length)
+        {
+            throw new InvalidPageCursorException($"Cursor carries {keysElement.GetArrayLength()} keyset values; expected {kinds.Length}.");
+        }
+
+        var keys = new object[kinds.Length];
+        var index = 0;
+        foreach (var element in keysElement.EnumerateArray())
+        {
+            keys[index] = ReadKey(element, kinds[index], index);
+            index++;
+        }
+        return keys;
     }
 
     private static object ReadKey(JsonElement element, CursorKeyKind kind, int index) =>

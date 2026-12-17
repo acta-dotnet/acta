@@ -72,6 +72,29 @@ public sealed class DashboardApiEndpointTests
     }
 
     [Fact]
+    public async Task A_value_the_database_refuses_is_a_400_not_an_outage()
+    {
+        // PostgreSQL takes no NUL in text and says so with SQLSTATE 22021. No retry changes that answer.
+        var fakes = new FakeOperations();
+        fakes.Jobs.List = (_, _) => throw new RefusedValueException("22021", "invalid byte sequence; Server=prod-db;Password=secret");
+        var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
+        await using var _ = app;
+
+        var response = await client.GetAsync("/acta/api/v1/jobs", TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("refused a value", body);
+        Assert.DoesNotContain("prod-db", body);
+        Assert.DoesNotContain("secret", body);
+    }
+
+    private sealed class RefusedValueException(string sqlState, string message) : System.Data.Common.DbException(message)
+    {
+        public override string? SqlState => sqlState;
+    }
+
+    [Fact]
     public async Task Database_failures_map_to_503_with_sanitized_unreachable_reason()
     {
         var fakes = new FakeOperations();
