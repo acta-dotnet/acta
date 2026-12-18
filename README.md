@@ -6,12 +6,11 @@
 
 **One runtime for jobs & workflows.**
 
-Start with a background job. Grow into durable workflows. Keep your database.
+Start with a background job.
+Grow into durable workflows.
+Keep your database.
 
-[![CI](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml)
-[![NuGet](https://img.shields.io/nuget/vpre/Acta.svg?label=nuget)](https://www.nuget.org/packages/Acta)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
-[![Website](https://img.shields.io/badge/website-useacta.net-2fd6a8.svg)](https://useacta.net/)
+[![CI](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml) [![NuGet](https://img.shields.io/nuget/vpre/Acta.svg?label=nuget)](https://www.nuget.org/packages/Acta) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE) [![Website](https://img.shields.io/badge/website-useacta.net-2fd6a8.svg)](https://useacta.net/)
 
 [Get started](https://useacta.net/start) | [Learn](https://useacta.net/learn) | [Features](https://useacta.net/features) | [Documentation](./docs/README.md) | [For AI agents](https://useacta.net/llms.txt)
 
@@ -19,7 +18,10 @@ Start with a background job. Grow into durable workflows. Keep your database.
 
 ---
 
-Acta runs jobs and workflows inside your .NET app, as plain C# methods. Every job, step, wait, and schedule is a row in the PostgreSQL, SQL Server, or SQLite database you already have, so you can ask SQL what happened. There is no broker, sidecar, or separate server to run. It is free under Apache-2.0: no paid edition, no feature limits.
+Acta runs jobs and workflows inside your .NET app, as plain C# methods.
+Every job, step, wait, and schedule is a row in the PostgreSQL, SQL Server, or SQLite database you already have, so you can ask SQL what happened.
+There is no broker, sidecar, or separate server to run.
+It is free under Apache-2.0: no paid edition, no feature limits.
 
 > **1.0.0-rc.17.** A release candidate: the data model, the schema and the persisted codes, freezes at 1.0.0, and until then a new candidate may still change it. This one re-cuts the baseline, so a database an earlier candidate provisioned is dropped and reprovisioned, and a SQLite file is deleted. 1.0.0 may still ask for a fresh database once more ([release notes](./docs/release-notes.md)). Bring a real workload; the evidence behind each tag is in the repository.
 
@@ -40,13 +42,19 @@ public async Task Fulfill(Order order, JobContext ctx, CancellationToken ct)
 }
 ```
 
-Kill the worker right after `charge-card`. Another one runs the method again from the top, the finished steps return their saved results, and only the receipt is left to send.
+Kill the worker right after `charge-card`.
+Another one runs the method again from the top, the finished steps return their saved results, and only the receipt is left to send.
 
-A finished step never runs again. A step that was interrupted before Acta recorded it does, as in every durable execution engine. That is what `step.IdempotencyKey` is for: the retry sends the key the first try sent, so a payment API that honors it charges once. Put each outside effect in a step of its own, because a line outside a step runs every time the method does.
+A finished step never runs again.
+A step that was interrupted before Acta recorded it does, as in every durable execution engine.
+That is what `step.IdempotencyKey` is for: the retry sends the key the first try sent, so a payment API that honors it charges once.
+Put each outside effect in a step of its own, because a line outside a step runs every time the method does.
 
 ## Start here
 
-Read [What you can do with Acta](https://useacta.net/articles/what-you-can-do-with-acta) first, then build something. Working with a coding agent? Give it [useacta.net/llms.txt](https://useacta.net/llms.txt), which says when Acta fits a project and how to add it correctly.
+Read [What you can do with Acta](https://useacta.net/articles/what-you-can-do-with-acta) first, then build something.
+Working with a coding agent?
+Give it [useacta.net/llms.txt](https://useacta.net/llms.txt), which says when Acta fits a project and how to add it correctly.
 
 <table>
 <tr>
@@ -59,7 +67,8 @@ Read [What you can do with Acta](https://useacta.net/articles/what-you-can-do-wi
 
 ## Run your first job
 
-From an empty folder, with the [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) or [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) SDK and nothing else. It runs on embedded SQLite.
+From an empty folder, with the [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) or [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) SDK and nothing else.
+It runs on embedded SQLite.
 
 ```bash
 dotnet new web -n Shipping && cd Shipping
@@ -117,7 +126,10 @@ curl -X POST http://localhost:5090/orders/1042
 # the app prints: Shipping order 1042
 ```
 
-The endpoint answers `202 Accepted` with the job's ref once the row is stored, and a worker in the same process runs it. `ShippingJobs` is the manifest: at build time Acta's source generator writes it from every `[Job]` handler in the project, into the project's root namespace, and names it after the namespace `[assembly: JobNamespace("shipping")]` declares. `AddWorker<ShippingJobs>()` runs them all. Swap the package and the `using` for `Acta.Postgres` or `Acta.SqlServer` and `UseSqlite` for `UsePostgres` or `UseSqlServer`, point the connection string at your server, and nothing else changes.
+The endpoint answers `202 Accepted` with the job's ref once the row is stored, and a worker in the same process runs it.
+`ShippingJobs` is the manifest: at build time Acta's source generator writes it from every `[Job]` handler in the project, into the project's root namespace, and names it after the namespace `[assembly: JobNamespace("shipping")]` declares.
+`AddWorker<ShippingJobs>()` runs them all.
+Swap the package and the `using` for `Acta.Postgres` or `Acta.SqlServer` and `UseSqlite` for `UsePostgres` or `UseSqlServer`, point the connection string at your server, and nothing else changes.
 
 ## Where's my job?
 
@@ -137,15 +149,21 @@ job_ref                               definition_name  job_status  failure_count
 01a1b2dc-c4c3-7ba6-9225-fd934de999c0  sys.alerts       idle        0
 ```
 
-There's your order. It went through on the first try. The other two are Acta's own jobs: one clears out old rows, the other sends alerts.
+There's your order.
+It went through on the first try.
+The other two are Acta's own jobs: one clears out old rows, the other sends alerts.
 
-Now stop the app, start it again, and run the query once more. Nothing is gone. To see everything that happened to a job along the way, look in `acta_events_view`.
+Now stop the app, start it again, and run the query once more.
+Nothing is gone.
+To see everything that happened to a job along the way, look in `acta_events_view`.
 
-If you'd rather click, the dashboard at `/acta` shows the same rows. Refs look a little different there: `job_01a1b2dcc57a7f0e9e94d65c1a009f58` is the first one above ([why](./docs/developer-guide.md#three-identities)).
+If you'd rather click, the dashboard at `/acta` shows the same rows.
+Refs look a little different there: `job_01a1b2dcc57a7f0e9e94d65c1a009f58` is the first one above ([why](./docs/developer-guide.md#three-identities)).
 
 ## What do you want to do?
 
-Each line links to a how-to: a small program you can run on your own machine. [The Learn page](https://useacta.net/learn) sorts all of them by topic and takes your question in plain words, and [this table](./docs/reference/how-tos.md) lists every one.
+Each line links to a how-to: a small program you can run on your own machine.
+[The Learn page](https://useacta.net/learn) sorts all of them by topic and takes your question in plain words, and [this table](./docs/reference/how-tos.md) lists every one.
 
 ### Start a job
 
@@ -202,20 +220,39 @@ Each line links to a how-to: a small program you can run on your own machine. [T
 - [How Acta works](https://useacta.net/how-it-works), and what it looks like [inside one worker](https://useacta.net/engine) and [across a fleet](https://useacta.net/fleet), with pictures you can step through.
 - [Choosing Acta](./docs/choosing-acta.md): when Acta fits, when the tool you have is the better choice, and how to move from another scheduler.
 - [Benchmark](https://useacta.net/benchmark) and [known limitations](./docs/known-limitations.md): what was measured for this release, and what Acta does not do.
-- [Compatibility and support](./docs/compatibility-and-support.md): the supported databases and packages. `Acta.Postgres` also runs on CockroachDB and YugabyteDB, where conformance and 3-node failover are checked locally; the release run and the published benchmark cover PostgreSQL, SQL Server, and SQLite.
+- [Compatibility and support](./docs/compatibility-and-support.md): the supported databases and packages.
+  `Acta.Postgres` also runs on CockroachDB and YugabyteDB, where conformance and 3-node failover are checked locally; the release run and the published benchmark cover PostgreSQL, SQL Server, and SQLite.
 - [HTTP contract](./docs/reference/openapi.json): `Acta.AspNetCore` serves a JSON API described by this OpenAPI document, and standard OpenAPI tools generate a client from it.
 - [Every page, by the question it answers](./docs/README.md).
 
 ## How this was built
 
-I have spent years building and running backend systems in production. Acta is how I think durable execution should work; I did not copy another library's API. Before anything went public, it went through three private repositories, where I worked out the relational data model, the native SQL for each database, and how execution behaves.
+I have spent years building and running backend systems in production.
+Acta is how I think durable execution should work; I did not copy another library's API.
+Before anything went public, it went through three private repositories, where I worked out the relational data model, the native SQL for each database, and how execution behaves.
 
-Yes, AI writes the code. Every decision is mine: the architecture, the data model, the API, the UX and the releases. Every non-trivial change starts with a plan, and I grill it until the edge cases hold. Only then is code written. An AI implements it from a written brief, in small slices. Then a model from a different family reviews it and tries to break it, because two models from the same family agree too easily. The tools change. The direction and the final call to ship stay mine.
+Yes, AI writes the code.
+Every decision is mine: the architecture, the data model, the API, the UX and the releases.
+Every non-trivial change starts with a plan, and I grill it until the edge cases hold.
+Only then is code written.
+An AI implements it from a written brief, in small slices.
+Then a model from a different family reviews it and tries to break it, because two models from the same family agree too easily.
+The tools change.
+The direction and the final call to ship stay mine.
 
-Nothing ships on trust. Every change has to pass hundreds of conformance specs against real PostgreSQL, SQL Server and SQLite databases. Every release also has to pass [Acta Verify](./tools/Acta.Verify/README.md), which does to Acta what production does: it kills workers, freezes them, crashes the database and loses its answers, then checks every job against the outcome it had to have. The longest crash test kills a worker every five seconds while a million jobs run. One wrong job stops the release. Speed is measured in the same run and published as it came out.
+Nothing ships on trust.
+Every change has to pass hundreds of conformance specs against real PostgreSQL, SQL Server and SQLite databases.
+Every release also has to pass [Acta Verify](./tools/Acta.Verify/README.md), which does to Acta what production does: it kills workers, freezes them, crashes the database and loses its answers, then checks every job against the outcome it had to have.
+The longest crash test kills a worker every five seconds while a million jobs run.
+One wrong job stops the release.
+Speed is measured in the same run and published as it came out.
 
-The checks are tested too. I had Acta broken on purpose, one fault at a time, such as a timer that fires early or a lane that runs out of order, until the tests caught each one. The verdicts are in the [release notes](./docs/release-notes.md), the numbers in the [benchmark](./docs/reference/benchmark.md).
+The checks are tested too.
+I had Acta broken on purpose, one fault at a time, such as a timer that fires early or a lane that runs out of order, until the tests caught each one.
+The verdicts are in the [release notes](./docs/release-notes.md), the numbers in the [benchmark](./docs/reference/benchmark.md).
 
 ## License
 
-Apache-2.0. The runtime, dashboard, CLI, and official SQL providers are free. See [`LICENSE`](./LICENSE).
+Apache-2.0.
+The runtime, dashboard, CLI, and official SQL providers are free.
+See [`LICENSE`](./LICENSE).

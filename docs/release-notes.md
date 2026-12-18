@@ -4,47 +4,118 @@
 
 ### What a consumer must change
 
-**Give each pass of a loop its own step name**: a step name names one step of the job. A `RunStepAsync` called for a name whose body is still running, as `Task.WhenAll` over `ctx.RunStepAsync("send", ...)` does, now throws `StepFailedException` before the second body, and the job fails at once; before, both bodies ran, the second record was refused, and a retry replayed the first result into every call. `ACTA0158` warns at build when a step in a loop, or in a lambda handed to LINQ, `Parallel` or `ForEach`, has a name with nothing of the pass in it, which also catches the `foreach` form, where only the first pass's body ever ran. Name the step for its item: `$"send-{line.Id}"`.
+**Give each pass of a loop its own step name**: a step name names one step of the job.
+A `RunStepAsync` called for a name whose body is still running, as `Task.WhenAll` over `ctx.RunStepAsync("send", ...)` does, now throws `StepFailedException` before the second body, and the job fails at once; before, both bodies ran, the second record was refused, and a retry replayed the first result into every call.
+`ACTA0158` warns at build when a step in a loop, or in a lambda handed to LINQ, `Parallel` or `ForEach`, has a name with nothing of the pass in it, which also catches the `foreach` form, where only the first pass's body ever ran.
+Name the step for its item: `$"send-{line.Id}"`.
 
-**Raise a signal before its wait's deadline**: the deadline is now the cutoff. A raise at or after it answers `Rejected` with `Reason` `wait-expired`, also while the job has not woken yet; before, such a raise won until the job re-entered, so an approval could land after its deadline whenever the job was slow to wake. A signal raised before the deadline is delivered however late the job reads it, and a child that lands between the deadline and its parent's re-entry still counts.
+**Raise a signal before its wait's deadline**: the deadline is now the cutoff.
+A raise at or after it answers `Rejected` with `Reason` `wait-expired`, also while the job has not woken yet; before, such a raise won until the job re-entered, so an approval could land after its deadline whenever the job was slow to wake.
+A signal raised before the deadline is delivered however late the job reads it, and a child that lands between the deadline and its parent's re-entry still counts.
 
-**Lower a backoff multiplier above 1000**: a multiplier is now at most 1000, where the backoff expression took up to 99999.9999. A `[Job]` with a larger one is a build error (ACTA0105) and an override with one is refused. Nothing useful is lost: past the ratio of the cap to the first delay every multiplier gives the same curve, and at 1000 a curve is its first delay, one step, and then its cap. `Backoff.Exponential` holds the same bound. It took any multiplier from 1.0 up, so it could build a backoff whose own text `Backoff.Parse` refused.
+**Lower a backoff multiplier above 1000**: a multiplier is now at most 1000, where the backoff expression took up to 99999.9999.
+A `[Job]` with a larger one is a build error (ACTA0105) and an override with one is refused.
+Nothing useful is lost: past the ratio of the cap to the first delay every multiplier gives the same curve, and at 1000 a curve is its first delay, one step, and then its cap.
+`Backoff.Exponential` holds the same bound.
+It took any multiplier from 1.0 up, so it could build a backoff whose own text `Backoff.Parse` refused.
 
-**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `jobs.correlation_key` is longer and tables gained checks, and all of it ships in the baseline, so the baseline is re-cut. A database stamped by rc.17 is refused at startup with the drop-and-provision message. An outbox table a release candidate created keeps its shorter `correlation_key`: drop it and create it again.
+**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `jobs.correlation_key` is longer and tables gained checks, and all of it ships in the baseline, so the baseline is re-cut.
+A database stamped by rc.17 is refused at startup with the drop-and-provision message.
+An outbox table a release candidate created keeps its shorter `correlation_key`: drop it and create it again.
 
-**Read `llms.txt` from the site or from a package**: the repository holds one copy, `site/llms.txt`, served at useacta.net/llms.txt and packed into every package as before. The copy at the repository root is gone, so a link to it there no longer resolves. Its long bullets are now a sentence and sub-points each, with no word changed, so an assistant finds one fact on one line.
+**Read `llms.txt` from the site or from a package**: the repository holds one copy, `site/llms.txt`, served at useacta.net/llms.txt and packed into every package as before.
+The copy at the repository root is gone, so a link to it there no longer resolves.
+Its long bullets are now a sentence and sub-points each, with no word changed, so an assistant finds one fact on one line.
 
 ### Additions
 
-- A correlation key holds up to 128 UTF-16 units, as every other key does. It held 64, which a key composed of two ids did not fit. The lengths of the key and name columns are final at 1.0: the freeze policy no longer lists a longer text column among the changes a 1.x release may make, because PostgreSQL does not alter a column a view selects and the views are the published contract.
-- The schema refuses two rows that no engine path writes and that hand-written SQL could: a code outside 0 to 255 on PostgreSQL and SQLite, as SQL Server's `tinyint` always did, and a job's event without its `lineage_root_job_id`. A read fails on the first and the lineage reads miss the second, so each now fails at its write. A code column still takes any id in the range, so a newer build's code is stored as before.
-- A type of the project that has a generated manifest's name is a build error that says so (ACTA0159). The manifest of `[assembly: JobNamespace("shipping")]` is the class `ShippingJobs` in the project's root namespace, so a handler class named `ShippingJobs` there was a second definition, which the compiler reported as `CS0101` in the generated file with no word of the cause. The error is now reported at the project's own type and says to rename it. `ACTA0154`, for a project with jobs and no namespace, also says that the name names the generated class.
-- The HTTP API's 400 for a query parameter a route does not declare lists the ones it takes: `Unknown query parameter 'job'. This route takes: createdFromUtc, createdToUtc, cursor, ...`, or says the route takes none. It named only the unknown parameter, and the caller had to open the OpenAPI document to find that the events filter is `jobRef`.
-- A host that does not call `AddCli()` and is started with a `jobs` verb logs a warning that names the verb: `Acta: started with 'jobs explain', but the app does not call AddCli() in AddActa: the arguments are ignored and the workers start.` Such a host started its workers without a word, so `dotnet run -- jobs explain ...` looked like a hang. The warning names the verb alone, never its arguments.
-- `IJobs.GetSignalValueOrDefaultAsync<T>(jobRef, name)` and `IJobs.TryGetSignalValueAsync<T>(jobRef, name)` read the value a signal of a job was raised with, as its type, from outside the job: `var decision = await jobs.GetSignalValueOrDefaultAsync<Decision>(jobRef, "approved", ct);`. They decode with the serializer the app registered, as the variable and step-result reads do. A page that showed a received decision had to read the stored payload with `GetCheckpointValueAsync` and deserialize it by hand.
-- The events list reads a job's events and its direct children's as one timeline: `new ListEventsQuery(Job: jobRef, IncludeChildren: true)`, and `includeChildren=true` on `GET /jobs/{jobRef}/events` and on `GET /events` beside `jobRef`. A screen that shows a parent with its children read each child's timeline in a request of its own and merged them. It is one level, paged and totalled as a job's own timeline is, and it adds no index: every page reads all the events of the job and its children before it takes the newest, so its cost grows with their number. One job's own timeline is planned as before.
-- A step can store its start, so a screen shows it while it runs: `await ctx.RunStepAsync("charge-card", () => gateway.ChargeAsync(order), recordStart: true)`. An ordinary step is stored once, when it succeeds, so `ListStepsAsync` showed it only then, and a progress screen kept a variable beside each step. A step with `recordStart: true` lists as `pending` from the moment its body begins and `succeeded` once it is recorded, and the dashboard draws it as started under its execution. It costs one more database write per step. A failed or lost attempt leaves it `pending`, and the retry runs the body again under the same key. Its key is made from the execution that started it, as an at-most-once step's is, so a deploy that adds the switch gives a job that had already tried the step a new key for its next try.
+- A correlation key holds up to 128 UTF-16 units, as every other key does.
+  It held 64, which a key composed of two ids did not fit.
+  The lengths of the key and name columns are final at 1.0: the freeze policy no longer lists a longer text column among the changes a 1.x release may make, because PostgreSQL does not alter a column a view selects and the views are the published contract.
+- The schema refuses two rows that no engine path writes and that hand-written SQL could: a code outside 0 to 255 on PostgreSQL and SQLite, as SQL Server's `tinyint` always did, and a job's event without its `lineage_root_job_id`.
+  A read fails on the first and the lineage reads miss the second, so each now fails at its write.
+  A code column still takes any id in the range, so a newer build's code is stored as before.
+- A type of the project that has a generated manifest's name is a build error that says so (ACTA0159).
+  The manifest of `[assembly: JobNamespace("shipping")]` is the class `ShippingJobs` in the project's root namespace, so a handler class named `ShippingJobs` there was a second definition, which the compiler reported as `CS0101` in the generated file with no word of the cause.
+  The error is now reported at the project's own type and says to rename it.
+  `ACTA0154`, for a project with jobs and no namespace, also says that the name names the generated class.
+- The HTTP API's 400 for a query parameter a route does not declare lists the ones it takes: `Unknown query parameter 'job'. This route takes: createdFromUtc, createdToUtc, cursor, ...`, or says the route takes none.
+  It named only the unknown parameter, and the caller had to open the OpenAPI document to find that the events filter is `jobRef`.
+- A host that does not call `AddCli()` and is started with a `jobs` verb logs a warning that names the verb: `Acta: started with 'jobs explain', but the app does not call AddCli() in AddActa: the arguments are ignored and the workers start.` Such a host started its workers without a word, so `dotnet run -- jobs explain ...` looked like a hang.
+  The warning names the verb alone, never its arguments.
+- `IJobs.GetSignalValueOrDefaultAsync<T>(jobRef, name)` and `IJobs.TryGetSignalValueAsync<T>(jobRef, name)` read the value a signal of a job was raised with, as its type, from outside the job: `var decision = await jobs.GetSignalValueOrDefaultAsync<Decision>(jobRef, "approved", ct);`.
+  They decode with the serializer the app registered, as the variable and step-result reads do.
+  A page that showed a received decision had to read the stored payload with `GetCheckpointValueAsync` and deserialize it by hand.
+- The events list reads a job's events and its direct children's as one timeline: `new ListEventsQuery(Job: jobRef, IncludeChildren: true)`, and `includeChildren=true` on `GET /jobs/{jobRef}/events` and on `GET /events` beside `jobRef`.
+  A screen that shows a parent with its children read each child's timeline in a request of its own and merged them.
+  It is one level, paged and totalled as a job's own timeline is, and it adds no index: every page reads all the events of the job and its children before it takes the newest, so its cost grows with their number.
+  One job's own timeline is planned as before.
+- A step can store its start, so a screen shows it while it runs: `await ctx.RunStepAsync("charge-card", () => gateway.ChargeAsync(order), recordStart: true)`.
+  An ordinary step is stored once, when it succeeds, so `ListStepsAsync` showed it only then, and a progress screen kept a variable beside each step.
+  A step with `recordStart: true` lists as `pending` from the moment its body begins and `succeeded` once it is recorded, and the dashboard draws it as started under its execution.
+  It costs one more database write per step.
+  A failed or lost attempt leaves it `pending`, and the retry runs the body again under the same key.
+  Its key is made from the execution that started it, as an at-most-once step's is, so a deploy that adds the switch gives a job that had already tried the step a new key for its next try.
 
 ### Fixes
 
-- A running job no longer loses its lease while its row is held without a gap. A lease renewal skips a row another transaction holds, every handler write holds its job's row, and every child that lands holds its parent's. A handler that enqueued children in a loop while they finished on other workers was skipped at every renewal, stopped at its lease deadline with nothing failed, charged an attempt, and could end Failed after `MaxAttempts`. The heartbeat now renews a row every skipping ask found held with one renewal that waits for it, for at most a quarter of a beat. PostgreSQL and SQL Server; SQLite has one writer and never skipped.
-- A schedule pause stores its end cut to the millisecond, the finest instant every provider keeps. On SQL Server a repeated pause whose end fell between two milliseconds was applied again and wrote a second `schedule.paused` event where it should answer `AlreadyInState`.
-- A job's deadline is judged by the database's clock: the instant the claim read plus the time run since. `ctx.IsOverdue`, `ctx.TimeUntilDeadline`, the Strict cancel at admission and the Strict check on a retry read the host's clock before, which is compared with the database's only at startup, so a host whose clock moved ahead later cancelled Strict jobs that still had time.
-- A handler that kills its worker after a wait timed out now spends its retry budget. Recovery does not charge the attempt that woke on a wait's deadline, marked the wait expired and then lost its worker, because the timeout was already decided. It read that from the expired wait alone, so every later attempt that died in the code after the wait was free too, and such a job never reached `MaxAttempts`. Only the attempt that expired the wait is free now. A change to `reclaim_stuck_jobs`, part of the baseline re-cut.
-- PostgreSQL: a restart of a child no longer races the raise of the first latch on it. An operator's cancel of a child raises the child's outcome on its parent after the cancel commits. A parent that had not waited on the child yet has no latch row, so a restart of the child in that instant had nothing to wait for, and the raise then stored `Cancelled` for a child that was running again. The raise now holds the child's row, which a restart takes first. SQL Server queued the two on the latch's lock already. A change to `raise_job_signal`.
-- The alert projector stops a pass at its 30-second budget alone. A pass also stopped after 10,240 events, about a third of that time on a fast database, and waited for the next minute: a namespace whose jobs sleep, wait, call children or retry at more than about 170 a second fell further and further behind, its alerts later and its retention held with them. A pass still runs once a minute and still sends one bounded batch, so a burst of failing jobs gets no more than half of one connection.
-- The HTTP API answers a malformed request as the caller's error where it answered a server fault or an outage. A page cursor whose text is half a surrogate pair answered 500 and is now 400. A JSON body in a charset the server has no encoding for answered 500 and is now 415. A value the database will not store, as PostgreSQL will not store a NUL character in text, answered a retryable 503 and is now 400. A date-time query parameter takes the eight or nine fraction digits a nanosecond clock writes, as Go's and Java's do, where it answered 400; the instant keeps seven.
-- Dashboard: a definition override that takes a number takes digits only. `86,400` was saved as 86 and `30d` as 30, each reported applied; the save now names the field and sends nothing.
+- A running job no longer loses its lease while its row is held without a gap.
+  A lease renewal skips a row another transaction holds, every handler write holds its job's row, and every child that lands holds its parent's.
+  A handler that enqueued children in a loop while they finished on other workers was skipped at every renewal, stopped at its lease deadline with nothing failed, charged an attempt, and could end Failed after `MaxAttempts`.
+  The heartbeat now renews a row every skipping ask found held with one renewal that waits for it, for at most a quarter of a beat.
+  PostgreSQL and SQL Server; SQLite has one writer and never skipped.
+- A schedule pause stores its end cut to the millisecond, the finest instant every provider keeps.
+  On SQL Server a repeated pause whose end fell between two milliseconds was applied again and wrote a second `schedule.paused` event where it should answer `AlreadyInState`.
+- A job's deadline is judged by the database's clock: the instant the claim read plus the time run since.
+  `ctx.IsOverdue`, `ctx.TimeUntilDeadline`, the Strict cancel at admission and the Strict check on a retry read the host's clock before, which is compared with the database's only at startup, so a host whose clock moved ahead later cancelled Strict jobs that still had time.
+- A handler that kills its worker after a wait timed out now spends its retry budget.
+  Recovery does not charge the attempt that woke on a wait's deadline, marked the wait expired and then lost its worker, because the timeout was already decided.
+  It read that from the expired wait alone, so every later attempt that died in the code after the wait was free too, and such a job never reached `MaxAttempts`.
+  Only the attempt that expired the wait is free now.
+  A change to `reclaim_stuck_jobs`, part of the baseline re-cut.
+- PostgreSQL: a restart of a child no longer races the raise of the first latch on it.
+  An operator's cancel of a child raises the child's outcome on its parent after the cancel commits.
+  A parent that had not waited on the child yet has no latch row, so a restart of the child in that instant had nothing to wait for, and the raise then stored `Cancelled` for a child that was running again.
+  The raise now holds the child's row, which a restart takes first.
+  SQL Server queued the two on the latch's lock already.
+  A change to `raise_job_signal`.
+- The alert projector stops a pass at its 30-second budget alone.
+  A pass also stopped after 10,240 events, about a third of that time on a fast database, and waited for the next minute: a namespace whose jobs sleep, wait, call children or retry at more than about 170 a second fell further and further behind, its alerts later and its retention held with them.
+  A pass still runs once a minute and still sends one bounded batch, so a burst of failing jobs gets no more than half of one connection.
+- The HTTP API answers a malformed request as the caller's error where it answered a server fault or an outage.
+  A page cursor whose text is half a surrogate pair answered 500 and is now 400.
+  A JSON body in a charset the server has no encoding for answered 500 and is now 415.
+  A value the database will not store, as PostgreSQL will not store a NUL character in text, answered a retryable 503 and is now 400.
+  A date-time query parameter takes the eight or nine fraction digits a nanosecond clock writes, as Go's and Java's do, where it answered 400; the instant keeps seven.
+- Dashboard: a definition override that takes a number takes digits only.
+  `86,400` was saved as 86 and `30d` as 30, each reported applied; the save now names the field and sends nothing.
 - Dashboard: a schedule pause or resume that changes nothing says so, where it said the schedule was not found, and an orphaned schedule offers no pause, which the server answers not found.
 - Dashboard: a paused schedule offers no `Trigger now`, which the server refuses until the schedule resumes; the button returns with the resume.
-- A handler's wait on a job that is not its own child fails the job at once, with a message that names the job. `ctx.WaitChildAsync` on a job enqueued through `IJobs` parked the handler's job for good, since only a child raises the latch its parent waits on, and under a timeout it waited the whole timeout and answered `TimedOut`. A child enqueued, called, mapped or found by name through the context costs no extra read; any other handle is read once at each wait.
-- SQL Server: a cancel waits for an open transaction that enqueued a child of the job from outside a handler, and cancels that child with its parent; a child enqueued behind the cancel is refused as `ParentUnavailable`. With `READ_COMMITTED_SNAPSHOT` on, a child enqueued alone in such a transaction was stored under its cancelled parent and ran. The cancel now locks both of the job's rows and the enqueue reads its parent's status once it holds the parent's `jobs` row, as on PostgreSQL.
-- SQL Server: a batch that enqueues children from outside a handler no longer holds their parent's state row. While such a transaction stayed open, the parent could not be claimed, run or finished. Single and batch enqueues hold only the parent's `jobs` row, which no claim, attempt or completion takes.
-- The developer guide and `llms.txt` say what an enqueue under a used idempotency key does with its input: nothing. The key names one job, the answer is that job with `Action` `Deduplicated`, and the repeat's input is neither compared nor stored. No behavior changed.
-- The `ACTA0108` warning says what each recording level keeps: `EventRecording.Failures` keeps failed attempts and control actions, and `EventRecording.Audit` keeps every event. It named `Failures` alone, and a job whose screen shows its whole timeline needs `Audit`.
-- `ACTA0158` no longer reports a step after which its loop always ends. A handler that loops over waits and, on the answer that ends the loop, runs one step and returns, runs that step once, and the warning for a fixed step name in a loop fired on it all the same. The warning now stays silent when every path on from the step returns, throws or breaks out of the loop; a path that reaches the end of the body or a `continue` is still reported.
-- PostgreSQL: a completion that waited on a cancel or a reclaim of its job answers what took the job. It landed nothing, as before, but its answer read the job as it stood before the other transaction committed: a reclaimed job answered `AlreadyTerminal` where it is `NotOwner`, and a cancelled one answered with the status `Executing`. The worker's `completion skipped` log line carried that answer. No job ended in a wrong state, and SQL Server and SQLite always answered correctly.
-- PostgreSQL: a restart of a finished root of a schedule that waited on a retire of its definition, or on a deploy that dropped its schedule, answers `Rejected`. It read the schedule and the definition as they stood before the other transaction committed, so it answered `Applied` and charged the root to a schedule the deploy had just orphaned, where the root ran once more, or to a retired definition, where the worker cancelled it at the claim without running it. The restart now takes the schedule's state row in a statement of its own and decides after it. SQL Server answered correctly while its plan read the state row first and takes the lock the same way now; SQLite runs one writer and was never affected.
+- A handler's wait on a job that is not its own child fails the job at once, with a message that names the job.
+  `ctx.WaitChildAsync` on a job enqueued through `IJobs` parked the handler's job for good, since only a child raises the latch its parent waits on, and under a timeout it waited the whole timeout and answered `TimedOut`.
+  A child enqueued, called, mapped or found by name through the context costs no extra read; any other handle is read once at each wait.
+- SQL Server: a cancel waits for an open transaction that enqueued a child of the job from outside a handler, and cancels that child with its parent; a child enqueued behind the cancel is refused as `ParentUnavailable`.
+  With `READ_COMMITTED_SNAPSHOT` on, a child enqueued alone in such a transaction was stored under its cancelled parent and ran.
+  The cancel now locks both of the job's rows and the enqueue reads its parent's status once it holds the parent's `jobs` row, as on PostgreSQL.
+- SQL Server: a batch that enqueues children from outside a handler no longer holds their parent's state row.
+  While such a transaction stayed open, the parent could not be claimed, run or finished.
+  Single and batch enqueues hold only the parent's `jobs` row, which no claim, attempt or completion takes.
+- The developer guide and `llms.txt` say what an enqueue under a used idempotency key does with its input: nothing.
+  The key names one job, the answer is that job with `Action` `Deduplicated`, and the repeat's input is neither compared nor stored.
+  No behavior changed.
+- The `ACTA0108` warning says what each recording level keeps: `EventRecording.Failures` keeps failed attempts and control actions, and `EventRecording.Audit` keeps every event.
+  It named `Failures` alone, and a job whose screen shows its whole timeline needs `Audit`.
+- `ACTA0158` no longer reports a step after which its loop always ends.
+  A handler that loops over waits and, on the answer that ends the loop, runs one step and returns, runs that step once, and the warning for a fixed step name in a loop fired on it all the same.
+  The warning now stays silent when every path on from the step returns, throws or breaks out of the loop; a path that reaches the end of the body or a `continue` is still reported.
+- PostgreSQL: a completion that waited on a cancel or a reclaim of its job answers what took the job.
+  It landed nothing, as before, but its answer read the job as it stood before the other transaction committed: a reclaimed job answered `AlreadyTerminal` where it is `NotOwner`, and a cancelled one answered with the status `Executing`.
+  The worker's `completion skipped` log line carried that answer.
+  No job ended in a wrong state, and SQL Server and SQLite always answered correctly.
+- PostgreSQL: a restart of a finished root of a schedule that waited on a retire of its definition, or on a deploy that dropped its schedule, answers `Rejected`.
+  It read the schedule and the definition as they stood before the other transaction committed, so it answered `Applied` and charged the root to a schedule the deploy had just orphaned, where the root ran once more, or to a retired definition, where the worker cancelled it at the claim without running it.
+  The restart now takes the schedule's state row in a statement of its own and decides after it.
+  SQL Server answered correctly while its plan read the state row first and takes the lock the same way now; SQLite runs one writer and was never affected.
 
 ## 1.0.0-rc.17
 

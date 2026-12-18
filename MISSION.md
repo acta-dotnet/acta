@@ -2,7 +2,9 @@
 
 Durable work for every .NET app, using the database it already has.
 
-Install a package, point it at SQL Server, PostgreSQL, or SQLite, and jobs survive crashes, deploys, and outages. No cluster, no broker, nothing new to operate. Acta is the default between a timer in a hosted service and a workflow cluster.
+Install a package, point it at SQL Server, PostgreSQL, or SQLite, and jobs survive crashes, deploys, and outages.
+No cluster, no broker, nothing new to operate.
+Acta is the default between a timer in a hosted service and a workflow cluster.
 
 ## Vision
 

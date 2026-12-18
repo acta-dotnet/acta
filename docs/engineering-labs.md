@@ -1,37 +1,24 @@
 # Acta Engineering Labs
 
-A curated index of runnable proof. An Engineering Lab is a small project in
-[`learn/`](../learn/) whose README carries the full loop: the decision, the alternatives,
-what the design costs, the exact rows that prove the behavior, what happens when a worker dies at
-the worst moment, and the source files behind it. A few entries (`001-hello-acta`, `802-testing-durable-jobs`,
-`901-native-aot-json`) are focused runnable proofs rather than full labs. The explanations live beside the runnable code, where they cannot drift from it.
+A curated index of runnable proof.
+An Engineering Lab is a small project in [`learn/`](../learn/) whose README carries the full loop: the decision, the alternatives, what the design costs, the exact rows that prove the behavior, what happens when a worker dies at the worst moment, and the source files behind it.
+A few entries (`001-hello-acta`, `802-testing-durable-jobs`, `901-native-aot-json`) are focused runnable proofs rather than full labs.
+The explanations live beside the runnable code, where they cannot drift from it.
 
-Everything below runs on embedded SQLite with no server, except `705-worker-crash-recovery`
-(PostgreSQL or SQL Server). From a fresh
-clone: `dotnet run --project learn/<category>/<lab>`.
+Everything below runs on embedded SQLite with no server, except `705-worker-crash-recovery` (PostgreSQL or SQL Server).
+From a fresh clone: `dotnet run --project learn/<category>/<lab>`.
 
 ## The 45-minute tour
 
 These labs, in order, cover the model end to end:
 
-1. [`001-hello-acta`](../learn/000-fundamentals/001-hello-acta/): enqueue a job and watch a worker
-   run it.
-2. [`202-durable-step`](../learn/200-durable-execution/202-durable-step/): a named step records
-   its outcome; re-entry returns the stored result instead of repeating the work.
-3. [`204-wait-signal`](../learn/200-durable-execution/204-wait-signal/): a job suspends on a
-   named signal without holding a worker, then resumes when the signal arrives.
-4. [`109-continuous-synchronization`](../learn/100-scheduling/109-continuous-synchronization/):
-   one permanent job keeps a web shop's orders synchronized from a watermark it holds as a durable
-   variable; kill the worker after a batch and watch the restarted one reclaim the same firing and
-   continue at the watermark.
-5. [`705-worker-crash-recovery`](../learn/700-topology-and-deployment/705-worker-crash-recovery/):
-   kill a real worker process mid-job; watch the lease lapse and a peer reclaim the work
-   (PostgreSQL/SQL Server).
-6. [`022-dashboard`](../learn/000-fundamentals/022-dashboard/): the embedded operator dashboard
-   reading the same rows you can query yourself.
-7. [`802-testing-durable-jobs`](../learn/800-testing/802-testing-durable-jobs/): the
-   deterministic test host drives the real runtime one tick at a time; real-database tests in tens
-   of milliseconds.
+1. [`001-hello-acta`](../learn/000-fundamentals/001-hello-acta/): enqueue a job and watch a worker run it.
+2. [`202-durable-step`](../learn/200-durable-execution/202-durable-step/): a named step records its outcome; re-entry returns the stored result instead of repeating the work.
+3. [`204-wait-signal`](../learn/200-durable-execution/204-wait-signal/): a job suspends on a named signal without holding a worker, then resumes when the signal arrives.
+4. [`109-continuous-synchronization`](../learn/100-scheduling/109-continuous-synchronization/): one permanent job keeps a web shop's orders synchronized from a watermark it holds as a durable variable; kill the worker after a batch and watch the restarted one reclaim the same firing and continue at the watermark.
+5. [`705-worker-crash-recovery`](../learn/700-topology-and-deployment/705-worker-crash-recovery/): kill a real worker process mid-job; watch the lease lapse and a peer reclaim the work (PostgreSQL/SQL Server).
+6. [`022-dashboard`](../learn/000-fundamentals/022-dashboard/): the embedded operator dashboard reading the same rows you can query yourself.
+7. [`802-testing-durable-jobs`](../learn/800-testing/802-testing-durable-jobs/): the deterministic test host drives the real runtime one tick at a time; real-database tests in tens of milliseconds.
 
 ## All labs
 
@@ -52,29 +39,20 @@ These labs, in order, cover the model end to end:
 | [`310-operator-restart`](../learn/300-failure-and-recovery/310-operator-restart/) | Restart that preserves evidence without pretending to be exactly-once. |
 | [`901-native-aot-json`](../learn/900-runtime-and-tuning/901-native-aot-json/) | Jobs under Native AOT with source-generated JSON. |
 
-Beyond the labs, [`learn/`](../learn/) holds a runnable how-to for most tasks, from fundamentals
-through runtime tuning (the outbox is covered by the guides, not yet by a how-to);
-[the how-tos](#the-how-tos) below says how they are numbered and run.
+Beyond the labs, [`learn/`](../learn/) holds a runnable how-to for most tasks, from fundamentals through runtime tuning (the outbox is covered by the guides, not yet by a how-to); [the how-tos](#the-how-tos) below says how they are numbered and run.
 
 ## Engine-room proofs
 
-Some claims are proven by suites rather than sample projects: the cross-provider conformance suite
-(one contract that PostgreSQL, SQL Server, and SQLite all pass), the SQL policy guardrails over
-handwritten SQL, the shared real-database test host, PostgreSQL batch enqueue staging, and the
-latest benchmark round in [`docs/reference/benchmark.md`](./reference/benchmark.md).
-Anvil (`anvil/Anvil`) is the load-and-failure laboratory: enqueue a million jobs, kill real worker
-processes, and watch recovery, with the dashboard attached.
+Some claims are proven by suites rather than sample projects: the cross-provider conformance suite (one contract that PostgreSQL, SQL Server, and SQLite all pass), the SQL policy guardrails over handwritten SQL, the shared real-database test host, PostgreSQL batch enqueue staging, and the latest benchmark round in [`docs/reference/benchmark.md`](./reference/benchmark.md).
+Anvil (`anvil/Anvil`) is the load-and-failure laboratory: enqueue a million jobs, kill real worker processes, and watch recovery, with the dashboard attached.
 
 ## The how-tos
 
-Every how-to is a small project in `learn/` that teaches one task, numbered in bands so the set can
-grow without renumbering. Run one with `dotnet run --project learn/<band>/<how-to>`. Most
-enqueue work and keep the worker running until Ctrl+C; the ones whose lesson is a value read back
-(003, 012, 013, 015, 016) exit on their own, and the 800 band runs with `dotnet test`. Every one but 705
-defaults to SQLite; set `ACTA_LOCAL_PROVIDER=postgres` or `sqlserver` with `ACTA_TEST_PG` or
-`ACTA_TEST_MSSQL` to run it on a server ([CONTRIBUTING.md](../CONTRIBUTING.md) has the setup).
-Engineering Labs also accept `--brief` to skip row output and `--all-columns` to show complete
-curated-view rows.
+Every how-to is a small project in `learn/` that teaches one task, numbered in bands so the set can grow without renumbering.
+Run one with `dotnet run --project learn/<band>/<how-to>`.
+Most enqueue work and keep the worker running until Ctrl+C; the ones whose lesson is a value read back (003, 012, 013, 015, 016) exit on their own, and the 800 band runs with `dotnet test`.
+Every one but 705 defaults to SQLite; set `ACTA_LOCAL_PROVIDER=postgres` or `sqlserver` with `ACTA_TEST_PG` or `ACTA_TEST_MSSQL` to run it on a server ([CONTRIBUTING.md](../CONTRIBUTING.md) has the setup).
+Engineering Labs also accept `--brief` to skip row output and `--all-columns` to show complete curated-view rows.
 
 | Band | Topic |
 | --- | --- |
@@ -89,11 +67,9 @@ curated-view rows.
 | `800-899` | Testing |
 | `900-999` | Runtime and tuning (AOT, worker configuration) |
 
-Every how-to, with what it shows and its page on useacta.net, is listed in
-[the table of how-tos](./reference/how-tos.md). That file is generated from the programs: a how-to's
-title and one-line summary are its program's opening comment, and its steps are the lines the program
-marks with `// learn:` ([CONTRIBUTING.md](../CONTRIBUTING.md#how-tos)).
+Every how-to, with what it shows and its page on useacta.net, is listed in [the table of how-tos](./reference/how-tos.md).
+That file is generated from the programs: a how-to's title and one-line summary are its program's opening comment, and its steps are the lines the program marks with `// learn:` ([CONTRIBUTING.md](../CONTRIBUTING.md#how-tos)).
 
-The production capstone is a demo, not a how-to: [`demos/ApiWorkerSplit`](../demos/ApiWorkerSplit/) runs an
-enqueue-only API and an independently scalable worker as separate processes. Open its focused solution
-and press F5. Other multi-project apps live under [`demos/`](../demos/).
+The production capstone is a demo, not a how-to: [`demos/ApiWorkerSplit`](../demos/ApiWorkerSplit/) runs an enqueue-only API and an independently scalable worker as separate processes.
+Open its focused solution and press F5.
+Other multi-project apps live under [`demos/`](../demos/).

@@ -1,25 +1,20 @@
 # Job-authoring diagnostics
 
-The `[Job]` source generator reports every problem it finds in a handler, a schedule, or a
-payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and the analyzers in the same
-package report a catch or delegate wrapper that can take Acta's control flow, a recorded name that can
-never be valid, and a discarded wait or child outcome. Each
-section below is one id: what the generator found, what to change, and the smallest example that
-clears it. The message you see in the build output names the exact member and variant; the id is
-the same for every variant of a section. An error stops the manifest from being generated for the
-offending job; a warning leaves the manifest usable.
+The `[Job]` source generator reports every problem it finds in a handler, a schedule, or a payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and the analyzers in the same package report a catch or delegate wrapper that can take Acta's control flow, a recorded name that can never be valid, and a discarded wait or child outcome.
+Each section below is one id: what the generator found, what to change, and the smallest example that clears it.
+The message you see in the build output names the exact member and variant; the id is the same for every variant of a section.
+An error stops the manifest from being generated for the offending job; a warning leaves the manifest usable.
 
-The families `ACTA02xx` (code families), `ACTA04xx` (schema model), and `ACTA05xx` (projections)
-belong to Acta's own build and never fire in an application.
+The families `ACTA02xx` (code families), `ACTA04xx` (schema model), and `ACTA05xx` (projections) belong to Acta's own build and never fire in an application.
 
 ## ACTA0101 <a id="acta0101"></a>
 
-**Duplicate `[Job]` name within the manifest.** Two handlers in one namespace declare the same job
-name. The name is the durable contract the engine, the dashboard, and SQL address, so it is unique
-per manifest.
+**Duplicate `[Job]` name within the manifest.**
+Two handlers in one namespace declare the same job name.
+The name is the durable contract the engine, the dashboard, and SQL address, so it is unique per manifest.
 
-Rename one of them. The names are dotted kebab-case, so `send-invoice` and `send-invoice.v2` are
-two jobs.
+Rename one of them.
+The names are dotted kebab-case, so `send-invoice` and `send-invoice.v2` are two jobs.
 
 ```csharp
 [Job("send-invoice")]        public static Task Send(SendInvoice input) => ...;
@@ -28,8 +23,8 @@ two jobs.
 
 ## ACTA0102 <a id="acta0102"></a>
 
-**Invalid `[Job]` name.** A name is dotted kebab-case: segments of `[a-z][a-z0-9-]*` joined by `.`,
-no trailing dash, at most 128 characters, and `sys` or a `sys.` prefix is reserved for the system jobs.
+**Invalid `[Job]` name.**
+A name is dotted kebab-case: segments of `[a-z][a-z0-9-]*` joined by `.`, no trailing dash, at most 128 characters, and `sys` or a `sys.` prefix is reserved for the system jobs.
 
 Lowercase it, join words with dashes, and keep version suffixes as `.v2` or `-v2`.
 
@@ -39,32 +34,25 @@ Lowercase it, join words with dashes, and keep version suffixes as `.v2` or `-v2
 
 ## ACTA0103 <a id="acta0103"></a>
 
-**Invalid handler signature.** The message names the variant. The canonical shape is
-`Handle(TIn, JobContext, CancellationToken)`, where the input comes first, `JobContext` and
-`CancellationToken` are optional and in that order, and an async handler returns `Task`,
-`Task<TResult>`, `ValueTask`, or `ValueTask<TResult>`.
+**Invalid handler signature.**
+The message names the variant.
+The canonical shape is `Handle(TIn, JobContext, CancellationToken)`, where the input comes first, `JobContext` and `CancellationToken` are optional and in that order, and an async handler returns `Task`, `Task<TResult>`, `ValueTask`, or `ValueTask<TResult>`.
 
 The variants and their fixes:
 
-- Parameters out of order, or a parameter after `JobContext` or `CancellationToken`: input first,
-  then the two optional ones. Dependencies come through the constructor, not the method.
+- Parameters out of order, or a parameter after `JobContext` or `CancellationToken`: input first, then the two optional ones.
+  Dependencies come through the constructor, not the method.
 - A second `JobContext` or `CancellationToken`: a handler takes at most one of each.
-- A `ref`, `out`, `in`, or `ref readonly` parameter: the generated manifest passes every argument
-  by value, so drop the modifier.
+- A `ref`, `out`, `in`, or `ref readonly` parameter: the generated manifest passes every argument by value, so drop the modifier.
 - `async void`: return `Task` or `ValueTask`, so the engine can await the attempt.
 - A nested awaitable such as `Task<Task<T>>`: return the inner shape, `Task<T>`.
-- An interface parameter among several inputs: the generated argument record serializes every
-  parameter as input, and an interface reads as a dependency. Inject it through the constructor.
-- A framework type as the input (`JobContext`, `CancellationToken`, a task): the first parameter is
-  `TIn`; a payload-less job takes a parameterless record such as `record Reconcile;`.
-- A generic method, or a method in a generic type: every handler resolves to one closed handler type,
-  `TIn`, and optional `TResult`.
-- A `private`, `protected`, or `private protected` method or containing type: the generated manifest
-  calls the handler from a class of its own, so both are `public`, `internal`, or `protected internal`.
-- An instance method of a struct: a handler instance comes from DI or is built for the attempt, so
-  make the method `static` or the type a class.
-- `JobContext` on a synchronous handler: the calls on the context are asynchronous, so a handler that
-  takes it returns an awaitable.
+- An interface parameter among several inputs: the generated argument record serializes every parameter as input, and an interface reads as a dependency.
+  Inject it through the constructor.
+- A framework type as the input (`JobContext`, `CancellationToken`, a task): the first parameter is `TIn`; a payload-less job takes a parameterless record such as `record Reconcile;`.
+- A generic method, or a method in a generic type: every handler resolves to one closed handler type, `TIn`, and optional `TResult`.
+- A `private`, `protected`, or `private protected` method or containing type: the generated manifest calls the handler from a class of its own, so both are `public`, `internal`, or `protected internal`.
+- An instance method of a struct: a handler instance comes from DI or is built for the attempt, so make the method `static` or the type a class.
+- `JobContext` on a synchronous handler: the calls on the context are asynchronous, so a handler that takes it returns an awaitable.
 
 ```csharp
 public sealed class InvoiceHandlers(InvoiceService invoices)
@@ -76,21 +64,20 @@ public sealed class InvoiceHandlers(InvoiceService invoices)
 
 ## ACTA0104 <a id="acta0104"></a>
 
-**Duplicate input type (warning).** Two handlers in one namespace take the same input type, so the typed enqueue
-`jobs.EnqueueAsync(new SendInvoice(...))` cannot pick one. The manifest is still generated.
+**Duplicate input type (warning).**
+Two handlers in one namespace take the same input type, so the typed enqueue `jobs.EnqueueAsync(new SendInvoice(...))` cannot pick one.
+The manifest is still generated.
 
-Give each job its own input record, or enqueue those jobs through the generated call, which names
-the job: `jobs.EnqueueAsync(ShippingJobs.SendInvoice(new SendInvoice(...)))`.
+Give each job its own input record, or enqueue those jobs through the generated call, which names the job: `jobs.EnqueueAsync(ShippingJobs.SendInvoice(new SendInvoice(...)))`.
 
 ## ACTA0105 <a id="acta0105"></a>
 
-**Invalid `[Job]` or `[Schedule]` policy value.** A duration argument such as `Backoff`,
-`ExecutionTimeout`, `Deadline`, `JobRetention`, or a schedule's `ExpireAfter` is not a non-negative
-Acta duration, or a numeric knob such as `MaxAttempts` or `ConcurrencyLimit` is out of bounds, or a
-code argument is undefined. The framework default applies until it is corrected.
+**Invalid `[Job]` or `[Schedule]` policy value.**
+A duration argument such as `Backoff`, `ExecutionTimeout`, `Deadline`, `JobRetention`, or a schedule's `ExpireAfter` is not a non-negative Acta duration, or a numeric knob such as `MaxAttempts` or `ConcurrencyLimit` is out of bounds, or a code argument is undefined.
+The framework default applies until it is corrected.
 
-Durations are a number and a lowercase unit (`30s`, `5m`, `2h`, `1d`) or ISO 8601 (`PT5M`); a
-backoff curve is `"1m..1d x2 ~10%"`. `JobRetention` alone also takes `"never"`, in lowercase.
+Durations are a number and a lowercase unit (`30s`, `5m`, `2h`, `1d`) or ISO 8601 (`PT5M`); a backoff curve is `"1m..1d x2 ~10%"`.
+`JobRetention` alone also takes `"never"`, in lowercase.
 
 ```csharp
 [Job("sync-crm", MaxAttempts = 5, Backoff = "30s..10m x2")]
@@ -98,25 +85,21 @@ backoff curve is `"1m..1d x2 ~10%"`. `JobRetention` alone also takes `"never"`, 
 
 ## ACTA0106 <a id="acta0106"></a>
 
-**Generated member name collision (warning).** Each job becomes a member of the manifest, named by
-removing the separators from its name and ignoring case, so `send-mail` and `sendmail` collide, and
-so does a job named `descriptors`. The colliding members are left out of the manifest; the jobs
-are still deployed and run.
+**Generated member name collision (warning).**
+Each job becomes a member of the manifest, named by removing the separators from its name and ignoring case, so `send-mail` and `sendmail` collide, and so does a job named `descriptors`.
+The colliding members are left out of the manifest; the jobs are still deployed and run.
 
 Rename the job so the derived member is unique.
 
 ## ACTA0108 <a id="acta0108"></a>
 
-**A schedule faster than once a minute (warning).** Every firing writes events, which are kept for
-`JobsOptions.Retention`, 90 days by default, so a job on a five-second schedule keeps millions of event
-rows. The warning names the job's fastest such schedule: an interval under a minute, with how many times
-a year it fires, or a cron that can fire more than once a minute: `@every_second`, or one whose seconds
-field is more than one plain number. The job is still in the manifest.
+**A schedule faster than once a minute (warning).**
+Every firing writes events, which are kept for `JobsOptions.Retention`, 90 days by default, so a job on a five-second schedule keeps millions of event rows.
+The warning names the job's fastest such schedule: an interval under a minute, with how many times a year it fires, or a cron that can fire more than once a minute: `@every_second`, or one whose seconds field is more than one plain number.
+The job is still in the manifest.
 
-State what Acta keeps on the `[Job]`: a permanent job states `EventRecording`, and a per-occurrence job,
-which makes a new job per firing, states `EventRecording` and `JobRetention`. Any value clears the warning:
-`EventRecording.Failures` keeps failed attempts and control actions, and `EventRecording.Audit`, the default, keeps
-every event.
+State what Acta keeps on the `[Job]`: a permanent job states `EventRecording`, and a per-occurrence job, which makes a new job per firing, states `EventRecording` and `JobRetention`.
+Any value clears the warning: `EventRecording.Failures` keeps failed attempts and control actions, and `EventRecording.Audit`, the default, keeps every event.
 
 ```csharp
 [Job("sync-orders", EventRecording = EventRecording.Failures, JobRetention = "1d")]
@@ -126,10 +109,8 @@ public Task Sync(JobContext ctx, CancellationToken ct) => ...;
 
 ## ACTA0121 <a id="acta0121"></a>
 
-**Invalid `[Schedule]` declaration.** The variants: a `[Schedule]` on a method without `[Job]`; a
-schedule name that breaks the data-name rule (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without
-leading or trailing `-` or `_`, max 128 chars) or uses the reserved `sys`/`sys.` name; the same schedule
-name twice on one job; a blank expression; a `Lane` on a scheduled job; a blank `Environments` entry.
+**Invalid `[Schedule]` declaration.**
+The variants: a `[Schedule]` on a method without `[Job]`; a schedule name that breaks the data-name rule (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without leading or trailing `-` or `_`, max 128 chars) or uses the reserved `sys`/`sys.` name; the same schedule name twice on one job; a blank expression; a `Lane` on a scheduled job; a blank `Environments` entry.
 
 ```csharp
 [Job("nightly-close")]
@@ -139,40 +120,34 @@ public Task Close(NightlyClose input, CancellationToken ct) => ...;
 
 ## ACTA0122 <a id="acta0122"></a>
 
-**Invalid schedule expression.** The expression is neither a cron expression in the Cronos dialect
-(5 or 6 fields) nor an interval of whole milliseconds and at least one second, since an occurrence is
-stored at millisecond precision. An interval's largest unit is the day: `"P1M"` and `"P1Y"` are refused,
-because a month and a year have no fixed length. Examples: `"0 * * * *"` (hourly) or `"*/15 * * * * *"`
-(every 15 seconds) for a cron; `"5m"`, `"PT5M"`, or `"P1D"` for an interval.
+**Invalid schedule expression.**
+The expression is neither a cron expression in the Cronos dialect (5 or 6 fields) nor an interval of whole milliseconds and at least one second, since an occurrence is stored at millisecond precision.
+An interval's largest unit is the day: `"P1M"` and `"P1Y"` are refused, because a month and a year have no fixed length.
+Examples: `"0 * * * *"` (hourly) or `"*/15 * * * * *"` (every 15 seconds) for a cron; `"5m"`, `"PT5M"`, or `"P1D"` for an interval.
 
 ## ACTA0123 <a id="acta0123"></a>
 
-**A scheduled handler's input cannot be constructed.** A scheduled job, permanent or per-occurrence,
-seeds its input from `new TIn()` when the definition deploys, the same for every occurrence, so a
-`[Schedule]` handler's input needs an accessible parameterless constructor, and a
-handler taking several input parameters cannot carry a schedule, since its generated argument
-record has none.
+**A scheduled handler's input cannot be constructed.**
+A scheduled job, permanent or per-occurrence, seeds its input from `new TIn()` when the definition deploys, the same for every occurrence, so a `[Schedule]` handler's input needs an accessible parameterless constructor, and a handler taking several input parameters cannot carry a schedule, since its generated argument record has none.
 
 Use a parameterless record for the input: `public sealed record NightlyClose;`.
 
 ## ACTA0124 <a id="acta0124"></a>
 
-**Invalid `[Schedule]` policy value.** `MaxOutstanding` below 1, an undefined `FullBehavior` or
-`MisfireStrategy`, or a `TimeZoneId` that is neither `"UTC"` nor a valid IANA zone id (such as
-`"Europe/Ljubljana"`; Windows ids and `"localtime"` are refused). The strategies are `Skip`,
-`CatchUpOnce`, `CatchUpLatest`, and `CatchUpAll`; the behaviors `Wait` and `Skip`.
+**Invalid `[Schedule]` policy value.**
+`MaxOutstanding` below 1, an undefined `FullBehavior` or `MisfireStrategy`, or a `TimeZoneId` that is neither `"UTC"` nor a valid IANA zone id (such as `"Europe/Ljubljana"`; Windows ids and `"localtime"` are refused).
+The strategies are `Skip`, `CatchUpOnce`, `CatchUpLatest`, and `CatchUpAll`; the behaviors `Wait` and `Skip`.
 
 ## ACTA0125 <a id="acta0125"></a>
 
-**`MaxOutstanding` on a permanent definition.** A definition declared with
-`ScheduledDelivery = ScheduledDelivery.Permanent` fires through one permanent job that holds one occurrence at
-a time, so its schedules allow only 1. Drop the argument, or use the default `PerOccurrence` delivery
-under a new job name, since delivery is immutable once deployed.
+**`MaxOutstanding` on a permanent definition.**
+A definition declared with `ScheduledDelivery = ScheduledDelivery.Permanent` fires through one permanent job that holds one occurrence at a time, so its schedules allow only 1.
+Drop the argument, or use the default `PerOccurrence` delivery under a new job name, since delivery is immutable once deployed.
 
 ## ACTA0126 <a id="acta0126"></a>
 
-**Incomplete `[Schedule]` expiration.** `ExpireAfter` and `ExpireAction` go together: an age of at
-least one second, and `Continue` or `Pause`.
+**Incomplete `[Schedule]` expiration.**
+`ExpireAfter` and `ExpireAction` go together: an age of at least one second, and `Continue` or `Pause`.
 
 ```csharp
 [Schedule("hourly", "0 * * * *", ExpireAfter = "1h", ExpireAction = ScheduleExpireAction.Continue)]
@@ -180,10 +155,10 @@ least one second, and `Continue` or `Pause`.
 
 ## ACTA0127 <a id="acta0127"></a>
 
-**Incomplete `[Schedule]` source.** A schedule's occurrences come from one source: a cron or
-interval expression, or a calendar named by `Calendar`, never both and never neither. A `Calendar`
-or `Availability` name is dotted kebab-case. The build does not check that the catalog publishes
-the name; a deploy does.
+**Incomplete `[Schedule]` source.**
+A schedule's occurrences come from one source: a cron or interval expression, or a calendar named by `Calendar`, never both and never neither.
+A `Calendar` or `Availability` name is dotted kebab-case.
+The build does not check that the catalog publishes the name; a deploy does.
 
 ```csharp
 [Schedule("business-day", Calendar = "settlement-days")]                       // calendar as the source
@@ -192,9 +167,9 @@ the name; a deploy does.
 
 ## ACTA0129 <a id="acta0129"></a>
 
-**Incomplete `[Schedule]` bounds.** `StartAtUtc` and `EndBeforeUtc` are UTC instants written with a
-`Z`, `yyyy-MM-ddTHH:mm:ssZ`. The schedule's occurrences fall in [start, end), so when both are given
-the start is earlier than the end.
+**Incomplete `[Schedule]` bounds.**
+`StartAtUtc` and `EndBeforeUtc` are UTC instants written with a `Z`, `yyyy-MM-ddTHH:mm:ssZ`.
+The schedule's occurrences fall in [start, end), so when both are given the start is earlier than the end.
 
 ```csharp
 [Schedule("year-end-push", "0 * * * *", StartAtUtc = "2027-12-01T00:00:00Z", EndBeforeUtc = "2028-01-01T00:00:00Z")]
@@ -202,63 +177,48 @@ the start is earlier than the end.
 
 ## ACTA0131 <a id="acta0131"></a>
 
-**Invalid `[JobPayloadFormatDeclaration]`.** A custom format uses an id in 128..255 (0..127 are
-Acta's), a dotted kebab-case name of at most 64 characters that is not `json`, `bytes`, or `none`,
-an id and a name unique in the compilation, and it decorates the class that implements
-`IJobPayloadSerializer` for the format.
+**Invalid `[JobPayloadFormatDeclaration]`.**
+A custom format uses an id in 128..255 (0..127 are Acta's), a dotted kebab-case name of at most 64 characters that is not `json`, `bytes`, or `none`, an id and a name unique in the compilation, and it decorates the class that implements `IJobPayloadSerializer` for the format.
 
 ## ACTA0132 <a id="acta0132"></a>
 
-**Invalid `[Job]` payload-format usage.** `Format` sets input and result together, so it is not
-combined with `InputFormat` or `ResultFormat`; `ResultFormat` has no meaning on a handler that
-returns nothing; a handler taking several input parameters travels as one generated record, which
-only JSON or a custom format can carry; and a format name must be a built-in or a declaration in
-the compilation.
+**Invalid `[Job]` payload-format usage.**
+`Format` sets input and result together, so it is not combined with `InputFormat` or `ResultFormat`; `ResultFormat` has no meaning on a handler that returns nothing; a handler taking several input parameters travels as one generated record, which only JSON or a custom format can carry; and a format name must be a built-in or a declaration in the compilation.
 
 ## ACTA0142 <a id="acta0142"></a>
 
-**Invalid duration unit.** Acta durations use lowercase `ms`, `s`, `m`, `h`, and `d`; there are no
-calendar units, so a month or a year is written as days, and `1M` is not a minute.
+**Invalid duration unit.**
+Acta durations use lowercase `ms`, `s`, `m`, `h`, and `d`; there are no calendar units, so a month or a year is written as days, and `1M` is not a minute.
 
 ## ACTA0151 <a id="acta0151"></a>
 
-**A catch can take Acta's control flow.** A wait, a sleep, `RescheduleAsync` and `PauseAsync` end the
-attempt by throwing a `JobControlException`, which the worker turns into the job's next state. A
-catch around such a call, a helper handed the context, or a pipeline behavior's `next()`, that
-catches it (`catch`, `catch (Exception)`, `catch (ActaException)`, `catch (JobControlException)`)
-and whose filter can let it in, runs code the call should have held back; if the handler then
-returns, the attempt fails. Let it through, or filter on `ctx.EndsJob(ex)` to compensate only when a
-failure ends the job:
+**A catch can take Acta's control flow.**
+A wait, a sleep, `RescheduleAsync` and `PauseAsync` end the attempt by throwing a `JobControlException`, which the worker turns into the job's next state.
+A catch around such a call, a helper handed the context, or a pipeline behavior's `next()`, that catches it (`catch`, `catch (Exception)`, `catch (ActaException)`, `catch (JobControlException)`) and whose filter can let it in, runs code the call should have held back; if the handler then returns, the attempt fails.
+Let it through, or filter on `ctx.EndsJob(ex)` to compensate only when a failure ends the job:
 
 ```csharp
 catch (Exception ex) when (ex is not JobControlException)
 catch (Exception ex) when (ctx.EndsJob(ex))
 ```
 
-A catch that only observes, with no `await` in it and a rethrow at its end, is not reported, and
-neither is one for `ctx.FailAsync` or `CancelAsync`, which end the job. Awaited work that must run however the
-attempt ends, such as a pipeline behavior writing its own outcome row, goes in a `finally`, which lets the control
-flow through and also runs when a wait suspends the job:
+A catch that only observes, with no `await` in it and a rethrow at its end, is not reported, and neither is one for `ctx.FailAsync` or `CancelAsync`, which end the job.
+Awaited work that must run however the attempt ends, such as a pipeline behavior writing its own outcome row, goes in a `finally`, which lets the control flow through and also runs when a wait suspends the job:
 
 ```csharp
 try { await next(); }
 finally { await outcomes.CloseAsync(runId); }
 ```
 
-The same `JobControlException` control flow breaks when a wait, sleep, `RescheduleAsync`, or
-`PauseAsync` runs inside a delegate passed to an external wrapper such as `Task.Run` or a retry
-library (`pollyPipeline.ExecuteAsync`): the wrapper treats the suspension as an exception or detaches
-it from the handler. Call those methods directly in the handler (or inside `ctx.RunWithLockAsync` /
-`ctx.RunStepAsync`) rather than inside an external delegate.
+The same `JobControlException` control flow breaks when a wait, sleep, `RescheduleAsync`, or `PauseAsync` runs inside a delegate passed to an external wrapper such as `Task.Run` or a retry library (`pollyPipeline.ExecuteAsync`): the wrapper treats the suspension as an exception or detaches it from the handler.
+Call those methods directly in the handler (or inside `ctx.RunWithLockAsync` / `ctx.RunStepAsync`) rather than inside an external delegate.
 
 ## ACTA0152 <a id="acta0152"></a>
 
-**A name a handler records can never be valid.** A step, variable, signal, timer, child or group name uses
-data-name syntax: `[a-z0-9][a-z0-9_-]*` segments joined by `.` without trailing `-` or `_`, at most 128
-characters, and not `sys` or under `sys.`. A name that breaks the rule fails its job at once, on the first
-attempt, so the build refuses one it can already see is broken: a constant or an interpolation whose own text
-contains forbidden characters (such as `/` or `@`), starts or ends a segment with `-` or `_`, has an empty
-segment, or uses `sys.` / `sys`. A name built wholly at run time is checked only when the job runs.
+**A name a handler records can never be valid.**
+A step, variable, signal, timer, child or group name uses data-name syntax: `[a-z0-9][a-z0-9_-]*` segments joined by `.` without trailing `-` or `_`, at most 128 characters, and not `sys` or under `sys.`.
+A name that breaks the rule fails its job at once, on the first attempt, so the build refuses one it can already see is broken: a constant or an interpolation whose own text contains forbidden characters (such as `/` or `@`), starts or ends a segment with `-` or `_`, has an empty segment, or uses `sys.` / `sys`.
+A name built wholly at run time is checked only when the job runs.
 
 ```csharp
 await ctx.RunStepAsync($"apply.{orderId}", ...);     // digit-leading segments and '_' are valid
@@ -267,10 +227,10 @@ await ctx.SetVariableAsync($"item.{n}", value);      // avoid '/' or '@', or lea
 
 ## ACTA0153 <a id="acta0153"></a>
 
-**Invalid job namespace.** The name a `[JobNamespace(...)]` gives, on the assembly or on a class, is the namespace its
-jobs run in, and the generated manifest is named for it. It is dotted kebab-case: segments of `[a-z][a-z0-9-]*` joined by
-`.`, no trailing dash, at most 64 characters, and `sys` or a `sys.` prefix is reserved for the system namespace. No
-manifest is generated until it is corrected.
+**Invalid job namespace.**
+The name a `[JobNamespace(...)]` gives, on the assembly or on a class, is the namespace its jobs run in, and the generated manifest is named for it.
+It is dotted kebab-case: segments of `[a-z][a-z0-9-]*` joined by `.`, no trailing dash, at most 64 characters, and `sys` or a `sys.` prefix is reserved for the system namespace.
+No manifest is generated until it is corrected.
 
 ```csharp
 [assembly: JobNamespace("payments")]       // not "payments_v2", "sys.payments", or "9-payments"
@@ -279,12 +239,11 @@ manifest is generated until it is corrected.
 
 ## ACTA0154 <a id="acta0154"></a>
 
-**A project with jobs declares no namespace.** The name `[assembly: JobNamespace(...)]` gives is the namespace every
-job of the project is stored under, and the generated manifest is named for it, so a project with a `[Job]`, no such
-line and no `[JobNamespace(...)]` on a class gets no manifest. The error is reported once, at the project's first `[Job]`. Add the line once in the
-project, with the name its jobs are stored under: a project that ran its worker with `Run<T>("payments")` declares
-`"payments"`, because its stored jobs are under that name. The name also names the generated class the worker takes:
-`"payments"` gives `PaymentsJobs`, for `j.AddWorker<PaymentsJobs>()`.
+**A project with jobs declares no namespace.**
+The name `[assembly: JobNamespace(...)]` gives is the namespace every job of the project is stored under, and the generated manifest is named for it, so a project with a `[Job]`, no such line and no `[JobNamespace(...)]` on a class gets no manifest.
+The error is reported once, at the project's first `[Job]`.
+Add the line once in the project, with the name its jobs are stored under: a project that ran its worker with `Run<T>("payments")` declares `"payments"`, because its stored jobs are under that name.
+The name also names the generated class the worker takes: `"payments"` gives `PaymentsJobs`, for `j.AddWorker<PaymentsJobs>()`.
 
 ```csharp
 [assembly: JobNamespace("payments")]       // the name the project's jobs are stored under
@@ -292,13 +251,13 @@ project, with the name its jobs are stored under: a project that ran its worker 
 
 ## ACTA0155 <a id="acta0155"></a>
 
-**A job's class declares no namespace, and the project has no default.** Some classes of the project declare
-`[JobNamespace(...)]`, and this job's class does not, nor does a class it is nested in, nor the assembly, so the job has
-no namespace to run in. A base class's declaration does not count, since a derived class does not inherit it. No
-manifest is generated. The error is reported once per such class, at its first `[Job]`.
+**A job's class declares no namespace, and the project has no default.**
+Some classes of the project declare `[JobNamespace(...)]`, and this job's class does not, nor does a class it is nested in, nor the assembly, so the job has no namespace to run in.
+A base class's declaration does not count, since a derived class does not inherit it.
+No manifest is generated.
+The error is reported once per such class, at its first `[Job]`.
 
-Add `[JobNamespace(...)]` to the class, or `[assembly: JobNamespace(...)]` with the namespace of every class that
-declares none.
+Add `[JobNamespace(...)]` to the class, or `[assembly: JobNamespace(...)]` with the namespace of every class that declares none.
 
 ```csharp
 [JobNamespace("payouts")]                  // the namespace this class's jobs are stored under
@@ -311,9 +270,9 @@ public sealed class PayoutJobs(Bank bank)
 
 ## ACTA0156 <a id="acta0156"></a>
 
-**Two namespaces give their manifests one name.** Each namespace of a project gets a manifest named for it, the name in
-Pascal case plus `Jobs`, so `a.b` and `a-b` both make `ABJobs`; names that differ only in case, as `ab` and `a.b` make,
-collide too. The error is reported at each namespace's declaration, and no manifest is generated.
+**Two namespaces give their manifests one name.**
+Each namespace of a project gets a manifest named for it, the name in Pascal case plus `Jobs`, so `a.b` and `a-b` both make `ABJobs`; names that differ only in case, as `ab` and `a.b` make, collide too.
+The error is reported at each namespace's declaration, and no manifest is generated.
 
 Rename all but one of the namespaces, so that each has a manifest of its own.
 
@@ -324,12 +283,13 @@ Rename all but one of the namespaces, so that each has a manifest of its own.
 
 ## ACTA0159 <a id="acta0159"></a>
 
-**A type of the project has a generated manifest's name.** The manifest of a namespace is a class in the project's
-root namespace, named for the namespace: `"shipping"` gives `ShippingJobs`. A class, record, struct, interface or
-enum the project declares there under that name is a second definition of it, which the compiler alone reports as
-`CS0101` in the generated file. The error is reported at the project's own type, and no manifest is generated.
+**A type of the project has a generated manifest's name.**
+The manifest of a namespace is a class in the project's root namespace, named for the namespace: `"shipping"` gives `ShippingJobs`.
+A class, record, struct, interface or enum the project declares there under that name is a second definition of it, which the compiler alone reports as `CS0101` in the generated file.
+The error is reported at the project's own type, and no manifest is generated.
 
-Rename the type. A class of handlers named for what it holds does not meet the manifest:
+Rename the type.
+A class of handlers named for what it holds does not meet the manifest:
 
 ```csharp
 [assembly: JobNamespace("shipping")]       // generates ShippingJobs
@@ -343,14 +303,11 @@ public static class ShippingHandlers       // not ShippingJobs
 
 ## ACTA0157 <a id="acta0157"></a>
 
-**A wait, child, or map outcome is discarded.** Bounded signal waits (`SignalWaitOutcome`,
-`SignalWaitOutcome<T>`), job/child waits (`JobOutcome`, `JobOutcome<TResult>`), group waits
-(`ChildrenWaitOutcome`), and maps (`MapOutcome<TKey>`, `MapOutcome<TKey, TResult>`) return their
-outcome instead of throwing when a wait expires or a child fails or cancels. Leaving the result
-unread lets execution continue past a failed child or timed-out signal without handling it.
+**A wait, child, or map outcome is discarded.**
+Bounded signal waits (`SignalWaitOutcome`, `SignalWaitOutcome<T>`), job/child waits (`JobOutcome`, `JobOutcome<TResult>`), group waits (`ChildrenWaitOutcome`), and maps (`MapOutcome<TKey>`, `MapOutcome<TKey, TResult>`) return their outcome instead of throwing when a wait expires or a child fails or cancels.
+Leaving the result unread lets execution continue past a failed child or timed-out signal without handling it.
 
-Inspect the returned outcome, call its escalation helper (`.ThrowIfTimedOut()`, `.ThrowIfFailed()`,
-`.ThrowIfAnyFailed()`, or `.ValueOrThrow()`), or assign to `_` to discard it explicitly:
+Inspect the returned outcome, call its escalation helper (`.ThrowIfTimedOut()`, `.ThrowIfFailed()`, `.ThrowIfAnyFailed()`, or `.ValueOrThrow()`), or assign to `_` to discard it explicitly:
 
 ```csharp
 (await ctx.WaitSignalAsync("approved", TimeSpan.FromDays(7))).ThrowIfTimedOut();
@@ -363,17 +320,17 @@ _ = await ctx.WaitSignalAsync("optional", TimeSpan.FromMinutes(1));
 
 ## ACTA0158 <a id="acta0158"></a>
 
-**A step in a loop has the same name on every pass.** A step name names one step of the job. A `RunStepAsync` inside a
-`for`, `foreach`, `while` or `do` loop, or inside a lambda handed to LINQ, `Parallel`, `List<T>.ForEach` or
-`Array.ForEach`, whose name is a constant or an interpolation with no hole, runs one body for all passes. Passes that
-run in turn replay the first pass's result without running their body. Passes that run together find the name still
-running: the second call throws `StepFailedException` before its body, and the job fails.
+**A step in a loop has the same name on every pass.**
+A step name names one step of the job.
+A `RunStepAsync` inside a `for`, `foreach`, `while` or `do` loop, or inside a lambda handed to LINQ, `Parallel`, `List<T>.ForEach` or `Array.ForEach`, whose name is a constant or an interpolation with no hole, runs one body for all passes.
+Passes that run in turn replay the first pass's result without running their body.
+Passes that run together find the name still running: the second call throws `StepFailedException` before its body, and the job fails.
 
-Put what tells the passes apart into the name. A name built wholly at run time is not checked.
+Put what tells the passes apart into the name.
+A name built wholly at run time is not checked.
 
-A step after which its loop never comes round again is not reported: every path on from the step returns, throws or
-breaks out of the loop, as in a loop of waits that ends on the answer it was waiting for. A path that reaches the end
-of the loop's body, or a `continue`, is another pass, and so is a `break` that leaves only an inner loop or a `switch`.
+A step after which its loop never comes round again is not reported: every path on from the step returns, throws or breaks out of the loop, as in a loop of waits that ends on the answer it was waiting for.
+A path that reaches the end of the loop's body, or a `continue`, is another pass, and so is a `break` that leaves only an inner loop or a `switch`.
 
 ```csharp
 for (var round = 1; round <= 3; round++)

@@ -1,12 +1,15 @@
 # Acta Dashboard Frontend Architecture & Conventions
 
-This document defines the frontend architecture, layer boundaries, and code conventions for `src/Acta.Dashboard/DashboardApp`. Read it alongside [DESIGN.md](./DESIGN.md).
+This document defines the frontend architecture, layer boundaries, and code conventions for `src/Acta.Dashboard/DashboardApp`.
+Read it alongside [DESIGN.md](./DESIGN.md).
 
 ## Principles
 
-- **KISS, lean and mean:** prefer deleting duplicated ceremony over adding generic frameworks. Only extract a shared abstraction when two or more screens share the exact contract.
+- **KISS, lean and mean:** prefer deleting duplicated ceremony over adding generic frameworks.
+  Only extract a shared abstraction when two or more screens share the exact contract.
 - **Strict separation of Design, Data, and View:** visual styling, HTTP/cache/URL state, dumb UI primitives, and screen wiring never blur together.
-- **Convention over boilerplate:** every list screen follows one declarative toolbar + grid convention; every detail screen follows one detail shell + disclosure convention. Standard screens should stay around **80–150 lines**.
+- **Convention over boilerplate:** every list screen follows one declarative toolbar + grid convention; every detail screen follows one detail shell + disclosure convention.
+  Standard screens should stay around **80–150 lines**.
 - **Preserve non-negotiable delivery constraints:**
   - Embedded single JS + single CSS output (`vite.config.ts`, enforced by `scripts/size-budget.mjs`).
   - Reverse-proxy `<base href>` path-base safety and hash routing.
@@ -58,26 +61,37 @@ src/
 
 ### Hard Dependency Rules
 
-1. **`design/` imports nothing from `data/`, `ui/`, or `screens/`.** Vite bundles the ordered CSS modules into the same single CSS asset, eliminating global vs scoped specificity fights.
-2. **`data/` never imports `.svelte` components.** Every transport, cache-key, router, SQL-builder, and state helper remains pure TypeScript testable directly with `node --test`.
-3. **`ui/` never calls `fetch`, `api()`, or `location.hash` directly.** Primitives receive data via props/snippets and emit callbacks, making them trivial to test and reuse across screens.
-4. **`screens/` avoid ad-hoc `<style>` blocks.** Layout and surface styling come from `design/` and `ui/`. Keep local `<style>` strictly for bespoke visualizations (charts, lineage diagram, weekly calendar editor).
+1. **`design/` imports nothing from `data/`, `ui/`, or `screens/`.**
+   Vite bundles the ordered CSS modules into the same single CSS asset, eliminating global vs scoped specificity fights.
+2. **`data/` never imports `.svelte` components.**
+   Every transport, cache-key, router, SQL-builder, and state helper remains pure TypeScript testable directly with `node --test`.
+3. **`ui/` never calls `fetch`, `api()`, or `location.hash` directly.**
+   Primitives receive data via props/snippets and emit callbacks, making them trivial to test and reuse across screens.
+4. **`screens/` avoid ad-hoc `<style>` blocks.**
+   Layout and surface styling come from `design/` and `ui/`.
+   Keep local `<style>` strictly for bespoke visualizations (charts, lineage diagram, weekly calendar editor).
 
 ## Required Architectural Fixes (v4 + Multi-Ledger Pass)
 
 ### 1. Replace Single-Ledger Global Singletons in `data/`
 Before wiring Multi-Ledger screens, remove the single-ledger assumptions in `api.ts` and `query.ts`:
 
-- **One ledger per page, named in a header:** every request goes to the host's own `/api/v1/...`, and `send()` in `api.ts`, the one place a call ends in `fetch`, names the page's ledger in `X-Acta-Ledger`. `ledger.ts` holds the ledgers the host lists (`GET /v1/ledgers`, read first and with no header) and the one the page is on, bound at load from the address's `ledger` parameter. A ledger with no name is called with no header.
-- **A switch is a reload:** an address that names another listed ledger loads the page again (`followLedger` in `App.svelte`), so the query cache, open forms and pending controls of one ledger never meet another's, and no cache key carries a ledger. Only Global overview and the Ledger Selector ask several ledgers from one page, and their keys start with `fleet` and the ledger's name.
-- **Isolate per-ledger faults from host-level state:** never let one ledger's `401`, `403`, `502` or refusal flip the app-wide session or offline notice. A `401` that carries the relay mark (`X-Acta-Ledger` on the response) is that ledger's, and one without it ends the host's session; the shell's heartbeat asks the host's own list of ledgers. `lib/ledgerFault.ts` maps a ledger's fault to `unreachable` / `unauthorized` / `mismatch`.
+- **One ledger per page, named in a header:** every request goes to the host's own `/api/v1/...`, and `send()` in `api.ts`, the one place a call ends in `fetch`, names the page's ledger in `X-Acta-Ledger`.
+  `ledger.ts` holds the ledgers the host lists (`GET /v1/ledgers`, read first and with no header) and the one the page is on, bound at load from the address's `ledger` parameter.
+  A ledger with no name is called with no header.
+- **A switch is a reload:** an address that names another listed ledger loads the page again (`followLedger` in `App.svelte`), so the query cache, open forms and pending controls of one ledger never meet another's, and no cache key carries a ledger.
+  Only Global overview and the Ledger Selector ask several ledgers from one page, and their keys start with `fleet` and the ledger's name.
+- **Isolate per-ledger faults from host-level state:** never let one ledger's `401`, `403`, `502` or refusal flip the app-wide session or offline notice.
+  A `401` that carries the relay mark (`X-Acta-Ledger` on the response) is that ledger's, and one without it ends the host's session; the shell's heartbeat asks the host's own list of ledgers.
+  `lib/ledgerFault.ts` maps a ledger's fault to `unreachable` / `unauthorized` / `mismatch`.
 
 ### 2. Single Source of Truth for URL State (`data/router.ts`)
 - Unify route path, active ledger, namespace scope (`ns`), and list filters behind one reactive URL layer.
 - A `'replace'` update notifies router, scope, and filter subscribers the same way a `'push'` does: `history.replaceState` fires no `hashchange` of its own, so `updateHashParams` dispatches one.
 
 ### 3. Ordered `design/` Modules
-- `main.ts` imports `tokens.css` → `base.css` → `shell.css` → `surfaces.css` in that order, and a rule lives in the file of its layer. Adopt the surface rules from [DESIGN.md](./DESIGN.md) as each screen is ported.
+- `main.ts` imports `tokens.css` → `base.css` → `shell.css` → `surfaces.css` in that order, and a rule lives in the file of its layer.
+  Adopt the surface rules from [DESIGN.md](./DESIGN.md) as each screen is ported.
 - Style every `<select>` with `appearance: none` and `background-color` (never shorthand `background`) so custom themed chevrons work consistently in every theme.
 - Keep component-specific CSS minimal and avoid global selectors overriding Svelte scoped styles.
 
@@ -87,7 +101,8 @@ Before wiring Multi-Ledger screens, remove the single-ledger assumptions in `api
 
 ### 5. Convention-Driven List & Detail Composition
 - **`ListToolbar` + `SqlQueryDrawer`:** replace duplicated `FilterBar` + `ActiveFilters` + icon-only `CopyButton` SQL wiring across `Jobs`, `Definitions`, `Events`, `Alerts`, `Schedules`, and `Calendars` with one declarative 2-zone toolbar (segmented status buttons left, search + expandable `Filters` drawer + collapsible `View SQL` drawer right).
-- **`DetailShell`:** unify detail header, identity strip, straight `2px` status verdict banner, freshness/actions, and error/loading handling across entity detail screens, in one framed mode: every section of a loaded page is a row of one bordered frame, Job Detail included. The frame is shared today, in `surfaces.css` and `DetailLayout.svelte`; the header, identity strip, state, and error and loading handling are still each screen's own.
+- **`DetailShell`:** unify detail header, identity strip, straight `2px` status verdict banner, freshness/actions, and error/loading handling across entity detail screens, in one framed mode: every section of a loaded page is a row of one bordered frame, Job Detail included.
+  The frame is shared today, in `surfaces.css` and `DetailLayout.svelte`; the header, identity strip, state, and error and loading handling are still each screen's own.
 - **Break down oversized multi-concern views:** split `CalendarDetail.svelte` (~680 LOC) and `QuickSearch.svelte` (~440 LOC) into focused subfolders matching `job-detail/` and `definition-detail/`.
 
 ### 6. One TypeScript & Svelte 5 Reactivity Standard

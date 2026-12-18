@@ -1,10 +1,11 @@
 # Your first job, end to end
 
-One web app, two jobs, and a job's whole life: install, run, a typed result, the ref you keep, status and result reads, a failure that is final and one that is not, the explanation, cancellation, a wait that times out, the row in SQL, and the first test. Everything runs on the consumer packages with the .NET 10 SDK and embedded SQLite: no clone, no Node, no database server. The [README](../README.md) has the shortest program that runs one job; this page is the full first job.
+One web app, two jobs, and a job's whole life: install, run, a typed result, the ref you keep, status and result reads, a failure that is final and one that is not, the explanation, cancellation, a wait that times out, the row in SQL, and the first test.
+Everything runs on the consumer packages with the .NET 10 SDK and embedded SQLite: no clone, no Node, no database server.
+The [README](../README.md) has the shortest program that runs one job; this page is the full first job.
 
-The four files below are the app. They are also how-to
-[`026-first-job`](../learn/000-fundamentals/026-first-job/) in the repository, verbatim, so what
-you read here is what compiles.
+The four files below are the app.
+They are also how-to [`026-first-job`](../learn/000-fundamentals/026-first-job/) in the repository, verbatim, so what you read here is what compiles.
 
 ## Install
 
@@ -16,7 +17,8 @@ dotnet add package Acta.Sqlite --prerelease
 dotnet add package Acta.Dashboard --prerelease
 ```
 
-The provider package brings the runtime, the `[Job]` source generator, and the analyzers. `Acta.Dashboard` adds the embedded dashboard and brings `Acta.AspNetCore`, the JSON API; the built UI ships inside the package.
+The provider package brings the runtime, the `[Job]` source generator, and the analyzers.
+`Acta.Dashboard` adds the embedded dashboard and brings `Acta.AspNetCore`, the JSON API; the built UI ships inside the package.
 
 ## The app
 
@@ -190,19 +192,25 @@ curl http://localhost:5090/jobs/job_.../label            # {"orderId":1042,"carr
 curl -X POST http://localhost:5090/orders/1043/ship-now  # 200 with the label: enqueued, ran, and waited for
 ```
 
-`acta-local.db` holds the rows. Open `/acta` on the same port: the Jobs screen lists both orders as succeeded.
+`acta-local.db` holds the rows.
+Open `/acta` on the same port: the Jobs screen lists both orders as succeeded.
 
 `"shipping"` in `[assembly: JobNamespace("shipping")]` is the namespace the jobs are stored under, and it is permanent: every job row, the dashboard and the CLI carry it, and there is no rename, so choose it for the work the app owns, not for an environment or a version.
 
-`ShippingJobs` is the manifest: at build time Acta's source generator writes it from every `[Job]` handler in the project, with a typed call for each job. `using Shipping;` is needed because the manifest is generated into the project's root namespace, and top-level statements live in the global one. The naming rule is in [Troubleshooting](./operator-guide.md#the-generated-manifest-type-does-not-resolve).
+`ShippingJobs` is the manifest: at build time Acta's source generator writes it from every `[Job]` handler in the project, with a typed call for each job.
+`using Shipping;` is needed because the manifest is generated into the project's root namespace, and top-level statements live in the global one.
+The naming rule is in [Troubleshooting](./operator-guide.md#the-generated-manifest-type-does-not-resolve).
 
 ## Two failures: one final, one retried
 
-The last three routes take the printer offline and back, and time out the carrier's next booking, so each job meets the outage it is built for. Each `curl` comment below is what the app answers, trimmed; the `job_...` ref is the one the enqueue printed.
+The last three routes take the printer offline and back, and time out the carrier's next booking, so each job meets the outage it is built for.
+Each `curl` comment below is what the app answers, trimmed; the `job_...` ref is the one the enqueue printed.
 
 ### A failure that is final
 
-`print-label` declares `MaxAttempts = 1`: the first throw settles the job `failed`, and nothing retries it. That is the right shape for "a human has to fix something first". Take the printer offline, print a label, and ask why it failed:
+`print-label` declares `MaxAttempts = 1`: the first throw settles the job `failed`, and nothing retries it.
+That is the right shape for "a human has to fix something first".
+Take the printer offline, print a label, and ask why it failed:
 
 ```bash
 curl -X POST http://localhost:5090/printer/offline       # false: the printer is offline
@@ -212,11 +220,14 @@ curl http://localhost:5090/jobs/job_.../explain          # "headline":"Failed af
 curl -X POST http://localhost:5090/printer/online        # true: back online
 ```
 
-The app's console warns that the handler `threw, and the job does not retry (attempt 1 of 1 spent the budget, so the job failed for good)`. In `/acta` the Jobs screen lists the `print-label` job as failed, and its page leads with the same headline and reason; its timeline ends at `job.failed`. Turning the printer back on does not revive the job: an operator restarts it once the cause is fixed, as `nextActions` says, or the app enqueues a new one.
+The app's console warns that the handler `threw, and the job does not retry (attempt 1 of 1 spent the budget, so the job failed for good)`.
+In `/acta` the Jobs screen lists the `print-label` job as failed, and its page leads with the same headline and reason; its timeline ends at `job.failed`.
+Turning the printer back on does not revive the job: an operator restarts it once the cause is fixed, as `nextActions` says, or the app enqueues a new one.
 
 ### A failure that retries
 
-`ship-order` keeps the default policy, `MaxAttempts = 15` with exponential backoff from one minute, so a job whose dependency is merely flaky throws, re-arms, and reads `ready` with a `NextRunAtUtc` in the future: it is waiting for its next attempt, not stuck. Make the carrier time out once, ship an order, and wait about a minute:
+`ship-order` keeps the default policy, `MaxAttempts = 15` with exponential backoff from one minute, so a job whose dependency is merely flaky throws, re-arms, and reads `ready` with a `NextRunAtUtc` in the future: it is waiting for its next attempt, not stuck.
+Make the carrier time out once, ship an order, and wait about a minute:
 
 ```bash
 curl -X POST http://localhost:5090/carrier/flaky         # 1: the next booking times out
@@ -228,68 +239,67 @@ curl http://localhost:5090/jobs/job_...                  # {"status":"succeeded"
 curl http://localhost:5090/jobs/job_.../label            # {"orderId":1044,"carrier":"acme-post","trackingNumber":"AP00001044"}
 ```
 
-The console warns that the handler `threw on attempt (1 of 15, TimeoutException: Carrier did not answer; order 1044 not booked.); the job retries in 56000ms.`, and the explanation's headline counts down to it, `Ready, scheduled to run in 54s.`: the first retry waits one minute, give or take 10% jitter, so the numbers vary. Until then the Jobs screen shows the order ready, with `1 (1 consecutive failure)` under Attempts; after it, succeeded with `2`. The job's timeline holds Execution 1 with `job.execution-failed` and the carrier's message, and Execution 2 with `job.execution-succeeded`. `FailureCount` counts the attempts in a row that failed, so the success reset it to 0.
+The console warns that the handler `threw on attempt (1 of 15, TimeoutException: Carrier did not answer; order 1044 not booked.); the job retries in 56000ms.`, and the explanation's headline counts down to it, `Ready, scheduled to run in 54s.`: the first retry waits one minute, give or take 10% jitter, so the numbers vary.
+Until then the Jobs screen shows the order ready, with `1 (1 consecutive failure)` under Attempts; after it, succeeded with `2`.
+The job's timeline holds Execution 1 with `job.execution-failed` and the carrier's message, and Execution 2 with `job.execution-succeeded`.
+`FailureCount` counts the attempts in a row that failed, so the success reset it to 0.
 
 Make the carrier flaky again and `curl -X POST http://localhost:5090/orders/1045/ship-now` answers 202 with the ref after five seconds, not the label: the wait timed out, and the job still ships at its retry.
 
 ### A failure only your application knows is final
 
-Acta retries every exception it has no reason to call final, an `ArgumentException` for a malformed order included, because only the application knows that a type can never succeed. Left alone, such a job keeps its fifteen attempts and fails about four and a half days later. Say which types are final once, in the `AddActa` call: `j.DoNotRetry<ArgumentException>();`. A job that throws one, or a type derived from it, then fails at once and is not retried, whatever attempts it had left. To end one job for a reason no exception type carries, the handler calls `ctx.FailAsync("why")`.
+Acta retries every exception it has no reason to call final, an `ArgumentException` for a malformed order included, because only the application knows that a type can never succeed.
+Left alone, such a job keeps its fifteen attempts and fails about four and a half days later.
+Say which types are final once, in the `AddActa` call: `j.DoNotRetry<ArgumentException>();`.
+A job that throws one, or a type derived from it, then fails at once and is not retried, whatever attempts it had left.
+To end one job for a reason no exception type carries, the handler calls `ctx.FailAsync("why")`.
 
 ## What each piece does
 
 ### Two ways to enqueue
 
 `jobs.EnqueueAsync(new ShipOrder(1042))` routes by the input record's type and answers a `JobHandle`.
-`jobs.EnqueueAsync(ShippingJobs.ShipOrder(new ShipOrder(1042)))` goes through the generated call on
-the manifest: it names the job outright and carries the handler's result type, so it answers a
-`JobHandle<ShipmentLabel>` whose `WaitAsync` and `GetResultAsync` are typed. Use the generated call
-when you read the result from the handle, and whenever two handlers could take the same input type.
-The sample shows both: `/orders/{orderId}` reads no result and enqueues by the input;
-`/orders/{orderId}/ship-now` reads the label and goes through the call. `ScheduleAsync` takes the same
-forms with a delay or an instant and answers the same handles.
+`jobs.EnqueueAsync(ShippingJobs.ShipOrder(new ShipOrder(1042)))` goes through the generated call on the manifest: it names the job outright and carries the handler's result type, so it answers a `JobHandle<ShipmentLabel>` whose `WaitAsync` and `GetResultAsync` are typed.
+Use the generated call when you read the result from the handle, and whenever two handlers could take the same input type.
+The sample shows both: `/orders/{orderId}` reads no result and enqueues by the input; `/orders/{orderId}/ship-now` reads the label and goes through the call.
+`ScheduleAsync` takes the same forms with a delay or an instant and answers the same handles.
 
 ### The ref is the job's identity
 
-`job.JobRef` is `job_` and 32 hex digits, followed by `@` and the database's ledger name when it has one
-([Three identities](./developer-guide.md#three-identities)), minted at enqueue, stable for the job's life, and the one id
-that leaves the process: it goes into your logs, your responses, and the dashboard's URL. An endpoint
-takes it as a `JobRef` route parameter, as the handlers above do, and every `IJobs` call accepts it as
-it is. `JobRef.TryParse` reads one from text, and `jobs.GetHandleAsync(jobRef)` gets a handle again. The
-numeric `JobId` is for joins and SQL debugging only.
+`job.JobRef` is `job_` and 32 hex digits, followed by `@` and the database's ledger name when it has one ([Three identities](./developer-guide.md#three-identities)), minted at enqueue, stable for the job's life, and the one id that leaves the process: it goes into your logs, your responses, and the dashboard's URL.
+An endpoint takes it as a `JobRef` route parameter, as the handlers above do, and every `IJobs` call accepts it as it is.
+`JobRef.TryParse` reads one from text, and `jobs.GetHandleAsync(jobRef)` gets a handle again.
+The numeric `JobId` is for joins and SQL debugging only.
 
 ### Status and result
 
-`jobs.GetAsync(jobRef)` answers the row: `Status`, `FailureCount`, `NextRunAtUtc`, timestamps, and
-the idempotency, correlation, and concurrency keys you set. `jobs.TryGetResultAsync<ShipmentLabel>(jobRef)` answers the stored result and whether there is one: nothing is found until a
-successful completion wrote one. `GetResultAsync<ShipmentLabel>` returns a result you expect, and throws when there is none.
+`jobs.GetAsync(jobRef)` answers the row: `Status`, `FailureCount`, `NextRunAtUtc`, timestamps, and the idempotency, correlation, and concurrency keys you set.
+`jobs.TryGetResultAsync<ShipmentLabel>(jobRef)` answers the stored result and whether there is one: nothing is found until a successful completion wrote one.
+`GetResultAsync<ShipmentLabel>` returns a result you expect, and throws when there is none.
 A job stores one result; a permanent job's next success replaces it.
 
 ### Ask why
 
-`jobs.ExplainAsync(lookup)` answers the status in words (`StatusMeaning`), a `Headline`, the `Reason`
-the last attempt failed or the job was cancelled, the active wait or lease if any, the recorded steps,
-and `NextActions`, the operator verbs that apply right now. It is the same explanation the dashboard
-shows and the CLI's `jobs explain` prints.
+`jobs.ExplainAsync(lookup)` answers the status in words (`StatusMeaning`), a `Headline`, the `Reason` the last attempt failed or the job was cancelled, the active wait or lease if any, the recorded steps, and `NextActions`, the operator verbs that apply right now.
+It is the same explanation the dashboard shows and the CLI's `jobs explain` prints.
 
 ### Cancel
 
-`jobs.CancelAsync(lookup, reasonMessage: ...)` is applied while the job has not finished: a queued or
-delayed job never runs, a running handler sees its `CancellationToken` cancelled. A cancelled job answers
-`AlreadyInState` and writes nothing, and a job that succeeded or failed answers `Rejected` and keeps its
-outcome. The reason is the message of the job's `job.cancelled` event, and the operator a caller names,
-`jobs.As("alice").CancelAsync(lookup, ...)`, is that event's `actor`; the event is written at every recording level.
+`jobs.CancelAsync(lookup, reasonMessage: ...)` is applied while the job has not finished: a queued or delayed job never runs, a running handler sees its `CancellationToken` cancelled.
+A cancelled job answers `AlreadyInState` and writes nothing, and a job that succeeded or failed answers `Rejected` and keeps its outcome.
+The reason is the message of the job's `job.cancelled` event, and the operator a caller names, `jobs.As("alice").CancelAsync(lookup, ...)`, is that event's `actor`; the event is written at every recording level.
 
 ### A wait timeout is not a cancellation
 
-`await job.WaitAsync(TimeSpan.FromSeconds(5))` follows the job to its outcome. If the outcome does not
-arrive in time, the returned `JobOutcome<ShipmentLabel>` has `TimedOut` set and nothing else happened: the job is
-still queued or running, and a later read, wait, or `GetResultAsync` sees it finish. A timeout is the
-caller giving up on waiting, never the job giving up on the work.
+`await job.WaitAsync(TimeSpan.FromSeconds(5))` follows the job to its outcome.
+If the outcome does not arrive in time, the returned `JobOutcome<ShipmentLabel>` has `TimedOut` set and nothing else happened: the job is still queued or running, and a later read, wait, or `GetResultAsync` sees it finish.
+A timeout is the caller giving up on waiting, never the job giving up on the work.
 
 ## Inspect the row
 
-The state is rows, so SQL reads it. In SQL a ref is the UUID itself; [Common queries](./operator-guide.md#common-queries) shows the form a lookup by ref takes on each provider. Open `acta-local.db` in any SQLite client, where the schema is the prefix of each name; on PostgreSQL or SQL Server the views sit in the configured schema, so the same query reads `acta.jobs_view`:
+The state is rows, so SQL reads it.
+In SQL a ref is the UUID itself; [Common queries](./operator-guide.md#common-queries) shows the form a lookup by ref takes on each provider.
+Open `acta-local.db` in any SQLite client, where the schema is the prefix of each name; on PostgreSQL or SQL Server the views sit in the configured schema, so the same query reads `acta.jobs_view`:
 
 ```sql
 SELECT job_ref, definition_name, job_status, failure_count, created_at_utc
@@ -300,17 +310,14 @@ ORDER  BY created_at_utc DESC;
 
 On SQLite the views show their `_utc` columns as ISO 8601 UTC text, such as `2026-11-08T09:30:00.123Z`, which sorts in time order; the tables underneath keep Unix epoch milliseconds.
 
-`events_view` holds each job's append-only timeline: at the default `Audit` recording level, an event
-for each attempt's outcome and each control, such as a cancel; a definition at `Failures` keeps its
-failures and the controls a caller applied. `event_message` carries a control's reason, `actor` the operator when the caller
-named one, and `details_text` its JSON details. The enqueue writes no event.
+`events_view` holds each job's append-only timeline: at the default `Audit` recording level, an event for each attempt's outcome and each control, such as a cancel; a definition at `Failures` keeps its failures and the controls a caller applied.
+`event_message` carries a control's reason, `actor` the operator when the caller named one, and `details_text` its JSON details.
+The enqueue writes no event.
 
 ## The first test
 
-The test runs the real runtime on a throwaway SQLite file and drives it one tick at a time, so there
-are no sleeps and no polling loops: a tick is one claim plus one handler run, and the assertions read
-the same public surface the app uses. The file is how-to
-[`803-first-job-tests`](../learn/800-testing/803-first-job-tests/), verbatim.
+The test runs the real runtime on a throwaway SQLite file and drives it one tick at a time, so there are no sleeps and no polling loops: a tick is one claim plus one handler run, and the assertions read the same public surface the app uses.
+The file is how-to [`803-first-job-tests`](../learn/800-testing/803-first-job-tests/), verbatim.
 
 ```bash
 cd ..
@@ -323,7 +330,9 @@ dotnet add package Acta.Testing --prerelease
 dotnet add package Acta.Sqlite --prerelease
 ```
 
-The test project sits beside the app's folder. The stock template installs xUnit 2 and the test uses xUnit v3 (`TestContext.Current`), so the package is swapped; version 3.2.2 runs under plain `dotnet test`, where the 4.x line first needs the Microsoft Testing Platform switched on. The test registers SQLite and calls `SqliteConnection` itself, so it references `Acta.Sqlite` directly, not through the app, and keeps building when the app moves to another provider.
+The test project sits beside the app's folder.
+The stock template installs xUnit 2 and the test uses xUnit v3 (`TestContext.Current`), so the package is swapped; version 3.2.2 runs under plain `dotnet test`, where the 4.x line first needs the Microsoft Testing Platform switched on.
+The test registers SQLite and calls `SqliteConnection` itself, so it references `Acta.Sqlite` directly, not through the app, and keeps building when the app moves to another provider.
 
 ```csharp
 // File: ShippingTests.cs
@@ -441,20 +450,16 @@ public sealed class ShippingTests : IAsyncLifetime
 dotnet test
 ```
 
-`ActaTestHost.StartAsync` builds the same container production uses, migrates a fresh database, and
-deploys the manifest's jobs, but starts no claim loop. `RunOnceAsync(job)` claims and runs exactly that job
-and answers what the tick did: `Succeeded`, `Cancelled`, `Failed`, `Retrying`, `Suspended`, `Paused`,
-`Rescheduled`, `Bounced`, or `NothingClaimed`. The carrier and the printer are the app's own classes, registered through
-`ConfigureServices` as the singletons the handler resolves, so each fact sets the outage it tests. A
-retry is due when the backoff says, and `ForceDueAsync(job)` (or `ForceJobDueAsync(job)`) makes it due now, so the retry
-fact waits for nothing. The same facts run on PostgreSQL or SQL Server: reference that
-provider in place of `Acta.Sqlite`, register it on the host's throwaway schema, and drop the file
-cleanup; [Testing custom jobs](./developer-guide.md#testing-custom-jobs) shows that setup, with
-retries, signals, timers, and crash recovery.
+`ActaTestHost.StartAsync` builds the same container production uses, migrates a fresh database, and deploys the manifest's jobs, but starts no claim loop.
+`RunOnceAsync(job)` claims and runs exactly that job and answers what the tick did: `Succeeded`, `Cancelled`, `Failed`, `Retrying`, `Suspended`, `Paused`, `Rescheduled`, `Bounced`, or `NothingClaimed`.
+The carrier and the printer are the app's own classes, registered through `ConfigureServices` as the singletons the handler resolves, so each fact sets the outage it tests.
+A retry is due when the backoff says, and `ForceDueAsync(job)` (or `ForceJobDueAsync(job)`) makes it due now, so the retry fact waits for nothing.
+The same facts run on PostgreSQL or SQL Server: reference that provider in place of `Acta.Sqlite`, register it on the host's throwaway schema, and drop the file cleanup; [Testing custom jobs](./developer-guide.md#testing-custom-jobs) shows that setup, with retries, signals, timers, and crash recovery.
 
 ## Without a web host
 
-The same jobs run on the generic host, without the dashboard and the endpoints. Create a console project and reference `Microsoft.Extensions.Hosting` in place of `Acta.Dashboard`; Acta itself needs only the hosting abstractions, not ASP.NET Core:
+The same jobs run on the generic host, without the dashboard and the endpoints.
+Create a console project and reference `Microsoft.Extensions.Hosting` in place of `Acta.Dashboard`; Acta itself needs only the hosting abstractions, not ASP.NET Core:
 
 ```bash
 dotnet new console -n Shipping && cd Shipping
@@ -462,7 +467,8 @@ dotnet add package Acta.Sqlite --prerelease
 dotnet add package Microsoft.Extensions.Hosting
 ```
 
-Add `Jobs.cs`, `Carrier.cs`, and `LabelPrinter.cs` as they are, and replace `Program.cs`. It enqueues one order at startup and prints its outcome; the two `Microsoft.Extensions` usings are there because a console project's implicit usings cover neither.
+Add `Jobs.cs`, `Carrier.cs`, and `LabelPrinter.cs` as they are, and replace `Program.cs`.
+It enqueues one order at startup and prints its outcome; the two `Microsoft.Extensions` usings are there because a console project's implicit usings cover neither.
 
 ```csharp
 using Acta;
@@ -497,13 +503,16 @@ Console.WriteLine(outcome.TryGetValue(out var label) ? $"Shipped: {label}" : $"N
 await host.WaitForShutdownAsync();
 ```
 
-`dotnet run` prints `Shipped: ShipmentLabel { OrderId = 1042, Carrier = acme-post, TrackingNumber = AP00001042 }` among the host's log lines, and the worker keeps running until Ctrl+C. Everything durable is the same: the rows, the retries, the CLI. Only the dashboard needs a web host.
+`dotnet run` prints `Shipped: ShipmentLabel { OrderId = 1042, Carrier = acme-post, TrackingNumber = AP00001042 }` among the host's log lines, and the worker keeps running until Ctrl+C.
+Everything durable is the same: the rows, the retries, the CLI.
+Only the dashboard needs a web host.
 
 ## Where to go next
 
-- Production: add `j.AddCli()` inside `AddActa(...)`, and a deploy step runs `<app> jobs migrate` in place of `MigrateOnStartup`. See [Deploying jobs](./operator-guide.md#deploying-jobs). Once it or `jobs deploy` has deployed a namespace, a `MigrateOnStartup` start writes no definition or schedule there, on a local database too, so a new or changed job takes `jobs deploy`, or a fresh local database.
-- Durable steps, signals, sleeps, and child jobs, so a handler survives a crash mid-work:
-  [Concepts](./developer-guide.md#concepts-and-glossary) and the [Engineering Labs](./engineering-labs.md).
+- Production: add `j.AddCli()` inside `AddActa(...)`, and a deploy step runs `<app> jobs migrate` in place of `MigrateOnStartup`.
+  See [Deploying jobs](./operator-guide.md#deploying-jobs).
+  Once it or `jobs deploy` has deployed a namespace, a `MigrateOnStartup` start writes no definition or schedule there, on a local database too, so a new or changed job takes `jobs deploy`, or a fresh local database.
+- Durable steps, signals, sleeps, and child jobs, so a handler survives a crash mid-work: [Concepts](./developer-guide.md#concepts-and-glossary) and the [Engineering Labs](./engineering-labs.md).
 - Recurring work: [Scheduling and calendars](./scheduling.md).
 - What a crash, an outage, or a lost signal does to a job, case by case: [What happens if…](./operator-guide.md#what-happens-if).
 - Running, watching, and controlling jobs in production: the [Operator guide](./operator-guide.md).

@@ -27,12 +27,10 @@ On CockroachDB and YugabyteDB, worker concurrency is sized to the cluster's writ
 
 .NET 10 is an LTS release and .NET 11 an STS release; the end of support for both is November 14, 2028.
 
-Dates copied from [the Microsoft .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)
-on 2026-11-13; that page is authoritative.
+Dates copied from [the Microsoft .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) on 2026-11-13; that page is authoritative.
 
-A database driver often moves to its next major with the runtime. Acta is tested with the driver majors
-it declares as floors, and a provider that loads a different major says so in one warning at startup:
-see [coexisting with your application's packages](./operator-guide.md#coexisting-with-your-applications-packages).
+A database driver often moves to its next major with the runtime.
+Acta is tested with the driver majors it declares as floors, and a provider that loads a different major says so in one warning at startup: see [coexisting with your application's packages](./operator-guide.md#coexisting-with-your-applications-packages).
 
 ## Packages
 
@@ -45,17 +43,16 @@ Published on [nuget.org](https://www.nuget.org/packages?q=Acta):
 - `Acta.EntityFrameworkCore`: jobs staged on an EF Core context and written by its save, into the ledger or the external outbox.
 - `Acta.Testing`: test host.
 
-Source-generated dispatch (`Acta.Generators`) ships bundled inside these packages; there is no
-separate reference. Repository tooling (`Acta.Verify`, `Acta.Emit`) is not published to NuGet.
+Source-generated dispatch (`Acta.Generators`) ships bundled inside these packages; there is no separate reference.
+Repository tooling (`Acta.Verify`, `Acta.Emit`) is not published to NuGet.
 
 ## Freeze policy
 
-From 1.0.0 the data model is frozen: the schema, the persisted codes, the stored names, and the stored
-serialized contracts. Freezing preserves compatibility and does not prohibit evolution. A 1.x release changes
-the data model by an additive migration that keeps a rolling deploy working, so an older build runs against the
-migrated database, and never by a re-cut baseline. The HTTP API under `/v1` only grows: a release adds routes,
-fields, query parameters and codes, and neither removes one nor changes what one means. The .NET surface is not
-frozen, and a change to it is kept minimal ([naming conventions](../CONTRIBUTING.md#naming-conventions)).
+From 1.0.0 the data model is frozen: the schema, the persisted codes, the stored names, and the stored serialized contracts.
+Freezing preserves compatibility and does not prohibit evolution.
+A 1.x release changes the data model by an additive migration that keeps a rolling deploy working, so an older build runs against the migrated database, and never by a re-cut baseline.
+The HTTP API under `/v1` only grows: a release adds routes, fields, query parameters and codes, and neither removes one nor changes what one means.
+The .NET surface is not frozen, and a change to it is kept minimal ([naming conventions](../CONTRIBUTING.md#naming-conventions)).
 
 | Change | After 1.0 |
 | --- | --- |
@@ -70,44 +67,34 @@ frozen, and a change to it is kept minimal ([naming conventions](../CONTRIBUTING
 | Changing a stored name's form or meaning | Not allowed |
 | Breaking a stored serialized contract | Not allowed |
 
-An outbox table lives in the producer's database and records no version. The script that creates it changes nothing where
-the table exists, and a 1.x release that adds to the table does so with a script of the same kind, which the producer's
-own migrations run.
+An outbox table lives in the producer's database and records no version.
+The script that creates it changes nothing where the table exists, and a 1.x release that adds to the table does so with a script of the same kind, which the producer's own migrations run.
 
-A routine body or a view body keeps the parameters, results and meaning the builds that share a database rely on
-([provisioning, compatibility, and SQL access](./sql-internals.md#provisioning-compatibility-and-sql-access)), and the
-forms of stored names are in [architecture decisions](./architecture-decisions.md#storage-and-naming).
+A routine body or a view body keeps the parameters, results and meaning the builds that share a database rely on ([provisioning, compatibility, and SQL access](./sql-internals.md#provisioning-compatibility-and-sql-access)), and the forms of stored names are in [architecture decisions](./architecture-decisions.md#storage-and-naming).
 
 ## Patch policy
 
-Fixes ship in the next published version of the latest minor only. There are no backports, no LTS
-branches, and no hotfix streams. Acta has one maintainer who owns all of it, so the commitment is best-effort: every issue is read, but no response time and no date for a fix is promised. Report security problems through [SECURITY.md](../SECURITY.md).
+Fixes ship in the next published version of the latest minor only.
+There are no backports, no LTS branches, and no hotfix streams.
+Acta has one maintainer who owns all of it, so the commitment is best-effort: every issue is read, but no response time and no date for a fix is promised.
+Report security problems through [SECURITY.md](../SECURITY.md).
 
-If that maintainer stops, nothing stops with them. The code is Apache-2.0 and forkable, the packages
-call no hosted service, and every job, attempt, and schedule is a row in your own database that
-plain SQL reads without Acta installed.
+If that maintainer stops, nothing stops with them.
+The code is Apache-2.0 and forkable, the packages call no hosted service, and every job, attempt, and schedule is a row in your own database that plain SQL reads without Acta installed.
 
 ## Evidence behind the claims
 
-Everything that supports Acta's reliability and performance claims today is first-party: it was
-produced by the project, on the project's machine, and published in this repository.
+Everything that supports Acta's reliability and performance claims today is first-party: it was produced by the project, on the project's machine, and published in this repository.
 
-- The test suites: a fast unit gate and a conformance suite run against PostgreSQL, SQL Server, and
-  SQLite in CI on every change, and locally against CockroachDB and YugabyteDB ([CONTRIBUTING.md](../CONTRIBUTING.md)).
-- Cluster failover and stamp checks: [Acta Verify](../tools/Acta.Verify/README.md) runs owned 3-node CockroachDB and YugabyteDB member-stop
-  failover (`node-stop`) and cross-node timestamp comparison (`cross-node-stamps`) locally for each release.
-- The release validation: chaos runs that kill a worker every five seconds, then reconcile every job with
-  its expected outcome and judge the database's own events, on PostgreSQL, SQL Server, and SQLite; each release's notes record the scale that ran
-  and the verdicts
-  ([release notes](./release-notes.md)).
-- The benchmark round: an [Acta Verify](../tools/Acta.Verify/README.md) run on one machine on PostgreSQL, SQL Server, and SQLite, the latest
-  kept in [benchmark.md](./reference/benchmark.md).
+- The test suites: a fast unit gate and a conformance suite run against PostgreSQL, SQL Server, and SQLite in CI on every change, and locally against CockroachDB and YugabyteDB ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+- Cluster failover and stamp checks: [Acta Verify](../tools/Acta.Verify/README.md) runs owned 3-node CockroachDB and YugabyteDB member-stop failover (`node-stop`) and cross-node timestamp comparison (`cross-node-stamps`) locally for each release.
+- The release validation: chaos runs that kill a worker every five seconds, then reconcile every job with its expected outcome and judge the database's own events, on PostgreSQL, SQL Server, and SQLite; each release's notes record the scale that ran and the verdicts ([release notes](./release-notes.md)).
+- The benchmark round: an [Acta Verify](../tools/Acta.Verify/README.md) run on one machine on PostgreSQL, SQL Server, and SQLite, the latest kept in [benchmark.md](./reference/benchmark.md).
 
 ### What to test first, and where it is already tested
 
-A reviewer's seven first tests, each with the [Acta Verify](../tools/Acta.Verify/README.md) scenarios that run it on
-every release, on all three databases unless a row says otherwise. Run one yourself with
-`dotnet run -c Release --project tools/Acta.Verify -- run <scenario> --db pg|mssql|sqlite`.
+A reviewer's seven first tests, each with the [Acta Verify](../tools/Acta.Verify/README.md) scenarios that run it on every release, on all three databases unless a row says otherwise.
+Run one yourself with `dotnet run -c Release --project tools/Acta.Verify -- run <scenario> --db pg|mssql|sqlite`.
 
 | Test | Scenarios | Not covered |
 |---|---|---|
@@ -119,6 +106,5 @@ every release, on all three databases unless a row says otherwise. Run one yours
 | A handler that runs long and ignores cancellation | `timeout-late-attempt`, `pause-beyond-lease` | [What such a handler holds until it returns](./known-limitations.md) is a documented limit, not a scenario |
 | Retention and database growth | `retention-during-load`, `retained-history`, `retention-live-dependencies`, `schema-upgrade` | Release runs record live and total on-disk database size per trial, but do not run multi-day steady-state bloat soaks; `schema-upgrade` applies an additive migration over live baseline state until a second shipped 1.x release exists |
 
-There is no independent evidence yet: no third-party audit, no published production case study, no
-benchmark someone else ran. If you run Acta in production, an issue describing the workload and what
-went right or wrong is the most useful contribution the project can receive.
+There is no independent evidence yet: no third-party audit, no published production case study, no benchmark someone else ran.
+If you run Acta in production, an issue describing the workload and what went right or wrong is the most useful contribution the project can receive.

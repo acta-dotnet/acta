@@ -1,23 +1,21 @@
 # Developer guide
 
-How to write, configure, and test Acta jobs: the model and its vocabulary, the handler contract,
-configuration, transactional enqueue and the outbox, schedules, contract evolution, and testing.
+How to write, configure, and test Acta jobs: the model and its vocabulary, the handler contract, configuration, transactional enqueue and the outbox, schedules, contract evolution, and testing.
 Running Acta in production is the [operator guide](./operator-guide.md).
 
 ## Concepts and glossary
 
-Acta is SQL-native durable work for .NET. It records jobs, retries, schedules, checkpoints, events,
-workers, and operator controls in your database.
+Acta is SQL-native durable work for .NET.
+It records jobs, retries, schedules, checkpoints, events, workers, and operator controls in your database.
 
 Durable work lives in SQL: the durable record of background work is kept as rows you can `SELECT`.
 There is no broker required, no sidecar, no hosted control plane, and no deterministic replay engine.
 
-This is the single conceptual on-ramp for Acta: the vocabulary to hold before reading the handler
-contract, operator guide, or generated references. It is descriptive. The source-owned API docs in
-`src/Acta` are authoritative for exact signatures and contracts.
+This is the single conceptual on-ramp for Acta: the vocabulary to hold before reading the handler contract, operator guide, or generated references.
+It is descriptive.
+The source-owned API docs in `src/Acta` are authoritative for exact signatures and contracts.
 
-For the rationale behind these choices (why one table, why leaderless, why checkpoints over replay),
-see [architecture decisions](./architecture-decisions.md).
+For the rationale behind these choices (why one table, why leaderless, why checkpoints over replay), see [architecture decisions](./architecture-decisions.md).
 
 ### Glossary
 
@@ -35,62 +33,87 @@ see [architecture decisions](./architecture-decisions.md).
 
 ### One durable work unit
 
-A **Job** is the only independently claimable work unit: what a worker claims under a lease, retries
-under a budget, and the event history audits. Its stored kind says only whether it is an ordinary job, a
-scheduled definition's permanent job, or the root a schedule created for one occurrence; everything
-else about its shape comes from the descriptor and the row.
+A **Job** is the only independently claimable work unit: what a worker claims under a lease, retries under a budget, and the event history audits.
+Its stored kind says only whether it is an ordinary job, a scheduled definition's permanent job, or the root a schedule created for one occurrence; everything else about its shape comes from the descriptor and the row.
 
-Everything is a job. A background task is a job. A recurring synchronization controller is a job: one
-permanent job the schedule fires again and again, `Idle` between firings, keeping its durable state
-across them. A parent coordinating work is a job, and its children are ordinary jobs that carry their
-lineage. A job waiting days for a signal or a timer is still one job, holding a row and no worker.
-Steps, variables, timers, signals, and checkpoints are not jobs: they are durable state that belongs
-to a job and shares its claim, lease, retry budget, and event history, never claimed on their own. A
-workflow is a composition of these, not a second execution engine: the same claim, lease, recovery,
-and operator controls serve all of it, which is why there is no separate workflow runtime and nothing
-new to operate. Under per-occurrence delivery each scheduled occurrence is a root job of its
-own, of kind `occurrence` ([delivery and capacity](./scheduling.md#delivery-and-capacity)); the
-[continuous-synchronization lab](../learn/100-scheduling/109-continuous-synchronization/) runs a
-permanent job through a real worker crash.
+Everything is a job.
+A background task is a job.
+A recurring synchronization controller is a job: one permanent job the schedule fires again and again, `Idle` between firings, keeping its durable state across them.
+A parent coordinating work is a job, and its children are ordinary jobs that carry their lineage.
+A job waiting days for a signal or a timer is still one job, holding a row and no worker.
+Steps, variables, timers, signals, and checkpoints are not jobs: they are durable state that belongs to a job and shares its claim, lease, retry budget, and event history, never claimed on their own.
+A workflow is a composition of these, not a second execution engine: the same claim, lease, recovery, and operator controls serve all of it, which is why there is no separate workflow runtime and nothing new to operate.
+Under per-occurrence delivery each scheduled occurrence is a root job of its own, of kind `occurrence` ([delivery and capacity](./scheduling.md#delivery-and-capacity)); the [continuous-synchronization lab](../learn/100-scheduling/109-continuous-synchronization/) runs a permanent job through a real worker crash.
 
 ### Three identities
 
-- `JobId`: the internal numeric id, for joins and SQL debugging. A job's own JSON never carries it; an event names its subject by it (`entityId`, a string of digits in JSON, as the event's own `eventId` is) and by its ref (`Subject`, null once the job's row is gone).
-- `JobRef`: the public handle, `job_` plus the 32 hex digits of a UUID, such as `job_01a14f4e954e7bf68ac609f3fcad8e3d`. A ledger is one Acta database, and it can have a name ([Ledger identity](./operator-guide.md#ledger-identity)). On a named ledger every ref Acta hands out is an address, the ref plus `@` and the ledger's name (`job_01a14f4e954e7bf68ac609f3fcad8e3d@eu`), and `Bare` is the same ref without it. A ref Acta creates is a UUIDv7, so those sort by creation time; a job enqueued from SQL with no ref gets a random one. Parsing takes the bare form or an address, with the hex in any casing; a dashed or bare Guid does not parse. Once retention removes a job's row, a lookup by its ref finds nothing: its alerts go with it, and its events carry the numeric `JobId` until their own retention runs out.
-- `IdempotencyKey`: the caller's key for a root job, unique within the namespace while the job holding it exists; retention frees it. A key names one job: an enqueue whose key a job already holds answers that job with `Action` `Deduplicated`, and its own input is not compared with the stored one and is dropped. Put whatever makes a request a different one into its key.
+- `JobId`: the internal numeric id, for joins and SQL debugging.
+  A job's own JSON never carries it; an event names its subject by it (`entityId`, a string of digits in JSON, as the event's own `eventId` is) and by its ref (`Subject`, null once the job's row is gone).
+- `JobRef`: the public handle, `job_` plus the 32 hex digits of a UUID, such as `job_01a14f4e954e7bf68ac609f3fcad8e3d`.
+  A ledger is one Acta database, and it can have a name ([Ledger identity](./operator-guide.md#ledger-identity)).
+  On a named ledger every ref Acta hands out is an address, the ref plus `@` and the ledger's name (`job_01a14f4e954e7bf68ac609f3fcad8e3d@eu`), and `Bare` is the same ref without it.
+  A ref Acta creates is a UUIDv7, so those sort by creation time; a job enqueued from SQL with no ref gets a random one.
+  Parsing takes the bare form or an address, with the hex in any casing; a dashed or bare Guid does not parse.
+  Once retention removes a job's row, a lookup by its ref finds nothing: its alerts go with it, and its events carry the numeric `JobId` until their own retention runs out.
+- `IdempotencyKey`: the caller's key for a root job, unique within the namespace while the job holding it exists; retention frees it.
+  A key names one job: an enqueue whose key a job already holds answers that job with `Action` `Deduplicated`, and its own input is not compared with the stored one and is dropped.
+  Put whatever makes a request a different one into its key.
 
-`JobRequestBuilder.IdempotencyKeyFor(businessKey)` composes `<job-name>:<business-key>`. The static `IdempotencyKey` helpers (`ForDefinition`, `PerHour`, `PerDay`, `PerTimeBucket`, `ForTenant`, `AcrossDefinitions`) compose a final key for `JobEnqueueOptionsBuilder.IdempotencyKey(key)`. A key is any text, as a customer's name is: surrounding whitespace is trimmed and the rest is kept exactly, with no case folding or normalization, so `Order-1` and `order-1` are two keys; an empty key, a control character such as a tab or a line break, and half of a surrogate pair are refused, and a key holds at most 128 UTF-16 units, which is what `string.Length` counts. Keys are namespace-scoped, never tenant-scoped: compose a tenant-relative key with `IdempotencyKey.ForTenant(tenantName, businessKey)`. A key shared across definitions returns the job that holds it, whatever its definition, and a typed wait on that job throws when its definition, as this process registers it, produces a different result type.
+`JobRequestBuilder.IdempotencyKeyFor(businessKey)` composes `<job-name>:<business-key>`.
+The static `IdempotencyKey` helpers (`ForDefinition`, `PerHour`, `PerDay`, `PerTimeBucket`, `ForTenant`, `AcrossDefinitions`) compose a final key for `JobEnqueueOptionsBuilder.IdempotencyKey(key)`.
+A key is any text, as a customer's name is: surrounding whitespace is trimmed and the rest is kept exactly, with no case folding or normalization, so `Order-1` and `order-1` are two keys; an empty key, a control character such as a tab or a line break, and half of a surrogate pair are refused, and a key holds at most 128 UTF-16 units, which is what `string.Length` counts.
+Keys are namespace-scoped, never tenant-scoped: compose a tenant-relative key with `IdempotencyKey.ForTenant(tenantName, businessKey)`.
+A key shared across definitions returns the job that holds it, whatever its definition, and a typed wait on that job throws when its definition, as this process registers it, produces a different result type.
 
-A ref's equality compares `Value` (its `Guid`) alone: `==`, `Equals`, and `GetHashCode` treat a bare `JobRef`, `AlertRef`, or `WorkerRef` and an addressed one (`job_...@eu`) with the same UUID as equal, so refs Acta stores bare in JSON payloads or returns from outbox staging match addressed refs from `jobs.GetAsync` directly and share one `Dictionary`/`HashSet` key. `Ledger`, `Bare`, and `ToString()` still keep the `@ledger` address for routing and `LedgerMismatchException` checks.
+A ref's equality compares `Value` (its `Guid`) alone: `==`, `Equals`, and `GetHashCode` treat a bare `JobRef`, `AlertRef`, or `WorkerRef` and an addressed one (`job_...@eu`) with the same UUID as equal, so refs Acta stores bare in JSON payloads or returns from outbox staging match addressed refs from `jobs.GetAsync` directly and share one `Dictionary`/`HashSet` key.
+`Ledger`, `Bare`, and `ToString()` still keep the `@ledger` address for routing and `LedgerMismatchException` checks.
 
-A `JobRef`, `WorkerRef` or `AlertRef` in a payload Acta's JSON serializer writes (a variable, a result, progress, a note's detail, a signal's value, or a job's or child's input) is stored bare and reads back bare, an address of another ledger included, so it compares equal directly (`==`) as well as by `.Bare` or `.Value`. A ref kept as text, in a table of your own, or sent to another system stays as it was printed: print `Bare` for a value you compare or build a key from, and the address for one that must say which ledger it is in. A custom payload serializer, and JSON options or type info of your own, as in `JobPayload.Json(value, typeInfo)`, write a ref as they write it. A key built from a ref takes `Bare` too ([Renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)).
+A `JobRef`, `WorkerRef` or `AlertRef` in a payload Acta's JSON serializer writes (a variable, a result, progress, a note's detail, a signal's value, or a job's or child's input) is stored bare and reads back bare, an address of another ledger included, so it compares equal directly (`==`) as well as by `.Bare` or `.Value`.
+A ref kept as text, in a table of your own, or sent to another system stays as it was printed: print `Bare` for a value you compare or build a key from, and the address for one that must say which ledger it is in.
+A custom payload serializer, and JSON options or type info of your own, as in `JobPayload.Json(value, typeInfo)`, write a ref as they write it.
+A key built from a ref takes `Bare` too ([Renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)).
 
-Every call takes a bare ref, and an address that names the ledger. Any other address throws `LedgerMismatchException` before the ref is used, and a ledger with no name refuses every address. Thrown inside a handler, it fails the job at once, with no retry. Acta's HTTP API answers it 400 with the `reasonCode` `ledger-mismatch`; an endpoint of your own that passes a caller's ref to Acta maps it to a 400 itself, since unmapped it surfaces as a 500.
+Every call takes a bare ref, and an address that names the ledger.
+Any other address throws `LedgerMismatchException` before the ref is used, and a ledger with no name refuses every address.
+Thrown inside a handler, it fails the job at once, with no retry.
+Acta's HTTP API answers it 400 with the `reasonCode` `ledger-mismatch`; an endpoint of your own that passes a caller's ref to Acta maps it to a 400 itself, since unmapped it surfaces as a 500.
 
 ### Namespace vs tenant
 
-- **Namespace: who owns and runs the work.** A service or work domain (`billing`, `kyc`) owning its workers, definitions, schedules, and system jobs; it is the claim filter. Never a customer, environment, or worker (`tenant-acme`, `prod`, `worker-a`).
-- **Tenant: who the work is about.** Set per job at enqueue (`TenantName`, a name such as `acme-corp`), immutable, and inherited by children; a child naming another tenant is rejected unless it passes `overrideParent: true`. It scopes audit, queries, and `JobContext.TenantName`, never claims, schedules, idempotency, or concurrency keys.
+- **Namespace: who owns and runs the work.**
+  A service or work domain (`billing`, `kyc`) owning its workers, definitions, schedules, and system jobs; it is the claim filter.
+  Never a customer, environment, or worker (`tenant-acme`, `prod`, `worker-a`).
+- **Tenant: who the work is about.**
+  Set per job at enqueue (`TenantName`, a name such as `acme-corp`), immutable, and inherited by children; a child naming another tenant is rejected unless it passes `overrideParent: true`.
+  It scopes audit, queries, and `JobContext.TenantName`, never claims, schedules, idempotency, or concurrency keys.
 
-Register tenants with `jobs.Tenants.RegisterAsync(tenantName, displayName?, description?)`; registering a name again changes nothing, and the answer's `Action` says which happened, `Applied` for a tenant the call created and `AlreadyInState` for one that was there. Suspend, resume, or update them through the same API: `SuspendAsync`, `ResumeAsync` and `UpdateAsync` on `jobs.Tenants`, and the same pair for a namespace on `jobs.Namespaces`. Enqueuing an unknown or suspended tenant is rejected, and `[Job(TenantRequirement = Required)]` (or `Forbidden`) makes the choice durable. The catalog is global per store, and suspension is admission control: jobs already admitted keep running.
+Register tenants with `jobs.Tenants.RegisterAsync(tenantName, displayName?, description?)`; registering a name again changes nothing, and the answer's `Action` says which happened, `Applied` for a tenant the call created and `AlreadyInState` for one that was there.
+Suspend, resume, or update them through the same API: `SuspendAsync`, `ResumeAsync` and `UpdateAsync` on `jobs.Tenants`, and the same pair for a namespace on `jobs.Namespaces`.
+Enqueuing an unknown or suspended tenant is rejected, and `[Job(TenantRequirement = Required)]` (or `Forbidden`) makes the choice durable.
+The catalog is global per store, and suspension is admission control: jobs already admitted keep running.
 
-A tenant is not a security boundary. Acta does not authorize callers or isolate data per tenant; your application enforces access using `JobContext.TenantName`.
+A tenant is not a security boundary.
+Acta does not authorize callers or isolate data per tenant; your application enforces access using `JobContext.TenantName`.
 
 ### Executions and attempts
 
-An **Execution** is one recorded run of the handler; at the default recording level the event history
-records one outcome event for every run. An **Attempt** is one try that counts against retry policy when it fails.
-A handler can be re-entered after a crash, retry, signal, or sleep; completed steps are not
-repeated.
+An **Execution** is one recorded run of the handler; at the default recording level the event history records one outcome event for every run.
+An **Attempt** is one try that counts against retry policy when it fails.
+A handler can be re-entered after a crash, retry, signal, or sleep; completed steps are not repeated.
 
-Acta is at-least-once. It makes durable state transitions and committed checkpoints repeat-safe; it
-does not make arbitrary external side effects exactly-once. Handlers own side-effect idempotency.
+Acta is at-least-once.
+It makes durable state transitions and committed checkpoints repeat-safe; it does not make arbitrary external side effects exactly-once.
+Handlers own side-effect idempotency.
 
 ### Ordering and exclusion
 
-Claims go by priority, highest first, then next-run instant, then `JobId`. Priority is strict, with no aging, so a sustained high-priority flood defers the low-priority tail; work that must not wait behind other work belongs in another namespace. Concurrent claims guarantee neither FIFO nor start order, and a retry may be overtaken by later jobs.
+Claims go by priority, highest first, then next-run instant, then `JobId`.
+Priority is strict, with no aging, so a sustained high-priority flood defers the low-priority tail; work that must not wait behind other work belongs in another namespace.
+Concurrent claims guarantee neither FIFO nor start order, and a retry may be overtaken by later jobs.
 
-A `ConcurrencyKey` gives mutual exclusion, not order: while one job holds the key no other job with that key is admitted, and a job that finds it held re-arms a few seconds out without spending a retry. Admission among waiters is unordered and unbounded, and the exclusion lasts as long as the lease. `ConcurrencyLimit` and `RateLimit` are covered under [handler policy](#handler-policy-lives-elsewhere).
+A `ConcurrencyKey` gives mutual exclusion, not order: while one job holds the key no other job with that key is admitted, and a job that finds it held re-arms a few seconds out without spending a retry.
+Admission among waiters is unordered and unbounded, and the exclusion lasts as long as the lease.
+`ConcurrencyLimit` and `RateLimit` are covered under [handler policy](#handler-policy-lives-elsewhere).
 
 | Level | What it gives you | How you get it |
 | --- | --- | --- |
@@ -98,27 +121,33 @@ A `ConcurrencyKey` gives mutual exclusion, not order: while one job holds the ke
 | **Bounded unordered work** | At most N jobs at a time per key, unbounded wait for any one job. | `ConcurrencyKey`, sized by `[Job(ConcurrencyLimit = N)]`. |
 | **Strict ordered processing** | Item N+1 starts only after item N finished: succeeded, failed for good, or cancelled. | A lane: `.Lane("customer-42")` on the enqueue, or `[Job(Lane = "...")]`. |
 
-For one job at a time per customer or aggregate, prefer a lane: it adds order, and its waiting jobs cost the claim nothing. A bare key fits when order must not hold work up, since a lane's failing head blocks the lane until it succeeds or exhausts `MaxAttempts`.
+For one job at a time per customer or aggregate, prefer a lane: it adds order, and its waiting jobs cost the claim nothing.
+A bare key fits when order must not hold work up, since a lane's failing head blocks the lane until it succeeds or exhausts `MaxAttempts`.
 
 ### Lanes
 
-A lane runs its jobs one at a time, in enqueue order, like an SQS FIFO message group. A job joins one through `.Lane("customer-42")` on the enqueue or `[Job(Lane = "...")]` on its definition, and the enqueue's lane wins. A lane name is a name, scoped to the namespace. Different lanes run in parallel.
+A lane runs its jobs one at a time, in enqueue order, like an SQS FIFO message group.
+A job joins one through `.Lane("customer-42")` on the enqueue or `[Job(Lane = "...")]` on its definition, and the enqueue's lane wins.
+A lane name is a name, scoped to the namespace.
+Different lanes run in parallel.
 
-Only the head is claimable; the jobs behind it wait as `Blocked` and cost the claim nothing. When the head reaches Succeeded, Failed on its last attempt, or Cancelled, the next job becomes Ready in the same transaction.
+Only the head is claimable; the jobs behind it wait as `Blocked` and cost the claim nothing.
+When the head reaches Succeeded, Failed on its last attempt, or Cancelled, the next job becomes Ready in the same transaction.
 
-- A failing head holds its lane through its retries. If item N+1 must not run after item N failed, cancel the rest of the lane or decide in a coordinator job.
+- A failing head holds its lane through its retries.
+  If item N+1 must not run after item N failed, cancel the rest of the lane or decide in a coordinator job.
 - Anything that holds the head holds the lane: a delay, a pause, a wait on a signal or children, or a definition no running worker supports.
 - Enqueue order is commit order: enqueue locks the lane until the enqueuing transaction commits.
 - Priority does not reorder a lane, and concurrency and rate limits still apply to its head.
-- Restart runs a finished laned job again in place, right after the job running now: it keeps its enqueue order, so it
-  overtakes every member still queued behind the head. To run it after them, enqueue it again instead.
-- A child cannot join an unfinished ancestor's lane, children do not inherit a lane, and a schedule cannot target a laned definition. Waits across lanes can form a cycle Acta cannot see; give them a timeout.
+- Restart runs a finished laned job again in place, right after the job running now: it keeps its enqueue order, so it overtakes every member still queued behind the head.
+  To run it after them, enqueue it again instead.
+- A child cannot join an unfinished ancestor's lane, children do not inherit a lane, and a schedule cannot target a laned definition.
+  Waits across lanes can form a cycle Acta cannot see; give them a timeout.
 - Execution stays at-least-once: cancelling or recovering a running head can let the next job start while the old handler still finishes.
 
 ### Steps, variables, signals and timers
 
-`JobContext` exposes named durable state that belongs to the parent job and shares its claim, lease,
-retry, cancellation, and event lifecycle.
+`JobContext` exposes named durable state that belongs to the parent job and shares its claim, lease, retry, cancellation, and event lifecycle.
 
 | What | Table | Model |
 | --- | --- | --- |
@@ -129,46 +158,58 @@ retry, cancellation, and event lifecycle.
 | Lock | `locks` | Handler-facing mutual exclusion through `RunWithLockAsync`. |
 | Alert | `alerts` | Operator-facing incident row raised manually or projected from failures. |
 
-Use a child job when work needs its own claim, retry, status, cancellation, lineage, or operator
-visibility. Use a step when work is part of one parent job's internal state machine.
+Use a child job when work needs its own claim, retry, status, cancellation, lineage, or operator visibility.
+Use a step when work is part of one parent job's internal state machine.
 
 ### Wait deadlines
 
-A signal or child wait can take a timeout (`WaitSignalAsync(name, timeout)`, `WaitChildAsync(child, timeout)`), and a wait that can time out answers an outcome. A signal wait can take an instant instead (`WaitSignalAsync(name, until)`), stored as its expiration, so several waits can share one deadline; one first armed at or past it times out at once. The deadline is database time, armed once at the first wait and never extended by replays. On expiry the wait is expired for good: the outcome reports `TimedOut`, `ThrowIfTimedOut()`, `ThrowIfFailed()` or `ValueOrThrow()` on it fails the job at once with no retry, and a late signal or child outcome never revives the wait. A signal's deadline is the cutoff: a raise at or after it answers `Rejected` (`Reason` `wait-expired`) whether or not the job has woken yet, and a signal raised before it is delivered however late the job re-enters. A child that lands after the deadline but before its parent re-enters still counts: its work is done. A child group waited with a timeout shares one deadline, and expiry cancels only the members still running.
+A signal or child wait can take a timeout (`WaitSignalAsync(name, timeout)`, `WaitChildAsync(child, timeout)`), and a wait that can time out answers an outcome.
+A signal wait can take an instant instead (`WaitSignalAsync(name, until)`), stored as its expiration, so several waits can share one deadline; one first armed at or past it times out at once.
+The deadline is database time, armed once at the first wait and never extended by replays.
+On expiry the wait is expired for good: the outcome reports `TimedOut`, `ThrowIfTimedOut()`, `ThrowIfFailed()` or `ValueOrThrow()` on it fails the job at once with no retry, and a late signal or child outcome never revives the wait.
+A signal's deadline is the cutoff: a raise at or after it answers `Rejected` (`Reason` `wait-expired`) whether or not the job has woken yet, and a signal raised before it is delivered however late the job re-enters.
+A child that lands after the deadline but before its parent re-enters still counts: its work is done.
+A child group waited with a timeout shares one deadline, and expiry cancels only the members still running.
 
 ### Schedules, workers, and providers
 
-A **Schedule** is catalog metadata plus the work it delivers: by default a fresh root job of kind `occurrence` per admitted occurrence (`PerOccurrence`), or with `[Job(ScheduledDelivery = ScheduledDelivery.Permanent)]` one permanent job per definition, which sits `Idle` between firings. [Scheduling and calendars](./scheduling.md) is its home.
+A **Schedule** is catalog metadata plus the work it delivers: by default a fresh root job of kind `occurrence` per admitted occurrence (`PerOccurrence`), or with `[Job(ScheduledDelivery = ScheduledDelivery.Permanent)]` one permanent job per definition, which sits `Idle` between firings.
+[Scheduling and calendars](./scheduling.md) is its home.
 
-A **Worker** is a peer process loop: it starts in a namespace its build has deployed in, heartbeats, claims ready rows,
-executes handlers, and refreshes leases. There is no leader or control-plane service.
+A **Worker** is a peer process loop: it starts in a namespace its build has deployed in, heartbeats, claims ready rows, executes handlers, and refreshes leases.
+There is no leader or control-plane service.
 
-A **Provider** is the durable SQL backend. SQL Server and Postgres are the distributed providers;
-SQLite is the embedded single-node provider used heavily by how-tos, demos, tests, and local
-exploration.
+A **Provider** is the durable SQL backend.
+SQL Server and Postgres are the distributed providers; SQLite is the embedded single-node provider used heavily by how-tos, demos, tests, and local exploration.
 
 ## Handler contract
 
-Canonical contract for declaring, discovering, validating, and invoking Acta job handlers. Reference for application developers writing handlers and for framework contributors implementing the generator, runtime invoker, and diagnostics.
+Canonical contract for declaring, discovering, validating, and invoking Acta job handlers.
+Reference for application developers writing handlers and for framework contributors implementing the generator, runtime invoker, and diagnostics.
 
 A handler is valid when its `[Job]` placement and compile-time signature match one of the supported forms below.
 
 ### Core principle
 
-A job handler has one input, a single parameter or several the generator folds into one record, and zero or one durable result. The declared compile-time signature is the contract; runtime values do not decide whether a result exists.
+A job handler has one input, a single parameter or several the generator folds into one record, and zero or one durable result.
+The declared compile-time signature is the contract; runtime values do not decide whether a result exists.
 
 ```csharp
 public Task Run(SendEmail request, CancellationToken ct);              // no durable result
 public Task<ReceiptResult> Run(SendReceipt request, CancellationToken ct);   // durable result; returning null stores none
 ```
 
-The generator emits descriptors from the declared signature. The runtime uses those descriptors and does not infer result behavior from return values at invocation time.
+The generator emits descriptors from the declared signature.
+The runtime uses those descriptors and does not infer result behavior from return values at invocation time.
 
 ### Execution semantics
 
-Execution is at-least-once: a crash, a lease expiry, a failed completion write, or a shutdown re-runs the attempt, and an operator restart or a database restore can re-run work whose external effects already happened, so a handler must tolerate the same input more than once. Acta makes state transitions durable, not external effects single; use idempotency keys, durable steps, `atMostOnce: true`, and reconciliation. A step is replay-safe only once its result is recorded, so a crash between an external effect and the recording re-runs the effect.
+Execution is at-least-once: a crash, a lease expiry, a failed completion write, or a shutdown re-runs the attempt, and an operator restart or a database restore can re-run work whose external effects already happened, so a handler must tolerate the same input more than once.
+Acta makes state transitions durable, not external effects single; use idempotency keys, durable steps, `atMostOnce: true`, and reconciliation.
+A step is replay-safe only once its result is recorded, so a crash between an external effect and the recording re-runs the effect.
 
-Names given to steps, signals, timers, variables, children, and child groups are persisted keys: renaming one makes a new one (see [renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)). Durable state belongs to the job, not to one fire, so a permanent job's succeeded step replays its stored result on the next fire; a handler that must start clean calls `ctx.ResetStateAsync`.
+Names given to steps, signals, timers, variables, children, and child groups are persisted keys: renaming one makes a new one (see [renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)).
+Durable state belongs to the job, not to one fire, so a permanent job's succeeded step replays its stored result on the next fire; a handler that must start clean calls `ctx.ResetStateAsync`.
 
 A step name names one step of the job, so a step that runs once for each item takes the item into its name:
 
@@ -179,9 +220,13 @@ foreach (var line in order.Lines)
 }
 ```
 
-Under one name for every item, `"send"`, only the first item is sent: each later pass finds the step recorded and returns its result without running its body. Run together (`Task.WhenAll`), the second call finds the name still running and throws `StepFailedException` before its body, which ends the job. `ACTA0158` warns at build when a step in a loop has a name with nothing of the pass in it, and stays silent for a step after which the loop always ends, by a `return`, a `throw` or a `break`.
+Under one name for every item, `"send"`, only the first item is sent: each later pass finds the step recorded and returns its result without running its body.
+Run together (`Task.WhenAll`), the second call finds the name still running and throws `StepFailedException` before its body, which ends the job.
+`ACTA0158` warns at build when a step in a loop has a name with nothing of the pass in it, and stays silent for a step after which the loop always ends, by a `return`, a `throw` or a `break`.
 
-Retention follows the same rule. By default (`ScheduledDelivery.PerOccurrence`), each admitted occurrence is a fresh root job (`JobKind.Occurrence`) with the definition's default input (`new TInput()` serialized when the definition deploys, or a dynamic schedule's own input; the occurrence instant is `ctx.TriggeringSchedules[0].OccurrenceAtUtc`), its own steps, children, retries, and retention, and `MaxOutstanding` bounds how many of one schedule's roots may be unsettled at once ([delivery and capacity](./scheduling.md#delivery-and-capacity)). By contrast, a definition that opts into `ScheduledDelivery.Permanent` reuses one permanent job across firings: it keeps its steps for as long as its definition is live ([retention](./operator-guide.md#retention)), and holds the direct children it started until it has finished and is due, which an `Idle` permanent job never is, so a child or a step it names per period is never deleted while it runs.
+Retention follows the same rule.
+By default (`ScheduledDelivery.PerOccurrence`), each admitted occurrence is a fresh root job (`JobKind.Occurrence`) with the definition's default input (`new TInput()` serialized when the definition deploys, or a dynamic schedule's own input; the occurrence instant is `ctx.TriggeringSchedules[0].OccurrenceAtUtc`), its own steps, children, retries, and retention, and `MaxOutstanding` bounds how many of one schedule's roots may be unsettled at once ([delivery and capacity](./scheduling.md#delivery-and-capacity)).
+By contrast, a definition that opts into `ScheduledDelivery.Permanent` reuses one permanent job across firings: it keeps its steps for as long as its definition is live ([retention](./operator-guide.md#retention)), and holds the direct children it started until it has finished and is due, which an `Idle` permanent job never is, so a child or a step it names per period is never deleted while it runs.
 
 ```csharp
 [Job("import-files")] // PerOccurrence (default): a fresh root per occurrence
@@ -197,11 +242,16 @@ public async Task ImportFiles(JobContext ctx)
 }
 ```
 
-A step retries through its job. A body that throws fails the attempt, which spends one of the job's `MaxAttempts` and waits out its `Backoff`; the retry replays the steps that already succeeded and runs this one again. A wait, sleep, or child wait inside an ordinary step body works: the resume runs the body again up to the wait, which returns what it already has, and nothing is charged. The body of a step with a check, like an at-most-once body, refuses a wait.
+A step retries through its job.
+A body that throws fails the attempt, which spends one of the job's `MaxAttempts` and waits out its `Backoff`; the retry replays the steps that already succeeded and runs this one again.
+A wait, sleep, or child wait inside an ordinary step body works: the resume runs the body again up to the wait, which returns what it already has, and nothing is charged.
+The body of a step with a check, like an at-most-once body, refuses a wait.
 
 #### Compensating on the last attempt
 
-`ctx.IsLastAttempt` is true when a retryable failure of this attempt would end the job for good, or on a permanent job its current firing (the next firing starts with a fresh budget): the failures already charged leave no `MaxAttempts` budget for a retry, or the retry's backoff would land past a `Strict` deadline. It counts charged failures, not `ExecutionNumber`, which also rises on reclaims and on resumes that spend nothing. The completion reads the time left to a `Strict` deadline again when it lands, so when that time is close to the backoff the answer can change between the read and the landing.
+`ctx.IsLastAttempt` is true when a retryable failure of this attempt would end the job for good, or on a permanent job its current firing (the next firing starts with a fresh budget): the failures already charged leave no `MaxAttempts` budget for a retry, or the retry's backoff would land past a `Strict` deadline.
+It counts charged failures, not `ExecutionNumber`, which also rises on reclaims and on resumes that spend nothing.
+The completion reads the time left to a `Strict` deadline again when it lands, so when that time is close to the backoff the answer can change between the read and the landing.
 
 ```csharp
 await ctx.RunStepAsync("reserve-stock", step => ReserveStockAsync(ct));
@@ -218,22 +268,32 @@ catch (Exception ex) when (ctx.EndsJob(ex))
 
 `ctx.EndsJob(ex)` answers what the worker will do with the exception: true for `ctx.FailAsync` and `CancelAsync`, an expired wait, an interrupted step, a non-retryable exception (`StepFailedException`, which an at-most-once body that threw, any step whose result could not be recorded and a step name called again while its body runs raise, `NotSupportedException`, `NotImplementedException`, a waited job's failure, timeout or missing result rethrown by `ThrowIfFailed`, `ThrowIfAnyFailed` or `ValueOrThrow`, and a type the application declared with `DoNotRetry`), and any other error when `IsLastAttempt` is true; false for a wait, sleep, reschedule or pause, which end only the attempt, and for the exception of a cancelled attempt.
 
-Compensation in a catch is best effort. A worker crash or a lost lease on the last attempt skips the catch block, and a reclaim can spend the budget and fail the job with no handler code running, so the compensation is an idempotent step of its own. Work whose compensation must happen runs the risky part as a child job, and the parent compensates when the child lands `Failed`: `WaitChildAsync` survives crashes.
+Compensation in a catch is best effort.
+A worker crash or a lost lease on the last attempt skips the catch block, and a reclaim can spend the budget and fail the job with no handler code running, so the compensation is an idempotent step of its own.
+Work whose compensation must happen runs the risky part as a child job, and the parent compensates when the child lands `Failed`: `WaitChildAsync` survives crashes.
 
 #### Guarding a side effect against a repeat
 
-A crash between an outside effect and the step's record runs the body again. Two guards cover that window, and each fits a different provider:
+A crash between an outside effect and the step's record runs the body again.
+Two guards cover that window, and each fits a different provider:
 
 | Guard | Use it when | After a crash in the window |
 | --- | --- | --- |
 | An idempotency key, `step.IdempotencyKey` | The provider deduplicates by a key you send, or can be searched by one. | The body runs again and the provider recognises the repeat, or the body finds its effect and does not repeat it. The strongest guard where the provider deduplicates, because the provider decides. |
 | An at-most-once step, `atMostOnce: true` | The effect can be neither asked about nor repeated. | The body never runs again: the step is interrupted, and a person or the handler reconciles. |
 
-A key usually prevents the repeat, and a provider that forgets its keys can still let one through. An at-most-once step never repeats and can leave the effect undone, and it records that the outcome is unknown. Neither is exactly-once.
+A key usually prevents the repeat, and a provider that forgets its keys can still let one through.
+An at-most-once step never repeats and can leave the effect undone, and it records that the outcome is unknown.
+Neither is exactly-once.
 
 #### The step's idempotency key
 
-Every step body is handed the step: `step => ...`. `step.IdempotencyKey` is a key for the step's outside effect, and it stays the same until the job resets its state: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began. It is new after `ctx.ResetStateAsync`, and after a failed at-most-once step is restarted. The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's UUID, the step's name, and the count of the job's state resets, and for a step whose start is stored (`atMostOnce: true`, or `recordStart: true`) also from the execution that started it, so it fits a provider that takes only a UUID or caps a key near 36 characters. A deploy that adds either switch to a step gives a job that had already tried the step a new key for its next try. `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
+Every step body is handed the step: `step => ...`.
+`step.IdempotencyKey` is a key for the step's outside effect, and it stays the same until the job resets its state: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began.
+It is new after `ctx.ResetStateAsync`, and after a failed at-most-once step is restarted.
+The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's UUID, the step's name, and the count of the job's state resets, and for a step whose start is stored (`atMostOnce: true`, or `recordStart: true`) also from the execution that started it, so it fits a provider that takes only a UUID or caps a key near 36 characters.
+A deploy that adds either switch to a step gives a job that had already tried the step a new key for its next try.
+`step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
 
 ```csharp
 var charge = await ctx.RunStepAsync(
@@ -246,11 +306,16 @@ var charge = await ctx.RunStepAsync(
 
 Three rules shape such a step, shown here with Stripe's behaviour:
 
-- **A provider keeps a result under its key.** Stripe keeps it at least 24 hours and answers a repeat with the first result, failures included. A declined card stays declined under its key, so charging again needs a new step or a new job, not a retry.
-- **A provider refuses other parameters under one key.** Build the call from the job's input, never from the clock or a fresh read, so a repeat sends what the first call sent.
-- **A key from the business operation stays the stronger choice where one exists.** Two jobs for one order have two step keys, so an order that can be enqueued twice is charged under a key of the order's own, or the enqueue carries the order's idempotency key.
+- **A provider keeps a result under its key.**
+  Stripe keeps it at least 24 hours and answers a repeat with the first result, failures included.
+  A declined card stays declined under its key, so charging again needs a new step or a new job, not a retry.
+- **A provider refuses other parameters under one key.**
+  Build the call from the job's input, never from the clock or a fresh read, so a repeat sends what the first call sent.
+- **A key from the business operation stays the stronger choice where one exists.**
+  Two jobs for one order have two step keys, so an order that can be enqueued twice is charged under a key of the order's own, or the enqueue carries the order's idempotency key.
 
-A step's own database write is made safe to repeat with its key too. Keep the key in a unique column of the row the step writes, and a repeat writes nothing new:
+A step's own database write is made safe to repeat with its key too.
+Keep the key in a unique column of the row the step writes, and a repeat writes nothing new:
 
 ```csharp
 await ctx.RunStepAsync("record-payment", async step =>
@@ -265,7 +330,8 @@ await ctx.RunStepAsync("record-payment", async step =>
 
 A write that cannot be repeated by itself, such as adding to a balance, commits in one transaction with an insert into a table of applied keys: when the key is already there, the step's transaction writes nothing.
 
-A provider that keeps no keys and can be searched is asked inside the body. Send the key as a reference of the effect, look the effect up by it first, and act only when nothing is found:
+A provider that keeps no keys and can be searched is asked inside the body.
+Send the key as a reference of the effect, look the effect up by it first, and act only when nothing is found:
 
 ```csharp
 var chargeId = await ctx.RunStepAsync("charge-card", async step =>
@@ -275,13 +341,21 @@ var chargeId = await ctx.RunStepAsync("charge-card", async step =>
 
 The lookup narrows the window and does not close it: an attempt whose lease expired can still be mid-call when the next one asks, and a provider that answers late can miss an effect it has.
 
-`ctx.ResetStateAsync` brings one limit. Every reset gives the steps after it new keys, so an attempt killed after its reset runs again, resets again, and runs its steps under new keys: a provider that took the first call sees a second one under a new key. A charge in a job that resets its steps needs a business key. Runnable version: [`learn/200-durable-execution/225-step-idempotency-key`](../learn/200-durable-execution/225-step-idempotency-key/).
+`ctx.ResetStateAsync` brings one limit.
+Every reset gives the steps after it new keys, so an attempt killed after its reset runs again, resets again, and runs its steps under new keys: a provider that took the first call sees a second one under a new key.
+A charge in a job that resets its steps needs a business key.
+Runnable version: [`learn/200-durable-execution/225-step-idempotency-key`](../learn/200-durable-execution/225-step-idempotency-key/).
 
 #### A late write to a table of your own
 
-A key stops a write from landing twice. It does not stop an old write from landing after a newer one. A worker that freezes inside a lock loses its lease, the next holder writes, and then the first worker's write arrives and puts the old value back. A lock, a lane and a concurrency key decide who runs; none of them can stop a write that is already on its way. The table has to refuse it.
+A key stops a write from landing twice.
+It does not stop an old write from landing after a newer one.
+A worker that freezes inside a lock loses its lease, the next holder writes, and then the first worker's write arrives and puts the old value back.
+A lock, a lane and a concurrency key decide who runs; none of them can stop a write that is already on its way.
+The table has to refuse it.
 
-`RunWithLockAsync` hands its action the lock, `held => ...`, and `held.FencingToken` is a number that grows from one holder to the next. Keep it in the row, in a column such as `fence bigint NOT NULL DEFAULT 0`, and write only while no newer holder has:
+`RunWithLockAsync` hands its action the lock, `held => ...`, and `held.FencingToken` is a number that grows from one holder to the next.
+Keep it in the row, in a column such as `fence bigint NOT NULL DEFAULT 0`, and write only while no newer holder has:
 
 ```csharp
 await ctx.RunWithLockAsync($"product:{id}", async held =>
@@ -294,11 +368,17 @@ await ctx.RunWithLockAsync($"product:{id}", async held =>
 });
 ```
 
-- **The check is yours.** Every write the lock protects needs the `WHERE`, and Acta cannot see one that lacks it. Acta checks its own writes, steps, variables and child jobs among them, by itself.
-- **It works in any database,** Acta's or another. An outside API can refuse a late write only when it takes a version of its own, such as `If-Match`.
-- **Throw when no row changed.** The attempt that froze is already over, so nothing is lost, and one that still holds its job retries and takes a new number.
-- **In a lane or under a concurrency key, take the lock around the write as well.** Neither has a number to give, and `ctx.ExecutionNumber` counts one job's attempts, so it does not order two jobs.
-- **Compare the number, and use it only inside the action.** It is the database time the lock was taken, in microseconds since 1970, with [the limits of that clock](./known-limitations.md#execution-model).
+- **The check is yours.**
+  Every write the lock protects needs the `WHERE`, and Acta cannot see one that lacks it.
+  Acta checks its own writes, steps, variables and child jobs among them, by itself.
+- **It works in any database,** Acta's or another.
+  An outside API can refuse a late write only when it takes a version of its own, such as `If-Match`.
+- **Throw when no row changed.**
+  The attempt that froze is already over, so nothing is lost, and one that still holds its job retries and takes a new number.
+- **In a lane or under a concurrency key, take the lock around the write as well.**
+  Neither has a number to give, and `ctx.ExecutionNumber` counts one job's attempts, so it does not order two jobs.
+- **Compare the number, and use it only inside the action.**
+  It is the database time the lock was taken, in microseconds since 1970, with [the limits of that clock](./known-limitations.md#execution-model).
 
 #### At-most-once steps
 
@@ -316,11 +396,17 @@ catch (StepInterruptedException)
 }
 ```
 
-If the worker dies after the step's start is recorded but before its outcome, the step becomes `Interrupted` and `RunStepAsync` throws `StepInterruptedException`: the body ran zero or one times, and Acta cannot tell which. Reconcile against the external system; never assume the effect happened. Uncaught, the exception fails the job terminally (`step-interrupted`).
+If the worker dies after the step's start is recorded but before its outcome, the step becomes `Interrupted` and `RunStepAsync` throws `StepInterruptedException`: the body ran zero or one times, and Acta cannot tell which.
+Reconcile against the external system; never assume the effect happened.
+Uncaught, the exception fails the job terminally (`step-interrupted`).
 
-A body that throws leaves the step `Failed`, and `RunStepAsync` throws `StepFailedException` then and on every replay without running the body; catch it where the job can go on. Uncaught, it fails the job at once instead of retrying it, since every retry would throw again. Restarting the job runs the step again. A body that ends the job with `ctx.FailAsync` or `ctx.CancelAsync` leaves its step `Failed` too, with that reason, and a restart runs it again as well.
+A body that throws leaves the step `Failed`, and `RunStepAsync` throws `StepFailedException` then and on every replay without running the body; catch it where the job can go on.
+Uncaught, it fails the job at once instead of retrying it, since every retry would throw again.
+Restarting the job runs the step again.
+A body that ends the job with `ctx.FailAsync` or `ctx.CancelAsync` leaves its step `Failed` too, with that reason, and a restart runs it again as well.
 
-A body that cannot know whether its effect happened, such as a capture that timed out after the request left, throws `OutcomeUnknownException` instead of failing or ending the job. The step then ends as a crash ends it: it stays started, `RunStepAsync` throws `StepInterruptedException`, and neither a retry nor a restart runs the body again, so an operator restart cannot charge twice.
+A body that cannot know whether its effect happened, such as a capture that timed out after the request left, throws `OutcomeUnknownException` instead of failing or ending the job.
+The step then ends as a crash ends it: it stays started, `RunStepAsync` throws `StepInterruptedException`, and neither a retry nor a restart runs the body again, so an operator restart cannot charge twice.
 
 ```csharp
 await ctx.RunStepAsync("charge-card", async step =>
@@ -336,13 +422,17 @@ await ctx.RunStepAsync("charge-card", async step =>
 }, atMostOnce: true);
 ```
 
-A wait, sleep, reschedule, pause, or child wait inside an at-most-once body throws `InvalidOperationException` at the call, before it writes anything: the resume would replay the job from the top and run the body again. Move the wait out of the step.
+A wait, sleep, reschedule, pause, or child wait inside an at-most-once body throws `InvalidOperationException` at the call, before it writes anything: the resume would replay the job from the top and run the body again.
+Move the wait out of the step.
 
-In a permanent job, catch the exception and prefer a per-period step name (`$"charge-{period}"`): an uncaught interruption stops the whole schedule. Each period's step row stays as long as the job, so at a high cadence run the charge in a job per occurrence, as above.
+In a permanent job, catch the exception and prefer a per-period step name (`$"charge-{period}"`): an uncaught interruption stops the whole schedule.
+Each period's step row stays as long as the job, so at a high cadence run the charge in a job per occurrence, as above.
 
 ### Job attribute placement
 
-`[Job]` is valid only on executable handler methods. The method owns the durable job identity; types provide organization, DI, and interface contracts. The declaration below is trimmed to its placement and name; the policy knobs (`MaxAttempts`, `ConcurrencyLimit`, `RateLimit`, `Lane`, `Priority`, and the rest) are documented on `JobAttribute` itself.
+`[Job]` is valid only on executable handler methods.
+The method owns the durable job identity; types provide organization, DI, and interface contracts.
+The declaration below is trimmed to its placement and name; the policy knobs (`MaxAttempts`, `ConcurrencyLimit`, `RateLimit`, `Lane`, `Priority`, and the rest) are documented on `JobAttribute` itself.
 
 ```csharp
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
@@ -367,7 +457,8 @@ Do not place `[Job]` on:
 
 ### Handler shapes
 
-Instance handlers resolve through DI, so constructor-injected dependencies are available without any marker interface. A static method handler covers the tiny pure case.
+Instance handlers resolve through DI, so constructor-injected dependencies are available without any marker interface.
+A static method handler covers the tiny pure case.
 
 ```csharp
 public static class MathJobs
@@ -378,7 +469,8 @@ public static class MathJobs
 }
 ```
 
-The method name is not the durable job identity; the `[Job]` name is. Two methods with the same `[Job]` name represent the same identity and cannot both exist in the same manifest.
+The method name is not the durable job identity; the `[Job]` name is.
+Two methods with the same `[Job]` name represent the same identity and cannot both exist in the same manifest.
 
 Instance handler with dependencies:
 
@@ -411,7 +503,8 @@ public sealed class SendReceiptJob
 
 ### Pipeline behaviors
 
-Behaviors wrap every handler invocation with cross-cutting concerns such as a logging scope, validation, or metrics. The first registered is outermost:
+Behaviors wrap every handler invocation with cross-cutting concerns such as a logging scope, validation, or metrics.
+The first registered is outermost:
 
 ```csharp
 services.AddActa(jobs =>
@@ -434,7 +527,8 @@ public sealed class LoggingBehavior(ILogger<LoggingBehavior> log) : IJobPipeline
 ```
 
 - A behavior is scoped to the attempt by default and can take the scoped `JobContext`; a stateless one may register as a singleton.
-- `next` may be called at most once. Skipping it short-circuits the handler, and the behavior then returns the output itself.
+- `next` may be called at most once.
+  Skipping it short-circuits the handler, and the behavior then returns the output itself.
 - Exceptions must propagate; a behavior never turns a failure into a success.
 - Behaviors run again on every attempt, so irreversible effects belong in the handler under durable state.
 
@@ -490,7 +584,8 @@ TResult Handle(TIn input, JobContext ctx, CancellationToken ct);
 
 `JobContext` implies durable operations (steps, signals, durable timers, variables, child jobs), which are asynchronous, so context-aware handlers must return `Task`, `Task<TResult>`, `ValueTask`, or `ValueTask<TResult>`.
 
-`async void` is never valid. `ValueTask` and `ValueTask<T>` are valid; generated invokers must await them exactly once.
+`async void` is never valid.
+`ValueTask` and `ValueTask<T>` are valid; generated invokers must await them exactly once.
 
 ### Strict parameter order
 
@@ -511,13 +606,11 @@ Handle(TIn request, CancellationToken ct, JobContext ctx)
 Handle(TIn request, CancellationToken ct, HttpClient http)
 ```
 
-A handler with no input drops the request parameter and keeps the rest of the order, so
-`Handle(CancellationToken ct)`, `Handle(JobContext ctx)` and `Handle(JobContext ctx, CancellationToken ct)` are the
-payload-less shapes; see [Payload-less jobs](#payload-less-jobs). A handler may instead take several input parameters
-before the rest, `Handle(Guid invoiceId, string recipient, CancellationToken ct)`; see
-[Handlers with several input parameters](#handlers-with-several-input-parameters).
+A handler with no input drops the request parameter and keeps the rest of the order, so `Handle(CancellationToken ct)`, `Handle(JobContext ctx)` and `Handle(JobContext ctx, CancellationToken ct)` are the payload-less shapes; see [Payload-less jobs](#payload-less-jobs).
+A handler may instead take several input parameters before the rest, `Handle(Guid invoiceId, string recipient, CancellationToken ct)`; see [Handlers with several input parameters](#handlers-with-several-input-parameters).
 
-Constructor injection is the dependency-resolution mechanism. The signature carries only the input, optional `JobContext`, and optional `CancellationToken`.
+Constructor injection is the dependency-resolution mechanism.
+The signature carries only the input, optional `JobContext`, and optional `CancellationToken`.
 
 ### Input type
 
@@ -548,7 +641,8 @@ Forbidden:
 
 ### Payload-less jobs
 
-The input parameter is optional. A job with no logical input omits it:
+The input parameter is optional.
+A job with no logical input omits it:
 
 ```csharp
 [Job("nightly-cleanup")] public Task Handle(CancellationToken ct) => ...
@@ -556,9 +650,11 @@ The input parameter is optional. A job with no logical input omits it:
 [Job("tick")]            public void Handle() { }
 ```
 
-Dropping the input adds the parameter forms `()`, `(CancellationToken)`, `(JobContext)` and `(JobContext, CancellationToken)`, with the same return forms. A recurring or scheduled job with no meaningful input is the common case.
+Dropping the input adds the parameter forms `()`, `(CancellationToken)`, `(JobContext)` and `(JobContext, CancellationToken)`, with the same return forms.
+A recurring or scheduled job with no meaningful input is the common case.
 
-The descriptor's input type is the framework `NoInput` sentinel (`Acta.NoInput`), never written by handler authors, so the one-input invariant holds. The format is `JobPayloadFormat.None`: nothing is serialized.
+The descriptor's input type is the framework `NoInput` sentinel (`Acta.NoInput`), never written by handler authors, so the one-input invariant holds.
+The format is `JobPayloadFormat.None`: nothing is serialized.
 
 A named, parameterless, data-less record stays valid as a self-documenting carrier (e.g. to share one input type across handlers):
 
@@ -573,7 +669,8 @@ Such a record (no fields, no settable properties, no required members) also maps
 
 ### Handlers with several input parameters
 
-The parameters before `JobContext` and `CancellationToken` are the input. Two or more become one record the generator nests in the manifest beside the job's call:
+The parameters before `JobContext` and `CancellationToken` are the input.
+Two or more become one record the generator nests in the manifest beside the job's call:
 
 ```csharp
 [Job("send-invoice")]
@@ -583,7 +680,8 @@ public Task<Receipt> Send(Guid invoiceId, string recipient, CancellationToken ct
 JobHandle<Receipt> job = await jobs.EnqueueAsync(BillingJobs.SendInvoice(invoiceId, "billing@example.com"));
 ```
 
-- The record is the job's `TIn`, stored as JSON: `{"invoiceId":"…","recipient":"billing@example.com"}`. The parameter names are its contract fields, so renaming one is a contract change; see [contract evolution](#contract-evolution).
+- The record is the job's `TIn`, stored as JSON: `{"invoiceId":"…","recipient":"billing@example.com"}`.
+  The parameter names are its contract fields, so renaming one is a contract change; see [contract evolution](#contract-evolution).
 - Under Native AOT, the generator emits an AOT-safe `Utf8JsonReader`/`Utf8JsonWriter` converter for the generated argument record and exposes each parameter type for startup AOT metadata validation, so register the parameter types (not the generated record) on your `JsonSerializerContext`.
 - An interface parameter other than a collection such as `IReadOnlyList<T>` is rejected (ACTA0103): it reads as a dependency, and dependencies come from the constructor.
 - Such a handler cannot carry `[Schedule]` (ACTA0123), since a scheduled job, permanent or per-occurrence, seeds its input from a parameterless constructor the record lacks.
@@ -598,11 +696,17 @@ Default input serializer is selected from the CLR shape of `TIn`.
 | `byte[]`, `ReadOnlyMemory<byte>`   | `bytes`        |
 | everything else, scalars included  | `json`         |
 
-A scalar travels as its JSON value: `"hello"`, `42`, `true`. JSON has no NaN or Infinity, so serializing either throws at enqueue. Under reflection-free Native AOT, Acta supplies the metadata for the standard scalars; every other input or result type, an enum included, goes in the context passed to `UseJsonPayloads`, enums with `UseStringEnumConverter = true`. A host that starts without reflection checks every job's JSON input and result type and refuses to start, naming each one the context lacks; step, variable and signal types are checked when first used.
+A scalar travels as its JSON value: `"hello"`, `42`, `true`.
+JSON has no NaN or Infinity, so serializing either throws at enqueue.
+Under reflection-free Native AOT, Acta supplies the metadata for the standard scalars; every other input or result type, an enum included, goes in the context passed to `UseJsonPayloads`, enums with `UseStringEnumConverter = true`.
+A host that starts without reflection checks every job's JSON input and result type and refuses to start, naming each one the context lacks; step, variable and signal types are checked when first used.
 
-Acta stores JSON compact and with only the escapes JSON requires, so `Vončina's <b>` is stored as written and an operator view shows it that way. The `Encoder` and `WriteIndented` of the options or context you give Acta's JSON serializer do not apply to stored bytes: escaping and indentation are Acta's, and naming, converters and what is left out stay your options'. .NET writes a character outside the basic plane, an emoji for one, as its escape pair. A payload a client sends over HTTP or the CLI is stored as sent.
+Acta stores JSON compact and with only the escapes JSON requires, so `Vončina's <b>` is stored as written and an operator view shows it that way.
+The `Encoder` and `WriteIndented` of the options or context you give Acta's JSON serializer do not apply to stored bytes: escaping and indentation are Acta's, and naming, converters and what is left out stay your options'. .NET writes a character outside the basic plane, an emoji for one, as its escape pair.
+A payload a client sends over HTTP or the CLI is stored as sent.
 
-Explicit knobs override inference: `[Job(Format = "...")]` sets input and result formats together; `[Job(InputFormat = "...")]` and `[Job(ResultFormat = "...")]` set one side. `Format` is mutually exclusive with the per-side knobs; `ResultFormat` on a no-result handler is rejected (`ACTA0132`).
+Explicit knobs override inference: `[Job(Format = "...")]` sets input and result formats together; `[Job(InputFormat = "...")]` and `[Job(ResultFormat = "...")]` set one side.
+`Format` is mutually exclusive with the per-side knobs; `ResultFormat` on a no-result handler is rejected (`ACTA0132`).
 
 Built-in formats:
 
@@ -612,7 +716,11 @@ json
 bytes
 ```
 
-Custom formats use `[JobPayloadFormatDeclarationAttribute(id, name)]`. Custom format IDs live in the consumer range `128–255`. Keep kebab-case names in an app-local `const string` class so handlers read clean (`[Job(Format = PayloadFormats.JsonGzip)]`) and serializers reuse the same constant. That class is ordinary source, not generated: the generator reads the constant value while building the descriptor, so it must exist in the compilation it sees. A format name matching neither a built-in nor a declared custom is rejected (`ACTA0132`).
+Custom formats use `[JobPayloadFormatDeclarationAttribute(id, name)]`.
+Custom format IDs live in the consumer range `128–255`.
+Keep kebab-case names in an app-local `const string` class so handlers read clean (`[Job(Format = PayloadFormats.JsonGzip)]`) and serializers reuse the same constant.
+That class is ordinary source, not generated: the generator reads the constant value while building the descriptor, so it must exist in the compilation it sees.
+A format name matching neither a built-in nor a declared custom is rejected (`ACTA0132`).
 
 ### Result format inference
 
@@ -643,13 +751,21 @@ Task<TResult>
 ValueTask<TResult>
 ```
 
-A job stores at most one result, on its `jobs_state` row, written by a successful completion: a one-shot job's terminal success, or a permanent job's successful occurrence, which replaces the previous one. Every claim and every restart clears it, so while an attempt runs the job has no result, and a failed occurrence of a permanent job leaves none. A handler that wants more history keeps it itself, in a variable, its own table, or object storage.
+A job stores at most one result, on its `jobs_state` row, written by a successful completion: a one-shot job's terminal success, or a permanent job's successful occurrence, which replaces the previous one.
+Every claim and every restart clears it, so while an attempt runs the job has no result, and a failed occurrence of a permanent job leaves none.
+A handler that wants more history keeps it itself, in a variable, its own table, or object storage.
 
-Null stores nothing: a handler that returns `null` from a declared result type succeeds with no result, as a handler that declares none does, and `null` is never persisted. Declare a result that may be absent as optional, `Task<Customer?>` or `Task<int?>`, and read it with `TryGetResultAsync` or an outcome's `TryGetValue`; the generated call and the typed reads stay `Customer` and `int`. A result larger than `Advanced.MaxInlinePayloadBytes` is stored all the same, since its handler has already run, and the worker logs a warning that names the job. Only a result past the result ceiling, 16 MiB or the cap where a host set it higher, fails the job for good.
+Null stores nothing: a handler that returns `null` from a declared result type succeeds with no result, as a handler that declares none does, and `null` is never persisted.
+Declare a result that may be absent as optional, `Task<Customer?>` or `Task<int?>`, and read it with `TryGetResultAsync` or an outcome's `TryGetValue`; the generated call and the typed reads stay `Customer` and `int`.
+A result larger than `Advanced.MaxInlinePayloadBytes` is stored all the same, since its handler has already run, and the worker logs a warning that names the job.
+Only a result past the result ceiling, 16 MiB or the cap where a host set it higher, fails the job for good.
 
-Failed, cancelled, or abandoned attempts store no result (timeouts record failed with reason `execution-timeout`). The job's `jobs_state` row stores current state; job events explain transitions. Failure detail belongs in status and events, not in `TResult`.
+Failed, cancelled, or abandoned attempts store no result (timeouts record failed with reason `execution-timeout`).
+The job's `jobs_state` row stores current state; job events explain transitions.
+Failure detail belongs in status and events, not in `TResult`.
 
-A nullable annotation does not change the descriptor: both of these declare a durable `string` result. The first says its handler may return `null`, which stores no result:
+A nullable annotation does not change the descriptor: both of these declare a durable `string` result.
+The first says its handler may return `null`, which stores no result:
 
 ```csharp
 Task<string?> Handle(Lookup request, CancellationToken ct);
@@ -658,7 +774,8 @@ Task<string> Handle(Lookup request, CancellationToken ct);
 
 ### Custom codecs
 
-Any codec can carry a job's input and result: MessagePack, Protobuf, a compressed form, or an encrypted one. Write one class that implements `IJobPayloadSerializer`, register it, and name its format on the job:
+Any codec can carry a job's input and result: MessagePack, Protobuf, a compressed form, or an encrypted one.
+Write one class that implements `IJobPayloadSerializer`, register it, and name its format on the job:
 
 ```csharp
 [JobPayloadFormatDeclaration(140, "messagepack")]
@@ -678,28 +795,47 @@ public Task<Thumbnail> Handle(Photo photo, CancellationToken ct) => ...
 ```
 
 - Register the codec in every process that enqueues the job, runs it, or reads its result.
-- The format's id is stored with each payload. Never give it to another codec, and keep an old codec registered while jobs stored with it remain.
-- To encrypt, serialize the value and encrypt the bytes in `Serialize`, and reverse both in `Deserialize`. Write the key's id in front of the bytes, so jobs stored under an older key are still read after a rotation. The database, the dashboard and the SQL views then hold only the encrypted bytes, and the keys never leave the application.
-- A signal raised with a `JobPayload` of your own keeps that payload's format. The typed `RaiseSignalAsync` sends JSON.
-- Variables, progress, step results and structured notes are always JSON, and tags, keys and failure messages are plain text. Keep a secret out of them, or encrypt the value in the handler before you store it.
+- The format's id is stored with each payload.
+  Never give it to another codec, and keep an old codec registered while jobs stored with it remain.
+- To encrypt, serialize the value and encrypt the bytes in `Serialize`, and reverse both in `Deserialize`.
+  Write the key's id in front of the bytes, so jobs stored under an older key are still read after a rotation.
+  The database, the dashboard and the SQL views then hold only the encrypted bytes, and the keys never leave the application.
+- A signal raised with a `JobPayload` of your own keeps that payload's format.
+  The typed `RaiseSignalAsync` sends JSON.
+- Variables, progress, step results and structured notes are always JSON, and tags, keys and failure messages are plain text.
+  Keep a secret out of them, or encrypt the value in the handler before you store it.
 
 `learn/500-payloads/501-payload-formats` runs two custom codecs beside JSON and compares their stored sizes.
 
 ### Large payloads
 
-Durable job instructions are stored inline, capped by `JobsOptions.Advanced.MaxInlinePayloadBytes` (1 MiB default). Caller-controlled inline writes that exceed the cap (enqueue input, signal values, and handler variable and progress writes) throw `PayloadTooLargeException` and never reach storage. A result is treated differently, because its body has already run and a retry would run it again. A handler's or a step's result past the cap is stored, and the worker logs a warning that names the job, and the step where there is one, so a growing result shows up in the log before it becomes a failure. The result ceiling is 16 MiB, or the cap where a host set it higher: a handler result past it fails the job for good, as an unserializable one does, and a step result past it, or one that cannot be serialized, throws `StepFailedException` from `RunStepAsync`, which fails the job for good when uncaught. A step whose body returns `null` is recorded as succeeded with no result, and a replay answers `null` without running the body again. A stored step result is read back on every later execution of its job, and a result passed on as a child's input or kept in a variable meets the cap as any other write a caller sends.
+Durable job instructions are stored inline, capped by `JobsOptions.Advanced.MaxInlinePayloadBytes` (1 MiB default).
+Caller-controlled inline writes that exceed the cap (enqueue input, signal values, and handler variable and progress writes) throw `PayloadTooLargeException` and never reach storage.
+A result is treated differently, because its body has already run and a retry would run it again.
+A handler's or a step's result past the cap is stored, and the worker logs a warning that names the job, and the step where there is one, so a growing result shows up in the log before it becomes a failure.
+The result ceiling is 16 MiB, or the cap where a host set it higher: a handler result past it fails the job for good, as an unserializable one does, and a step result past it, or one that cannot be serialized, throws `StepFailedException` from `RunStepAsync`, which fails the job for good when uncaught.
+A step whose body returns `null` is recorded as succeeded with no result, and a replay answers `null` without running the body again.
+A stored step result is read back on every later execution of its job, and a result passed on as a child's input or kept in a variable meets the cap as any other write a caller sends.
 
-For large files, exports, media, archives, reports, or model inputs, store the bytes in file/blob/object storage and enqueue a reference (URI, checksum, size, content type). The handler opens, verifies, processes, and returns a small durable result. The job input is the durable pointer and verification contract, not the file. See `learn/000-fundamentals/025-large-payload-reference`.
+For large files, exports, media, archives, reports, or model inputs, store the bytes in file/blob/object storage and enqueue a reference (URI, checksum, size, content type).
+The handler opens, verifies, processes, and returns a small durable result.
+The job input is the durable pointer and verification contract, not the file.
+See `learn/000-fundamentals/025-large-payload-reference`.
 
 ### Exception semantics
 
 Every exception type Acta defines derives from `ActaException`, so one catch takes them all; argument checks, misuse such as a typed read of a value that was never stored, parse formats and cancellation throw .NET's own types.
 
-Unhandled exceptions escape the handler and are captured as attempt failures. The framework records the exception's `Message`, truncated to 512 characters, as the attempt's failure message, at the job's event recording level; retry policy decides whether the job retries or becomes terminal. Nothing redacts that message: it is shown on the read surface and sent to alert channels, so keep secrets and personal data out of exception messages.
+Unhandled exceptions escape the handler and are captured as attempt failures.
+The framework records the exception's `Message`, truncated to 512 characters, as the attempt's failure message, at the job's event recording level; retry policy decides whether the job retries or becomes terminal.
+Nothing redacts that message: it is shown on the read surface and sent to alert channels, so keep secrets and personal data out of exception messages.
 
-`NotImplementedException`, `NotSupportedException`, an uncaught `StepFailedException`, a `HandlerActivationException` for a handler DI cannot build ([Lifecycle and visibility](#lifecycle-and-visibility)), a handler result that cannot be serialized or is past the result ceiling, and a waited job's failure, timeout or missing result rethrown (`JobFailedException`, `ChildGroupException` and `JobWaitTimeoutException` from `ThrowIfFailed`, `ThrowIfAnyFailed` and `ValueOrThrow`, and `JobResultMissingException` from `ValueOrThrow` on a success that stored no result) are non-retryable: the job lands terminal `Failed` immediately (reason `non-retryable-exception`) without consuming retry budget, since retrying cannot change the outcome. A permanent job instead settles that firing as failed and returns to `Idle` for its next one, as a spent budget does. The rule holds for every wait that throws them, a handler's own `IJobs.WaitAsync(...)` with a timeout included, where the waited job may still finish: `ThrowIfFailed()` after that wait timed out fails the job for good, so read the outcome's `TimedOut`, or catch `JobWaitTimeoutException`, where a later attempt should wait again.
+`NotImplementedException`, `NotSupportedException`, an uncaught `StepFailedException`, a `HandlerActivationException` for a handler DI cannot build ([Lifecycle and visibility](#lifecycle-and-visibility)), a handler result that cannot be serialized or is past the result ceiling, and a waited job's failure, timeout or missing result rethrown (`JobFailedException`, `ChildGroupException` and `JobWaitTimeoutException` from `ThrowIfFailed`, `ThrowIfAnyFailed` and `ValueOrThrow`, and `JobResultMissingException` from `ValueOrThrow` on a success that stored no result) are non-retryable: the job lands terminal `Failed` immediately (reason `non-retryable-exception`) without consuming retry budget, since retrying cannot change the outcome.
+A permanent job instead settles that firing as failed and returns to `Idle` for its next one, as a spent budget does.
+The rule holds for every wait that throws them, a handler's own `IJobs.WaitAsync(...)` with a timeout included, where the waited job may still finish: `ThrowIfFailed()` after that wait timed out fails the job for good, so read the outcome's `TimedOut`, or catch `JobWaitTimeoutException`, where a later attempt should wait again.
 
-Every exception Acta has no reason to call final is retried, an `ArgumentException` or your own validation error included: only the application knows that a type can never succeed. Declare the types that are final once, where the app is wired:
+Every exception Acta has no reason to call final is retried, an `ArgumentException` or your own validation error included: only the application knows that a type can never succeed.
+Declare the types that are final once, where the app is wired:
 
 ```csharp
 builder.Services.AddActa(j =>
@@ -709,15 +845,21 @@ builder.Services.AddActa(j =>
 });
 ```
 
-A declared type, and every type derived from it, then ends a job exactly as the list above does. Only the thrown exception is matched, never one it wraps, and Acta's own `sys.` jobs keep the built-in list. One thrown by an attempt that was already cancelled, by a timeout or a lapsed lease, is left to the retry budget, since a cancellation can surface as any exception. `ctx.FailAsync` stays the way to end one job from inside its handler for a reason no exception type carries; it stops a permanent job, where a non-retryable exception fails only the firing.
+A declared type, and every type derived from it, then ends a job exactly as the list above does.
+Only the thrown exception is matched, never one it wraps, and Acta's own `sys.` jobs keep the built-in list.
+One thrown by an attempt that was already cancelled, by a timeout or a lapsed lease, is left to the retry budget, since a cancellation can surface as any exception.
+`ctx.FailAsync` stays the way to end one job from inside its handler for a reason no exception type carries; it stops a permanent job, where a non-retryable exception fails only the firing.
 
 Handlers should not return failure-as-result unless the domain considers that a successful outcome.
 
-`OperationCanceledException` linked to the attempt token maps to cancellation, not generic failure. An unrelated `OperationCanceledException` is treated as a normal failure.
+`OperationCanceledException` linked to the attempt token maps to cancellation, not generic failure.
+An unrelated `OperationCanceledException` is treated as a normal failure.
 
 ### JobContext
 
-`JobContext` is the handler-facing orchestration surface, supplied either as a method parameter or by scoped constructor injection. The framework creates one DI scope per attempt and registers `JobContext` as scoped. If both constructor-injected and method-parameter `JobContext` appear, they must resolve to the same instance for the attempt.
+`JobContext` is the handler-facing orchestration surface, supplied either as a method parameter or by scoped constructor injection.
+The framework creates one DI scope per attempt and registers `JobContext` as scoped.
+If both constructor-injected and method-parameter `JobContext` appear, they must resolve to the same instance for the attempt.
 
 Minimum guaranteed surface categories:
 
@@ -731,9 +873,12 @@ Minimum guaranteed surface categories:
 * Transition helpers.
 * Alerts.
 
-A child is started from its input, `ctx.CallChildAsync("ship", order)`, which finds the job by the input's type, or from the manifest's generated call, `ctx.CallChildAsync("ship", ShippingJobs.Ship(order))`, which names the job and, for a job with a result, answers `JobOutcome<TResult>` with no type argument. `EnqueueChildAsync` takes both forms too. Use the call when two jobs share an input type: it names the job and its namespace.
+A child is started from its input, `ctx.CallChildAsync("ship", order)`, which finds the job by the input's type, or from the manifest's generated call, `ctx.CallChildAsync("ship", ShippingJobs.Ship(order))`, which names the job and, for a job with a result, answers `JobOutcome<TResult>` with no type argument.
+`EnqueueChildAsync` takes both forms too.
+Use the call when two jobs share an input type: it names the job and its namespace.
 
-`WaitChildAsync` and `WaitChildrenAsync` wait on this job's own children. A job enqueued any other way, `jobs.EnqueueAsync` from the handler among them, is not a child, and a wait on it fails the job at once: only a child tells its parent that it finished.
+`WaitChildAsync` and `WaitChildrenAsync` wait on this job's own children.
+A job enqueued any other way, `jobs.EnqueueAsync` from the handler among them, is not a child, and a wait on it fails the job at once: only a child tells its parent that it finished.
 
 ### Child-job groups: Map and WaitChildren
 
@@ -751,13 +896,27 @@ var printed = labels.Items.Select(item => item.Outcome.ValueOrThrow()).ToList();
 
 The [map and wait how-to](../learn/200-durable-execution/215-map-wait-children/) runs both forms.
 
-Each child is an ordinary job, and a group is ordinary `EnqueueChildAsync` calls plus a wait on each child, not a workflow runtime. Every child, alone or in a group, ends in a `JobOutcome`. They wait for every child and return every outcome: they never fail fast or cancel siblings, and throw only when asked (`ThrowIfAnyFailed`). A failed child stays failed on replay until restarted. Its newer outcome is recorded on the parent when it lands or is cancelled, even after the parent finished, so a parent restarted afterwards reads it; a wait that had already timed out keeps its timeout. Each also takes a `TimeSpan timeout`, one deadline for the whole group that cancels only the members still running and reports `TimedOut` in the outcome.
+Each child is an ordinary job, and a group is ordinary `EnqueueChildAsync` calls plus a wait on each child, not a workflow runtime.
+Every child, alone or in a group, ends in a `JobOutcome`.
+They wait for every child and return every outcome: they never fail fast or cancel siblings, and throw only when asked (`ThrowIfAnyFailed`).
+A failed child stays failed on replay until restarted.
+Its newer outcome is recorded on the parent when it lands or is cancelled, even after the parent finished, so a parent restarted afterwards reads it; a wait that had already timed out keeps its timeout.
+Each also takes a `TimeSpan timeout`, one deadline for the whole group that cancels only the members still running and reports `TimedOut` in the outcome.
 
-A map's children are keyed deterministically: `{group}/{key}` when the key is lowercase letters, digits and single dashes, and a hash of any other key, so lowercase a key you want to read in the name. No child name holds a `/`, so a map's children never share a key with another map's or with a child you named yourself; reusing a group name with the same key lands two starts on one child. A replay starts only the children it has not started: one already started is answered from its row, without its input or `configure` built again or the start's checks run again. Groups do not limit concurrency; use concurrency keys or worker capacity. How-to `215-map-wait-children` shows both.
+A map's children are keyed deterministically: `{group}/{key}` when the key is lowercase letters, digits and single dashes, and a hash of any other key, so lowercase a key you want to read in the name.
+No child name holds a `/`, so a map's children never share a key with another map's or with a child you named yourself; reusing a group name with the same key lands two starts on one child.
+A replay starts only the children it has not started: one already started is answered from its row, without its input or `configure` built again or the start's checks run again.
+Groups do not limit concurrency; use concurrency keys or worker capacity.
+How-to `215-map-wait-children` shows both.
 
 ### CancellationToken semantics
 
-An attempt has one cancellation token, not a logical-job token: the handler's `ct`, also `ctx.CancellationToken`. It can cancel due to external cancellation, timeout, worker shutdown, a lost lease or lock, or a `ctx` write refused because another execution now holds the job. No call on `ctx` takes a token: each is cancelled with the attempt. A step body, a check, a lock action and a variable factory take none either and use `ct`. A body that needs a shorter limit links its own source from `ct`, and a wait that needs one takes its `timeout`. When a step body or a variable factory returns, Acta records its result even if the attempt was cancelled while it ran, as long as the attempt still holds the job, and a later replay reuses the recorded result.
+An attempt has one cancellation token, not a logical-job token: the handler's `ct`, also `ctx.CancellationToken`.
+It can cancel due to external cancellation, timeout, worker shutdown, a lost lease or lock, or a `ctx` write refused because another execution now holds the job.
+No call on `ctx` takes a token: each is cancelled with the attempt.
+A step body, a check, a lock action and a variable factory take none either and use `ct`.
+A body that needs a shorter limit links its own source from `ct`, and a wait that needs one takes its `timeout`.
+When a step body or a variable factory returns, Acta records its result even if the attempt was cancelled while it ran, as long as the attempt still holds the job, and a later replay reuses the recorded result.
 
 | Cancellation cause   | Final/retry behavior                 |
 | -------------------- | ------------------------------------ |
@@ -767,19 +926,26 @@ An attempt has one cancellation token, not a logical-job token: the handler's `c
 | lease lost / revoked | retry (`attempt-aborted`), or reclaim (`lease-expired`) once the lease lapses |
 | write refused        | nothing for this attempt: the write changed nothing, and the execution that holds the job decides |
 
-The handler honors the token; the framework records the cause and chooses the final transition. A handler that runs on past its execution timeout cannot be stopped from outside: it keeps its lease and its locks until it returns, and the worker logs an error naming the job once it has run more than half a lease past the timeout ([known limitations](./known-limitations.md#execution-model)).
+The handler honors the token; the framework records the cause and chooses the final transition.
+A handler that runs on past its execution timeout cannot be stopped from outside: it keeps its lease and its locks until it returns, and the worker logs an error naming the job once it has run more than half a lease past the timeout ([known limitations](./known-limitations.md#execution-model)).
 
 ### Lifecycle and visibility
 
 Instance handlers resolve from a DI scope created for each attempt, so no registration is required; handler methods and their types must not be private, and a handler method cannot be generic.
 
-A handler type registered in DI, such as a typed client from `AddHttpClient<WebhookJobs>()`, is resolved as registered and DI owns its lifetime. A Singleton registration is one instance shared by every concurrent attempt, so it must be thread-safe. An unregistered handler type is constructed from the attempt scope and disposed when the attempt ends, through `DisposeAsync` when it has one; a dispose that throws fails the attempt like a handler exception.
+A handler type registered in DI, such as a typed client from `AddHttpClient<WebhookJobs>()`, is resolved as registered and DI owns its lifetime.
+A Singleton registration is one instance shared by every concurrent attempt, so it must be thread-safe.
+An unregistered handler type is constructed from the attempt scope and disposed when the attempt ends, through `DisposeAsync` when it has one; a dispose that throws fails the attempt like a handler exception.
 
-A handler DI cannot build, such as one whose constructor takes a service nobody registered, fails its job on the first attempt with `HandlerActivationException` (reason `non-retryable-exception`) and is never retried, since every retry would build it from the same registrations. Its message names the handler type and the missing service, and the job's failure, `jobs explain`, and the final-failure alert carry it. Register the service, deploy, and restart the job.
+A handler DI cannot build, such as one whose constructor takes a service nobody registered, fails its job on the first attempt with `HandlerActivationException` (reason `non-retryable-exception`) and is never retried, since every retry would build it from the same registrations.
+Its message names the handler type and the missing service, and the job's failure, `jobs explain`, and the final-failure alert carry it.
+Register the service, deploy, and restart the job.
 
 ### Diagnostics
 
-The generator reports these at build time. All are errors unless noted, and an erroring job is left out of the manifest. Each id's help link, which the IDE shows on the diagnostic, opens its section of [diagnostics.md](diagnostics.md) at the commit the package was built from: the cause, the fix, and the smallest example that clears it.
+The generator reports these at build time.
+All are errors unless noted, and an erroring job is left out of the manifest.
+Each id's help link, which the IDE shows on the diagnostic, opens its section of [diagnostics.md](diagnostics.md) at the commit the package was built from: the cause, the fix, and the smallest example that clears it.
 
 | ID         | Rule                                                                                                                                                                                                              |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -815,9 +981,11 @@ Placement on anything but a method (for example a request DTO) is rejected by `[
 
 ### Serializer validation
 
-At startup, every descriptor input and result format must resolve to a registered serializer. Missing serializers fail startup before workers claim jobs.
+At startup, every descriptor input and result format must resolve to a registered serializer.
+Missing serializers fail startup before workers claim jobs.
 
-Under Native AOT the JSON serializer has no reflection, so enums take the shape the source-generated context passed to `UseJsonPayloads` declares. Set `UseStringEnumConverter = true` and camelCase naming on it, the shape a JIT host writes; otherwise a payload a JIT producer enqueued with an enum fails to deserialize on an AOT worker.
+Under Native AOT the JSON serializer has no reflection, so enums take the shape the source-generated context passed to `UseJsonPayloads` declares.
+Set `UseStringEnumConverter = true` and camelCase naming on it, the shape a JIT host writes; otherwise a payload a JIT producer enqueued with an enum fails to deserialize on an AOT worker.
 
 ### Versioning and compatibility
 
@@ -835,15 +1003,13 @@ Full examples live in `learn/`.
 
 ## Configuration and options
 
-This section explains the options a host sets. The source of truth is still
-`src/Acta/Configuration/JobsOptions.cs` and `src/Acta/Configuration/SqlProviderOptions.cs`; update
-those XML docs first when behavior changes. Like the rest of the SDK, the option types live in the
-single `Acta` namespace: `using Acta;` covers ordinary wiring and direct option use alike.
+This section explains the options a host sets.
+The source of truth is still `src/Acta/Configuration/JobsOptions.cs` and `src/Acta/Configuration/SqlProviderOptions.cs`; update those XML docs first when behavior changes.
+Like the rest of the SDK, the option types live in the single `Acta` namespace: `using Acta;` covers ordinary wiring and direct option use alike.
 
 ### Wiring Shape
 
-Every host chooses one durable provider and then declares a worker with `AddWorker(...)`, or nothing
-more when it only enqueues.
+Every host chooses one durable provider and then declares a worker with `AddWorker(...)`, or nothing more when it only enqueues.
 
 ```csharp
 builder.Services.AddActa(j =>
@@ -861,13 +1027,10 @@ builder.Services.AddActa(j =>
 });
 ```
 
-`AddWorker<TManifest>(...)` declares definitions and schedules for a deploy to write, and a worker row and a claim loop,
-for the manifest's namespace, which the project declares once with `[assembly: JobNamespace("billing")]`. A process that
-does not run handlers registers nothing to enqueue: a generated call such as `BillingJobs.ChargeOrder(order)` carries its
-namespace and job name.
+`AddWorker<TManifest>(...)` declares definitions and schedules for a deploy to write, and a worker row and a claim loop, for the manifest's namespace, which the project declares once with `[assembly: JobNamespace("billing")]`.
+A process that does not run handlers registers nothing to enqueue: a generated call such as `BillingJobs.ChargeOrder(order)` carries its namespace and job name.
 
-A class may declare a namespace of its own, which covers its jobs and its nested classes' and gets a manifest of its own,
-so one project can run several workers:
+A class may declare a namespace of its own, which covers its jobs and its nested classes' and gets a manifest of its own, so one project can run several workers:
 
 ```csharp
 [JobNamespace("cards")]
@@ -881,8 +1044,9 @@ j.AddWorker<BillingJobs>();
 j.AddWorker<CardsJobs>();
 ```
 
-When the process that enqueues must not reference the worker's assembly, share a contracts assembly. It holds the
-input record, the two stored names, and a typed call written by hand. It has no `[Job]`, so it declares no namespace:
+When the process that enqueues must not reference the worker's assembly, share a contracts assembly.
+It holds the input record, the two stored names, and a typed call written by hand.
+It has no `[Job]`, so it declares no namespace:
 
 ```csharp
 // Billing.Contracts
@@ -917,14 +1081,12 @@ The API references the contracts assembly only and registers nothing:
 await jobs.EnqueueAsync(BillingContract.Charge(new ChargeOrder("order-7", 99.90m)));
 ```
 
-The call written by hand carries what the worker's generated `BillingJobs.ChargeOrder(order)` carries: the namespace,
-the job name, and the format the input travels in. Nothing in the build compares that format with the job's, so a job
-that sets `InputFormat` needs the same format in the call. A producer that shares no types enqueues the raw request,
-`new EnqueueJobRequest("billing", "charge-order", JobPayload.Json(order))`.
+The call written by hand carries what the worker's generated `BillingJobs.ChargeOrder(order)` carries: the namespace, the job name, and the format the input travels in.
+Nothing in the build compares that format with the job's, so a job that sets `InputFormat` needs the same format in the call.
+A producer that shares no types enqueues the raw request, `new EnqueueJobRequest("billing", "charge-order", JobPayload.Json(order))`.
 
-`[JobContract]` on the input record writes that call for you. It names the job's namespace and job name, the
-generator registers the route as the contracts assembly loads, Native AOT included, and the API enqueues the bare
-input:
+`[JobContract]` on the input record writes that call for you.
+It names the job's namespace and job name, the generator registers the route as the contracts assembly loads, Native AOT included, and the API enqueues the bare input:
 
 ```csharp
 // Billing.Contracts
@@ -937,35 +1099,31 @@ public sealed record ChargeReceipt(string ReceiptId);
 await jobs.EnqueueAsync(new ChargeOrder("order-7", 99.90m));
 ```
 
-`ResultType` declares what the job returns, so a read of the result as another type is refused; `Format` and
-`ResultFormat` name a format other than the inferred one. The attribute and its generator come with the `Acta`
-package, which the call written by hand needs too. As with that call, nothing in the build compares the attribute
-with the worker's `[Job]`: both take the two names from the same constants.
+`ResultType` declares what the job returns, so a read of the result as another type is refused; `Format` and `ResultFormat` name a format other than the inferred one.
+The attribute and its generator come with the `Acta` package, which the call written by hand needs too.
+As with that call, nothing in the build compares the attribute with the worker's `[Job]`: both take the two names from the same constants.
 
 #### A copy under another name
 
-`OverrideNamespace<TManifest>(name)` runs a project's jobs under another name in one container, and leaves the
-`[assembly: JobNamespace]` line as it is. The worker runs there, and the manifest's generated calls and inputs enqueue
-there, whichever of the two lines comes first:
+`OverrideNamespace<TManifest>(name)` runs a project's jobs under another name in one container, and leaves the `[assembly: JobNamespace]` line as it is.
+The worker runs there, and the manifest's generated calls and inputs enqueue there, whichever of the two lines comes first:
 
 ```csharp
 j.OverrideNamespace<BillingJobs>("billing-eu");
 j.AddWorker<BillingJobs>(w => w.OwnerTeam = "payments");
 ```
 
-The name follows the namespace rule and is as permanent as a declared one. A container overrides a manifest once: the
-same name again changes nothing, and another throws. Every container that enqueues to those jobs states the same
-override, an EF Core context's `UseActaOutbox(o => o.OverrideNamespace<BillingJobs>("billing-eu"))` included. One that
-forgets enqueues under the declared name, `billing`: where nothing deployed that name the enqueue is refused with
-`EnqueueRejectionReason.RouteUnknown`, and where something did, the job lands there. An API that holds only the
-contracts assembly has no manifest to override, so it names the namespace on each call:
-`jobs.EnqueueAsync(BillingContract.Charge(order), o => o.JobNamespace("billing-eu"))`.
+The name follows the namespace rule and is as permanent as a declared one.
+A container overrides a manifest once: the same name again changes nothing, and another throws.
+Every container that enqueues to those jobs states the same override, an EF Core context's `UseActaOutbox(o => o.OverrideNamespace<BillingJobs>("billing-eu"))` included.
+One that forgets enqueues under the declared name, `billing`: where nothing deployed that name the enqueue is refused with `EnqueueRejectionReason.RouteUnknown`, and where something did, the job lands there.
+An API that holds only the contracts assembly has no manifest to override, so it names the namespace on each call: `jobs.EnqueueAsync(BillingContract.Charge(order), o => o.JobNamespace("billing-eu"))`.
 
 #### Without the generic host
 
-A console tool, a desktop app, or a script that runs no `Microsoft.Extensions.Hosting` host starts Acta with
-`ActaHost`. `StartAsync` takes the lines `AddActa` takes, applies the schema where the provider is set to, and
-starts the registered workers. `Jobs` is the same `IJobs`, and disposing the host drains the workers and stops them:
+A console tool, a desktop app, or a script that runs no `Microsoft.Extensions.Hosting` host starts Acta with `ActaHost`.
+`StartAsync` takes the lines `AddActa` takes, applies the schema where the provider is set to, and starts the registered workers.
+`Jobs` is the same `IJobs`, and disposing the host drains the workers and stops them:
 
 ```csharp
 await using var acta = await ActaHost.OpenSqliteAsync("app.db", j => j.AddWorker<BillingJobs>());
@@ -973,15 +1131,15 @@ await using var acta = await ActaHost.OpenSqliteAsync("app.db", j => j.AddWorker
 var outcome = await acta.Jobs.CallAsync(new ChargeOrder("order-7", 99.90m));
 ```
 
-`OpenSqliteAsync` is `StartAsync` with `UseSqliteFile`, which opens the file and migrates it at startup, the
-setting for an app that owns its file. Another provider goes through `ActaHost.StartAsync(j => j.UsePostgres(...))`.
-`configureServices` on either registers the app's own services, which `Services` resolves; logging is off unless
-they add it. `StopAsync` drains without disposing, and throws when a worker's runtime had faulted.
+`OpenSqliteAsync` is `StartAsync` with `UseSqliteFile`, which opens the file and migrates it at startup, the setting for an app that owns its file.
+Another provider goes through `ActaHost.StartAsync(j => j.UsePostgres(...))`.
+`configureServices` on either registers the app's own services, which `Services` resolves; logging is off unless they add it.
+`StopAsync` drains without disposing, and throws when a worker's runtime had faulted.
 
 ### Provider Options
 
-SQL Server, Postgres, and SQLite all take the one `SqlProviderOptions` type, and all three default to schema
-`acta`. SQLite is embedded and has no schemas, so there the schema is the prefix of every Acta name (`acta_jobs`).
+SQL Server, Postgres, and SQLite all take the one `SqlProviderOptions` type, and all three default to schema `acta`.
+SQLite is embedded and has no schemas, so there the schema is the prefix of every Acta name (`acta_jobs`).
 
 | Option | Default | Use |
 | --- | --- | --- |
@@ -994,8 +1152,7 @@ SQL Server, Postgres, and SQLite all take the one `SqlProviderOptions` type, and
 | `Advanced.DeadlockRetryAttempts` | 5 | Store-level retry count for database deadlock victims and serialization failures, and on PostgreSQL for the schema apply the host runs at startup or for `jobs migrate`. Set `1` to disable retry. |
 | `MigrateOnStartup` | `false` | Development only: startup creates the database if it is missing and applies. Production runs `<app> jobs migrate` from its deploy step ([Migration ownership](operator-guide.md#migration-ownership)). Either way, startup verifies the migration history and refuses an unprovisioned or mismatched database. |
 
-Local how-tos, demos, and Anvil use `UseLocalDatabase(...)`, which selects a provider from explicit
-argument, `Acta:Provider`, `ACTA_LOCAL_PROVIDER`, then SQLite as the zero-setup default.
+Local how-tos, demos, and Anvil use `UseLocalDatabase(...)`, which selects a provider from explicit argument, `Acta:Provider`, `ACTA_LOCAL_PROVIDER`, then SQLite as the zero-setup default.
 
 ### Peer Ledgers
 
@@ -1012,22 +1169,42 @@ builder.Services.AddActa(j =>
 await jobs.For("analytics").EnqueueAsync(ReportJobs.Rebuild(day));
 ```
 
-- `For` answers the whole of `IJobs` on the peer: enqueue, read and control, its groups, and the handles it gives out. `jobs.As("alice").For("analytics")` records `alice` there.
-- The name is the peer ledger's name ([Ledger identity](operator-guide.md#ledger-identity)), so a peer is a named ledger. `For` takes a name given to `AddLedger`, and any other, the name of the host's own ledger included, throws `ArgumentException`.
-- Nothing connects at startup. The first call that connects checks that this build reads the peer's schema and that its ledger answers to the name. A peer that fails throws `InvalidOperationException` and is checked again at the next call, so one deployed, named or migrated meanwhile is reached with no restart. A call on a transaction of your own is not checked and runs where that transaction is, so pass a peer a transaction on the peer's database.
-- A peer belongs to the application that deploys to it. The host never migrates it, deploys nothing to it and runs no worker on it: a job enqueued through `For` is one the peer's application deployed, and its workers run it. The enqueue wakes none of them, and they find the job at their next poll.
+- `For` answers the whole of `IJobs` on the peer: enqueue, read and control, its groups, and the handles it gives out.
+  `jobs.As("alice").For("analytics")` records `alice` there.
+- The name is the peer ledger's name ([Ledger identity](operator-guide.md#ledger-identity)), so a peer is a named ledger.
+  `For` takes a name given to `AddLedger`, and any other, the name of the host's own ledger included, throws `ArgumentException`.
+- Nothing connects at startup.
+  The first call that connects checks that this build reads the peer's schema and that its ledger answers to the name.
+  A peer that fails throws `InvalidOperationException` and is checked again at the next call, so one deployed, named or migrated meanwhile is reached with no restart.
+  A call on a transaction of your own is not checked and runs where that transaction is, so pass a peer a transaction on the peer's database.
+- A peer belongs to the application that deploys to it.
+  The host never migrates it, deploys nothing to it and runs no worker on it: a job enqueued through `For` is one the peer's application deployed, and its workers run it.
+  The enqueue wakes none of them, and they find the job at their next poll.
 - A ref a peer hands out is addressed to it (`job_...@analytics`), and the host's own ledger refuses it with `LedgerMismatchException`.
-- A peer takes a connection string and a schema, `acta` when omitted. Its command timeout and deadlock retries are the host's.
-- The CLI serves the host's own ledger, and a call through a peer records no `acta.*` metric. The HTTP API and the dashboard reach another ledger through a `UseApi` line alone, never through a peer's database.
-- A line may also say where the ledger's HTTP API is mounted, `j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api"))`, alone or beside a provider. The URL is absolute `http` or `https` with no user info, query or fragment. `For` takes only a line with a provider. A host with a `UseApi` line sets its own `LedgerName`, and no line carries the host's own name: both are checked when the host starts. The host's HTTP API sends a request whose `X-Acta-Ledger` header names such a line on to that URL and answers with the ledger's answer; the operator guide's HTTP API section covers the header.
-- A host that reaches many ledgers adds its lines in a loop from its own configuration: `foreach (var region in builder.Configuration.GetSection("Regions").GetChildren()) j.AddLedger(region.Key, l => l.UseApi(region.Value!));`. The lines are read once, when the host starts.
-- `jobs.Ledger.ListAsync(new ListLedgersQuery())` answers the ledgers the host reaches: its own first (`IsHome`), then its lines by name, each with its `ApiUrl`. `new ListLedgersQuery(LedgerName: "us")` answers that one ledger or none. It reads the host's configuration and the ledger the host loaded, and connects to no other ledger. Asked through `For` it answers the same list, the host's.
-- A host that selects no provider is a hub: `AddActa(j => j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api")))` with `MapActa` serves the dashboard and the HTTP API over the ledgers its lines name, and holds no database. Each of its lines is `UseApi` alone, and it has no `AddWorker`: either one stops the host with a message that names the fix. It runs no worker, migration or deploy, and a `jobs` verb prints one line and exits 1. `jobs.Provider` and `jobs.Ledger.Current` are null there, `jobs.Ledger.ListAsync` answers the lines, and a call that would read or write a ledger of the host's own throws `LedgerRequiredException`.
+- A peer takes a connection string and a schema, `acta` when omitted.
+  Its command timeout and deadlock retries are the host's.
+- The CLI serves the host's own ledger, and a call through a peer records no `acta.*` metric.
+  The HTTP API and the dashboard reach another ledger through a `UseApi` line alone, never through a peer's database.
+- A line may also say where the ledger's HTTP API is mounted, `j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api"))`, alone or beside a provider.
+  The URL is absolute `http` or `https` with no user info, query or fragment.
+  `For` takes only a line with a provider.
+  A host with a `UseApi` line sets its own `LedgerName`, and no line carries the host's own name: both are checked when the host starts.
+  The host's HTTP API sends a request whose `X-Acta-Ledger` header names such a line on to that URL and answers with the ledger's answer; the operator guide's HTTP API section covers the header.
+- A host that reaches many ledgers adds its lines in a loop from its own configuration: `foreach (var region in builder.Configuration.GetSection("Regions").GetChildren()) j.AddLedger(region.Key, l => l.UseApi(region.Value!));`.
+  The lines are read once, when the host starts.
+- `jobs.Ledger.ListAsync(new ListLedgersQuery())` answers the ledgers the host reaches: its own first (`IsHome`), then its lines by name, each with its `ApiUrl`.
+  `new ListLedgersQuery(LedgerName: "us")` answers that one ledger or none.
+  It reads the host's configuration and the ledger the host loaded, and connects to no other ledger.
+  Asked through `For` it answers the same list, the host's.
+- A host that selects no provider is a hub: `AddActa(j => j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api")))` with `MapActa` serves the dashboard and the HTTP API over the ledgers its lines name, and holds no database.
+  Each of its lines is `UseApi` alone, and it has no `AddWorker`: either one stops the host with a message that names the fix.
+  It runs no worker, migration or deploy, and a `jobs` verb prints one line and exits 1.
+  `jobs.Provider` and `jobs.Ledger.Current` are null there, `jobs.Ledger.ListAsync` answers the lines, and a call that would read or write a ledger of the host's own throws `LedgerRequiredException`.
 
 ### Worker And Cluster Options
 
-`JobsOptions` is validated at startup. Invalid retention, executor counts, payload caps,
-alert settings, or lease/heartbeat relationships fail fast.
+`JobsOptions` is validated at startup.
+Invalid retention, executor counts, payload caps, alert settings, or lease/heartbeat relationships fail fast.
 
 | Option | Default | Scope | Notes |
 | --- | --- | --- | --- |
@@ -1047,7 +1224,9 @@ alert settings, or lease/heartbeat relationships fail fast.
 | `EnvironmentName` | `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Production` | per process | Matched against a `[Schedule]`'s `Environments`; a schedule without environments is deployed everywhere. |
 | `Advanced.AllowClockSkew` | `false` | startup policy | Downgrades excessive host/database clock skew from failure to warning. |
 
-Set only `Advanced.HeartbeatInterval`, the same on every replica of a namespace: the lease and dead-worker windows derive from it at x4 and x7, and crash recovery runs once a lease. Long-running handlers stay alive by heartbeating, not by a longer lease. `AlertReminderInterval` (24 hours) is how often a still-broken job pages again.
+Set only `Advanced.HeartbeatInterval`, the same on every replica of a namespace: the lease and dead-worker windows derive from it at x4 and x7, and crash recovery runs once a lease.
+Long-running handlers stay alive by heartbeating, not by a longer lease.
+`AlertReminderInterval` (24 hours) is how often a still-broken job pages again.
 
 Sizing workers and executors against the database is in the operator guide: [Worker count and executor count](operator-guide.md#worker-count-and-executor-count).
 
@@ -1057,23 +1236,48 @@ Sizing workers and executors against the database is in the operator guide: [Wor
 
 ### Handler Policy Lives Elsewhere
 
-Retries, backoff, execution timeout, deadline, retention, alert profile, event recording, priority, concurrency limit, and rate limit are declared on `[Job(...)]`, and schedule policy on `[Schedule(...)]`, not on `JobsOptions`. An operator overrides the job policy without a deploy through `IJobs.Definitions.UpdateOverridesAsync`, `PUT /definitions/{jobNamespace}/{jobName}/overrides`, or the dashboard: the call replaces the whole override set, a null field clears an override, and the definition's `version` guards a concurrent edit. Over HTTP the body's `overrides` carries every field, and one it leaves out answers 400; `GET /definitions/{jobNamespace}/{jobName}` answers `overrides` in the same shape, so a client changes fields of it and sends it back whole. Workers pick the change up on their next heartbeat, within `JobsOptions.Advanced.HeartbeatInterval` (45 seconds by default). Priority and event recording are copied onto each job when it is enqueued, so an override of either reaches the jobs enqueued after it, and `IJobs.ReprioritizeAsync` moves a queued one. A permanent job, one job that lives on, takes a new event recording at once, and a new priority at once when it is Idle; one with a firing outstanding takes the priority at the next deploy that finds it Idle.
+Retries, backoff, execution timeout, deadline, retention, alert profile, event recording, priority, concurrency limit, and rate limit are declared on `[Job(...)]`, and schedule policy on `[Schedule(...)]`, not on `JobsOptions`.
+An operator overrides the job policy without a deploy through `IJobs.Definitions.UpdateOverridesAsync`, `PUT /definitions/{jobNamespace}/{jobName}/overrides`, or the dashboard: the call replaces the whole override set, a null field clears an override, and the definition's `version` guards a concurrent edit.
+Over HTTP the body's `overrides` carries every field, and one it leaves out answers 400; `GET /definitions/{jobNamespace}/{jobName}` answers `overrides` in the same shape, so a client changes fields of it and sends it back whole.
+Workers pick the change up on their next heartbeat, within `JobsOptions.Advanced.HeartbeatInterval` (45 seconds by default).
+Priority and event recording are copied onto each job when it is enqueued, so an override of either reaches the jobs enqueued after it, and `IJobs.ReprioritizeAsync` moves a queued one.
+A permanent job, one job that lives on, takes a new event recording at once, and a new priority at once when it is Idle; one with a firing outstanding takes the priority at the next deploy that finds it Idle.
 
 The default retry policy (`MaxAttempts = 15`, backoff `"1m..1d x2 ~10%"`) keeps a failing job retrying for about 4.4 days before it lands Failed.
 
 #### Concurrency limit
 
-`ConcurrencyLimit = N` (1 to 1024) caps the attempts running at once per concurrency key, cluster-wide. The key is the enqueue's `ConcurrencyKey`, else the definition name, and a key with no limit admits one at a time. A slot is held while an attempt runs, not while the job sleeps or waits. A job that finds every concurrency slot held re-arms Ready after a short bounce without spending a retry; one that loses the race for a free slot tries again, up to the limit, before it re-arms. Definitions sharing a key share its slots, and its capacity is the largest limit among them. After a decrease, admissions may use the old limit until every worker's next heartbeat, and a job already holding a slot above the new limit runs on until it finishes or its lease lapses, beside new admissions below it. To lower the cap at once, let that work drain first.
+`ConcurrencyLimit = N` (1 to 1024) caps the attempts running at once per concurrency key, cluster-wide.
+The key is the enqueue's `ConcurrencyKey`, else the definition name, and a key with no limit admits one at a time.
+A slot is held while an attempt runs, not while the job sleeps or waits.
+A job that finds every concurrency slot held re-arms Ready after a short bounce without spending a retry; one that loses the race for a free slot tries again, up to the limit, before it re-arms.
+Definitions sharing a key share its slots, and its capacity is the largest limit among them.
+After a decrease, admissions may use the old limit until every worker's next heartbeat, and a job already holding a slot above the new limit runs on until it finishes or its lease lapses, beside new admissions below it.
+To lower the cap at once, let that work drain first.
 
 #### Rate limit
 
-`RateLimit = "N/s"`, `"N/m"`, or `"N/h"` (at most 1000 a second) caps how often attempts start, where the concurrency limit caps how many run at once; a job passes both. `RateName` names the meter within the namespace (the definition name by default). Definitions sharing a meter must declare the same rate, and an override on one of them applies to all.
+`RateLimit = "N/s"`, `"N/m"`, or `"N/h"` (at most 1000 a second) caps how often attempts start, where the concurrency limit caps how many run at once; a job passes both.
+`RateName` names the meter within the namespace (the definition name by default).
+Definitions sharing a meter must declare the same rate, and an override on one of them applies to all.
 
-A job that arrives early is booked the next free turn. A turn under a quarter second away is slept out in process; a farther one re-arms the job Ready at that instant, budget-neutral, with reason `rate-limited`, so a backlog drains at the rate in the order its jobs ask the meter. A due turn stays due until it starts: a job whose turn has come while the meter allows no start yet keeps its turn, moved to the instant the meter next allows one, and is never booked again behind the queue. Jobs due at the same moment start in the order they ask, not in the order of their turns. An override leaves turns already booked at their instants.
+A job that arrives early is booked the next free turn.
+A turn under a quarter second away is slept out in process; a farther one re-arms the job Ready at that instant, budget-neutral, with reason `rate-limited`, so a backlog drains at the rate in the order its jobs ask the meter.
+A due turn stays due until it starts: a job whose turn has come while the meter allows no start yet keeps its turn, moved to the instant the meter next allows one, and is never booked again behind the queue.
+Jobs due at the same moment start in the order they ask, not in the order of their turns.
+An override leaves turns already booked at their instants.
 
-The meter caps starts. With `R` the rate per second and `B` the burst (one second's worth of the rate, at least one), at most `B` attempts start at once and at most `R*T+B` in any `T` seconds, on the database's clock. A meter of one per second or slower has a burst of one: a strict limit, no two starts closer than its interval. The bound holds for one setting of the meter; an override takes effect within `B-1` intervals, and turns booked at the old rate still land at their instants. A job back more than fifteen minutes after its turn, once the sweep has taken it, takes a new turn. A handler runs a moment after its start is taken, so what a partner API sees can bunch by that moment.
+The meter caps starts.
+With `R` the rate per second and `B` the burst (one second's worth of the rate, at least one), at most `B` attempts start at once and at most `R*T+B` in any `T` seconds, on the database's clock.
+A meter of one per second or slower has a burst of one: a strict limit, no two starts closer than its interval.
+The bound holds for one setting of the meter; an override takes effect within `B-1` intervals, and turns booked at the old rate still land at their instants.
+A job back more than fifteen minutes after its turn, once the sweep has taken it, takes a new turn.
+A handler runs a moment after its start is taken, so what a partner API sees can bunch by that moment.
 
-For a partner's quota, read the bound as counts over a window of the rate's own period, a minute for `N/m` and an hour for `N/h`. A meter of one per second or slower can start one more than it declares: `60/m` up to 61, `100/h` up to 101, `10/h` up to 11. A faster meter can start one second's worth of its rate more: `600/m` up to 610 in a minute, and `10/s` up to 20 in one second. A hard cap per second therefore needs half of it declared, `10/s` for a cap of 20.
+For a partner's quota, read the bound as counts over a window of the rate's own period, a minute for `N/m` and an hour for `N/h`.
+A meter of one per second or slower can start one more than it declares: `60/m` up to 61, `100/h` up to 101, `10/h` up to 11.
+A faster meter can start one second's worth of its rate more: `600/m` up to 610 in a minute, and `10/s` up to 20 in one second.
+A hard cap per second therefore needs half of it declared, `10/s` for a cap of 20.
 
 ## Enqueue, schedule, and follow a job
 
@@ -1088,23 +1292,46 @@ Receipt sent = (await invoice.WaitAsync()).ValueOrThrow();
 Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 ```
 
-- Each job's member on the generated manifest is a factory (`BillingJobs.SendInvoice(...)`): it takes the handler's input parameters, none when the input carries no data, and returns the job's call. A call names its job, so nothing is inferred from the input's type. The factory is public, unless the job takes or returns a type other assemblies cannot see: then it is internal, as is the job's argument record. Enqueue and schedule take it with options as a `configure` callback, and `CallAsync` takes an optional wait timeout and the same `configure` callback.
+- Each job's member on the generated manifest is a factory (`BillingJobs.SendInvoice(...)`): it takes the handler's input parameters, none when the input carries no data, and returns the job's call.
+  A call names its job, so nothing is inferred from the input's type.
+  The factory is public, unless the job takes or returns a type other assemblies cannot see: then it is internal, as is the job's argument record.
+  Enqueue and schedule take it with options as a `configure` callback, and `CallAsync` takes an optional wait timeout and the same `configure` callback.
 - A typed enqueue, of an input or of a job's call, answers a `JobHandle`: the `EnqueueJobResponse` (`JobRef`, `JobId`, `Action`) plus `GetStatusAsync`, `WaitAsync`, `GetResultAsync`, `TryGetResultAsync`, `CancelAsync`, and `ExplainAsync`, each addressed by the job's id, so none spends a query resolving the job.
 - Enqueuing a result job's call answers `JobHandle<TResult>`, so the wait and the result read need no type argument; an input-typed enqueue names it: `once.WaitAsync<Receipt>()`.
-- `WaitAsync` returns the outcome, never throws it; a timeout (30 seconds by default) or a cancelled token stops the wait, never the job. A typed wait on a job that succeeded and stored no result answers a succeeded outcome with no value: `HasValue` and `TryGetValue` are false, and `ValueOrThrow()` throws `JobResultMissingException`. A result declared `Task<int?>` is an `int` result, and reads as `int` or as `int?`. It throws when no job matches, for a non-positive timeout, when its token is cancelled, and when a typed wait or result read meets a job whose definition, as this process registers it, produces another result type, which an idempotency key shared across definitions can hand back. A job of a definition this process does not register is decoded without that check.
+- `WaitAsync` returns the outcome, never throws it; a timeout (30 seconds by default) or a cancelled token stops the wait, never the job.
+  A typed wait on a job that succeeded and stored no result answers a succeeded outcome with no value: `HasValue` and `TryGetValue` are false, and `ValueOrThrow()` throws `JobResultMissingException`.
+  A result declared `Task<int?>` is an `int` result, and reads as `int` or as `int?`.
+  It throws when no job matches, for a non-positive timeout, when its token is cancelled, and when a typed wait or result read meets a job whose definition, as this process registers it, produces another result type, which an idempotency key shared across definitions can hand back.
+  A job of a definition this process does not register is decoded without that check.
 - A successful wait's result is the one the execution it saw succeed stored.
-- `GetResultAsync<T>` reads a result you expect: it returns the stored result, and throws `InvalidOperationException`, naming the job and its status, when the job has stored none. `TryGetResultAsync<T>` reads a result that may not exist yet and answers `(bool Found, T? Value)`, so a stored zero is not mistaken for no result: `await handle.TryGetResultAsync<T>() is (true, var value)`. Both are point-in-time reads that never wait; `WaitAsync` follows the job to its result.
-- `IJobs.GetInputAsync<T>(jobRef)` reads a job's input, as enqueued or last updated, as its type. Like `GetResultAsync<T>` it expects a value: it throws when no job matches, when the job carries no input, and when this process registers the job with another input type. `IJobs.TryGetInputAsync<T>(jobRef)` answers `(bool Found, T? Value)` without throwing when the job does not exist or carries no input, and `IJobs.TryGetStepResultAsync<T>(jobRef, stepName)` reads a recorded step's result the same way.
-- `IJobs.GetVariableOrDefaultAsync<T>(jobRef, name)` reads a variable the job's handler stored, as its type, from outside the job, for a screen that shows how far a job has come; `IJobs.TryGetVariableAsync<T>(jobRef, name)` answers `(bool Found, T? Value)` when you need to distinguish an unset variable from a stored default. Both refuse a name the handler could not set.
-- `IJobs.GetSignalValueOrDefaultAsync<T>(jobRef, name)` reads the value a signal of the job was raised with, as its type, for a screen that shows the decision a job received; `IJobs.TryGetSignalValueAsync<T>(jobRef, name)` answers `(bool Found, T? Value)`, where `Found` is false for a signal that is not raised and for one raised without a value. Both refuse a name a raise would refuse.
-- `jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: jobRef, IncludeChildren: true))` reads the events of a job and of its direct children as one timeline, newest first, for a screen that shows a parent with its children; each event carries the `JobRef` it is about. It is one level, not the tree below, and every page reads all their events before it takes the newest, so it suits a parent of tens or hundreds of children, not of thousands.
-- `IJobs.ListStepsAsync(new ListJobStepsQuery(jobRef))` lists a job's steps. An ordinary step is stored once, when it succeeds, so the list shows it only then. A step a screen shows while it runs stores its start: `await ctx.RunStepAsync("charge-card", () => gateway.ChargeAsync(order), recordStart: true)` lists it `pending` from the moment its body begins, with `CreatedAtUtc` as that moment, and `succeeded` once it is recorded. It costs one more database write per step, so mark the steps a screen shows. A failed or lost attempt leaves the step `pending` while the job waits for its retry, and the retry runs the body again under the same key.
-- `IJobs.GetAsync(jobRef)` states the format and the size of the job's input and of its result (`InputFormatId`, `InputByteLength`, `ResultFormatId`, `ResultByteLength`) and carries neither, and `ListCheckpointsAsync` states the same of each checkpoint's value (`ValueFormatId`, `ValueByteLength`). A body is always its own read: `GetInputAsync`, `GetResultAsync`, and `IJobs.GetCheckpointValueAsync(jobRef, CheckpointKind.Signal, "approved")` for one checkpoint's value as stored, null when the checkpoint holds none or does not exist.
+- `GetResultAsync<T>` reads a result you expect: it returns the stored result, and throws `InvalidOperationException`, naming the job and its status, when the job has stored none.
+  `TryGetResultAsync<T>` reads a result that may not exist yet and answers `(bool Found, T? Value)`, so a stored zero is not mistaken for no result: `await handle.TryGetResultAsync<T>() is (true, var value)`.
+  Both are point-in-time reads that never wait; `WaitAsync` follows the job to its result.
+- `IJobs.GetInputAsync<T>(jobRef)` reads a job's input, as enqueued or last updated, as its type.
+  Like `GetResultAsync<T>` it expects a value: it throws when no job matches, when the job carries no input, and when this process registers the job with another input type.
+  `IJobs.TryGetInputAsync<T>(jobRef)` answers `(bool Found, T? Value)` without throwing when the job does not exist or carries no input, and `IJobs.TryGetStepResultAsync<T>(jobRef, stepName)` reads a recorded step's result the same way.
+- `IJobs.GetVariableOrDefaultAsync<T>(jobRef, name)` reads a variable the job's handler stored, as its type, from outside the job, for a screen that shows how far a job has come; `IJobs.TryGetVariableAsync<T>(jobRef, name)` answers `(bool Found, T? Value)` when you need to distinguish an unset variable from a stored default.
+  Both refuse a name the handler could not set.
+- `IJobs.GetSignalValueOrDefaultAsync<T>(jobRef, name)` reads the value a signal of the job was raised with, as its type, for a screen that shows the decision a job received; `IJobs.TryGetSignalValueAsync<T>(jobRef, name)` answers `(bool Found, T? Value)`, where `Found` is false for a signal that is not raised and for one raised without a value.
+  Both refuse a name a raise would refuse.
+- `jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: jobRef, IncludeChildren: true))` reads the events of a job and of its direct children as one timeline, newest first, for a screen that shows a parent with its children; each event carries the `JobRef` it is about.
+  It is one level, not the tree below, and every page reads all their events before it takes the newest, so it suits a parent of tens or hundreds of children, not of thousands.
+- `IJobs.ListStepsAsync(new ListJobStepsQuery(jobRef))` lists a job's steps.
+  An ordinary step is stored once, when it succeeds, so the list shows it only then.
+  A step a screen shows while it runs stores its start: `await ctx.RunStepAsync("charge-card", () => gateway.ChargeAsync(order), recordStart: true)` lists it `pending` from the moment its body begins, with `CreatedAtUtc` as that moment, and `succeeded` once it is recorded.
+  It costs one more database write per step, so mark the steps a screen shows.
+  A failed or lost attempt leaves the step `pending` while the job waits for its retry, and the retry runs the body again under the same key.
+- `IJobs.GetAsync(jobRef)` states the format and the size of the job's input and of its result (`InputFormatId`, `InputByteLength`, `ResultFormatId`, `ResultByteLength`) and carries neither, and `ListCheckpointsAsync` states the same of each checkpoint's value (`ValueFormatId`, `ValueByteLength`).
+  A body is always its own read: `GetInputAsync`, `GetResultAsync`, and `IJobs.GetCheckpointValueAsync(jobRef, CheckpointKind.Signal, "approved")` for one checkpoint's value as stored, null when the checkpoint holds none or does not exist.
 - `IJobs.WaitAsync(jobRef)` waits on a job another process enqueued, and `IJobs.GetHandleAsync(jobRef)` rebuilds a handle for it, or answers null when no job matches; `GetHandleAsync<Receipt>(jobRef)` rebuilds the typed handle a call of a result job answers.
-- `ScheduleAsync` takes a `TimeSpan`, counted on the database clock and rounded up to whole seconds, or a `DateTimeOffset`, and it accepts the same `configure` callback as `EnqueueAsync`; the time wins over one set there. It creates one job; a recurring schedule is `[Schedule]`.
-- `CallAsync` is enqueue then wait in one call, taking an optional wait timeout and the same `configure` callback as `EnqueueAsync`: `jobs.CallAsync(new SendInvoice(8), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("invoice-8"))`. A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("invoice-7"))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
+- `ScheduleAsync` takes a `TimeSpan`, counted on the database clock and rounded up to whole seconds, or a `DateTimeOffset`, and it accepts the same `configure` callback as `EnqueueAsync`; the time wins over one set there.
+  It creates one job; a recurring schedule is `[Schedule]`.
+- `CallAsync` is enqueue then wait in one call, taking an optional wait timeout and the same `configure` callback as `EnqueueAsync`: `jobs.CallAsync(new SendInvoice(8), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("invoice-8"))`.
+  A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("invoice-7"))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
 - The raw `EnqueueJobRequest` enqueue answers a `JobHandle` too; the batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.
-- To start work as the app starts, enqueue from an `IHostedService` registered after `AddActa`. Hosted services start in the order they were registered, and the one `AddActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one. Every instance and every restart runs that line, so give it an idempotency key: `IdempotencyKey.PerDay("import-catalogue", "startup")` for work wanted once a day.
+- To start work as the app starts, enqueue from an `IHostedService` registered after `AddActa`.
+  Hosted services start in the order they were registered, and the one `AddActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one.
+  Every instance and every restart runs that line, so give it an idempotency key: `IdempotencyKey.PerDay("import-catalogue", "startup")` for work wanted once a day.
 
 ### Traces
 
@@ -1112,9 +1339,13 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddSource("Acta"));
 ```
 
-- With the `Acta` source in the application's tracing, a job enqueued inside a request is part of that request's trace: `enqueue ship-order`, under it one `execute ship-order` for each attempt, and under an attempt one `step charge-card` for each step whose body ran. What the handler traces itself, an HTTP call or a query, sits under its attempt or its step.
-- The link is the job's correlation key. An enqueue that sets none stores its own span's traceparent there, and a child job inherits its parent's key, so a whole job tree is one trace. `o.CorrelationKey("order-1042")` keeps your key instead, and each attempt of that job then starts a trace of its own.
-- Nothing is made or stored until the source is listened to. [Traces](./operator-guide.md#traces) lists the spans and their attributes.
+- With the `Acta` source in the application's tracing, a job enqueued inside a request is part of that request's trace: `enqueue ship-order`, under it one `execute ship-order` for each attempt, and under an attempt one `step charge-card` for each step whose body ran.
+  What the handler traces itself, an HTTP call or a query, sits under its attempt or its step.
+- The link is the job's correlation key.
+  An enqueue that sets none stores its own span's traceparent there, and a child job inherits its parent's key, so a whole job tree is one trace.
+  `o.CorrelationKey("order-1042")` keeps your key instead, and each attempt of that job then starts a trace of its own.
+- Nothing is made or stored until the source is listened to.
+  [Traces](./operator-guide.md#traces) lists the spans and their attributes.
 
 ### Health check
 
@@ -1125,16 +1356,23 @@ var app = builder.Build();
 app.MapHealthChecks("/health");
 ```
 
-- `AddActaHealthChecks()` adds Acta's check, named `acta`, to the application's .NET health checks and returns their builder, so the application's own checks chain after it. It is Healthy while work moves, Degraded when it does not, and Unhealthy when the database does not answer or a worker of this host stopped heartbeating.
-- Keep it off a liveness probe. `AddActaHealthChecks(tags: ["ready"])` tags it for a readiness endpoint, and `failureStatus: HealthStatus.Degraded` keeps a web application in rotation while its jobs database is away. [Health check](./operator-guide.md#health-check) lists the levels and what each run reads.
+- `AddActaHealthChecks()` adds Acta's check, named `acta`, to the application's .NET health checks and returns their builder, so the application's own checks chain after it.
+  It is Healthy while work moves, Degraded when it does not, and Unhealthy when the database does not answer or a worker of this host stopped heartbeating.
+- Keep it off a liveness probe.
+  `AddActaHealthChecks(tags: ["ready"])` tags it for a readiness endpoint, and `failureStatus: HealthStatus.Degraded` keeps a web application in rotation while its jobs database is away.
+  [Health check](./operator-guide.md#health-check) lists the levels and what each run reads.
 
 ## Transactional enqueue and the external outbox
 
-When a business change and an enqueue must commit or roll back together, use the direct transactional enqueue if the business data and the Acta ledger share one database, and the external outbox if they do not. With EF Core, either one is a job staged on the context, and the context's registration picks which. Neither makes execution exactly-once: handlers still own the idempotency of their side effects.
+When a business change and an enqueue must commit or roll back together, use the direct transactional enqueue if the business data and the Acta ledger share one database, and the external outbox if they do not.
+With EF Core, either one is a job staged on the context, and the context's registration picks which.
+Neither makes execution exactly-once: handlers still own the idempotency of their side effects.
 
 ### Staged on an EF Core context
 
-The `Acta.EntityFrameworkCore` package (EF Core 10 and later) lets a context stage a job, and the context's ordinary `SaveChangesAsync` writes it in the transaction that writes the entities. `UseActa()` enqueues it in the ledger, which is the business database; `UseActaOutbox(...)` writes it as an [external outbox](#the-external-outbox) row for a relay to carry. The application code is the same under both:
+The `Acta.EntityFrameworkCore` package (EF Core 10 and later) lets a context stage a job, and the context's ordinary `SaveChangesAsync` writes it in the transaction that writes the entities.
+`UseActa()` enqueues it in the ledger, which is the business database; `UseActaOutbox(...)` writes it as an [external outbox](#the-external-outbox) row for a relay to carry.
+The application code is the same under both:
 
 ```csharp
 services.AddDbContext<ShopDb>(o => o.UseNpgsql(cs).UseActa());          // the ledger is this database
@@ -1146,20 +1384,45 @@ await db.SaveChangesAsync(ct);                                          // the o
 JobRef? jobRef = send.Ref;                                              // after the save; bare in outbox mode
 ```
 
-`db.Enqueue(new SendInvoice(7))` stages an input built now, and `db.Enqueue(BillingJobs.SendInvoice(new(7)))` or `db.Enqueue(order, o => BillingJobs.SendInvoice(new(o.Id)))` stages a generated call. Every form takes the `configure` callback `EnqueueAsync` takes; `UseActa()`, `UseActaOutbox`, `Enqueue`, and `StagedJob` are in the `Acta.EntityFrameworkCore` namespace.
+`db.Enqueue(new SendInvoice(7))` stages an input built now, and `db.Enqueue(BillingJobs.SendInvoice(new(7)))` or `db.Enqueue(order, o => BillingJobs.SendInvoice(new(o.Id)))` stages a generated call.
+Every form takes the `configure` callback `EnqueueAsync` takes; `UseActa()`, `UseActaOutbox`, `Enqueue`, and `StagedJob` are in the `Acta.EntityFrameworkCore` namespace.
 
-- Under `UseActa`, register the context with `AddDbContext`, `AddDbContextPool`, or `AddDbContextFactory` in the container that holds `AddActa`, and add `.UseActa()` to its options: the save enqueues through that container's `IJobs`. `db.Enqueue` on a context without either throws at the call and names the registration to add.
-- `UseActaOutbox` needs no Acta container and no ledger connection. A staged call goes to the namespace its manifest declares, and the `Table` and `Schema` of `UseActaOutbox(outbox => ...)` name the outbox table the relay's source reads, `acta_outbox` in the connection's default schema unless set (on SQLite, `main`). Reference the provider package of the business database (`Acta.Postgres`, `Acta.SqlServer`, or `Acta.Sqlite`), which writes the row, and create the table as [the external outbox](#the-external-outbox) describes. A context configured with both `UseActa` and `UseActaOutbox` is refused where it is configured.
-- Interceptors run in the order they are added. Add `.UseActa()` or `.UseActaOutbox(...)` after a save interceptor that may suppress a save, so Acta sees the suppression and keeps the jobs staged, and before a transaction interceptor that may throw after a commit or a save interceptor that may begin a transaction as a save completes: run first, either hides the commit from Acta or takes the jobs into its transaction. An interceptor that suppresses a commit cannot share a context with staged jobs, since Acta takes them as committed.
-- An outbox row carries its job's input as JSON with Acta's default options, or as bytes. `db.Enqueue` refuses at once what the save would refuse: a default call or one built by hand with a blank name, a job that takes a payload format of the application's own, and a `ParentJobId`, since a row starts a root job. The entity form builds its call at the save, so it is checked at once against the loaded jobs that take its input type, and again by its own job as the save builds it.
-- Save with `SaveChangesAsync`. Acta writes asynchronously only, so the synchronous `SaveChanges` refuses a context with staged jobs and writes nothing.
-- A job built from a key the database generates takes the entity form, `db.Enqueue(order, o => ...)`. EF Core sets the generated key on the entity object only after its commit, so a call built from `order.Id` before or during the save reads 0; the entity form builds the input or call when the save writes the entity, from a snapshot of its scalar and foreign-key property values (`o.Id`, `o.CustomerId`) with loaded navigation references copied onto it. Those copied navigation references still point to the live entity objects, whose own database-generated keys are populated by EF Core only after the commit: when a related entity is also newly inserted in the same save, `o.Customer.Id` or `o.Lines[0].Id` reads 0 inside the callback, so read the foreign key on the saved entity (`o.CustomerId`) instead.
-- The save writes its jobs last, inside its own transaction: it opens one even for a one-statement save, whatever `AutoTransactionBehavior` says, and opens one of its own when it writes nothing else. Inside a transaction you opened on the context, the jobs join it, and they, their `Receipt`, and their `Ref` are provisional until you commit. They are written after EF Core has written the save's changes, so after a save fails inside your transaction, roll the transaction back before you retry: what the save wrote before it failed stays in the transaction. Roll the whole transaction back, never to a savepoint, once a save in it has written staged jobs: the context's transaction refuses such a rollback with `InvalidOperationException`, and one sent as SQL undoes the jobs' rows unseen.
-- `Ref` is null until a save has written the job: the receipt's `JobRef` under `UseActa`, and under `UseActaOutbox` the bare ref staging returns, which names no job until the relay has carried the row. `Receipt` is null until a save has written the job, and always under `UseActaOutbox`. A failed or cancelled save keeps its staged jobs, as EF Core keeps the entities it could not save, so the next save writes them; disposing the context drops them, and a pooled context starts each rental with none.
-- Under `UseActa` a worker is woken once the jobs commit, so the job is picked up at once; inside your own transaction the wake follows your `CommitAsync`, and a synchronous `Commit` leaves the job to the poll. A wake that fails is logged as a warning and never fails the committed save: it costs only pickup latency, since the worker's poll finds the job. An outbox row wakes no worker: the relay polls.
-- Under a retrying execution strategy, each attempt writes the jobs again in its own transaction, and a transaction you open runs inside `strategy.ExecuteAsync`, as EF Core requires. Stage outside it, save inside it with `SaveChangesAsync(acceptAllChangesOnSuccess: false)`, and call `ChangeTracker.AcceptAllChanges()` after it, as EF Core documents: a save that accepts nothing keeps its jobs staged until your transaction commits, which sets their `Receipt` and `Ref`, so a retried attempt writes them again and a later save in the same transaction does not. A commit that landed and still reported a failure is retried too: EF Core inserts the rows again and the jobs are written again, while a save of jobs alone writes them once. Give such a job an `IdempotencyKey`, so the retry answers `Deduplicated`, and such a row a natural unique key, which turns the retry into a `DbUpdateException`. The key covers your own transaction too: when its commit lands and still reports a failure, as EF Core's `verifySucceeded` handles, a save that accepted nothing leaves its jobs staged, and the next save writes them again.
-- In a handler, give each step a context of its own from `IDbContextFactory<TContext>`. A context shared across the attempt keeps a failed step's added rows and staged jobs, and the next step's save, a compensating step's included, commits them.
-- On SQLite the save holds the database's one write lock until it commits. Code that runs inside the save, such as an interceptor or a `SavingChanges` handler, must not call Acta outside the save's transaction: the call waits for the lock the save holds, and fails with `SqliteException` once `Default Timeout` and `DeadlockRetryAttempts` run out.
+- Under `UseActa`, register the context with `AddDbContext`, `AddDbContextPool`, or `AddDbContextFactory` in the container that holds `AddActa`, and add `.UseActa()` to its options: the save enqueues through that container's `IJobs`.
+  `db.Enqueue` on a context without either throws at the call and names the registration to add.
+- `UseActaOutbox` needs no Acta container and no ledger connection.
+  A staged call goes to the namespace its manifest declares, and the `Table` and `Schema` of `UseActaOutbox(outbox => ...)` name the outbox table the relay's source reads, `acta_outbox` in the connection's default schema unless set (on SQLite, `main`).
+  Reference the provider package of the business database (`Acta.Postgres`, `Acta.SqlServer`, or `Acta.Sqlite`), which writes the row, and create the table as [the external outbox](#the-external-outbox) describes.
+  A context configured with both `UseActa` and `UseActaOutbox` is refused where it is configured.
+- Interceptors run in the order they are added.
+  Add `.UseActa()` or `.UseActaOutbox(...)` after a save interceptor that may suppress a save, so Acta sees the suppression and keeps the jobs staged, and before a transaction interceptor that may throw after a commit or a save interceptor that may begin a transaction as a save completes: run first, either hides the commit from Acta or takes the jobs into its transaction.
+  An interceptor that suppresses a commit cannot share a context with staged jobs, since Acta takes them as committed.
+- An outbox row carries its job's input as JSON with Acta's default options, or as bytes.
+  `db.Enqueue` refuses at once what the save would refuse: a default call or one built by hand with a blank name, a job that takes a payload format of the application's own, and a `ParentJobId`, since a row starts a root job.
+  The entity form builds its call at the save, so it is checked at once against the loaded jobs that take its input type, and again by its own job as the save builds it.
+- Save with `SaveChangesAsync`.
+  Acta writes asynchronously only, so the synchronous `SaveChanges` refuses a context with staged jobs and writes nothing.
+- A job built from a key the database generates takes the entity form, `db.Enqueue(order, o => ...)`.
+  EF Core sets the generated key on the entity object only after its commit, so a call built from `order.Id` before or during the save reads 0; the entity form builds the input or call when the save writes the entity, from a snapshot of its scalar and foreign-key property values (`o.Id`, `o.CustomerId`) with loaded navigation references copied onto it.
+  Those copied navigation references still point to the live entity objects, whose own database-generated keys are populated by EF Core only after the commit: when a related entity is also newly inserted in the same save, `o.Customer.Id` or `o.Lines[0].Id` reads 0 inside the callback, so read the foreign key on the saved entity (`o.CustomerId`) instead.
+- The save writes its jobs last, inside its own transaction: it opens one even for a one-statement save, whatever `AutoTransactionBehavior` says, and opens one of its own when it writes nothing else.
+  Inside a transaction you opened on the context, the jobs join it, and they, their `Receipt`, and their `Ref` are provisional until you commit.
+  They are written after EF Core has written the save's changes, so after a save fails inside your transaction, roll the transaction back before you retry: what the save wrote before it failed stays in the transaction.
+  Roll the whole transaction back, never to a savepoint, once a save in it has written staged jobs: the context's transaction refuses such a rollback with `InvalidOperationException`, and one sent as SQL undoes the jobs' rows unseen.
+- `Ref` is null until a save has written the job: the receipt's `JobRef` under `UseActa`, and under `UseActaOutbox` the bare ref staging returns, which names no job until the relay has carried the row.
+  `Receipt` is null until a save has written the job, and always under `UseActaOutbox`.
+  A failed or cancelled save keeps its staged jobs, as EF Core keeps the entities it could not save, so the next save writes them; disposing the context drops them, and a pooled context starts each rental with none.
+- Under `UseActa` a worker is woken once the jobs commit, so the job is picked up at once; inside your own transaction the wake follows your `CommitAsync`, and a synchronous `Commit` leaves the job to the poll.
+  A wake that fails is logged as a warning and never fails the committed save: it costs only pickup latency, since the worker's poll finds the job.
+  An outbox row wakes no worker: the relay polls.
+- Under a retrying execution strategy, each attempt writes the jobs again in its own transaction, and a transaction you open runs inside `strategy.ExecuteAsync`, as EF Core requires.
+  Stage outside it, save inside it with `SaveChangesAsync(acceptAllChangesOnSuccess: false)`, and call `ChangeTracker.AcceptAllChanges()` after it, as EF Core documents: a save that accepts nothing keeps its jobs staged until your transaction commits, which sets their `Receipt` and `Ref`, so a retried attempt writes them again and a later save in the same transaction does not.
+  A commit that landed and still reported a failure is retried too: EF Core inserts the rows again and the jobs are written again, while a save of jobs alone writes them once.
+  Give such a job an `IdempotencyKey`, so the retry answers `Deduplicated`, and such a row a natural unique key, which turns the retry into a `DbUpdateException`.
+  The key covers your own transaction too: when its commit lands and still reports a failure, as EF Core's `verifySucceeded` handles, a save that accepted nothing leaves its jobs staged, and the next save writes them again.
+- In a handler, give each step a context of its own from `IDbContextFactory<TContext>`.
+  A context shared across the attempt keeps a failed step's added rows and staged jobs, and the next step's save, a compensating step's included, commits them.
+- On SQLite the save holds the database's one write lock until it commits.
+  Code that runs inside the save, such as an interceptor or a `SavingChanges` handler, must not call Acta outside the save's transaction: the call waits for the lock the save holds, and fails with `SqliteException` once `Default Timeout` and `DeadlockRetryAttempts` run out.
 
 ### Direct transactional enqueue
 
@@ -1176,19 +1439,26 @@ With EF Core outside a save, pass `transaction.GetDbTransaction()`.
 
 - You own the transaction: Acta never commits, rolls back, disposes, or retries it.
 - No wakeup is published, because Acta cannot know when you commit; workers pick the job up by polling.
-- The returned `JobId` and `JobRef` are provisional until you commit and dead after a rollback, so the answer is the plain `EnqueueJobResponse`, not a handle; follow the job after the commit with `jobs.WaitAsync(receipt)`, by its `JobRef`. Your own rows' generated ids are provisional the same way: on SQLite a rolled-back id is handed out again. `ScheduleAsync` has the same transactional twins.
-- On SQLite your transaction holds the database's one write lock, so every Acta write in the process (claims, completions, other enqueues) waits for it, as long as the connection string's `Default Timeout` and then through `DeadlockRetryAttempts` attempts, after which the caller sees `SqliteException`: keep the transaction short. The connection needs only the same `Data Source` as Acta's.
+- The returned `JobId` and `JobRef` are provisional until you commit and dead after a rollback, so the answer is the plain `EnqueueJobResponse`, not a handle; follow the job after the commit with `jobs.WaitAsync(receipt)`, by its `JobRef`.
+  Your own rows' generated ids are provisional the same way: on SQLite a rolled-back id is handed out again.
+  `ScheduleAsync` has the same transactional twins.
+- On SQLite your transaction holds the database's one write lock, so every Acta write in the process (claims, completions, other enqueues) waits for it, as long as the connection string's `Default Timeout` and then through `DeadlockRetryAttempts` attempts, after which the caller sees `SqliteException`: keep the transaction short.
+  The connection needs only the same `Data Source` as Acta's.
 - After any enqueue exception, roll back the whole business transaction.
 - Supply a stable `IdempotencyKey` if you may retry the whole transaction after an ambiguous commit.
 - On SQL Server, an enqueue whose new `IdempotencyKey` another transaction stores at the same instant fails with error 51205, as a deadlock victim's 1205 does: retry the whole transaction, and the enqueue answers `Deduplicated`.
-- On PostgreSQL, CockroachDB, and YugabyteDB, a laned enqueue inside your own transaction requires `READ COMMITTED` (refused with `EnqueueRejectedException`, `Reason = EnqueueRejectionReason.LaneIsolation`; direct SQL calls see `ACTA:ENQ_LANE_ISOLATION`). On CockroachDB, a business connection kept at `SERIALIZABLE` can still enqueue non-laned root jobs through `IJobs.EnqueueAsync(tx, ...)` while Acta's own ledger connections run at `READ COMMITTED`; any serialization failure (`40001`) inside your transaction reaches your caller, because Acta never retries a caller-owned transaction (retry your whole business transaction with a stable `IdempotencyKey`, or stage through the external outbox). Direct SQL child enqueues (`p_parent_job_id` / `p_parent_execution_number`) rely on `FOR SHARE` and post-lock re-reads and require `READ COMMITTED`.
+- On PostgreSQL, CockroachDB, and YugabyteDB, a laned enqueue inside your own transaction requires `READ COMMITTED` (refused with `EnqueueRejectedException`, `Reason = EnqueueRejectionReason.LaneIsolation`; direct SQL calls see `ACTA:ENQ_LANE_ISOLATION`).
+  On CockroachDB, a business connection kept at `SERIALIZABLE` can still enqueue non-laned root jobs through `IJobs.EnqueueAsync(tx, ...)` while Acta's own ledger connections run at `READ COMMITTED`; any serialization failure (`40001`) inside your transaction reaches your caller, because Acta never retries a caller-owned transaction (retry your whole business transaction with a stable `IdempotencyKey`, or stage through the external outbox).
+  Direct SQL child enqueues (`p_parent_job_id` / `p_parent_execution_number`) rely on `FOR SHARE` and post-lock re-reads and require `READ COMMITTED`.
 - A null, closed, or wrong-provider transaction is rejected before any command runs; pointing it at the database that holds the Acta schema is your job.
 
 ### The external outbox
 
-When the business database is not the Acta ledger, stage an Acta-shaped row in the business database inside your own transaction, and let an Acta relay carry it across. Staging needs no DI and no ledger connection: reference your database's provider package (`Acta.Postgres`, `Acta.SqlServer`, or `Acta.Sqlite`) and call the extension on the concrete provider transaction.
+When the business database is not the Acta ledger, stage an Acta-shaped row in the business database inside your own transaction, and let an Acta relay carry it across.
+Staging needs no DI and no ledger connection: reference your database's provider package (`Acta.Postgres`, `Acta.SqlServer`, or `Acta.Sqlite`) and call the extension on the concrete provider transaction.
 
-1. Create the outbox table in the business database: add `PostgresMigrations.CreateOutboxScript()` (or `SqlServerMigrations` / `SqliteMigrations`) to your own migrations (every statement is existence-guarded, so replaying it is safe), or call `ApplyOutboxAsync` from your deploy step, which creates the table when missing and repairs missing indexes or SQL Server lock-escalation settings ([Migration ownership](operator-guide.md#migration-ownership)). Keep its claim indexes and, on SQL Server, its lock escalation setting, since claims depend on them.
+1. Create the outbox table in the business database: add `PostgresMigrations.CreateOutboxScript()` (or `SqlServerMigrations` / `SqliteMigrations`) to your own migrations (every statement is existence-guarded, so replaying it is safe), or call `ApplyOutboxAsync` from your deploy step, which creates the table when missing and repairs missing indexes or SQL Server lock-escalation settings ([Migration ownership](operator-guide.md#migration-ownership)).
+   Keep its claim indexes and, on SQL Server, its lock escalation setting, since claims depend on them.
 2. Stage inside the business transaction:
 
 ```csharp
@@ -1199,14 +1469,18 @@ var jobRef = await tx.AddToActaOutboxAsync(new EnqueueJobRequest(
 await tx.CommitAsync(ct);
 ```
 
-With EF Core, register the context with `UseActaOutbox()` and stage with `db.Enqueue`, as [Staged on an EF Core context](#staged-on-an-ef-core-context) shows; the save writes the row. With another ORM, cast the transaction it unwraps to the provider's own, such as `NpgsqlTransaction`.
+With EF Core, register the context with `UseActaOutbox()` and stage with `db.Enqueue`, as [Staged on an EF Core context](#staged-on-an-ef-core-context) shows; the save writes the row.
+With another ORM, cast the transaction it unwraps to the provider's own, such as `NpgsqlTransaction`.
 
-- Staging returns the bare `JobRef` of the job the relay enqueues for the row, since the row is in no ledger yet ([Three identities](#three-identities)). The ref is minted when you stage, so you can store it beside your own rows in the same transaction; like them, it is provisional until you commit. A staged request must be a root job (`ParentJobId` null).
+- Staging returns the bare `JobRef` of the job the relay enqueues for the row, since the row is in no ledger yet ([Three identities](#three-identities)).
+  The ref is minted when you stage, so you can store it beside your own rows in the same transaction; like them, it is provisional until you commit.
+  A staged request must be a root job (`ParentJobId` null).
 - An `IdempotencyKey` is optional and works as on a direct enqueue: when a job, or an earlier row in the outbox, already holds the key, the row is deduplicated onto that job, and the ref staging returned names no job.
 - `DelaySeconds` counts from when the relay ingests the row.
 - Follow the job afterwards by its ref, `jobs.GetAsync(jobRef)`; null means not relayed yet, or, for a row with a key, deduplicated onto the job that holds the key.
 
-3. Run the relay on a worker of the target namespace. The source provider is independent of the ledger's:
+3. Run the relay on a worker of the target namespace.
+   The source provider is independent of the ledger's:
 
 ```csharp
 j.AddWorker<OrdersJobs>(worker =>
@@ -1214,40 +1488,64 @@ j.AddWorker<OrdersJobs>(worker =>
 ```
 
 - `source.Table` and `source.Schema` name a table other than `acta_outbox`, and `source.QuarantineThreshold` (default 5) sets how many rejections a row takes before quarantine.
-- The relay brings `sys.outbox`, crash recovery, and `sys.alerts` to the namespace even when `RunSystemJobs` is false. A namespace has at most one source.
+- The relay brings `sys.outbox`, crash recovery, and `sys.alerts` to the namespace even when `RunSystemJobs` is false.
+  A namespace has at most one source.
 - An unreachable source fails that relay tick, alerts, and retries; other jobs are unaffected.
 
-An ambient `TransactionScope` is rejected: Acta connections never enlist. Use one of the two paths above, or wrap the call in `TransactionScope(TransactionScopeOption.Suppress)` for a deliberate independent commit.
+An ambient `TransactionScope` is rejected: Acta connections never enlist.
+Use one of the two paths above, or wrap the call in `TransactionScope(TransactionScopeOption.Suppress)` for a deliberate independent commit.
 
 ### Relay behaviour
 
-- `sys.outbox` runs every five seconds, which is the pickup floor; change it through the `sys.outbox/default` schedule. A tick drains 1,000-row batches until the source runs dry or 30 seconds pass.
-- Due rows are claimed in staging order. A row staged with a `lane` waits while an older row of its lane is Pending or Claimed, so rows staged into a lane in sequence, in one transaction or in transactions that each commit before the next stages, reach the ledger in that order; a quarantined row leaves the lane. A row staged without a `lane` has no staging order even when its definition declares a lane: that lane applies only when the relay enqueues the row, so a row rejected and retried later lands behind rows staged after it. Set `lane` on every staged row whose order matters.
-- Producer transactions open at the same time have no order between them. The relay sees a row only once its transaction commits, so a row whose transaction commits first can be relayed ahead of an older row of its lane whose transaction is still open. To keep one lane's producers in order, serialize them in the business transaction, for example by locking the row the lane stands for before staging. SQLite runs one writer at a time, so its producers always stage in sequence.
-- An open producer transaction never stops the relay, so a SQL Server business database needs no `READ_COMMITTED_SNAPSHOT`. The exception is a producer statement that locks a page or the whole table, such as a `TABLOCK` or `PAGLOCK` bulk load: it holds the relay until it commits.
+- `sys.outbox` runs every five seconds, which is the pickup floor; change it through the `sys.outbox/default` schedule.
+  A tick drains 1,000-row batches until the source runs dry or 30 seconds pass.
+- Due rows are claimed in staging order.
+  A row staged with a `lane` waits while an older row of its lane is Pending or Claimed, so rows staged into a lane in sequence, in one transaction or in transactions that each commit before the next stages, reach the ledger in that order; a quarantined row leaves the lane.
+  A row staged without a `lane` has no staging order even when its definition declares a lane: that lane applies only when the relay enqueues the row, so a row rejected and retried later lands behind rows staged after it.
+  Set `lane` on every staged row whose order matters.
+- Producer transactions open at the same time have no order between them.
+  The relay sees a row only once its transaction commits, so a row whose transaction commits first can be relayed ahead of an older row of its lane whose transaction is still open.
+  To keep one lane's producers in order, serialize them in the business transaction, for example by locking the row the lane stands for before staging.
+  SQLite runs one writer at a time, so its producers always stage in sequence.
+- An open producer transaction never stops the relay, so a SQL Server business database needs no `READ_COMMITTED_SNAPSHOT`.
+  The exception is a producer statement that locks a page or the whole table, such as a `TABLOCK` or `PAGLOCK` bulk load: it holds the relay until it commits.
 - A delivered row (inserted or deduplicated) is deleted from the outbox.
-- An infrastructure failure fails the tick without spending a row's budget, and the tick retries after fifteen seconds, doubling to a minute. A routing rejection (unknown job, suspended tenant) retries its row after about one, two, four, and eight minutes and quarantines it on the fifth rejection; the delay doubles up to eight hours under a higher `QuarantineThreshold`. Malformed or oversized rows quarantine at once, and so does a row whose ref already names a different job.
-- A pass that quarantines a row succeeds: the row keeps its last error and the source's status counts it. While the source holds quarantined rows, `sys.outbox` keeps one critical alert open for the namespace, deduplication key `sys.outbox.quarantine`: later quarantines collapse onto it, the first pass that finds the quarantine empty resolves it, and a pass that finds rows with the alert resolved opens it again, so acknowledge it instead. While it is open it is delivered again every `AlertReminderInterval`.
-- A worker that dies mid-relay holds the whole source, pending rows included, until recovery reclaims `sys.outbox` itself, on the first pass after its lease lapses; its claimed rows come back with it. A redelivered row finds its job by the ref and is settled without a second job only while that job exists, so give definitions the outbox targets a `JobRetention` well past that.
+- An infrastructure failure fails the tick without spending a row's budget, and the tick retries after fifteen seconds, doubling to a minute.
+  A routing rejection (unknown job, suspended tenant) retries its row after about one, two, four, and eight minutes and quarantines it on the fifth rejection; the delay doubles up to eight hours under a higher `QuarantineThreshold`.
+  Malformed or oversized rows quarantine at once, and so does a row whose ref already names a different job.
+- A pass that quarantines a row succeeds: the row keeps its last error and the source's status counts it.
+  While the source holds quarantined rows, `sys.outbox` keeps one critical alert open for the namespace, deduplication key `sys.outbox.quarantine`: later quarantines collapse onto it, the first pass that finds the quarantine empty resolves it, and a pass that finds rows with the alert resolved opens it again, so acknowledge it instead.
+  While it is open it is delivered again every `AlertReminderInterval`.
+- A worker that dies mid-relay holds the whole source, pending rows included, until recovery reclaims `sys.outbox` itself, on the first pass after its lease lapses; its claimed rows come back with it.
+  A redelivered row finds its job by the ref and is settled without a second job only while that job exists, so give definitions the outbox targets a `JobRetention` well past that.
 - A lane's rows are claimed head first, one per lane per claim, so a laned backlog drains one row per lane per round trip.
-- Quarantined rows stay in the table until an operator requeues or discards them through `IJobs.Outbox`, `POST /outbox/{jobNamespace}/requeue` or `/discard`, or the dashboard's outbox panel. The dashboard lists them on a host that registered the namespace's relay.
+- Quarantined rows stay in the table until an operator requeues or discards them through `IJobs.Outbox`, `POST /outbox/{jobNamespace}/requeue` or `/discard`, or the dashboard's outbox panel.
+  The dashboard lists them on a host that registered the namespace's relay.
 
 ## Schedules and calendars
 
-Recurring work has its own page: [Scheduling and calendars](./scheduling.md) covers the schedule cursor, delivery and capacity, trigger now, catch-up and misfire, finite schedules, calendars, backfill, the schedule controls, and the deploy order. A one-off job later is [`ScheduleAsync`](#enqueue-schedule-and-follow-a-job); a scheduled job's test is [below](#testing-a-scheduled-job).
+Recurring work has its own page: [Scheduling and calendars](./scheduling.md) covers the schedule cursor, delivery and capacity, trigger now, catch-up and misfire, finite schedules, calendars, backfill, the schedule controls, and the deploy order.
+A one-off job later is [`ScheduleAsync`](#enqueue-schedule-and-follow-a-job); a scheduled job's test is [below](#testing-a-scheduled-job).
 
 ## Contract evolution
 
-A job enqueued before a deploy can run after it, so a new handler must process the payloads already stored. The `[Job]` name, `TIn`, `TResult`, and the payload formats are durable contract fields.
+A job enqueued before a deploy can run after it, so a new handler must process the payloads already stored.
+The `[Job]` name, `TIn`, `TResult`, and the payload formats are durable contract fields.
 
 - **Keep the job name** for changes old payloads survive: an optional, nullable, or defaulted field, a result field old readers tolerate, or new behavior that keeps the meaning of existing fields.
-- **Use a new versioned name** (`send-invoice-v2`) when old payloads would be misread or rejected: a renamed, removed, or retyped field, a changed meaning, another input type or payload format, or required data old rows cannot supply. Put the new version right under the old one: from then on there are two handlers to maintain, until the old one's rows have finished. Keep the old handler registered until none of its rows can still run, wait, or be restarted. Dropping a handler cancels nothing: its rows stay Ready until a build carries it again or an operator retires the definition.
+- **Use a new versioned name** (`send-invoice-v2`) when old payloads would be misread or rejected: a renamed, removed, or retyped field, a changed meaning, another input type or payload format, or required data old rows cannot supply.
+  Put the new version right under the old one: from then on there are two handlers to maintain, until the old one's rows have finished.
+  Keep the old handler registered until none of its rows can still run, wait, or be restarted.
+  Dropping a handler cancels nothing: its rows stay Ready until a build carries it again or an operator retires the definition.
 
-A deploy compares the stored input and result type names and payload formats with the build's, by name: it is not a JSON schema check. It compares the durable names the handler records too ([What a deploy checks](#what-a-deploy-checks)). `ContractDriftMode` decides what a change does: `Warn`, the default, deploys it and logs a warning; `Fail` refuses the deploy, writing nothing, until it runs with `--force`.
+A deploy compares the stored input and result type names and payload formats with the build's, by name: it is not a JSON schema check.
+It compares the durable names the handler records too ([What a deploy checks](#what-a-deploy-checks)).
+`ContractDriftMode` decides what a change does: `Warn`, the default, deploys it and logs a warning; `Fail` refuses the deploy, writing nothing, until it runs with `--force`.
 
 ### Renaming a step, variable, signal or timer
 
-Names passed to durable handler APIs are keys into persisted state. Once a name can exist in a deployed database, keep it and its meaning stable for every retained job that may run, retry, resume, or restart.
+Names passed to durable handler APIs are keys into persisted state.
+Once a name can exist in a deployed database, keep it and its meaning stable for every retained job that may run, retry, resume, or restart.
 
 | Handler API | On re-entry |
 | --- | --- |
@@ -1258,17 +1556,21 @@ Names passed to durable handler APIs are keys into persisted state. Once a name 
 | `EnqueueChildAsync("capture-payment", ...)` | The existing child is resolved, not created again. |
 | `EnqueueChildAsync("notify", ...)` / `MapAsync("invoice", ...)` | The same children are found again. |
 
-Renaming migrates nothing: a renamed step runs again, a renamed signal or timer is a different one, a renamed variable reads as absent, and a renamed child is new work. A step's stored result type must stay readable, or replay throws `StepResultContractMismatchException`; a step that recorded no result, because its body returned `null`, replays as `null` and so cannot be read as a non-nullable value type.
+Renaming migrates nothing: a renamed step runs again, a renamed signal or timer is a different one, a renamed variable reads as absent, and a renamed child is new work.
+A step's stored result type must stay readable, or replay throws `StepResultContractMismatchException`; a step that recorded no result, because its body returned `null`, replays as `null` and so cannot be read as a non-nullable value type.
 
 - Keep the name and make the new code compatible with old stored values.
 - Introduce a new name only for new work, gated (for example on a `ContractVersion` field) so old jobs do not perform it.
 - Bridge a renamed variable by reading the new name, then the old, and writing the new; never do this for steps.
 - Drain the jobs waiting on a signal or timer before renaming it.
-- A name or a key built from a ref: a database with no ledger name prints `ctx.JobRef` bare, so `$"lock-{ctx.JobRef}"` is right as it stands. On a named ledger `ctx.JobRef` prints the address (`job_...@eu`), and its `@` is refused in a name, so there build a name, a lock key, an idempotency key or an `IdempotencyKeyFor` discriminator from `ctx.JobRef.Bare` or `ctx.JobRef.Value`. A key built from the printed ref changes when the database is named ([Ledger identity](./operator-guide.md#ledger-identity)).
+- A name or a key built from a ref: a database with no ledger name prints `ctx.JobRef` bare, so `$"lock-{ctx.JobRef}"` is right as it stands.
+  On a named ledger `ctx.JobRef` prints the address (`job_...@eu`), and its `@` is refused in a name, so there build a name, a lock key, an idempotency key or an `IdempotencyKeyFor` discriminator from `ctx.JobRef.Bare` or `ctx.JobRef.Value`.
+  A key built from the printed ref changes when the database is named ([Ledger identity](./operator-guide.md#ledger-identity)).
 
 ### What a deploy checks
 
-A step's name is a contract, and so is every other durable name. Acta is contract-aware: the build's source generator reads the names each handler records, and the deploy compares them with the names the stored definition holds, so a rename is said before an old step runs its effect again.
+A step's name is a contract, and so is every other durable name.
+Acta is contract-aware: the build's source generator reads the names each handler records, and the deploy compares them with the names the stored definition holds, so a rename is said before an old step runs its effect again.
 
 ```csharp
 // The release before:
@@ -1277,24 +1579,29 @@ await ctx.RunStepAsync("charge-card", step => payments.ChargeAsync(invoice, step
 await ctx.RunStepAsync("charge", step => payments.ChargeAsync(invoice, step.IdempotencyKey, ct));
 ```
 
-- The generator reads each step, signal, timer, variable, and child name passed as a constant or an interpolated string (a hole is written `{}`), in the handler, in the methods of the same project it hands its `JobContext` to, and in those of an object constructed with the context, and each step's guard (`atMostOnce: true`, a check). A definition stores them as its `manifest`.
-- The deploy reports a name the build adds, a name it removes, and a step whose guard changed. A removal is drift: under `ContractDriftMode.Warn` the deploy goes on and logs a warning, and under `Fail` it is refused until it runs with `--force`. An added name or a changed guard is reported and never refused.
-- A name built wholly at run time, such as a step named by a variable, cannot be read, and its kind is unknown. When the context reaches code the generator does not follow (a method with no body in the project, a virtual or interface call, one more than eight calls deep) or is stored where it cannot follow it, every kind is unknown. For each unknown kind the deploy says it could not establish compatibility for that job: unknown is never compatible and never a proof, so it refuses nothing there.
-- Names recorded by code that obtains the context without being handed it, through `IJobContextAccessor` or a [pipeline behavior](#pipeline-behaviors), are invisible to the build: the deploy neither reads nor flags them. Pass the context to such code, or keep its names stable by hand.
+- The generator reads each step, signal, timer, variable, and child name passed as a constant or an interpolated string (a hole is written `{}`), in the handler, in the methods of the same project it hands its `JobContext` to, and in those of an object constructed with the context, and each step's guard (`atMostOnce: true`, a check).
+  A definition stores them as its `manifest`.
+- The deploy reports a name the build adds, a name it removes, and a step whose guard changed.
+  A removal is drift: under `ContractDriftMode.Warn` the deploy goes on and logs a warning, and under `Fail` it is refused until it runs with `--force`.
+  An added name or a changed guard is reported and never refused.
+- A name built wholly at run time, such as a step named by a variable, cannot be read, and its kind is unknown.
+  When the context reaches code the generator does not follow (a method with no body in the project, a virtual or interface call, one more than eight calls deep) or is stored where it cannot follow it, every kind is unknown.
+  For each unknown kind the deploy says it could not establish compatibility for that job: unknown is never compatible and never a proof, so it refuses nothing there.
+- Names recorded by code that obtains the context without being handed it, through `IJobContextAccessor` or a [pipeline behavior](#pipeline-behaviors), are invisible to the build: the deploy neither reads nor flags them.
+  Pass the context to such code, or keep its names stable by hand.
 - Acta's own `sys.` jobs are not compared, and a definition the build no longer declares keeps what it stored.
 
 Run `jobs deploy --dry-run` before a release to see the report without writing anything ([Contract drift](./operator-guide.md#contract-drift)).
 
 ## Testing custom jobs
 
-Test `[Job]` handlers end-to-end with `Acta.Testing`: a real database, the real runtime, and a
-deterministic single-step drive. No polling loops, no sleeps, no background worker racing assertions: a tick is one claim plus one handler run, so these integration tests finish in tens of milliseconds.
+Test `[Job]` handlers end-to-end with `Acta.Testing`: a real database, the real runtime, and a deterministic single-step drive.
+No polling loops, no sleeps, no background worker racing assertions: a tick is one claim plus one handler run, so these integration tests finish in tens of milliseconds.
 
-Runnable version: [`learn/800-testing/801-testing-jobs`](../learn/800-testing/801-testing-jobs/)
-(`dotnet test learn/800-testing/801-testing-jobs`).
+Runnable version: [`learn/800-testing/801-testing-jobs`](../learn/800-testing/801-testing-jobs/) (`dotnet test learn/800-testing/801-testing-jobs`).
 
-The package is test-framework-agnostic (xUnit, NUnit, MSTest, TUnit). Its types live in
-`Acta.Testing`:
+The package is test-framework-agnostic (xUnit, NUnit, MSTest, TUnit).
+Its types live in `Acta.Testing`:
 
 | Type | Role |
 |------|------|
@@ -1304,12 +1611,10 @@ The package is test-framework-agnostic (xUnit, NUnit, MSTest, TUnit). Its types 
 
 ### The model
 
-`ActaTestHost.StartAsync` builds the same DI container production uses, applies migrations to a
-unique throwaway schema (default `acta_test_{12-hex}`), deploys your manifest's catalog (namespace,
-definitions, schedules), and starts its worker row. It does not start the background claim loop; nothing executes
-until you drive it. Its container is not a generic host's: it adds a null logger and an `IHostApplicationLifetime`
-whose tokens never fire when you register none, but no other host service, so register any your handlers take in
-`ConfigureServices`. A tick that answers `Failed` says why in `ExplainAsync(job)`.
+`ActaTestHost.StartAsync` builds the same DI container production uses, applies migrations to a unique throwaway schema (default `acta_test_{12-hex}`), deploys your manifest's catalog (namespace, definitions, schedules), and starts its worker row.
+It does not start the background claim loop; nothing executes until you drive it.
+Its container is not a generic host's: it adds a null logger and an `IHostApplicationLifetime` whose tokens never fire when you register none, but no other host service, so register any your handlers take in `ConfigureServices`.
+A tick that answers `Failed` says why in `ExplainAsync(job)`.
 
 Drive execution one tick at a time:
 
@@ -1318,8 +1623,8 @@ var outcome = await host.RunOnceAsync(enqueued, ct);   // claim + execute exactl
 var outcome = await host.RunOnceAsync("users", ct);          // claim + execute at most one Ready job in the namespace
 ```
 
-Enqueue, drive, assert, in that order, deterministically. Assertions go through the same public surface production uses:
-the `JobHandle` the enqueue answered (`GetStatusAsync`, `GetResultAsync<T>`, `WaitAsync`) or `host.Jobs` (`GetAsync`, `RaiseSignalAsync`).
+Enqueue, drive, assert, in that order, deterministically.
+Assertions go through the same public surface production uses: the `JobHandle` the enqueue answered (`GetStatusAsync`, `GetResultAsync<T>`, `WaitAsync`) or `host.Jobs` (`GetAsync`, `RaiseSignalAsync`).
 
 ### Dependency
 
@@ -1332,10 +1637,9 @@ The test project references the testing package plus the same provider the appli
 </ItemGroup>
 ```
 
-A complete runnable version of this setup is how-to
-[`801-testing-jobs`](../learn/800-testing/801-testing-jobs/).
-The database is whatever the test environment provides (local container, CI service, or shared dev
-server). Each host targets its own schema, so one database serves many parallel tests.
+A complete runnable version of this setup is how-to [`801-testing-jobs`](../learn/800-testing/801-testing-jobs/).
+The database is whatever the test environment provides (local container, CI service, or shared dev server).
+Each host targets its own schema, so one database serves many parallel tests.
 
 ### First test
 
@@ -1408,19 +1712,14 @@ public sealed class SendWelcomeEmailTests : IAsyncLifetime
 }
 ```
 
-- The callback receives the schema name. Pass it to the provider's `opts.Schema` and set
-  `MigrateOnStartup = true`; the host owns a fresh schema per test class. On SQLite the schema is the prefix of
-  every Acta name in the file, and `host.Schema` reports the schema the runtime actually uses.
-- `AddWorker<TManifest>()` makes it a worker host. Without it the host is enqueue-only (for testing
-  enqueue-side code such as HTTP handlers); `RunOnceAsync` then throws.
-- `enqueued` is a `JobHandle`, so its reads address the job directly, and it converts implicitly to `JobLookup` for every
-  `host.Jobs` verb; a `JobRef`, which converts the same way, and `JobLookup.ByIdempotencyKey(...)` address a job something else enqueued,
-  and `JobLookup.ById(...)` is the debug path.
-- `RunOnceAsync(enqueued)`, `ExpireExecutionLeaseAsync`, and every `Force...DueAsync` helper but the
-  schedule's take the job as a `JobLookup`, as `host.Jobs` does, so the handle, a `JobRef`, or
-  `JobLookup.ById(...)` passes. The drive routes to the worker that owns the job's namespace, and retries a
-  transiently missed claim for up to five seconds (the claim uses skip-locked reads), stopping as soon as
-  the row can no longer be claimed.
+- The callback receives the schema name.
+  Pass it to the provider's `opts.Schema` and set `MigrateOnStartup = true`; the host owns a fresh schema per test class.
+  On SQLite the schema is the prefix of every Acta name in the file, and `host.Schema` reports the schema the runtime actually uses.
+- `AddWorker<TManifest>()` makes it a worker host.
+  Without it the host is enqueue-only (for testing enqueue-side code such as HTTP handlers); `RunOnceAsync` then throws.
+- `enqueued` is a `JobHandle`, so its reads address the job directly, and it converts implicitly to `JobLookup` for every `host.Jobs` verb; a `JobRef`, which converts the same way, and `JobLookup.ByIdempotencyKey(...)` address a job something else enqueued, and `JobLookup.ById(...)` is the debug path.
+- `RunOnceAsync(enqueued)`, `ExpireExecutionLeaseAsync`, and every `Force...DueAsync` helper but the schedule's take the job as a `JobLookup`, as `host.Jobs` does, so the handle, a `JobRef`, or `JobLookup.ById(...)` passes.
+  The drive routes to the worker that owns the job's namespace, and retries a transiently missed claim for up to five seconds (the claim uses skip-locked reads), stopping as soon as the row can no longer be claimed.
 
 ### On SQLite
 
@@ -1453,10 +1752,8 @@ public async ValueTask DisposeAsync()
 }
 ```
 
-With xunit.v3 on the .NET 10 SDK the test project is an executable on Microsoft.Testing.Platform: `dotnet run` in
-it runs the tests, and `dotnet test` needs the opt-in in `global.json`: `{ "test": { "runner":
-"Microsoft.Testing.Platform" } }`. Its analyzer (xUnit1051) asks every call that takes a token for
-`TestContext.Current.CancellationToken`; the samples here leave the token out to stay short.
+With xunit.v3 on the .NET 10 SDK the test project is an executable on Microsoft.Testing.Platform: `dotnet run` in it runs the tests, and `dotnet test` needs the opt-in in `global.json`: `{ "test": { "runner": "Microsoft.Testing.Platform" } }`.
+Its analyzer (xUnit1051) asks every call that takes a token for `TestContext.Current.CancellationToken`; the samples here leave the token out to stay short.
 
 ### Reading the outcome
 
@@ -1474,15 +1771,12 @@ it runs the tests, and `dotnet test` needs the opt-in in `global.json`: `{ "test
 | `Bounced` | A concurrency/rate gate bounced the claim, or the worker handed back an unrun claim | `Ready` (forward-dated `NextRunAtUtc`, budget untouched) |
 | `NothingClaimed` | No claimable row this tick (not enqueued, not yet due, or already claimed) | unchanged |
 
-A first failure of a job with default policy (`MaxAttempts = 15`) returns `Retrying`, not `Failed` or `Suspended`:
-the row is back at `Ready` with backoff applied, and an accidental exception never masquerades as a normal sleep or wait.
+A first failure of a job with default policy (`MaxAttempts = 15`) returns `Retrying`, not `Failed` or `Suspended`: the row is back at `Ready` with backoff applied, and an accidental exception never masquerades as a normal sleep or wait.
 
 ### Testing the retry path
 
-After a failed attempt, `NextRunAtUtc` is pushed forward by the backoff policy (default initial
-delay `1m`), so an immediate second `RunOnceAsync` spends its five-second retry budget and returns
-`NothingClaimed` (the row is not due). `host.ForceDueAsync(enqueued)` (or `ForceJobDueAsync`) makes the row due without
-touching the policy; to walk the retry path with no forcing at all, give the test job a zero backoff:
+After a failed attempt, `NextRunAtUtc` is pushed forward by the backoff policy (default initial delay `1m`), so an immediate second `RunOnceAsync` spends its five-second retry budget and returns `NothingClaimed` (the row is not due).
+`host.ForceDueAsync(enqueued)` (or `ForceJobDueAsync`) makes the row due without touching the policy; to walk the retry path with no forcing at all, give the test job a zero backoff:
 
 ```csharp
 public static class FlakyJobs
@@ -1512,18 +1806,13 @@ public async Task Retries_once_then_completes()
 }
 ```
 
-With `MaxAttempts = 2`, making both attempts throw turns the second tick into
-`ActaRunStatus.Failed` and the row terminal.
+With `MaxAttempts = 2`, making both attempts throw turns the second tick into `ActaRunStatus.Failed` and the row terminal.
 
 ### Testing a scheduled job
 
-The test host runs no background admitter loop, so a `[Schedule]` fires through two helpers:
-`ForceScheduleDueAsync(lookup)` moves the schedule's next occurrence and evaluation instant to moments
-ago, inside the misfire grace, and `AdmitOnceAsync(namespace)` runs one admission pass and reports how
-many firings it admitted.
+The test host runs no background admitter loop, so a `[Schedule]` fires through two helpers: `ForceScheduleDueAsync(lookup)` moves the schedule's next occurrence and evaluation instant to moments ago, inside the misfire grace, and `AdmitOnceAsync(namespace)` runs one admission pass and reports how many firings it admitted.
 
-Under the default `ScheduledDelivery.PerOccurrence`, admission creates a fresh `JobKind.Occurrence`
-root job (the schedule itself has no `JobRef`), which `RunOnceAsync` then runs to completion:
+Under the default `ScheduledDelivery.PerOccurrence`, admission creates a fresh `JobKind.Occurrence` root job (the schedule itself has no `JobRef`), which `RunOnceAsync` then runs to completion:
 
 ```csharp
 var lookup = new ScheduleLookup("shipping", "import-files", "hourly");
@@ -1536,9 +1825,7 @@ var occurrence = Assert.Single(
 Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(occurrence.JobRef));
 ```
 
-On a definition that declares `ScheduledDelivery = ScheduledDelivery.Permanent`, the schedule owns one
-permanent job (`schedule.JobRef!.Value`) that sits `Idle` between firings, moves to `Ready` on
-admission, and returns to `Idle` when `RunOnceAsync` succeeds:
+On a definition that declares `ScheduledDelivery = ScheduledDelivery.Permanent`, the schedule owns one permanent job (`schedule.JobRef!.Value`) that sits `Idle` between firings, moves to `Ready` on admission, and returns to `Idle` when `RunOnceAsync` succeeds:
 
 ```csharp
 var lookup = new ScheduleLookup("shipping", "sync-orders", "every-5s");
@@ -1548,15 +1835,12 @@ Assert.Equal(1, (await host.AdmitOnceAsync("shipping")).Admitted);
 Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job));
 ```
 
-A forced occurrence is admitted under the schedule's own misfire policy, and a paused schedule stays
-paused. A schedule bound to a calendar cannot be forced, since the admitter admits only the instants
-the calendar produces: advance the host's clock to one, or trigger the schedule immediately with
-`TriggerAsync`.
+A forced occurrence is admitted under the schedule's own misfire policy, and a paused schedule stays paused.
+A schedule bound to a calendar cannot be forced, since the admitter admits only the instants the calendar produces: advance the host's clock to one, or trigger the schedule immediately with `TriggerAsync`.
 
 ### Testing orchestration: signals
 
-A handler that waits on a durable signal parks the job; the test releases it and drives the next
-tick:
+A handler that waits on a durable signal parks the job; the test releases it and drives the next tick:
 
 ```csharp
 public sealed record ApproveExpense(long ExpenseId);
@@ -1594,9 +1878,7 @@ public async Task Waits_for_the_approval_signal_then_completes()
 }
 ```
 
-The same two-tick pattern covers every re-arming primitive: `ctx.SleepAsync` / `RescheduleAsync`
-(tick again once due), child jobs (`EnqueueChildAsync`, then drive the child by its ref), and steps
-(`RunStepAsync` checkpoints replay across retry ticks).
+The same two-tick pattern covers every re-arming primitive: `ctx.SleepAsync` / `RescheduleAsync` (tick again once due), child jobs (`EnqueueChildAsync`, then drive the child by its ref), and steps (`RunStepAsync` checkpoints replay across retry ticks).
 
 ### Asserting results
 
@@ -1611,33 +1893,46 @@ Assert.Equal(5, result.Sum);
 ```
 
 The audit timeline and tags are on `host.Jobs` too (`host.Jobs.Ledger.ListEventsAsync`, `host.Jobs.Tags`).
-For what `IJobs` does not project, such as lease rows, query the schema directly: `host.Schema` names it,
-and [`data-model.md`](./reference/data-model.md) documents every table.
+For what `IJobs` does not project, such as lease rows, query the schema directly: `host.Schema` names it, and [`data-model.md`](./reference/data-model.md) documents every table.
 
 ### Tests that run in parallel
 
-A test runner may run test classes at once, and the tests of one class share whatever its host holds. A test stays independent when everything it drives and reads is something it created.
+A test runner may run test classes at once, and the tests of one class share whatever its host holds.
+A test stays independent when everything it drives and reads is something it created.
 
-- **A host is the unit of isolation.** Each `ActaTestHost.StartAsync` gets a schema of its own, so classes that start their own host never see each other's rows. On SQLite, give each host its own database file, since the hosts of one file take turns at its one write lock.
-- **Tests that share a host share its tables.** That is the facts of a class behind one fixture, and every class on a pinned `ActaTestHostOptions.Schema`. Give each test its own idempotency, correlation, concurrency and lock keys, built from a value made in the test such as a new `Guid`. A project declares its namespace once, so hosts on one schema share it unless each overrides it with a name made in the test, such as `$"users-{Guid.NewGuid():N}"`: `j.OverrideNamespace<UsersJobs>(name)` beside `j.AddWorker<UsersJobs>()` gives the host a namespace of its own, and `RunOnceAsync(name)` then runs only that host's jobs. Runnable version: [`learn/800-testing/805-tests-in-one-schema`](../learn/800-testing/805-tests-in-one-schema/).
-- **Drive the job you enqueued.** `RunOnceAsync(enqueued)` runs that job. `RunOnceAsync("users")` runs whichever job of the namespace is due, which on a shared host may be another test's.
-- **Take identity from the answer.** The `JobHandle` the enqueue returned addresses the job for every read and every verb. A job something else enqueued is found by `JobLookup.ByIdempotencyKey(...)` with the test's own key. A numeric id written into a test is some other row.
-- **Assert on your own rows.** Read the job through its handle. A list or a count over a namespace also holds whatever else the host has run.
-- **Keep handler state out of static fields.** Two tests run the same handler in one process, so a static counter or gate belongs to both. Register a fake in `ConfigureServices`, one per host, or let the job decide from what it carries: its input, or `ctx.ExecutionNumber`.
-- **Make things due, never wait for them.** `ForceDueAsync` (and the granular `Force...DueAsync` helpers) brings a retry, a timer, a wait timeout or a schedule to now. A sleep sized to the backoff passes on a fast machine and fails on a busy one.
+- **A host is the unit of isolation.**
+  Each `ActaTestHost.StartAsync` gets a schema of its own, so classes that start their own host never see each other's rows.
+  On SQLite, give each host its own database file, since the hosts of one file take turns at its one write lock.
+- **Tests that share a host share its tables.**
+  That is the facts of a class behind one fixture, and every class on a pinned `ActaTestHostOptions.Schema`.
+  Give each test its own idempotency, correlation, concurrency and lock keys, built from a value made in the test such as a new `Guid`.
+  A project declares its namespace once, so hosts on one schema share it unless each overrides it with a name made in the test, such as `$"users-{Guid.NewGuid():N}"`: `j.OverrideNamespace<UsersJobs>(name)` beside `j.AddWorker<UsersJobs>()` gives the host a namespace of its own, and `RunOnceAsync(name)` then runs only that host's jobs.
+  Runnable version: [`learn/800-testing/805-tests-in-one-schema`](../learn/800-testing/805-tests-in-one-schema/).
+- **Drive the job you enqueued.**
+  `RunOnceAsync(enqueued)` runs that job.
+  `RunOnceAsync("users")` runs whichever job of the namespace is due, which on a shared host may be another test's.
+- **Take identity from the answer.**
+  The `JobHandle` the enqueue returned addresses the job for every read and every verb.
+  A job something else enqueued is found by `JobLookup.ByIdempotencyKey(...)` with the test's own key.
+  A numeric id written into a test is some other row.
+- **Assert on your own rows.**
+  Read the job through its handle.
+  A list or a count over a namespace also holds whatever else the host has run.
+- **Keep handler state out of static fields.**
+  Two tests run the same handler in one process, so a static counter or gate belongs to both.
+  Register a fake in `ConfigureServices`, one per host, or let the job decide from what it carries: its input, or `ctx.ExecutionNumber`.
+- **Make things due, never wait for them.**
+  `ForceDueAsync` (and the granular `Force...DueAsync` helpers) brings a retry, a timer, a wait timeout or a schedule to now.
+  A sleep sized to the backoff passes on a fast machine and fails on a busy one.
 
 ### Host lifecycle and cost
 
-- `IAsyncLifetime` on a test class runs per fact. xUnit creates a fresh test-class instance for
-  every test, so the first-test shape above pays one host (and the full baseline migration: tables,
-  routines, and views) per fact: maximal isolation, slowest. To pay it once per class, move the host into an
-  `IClassFixture<>` and inherit a small test base;
-  [`learn/800-testing/801-testing-jobs`](../learn/800-testing/801-testing-jobs/) shows that shape (`ActaHostFixture` +
-  `ActaTestBase`). Shared fakes then need per-test-scoped state since the class's facts share one
-  instance.
-- Disposal does not drop the schema. Throwaway schemas accumulate in the test database; recycle the
-  database periodically, or pin `ActaTestHostOptions.Schema` to a fixed name and reset it yourself.
-- Fakes and clocks go in `ConfigureServices`. It runs after `AddActa`, so it can replace
-  anything the runtime registered as well as register your handler classes' dependencies.
-- At-least-once still applies. The test host runs the production pipeline; a handler that is not
-  idempotent fails in tests the same way it would in production.
+- `IAsyncLifetime` on a test class runs per fact. xUnit creates a fresh test-class instance for every test, so the first-test shape above pays one host (and the full baseline migration: tables, routines, and views) per fact: maximal isolation, slowest.
+  To pay it once per class, move the host into an `IClassFixture<>` and inherit a small test base; [`learn/800-testing/801-testing-jobs`](../learn/800-testing/801-testing-jobs/) shows that shape (`ActaHostFixture` + `ActaTestBase`).
+  Shared fakes then need per-test-scoped state since the class's facts share one instance.
+- Disposal does not drop the schema.
+  Throwaway schemas accumulate in the test database; recycle the database periodically, or pin `ActaTestHostOptions.Schema` to a fixed name and reset it yourself.
+- Fakes and clocks go in `ConfigureServices`.
+  It runs after `AddActa`, so it can replace anything the runtime registered as well as register your handler classes' dependencies.
+- At-least-once still applies.
+  The test host runs the production pipeline; a handler that is not idempotent fails in tests the same way it would in production.
