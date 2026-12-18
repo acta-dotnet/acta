@@ -69,8 +69,9 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
 
--- A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart
--- is Rejected.
+/* SQLite runs one writer at a time, so the check takes no lock on the schedule state row first. */
+/* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart
+   is Rejected. */
 UPDATE temp._restart_job
 SET rejected = 1
 WHERE

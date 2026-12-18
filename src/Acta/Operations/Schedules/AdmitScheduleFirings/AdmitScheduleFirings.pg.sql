@@ -60,7 +60,8 @@ WITH slots AS (
     WHERE g.job_id IS NOT NULL
 ),
 states AS (
-    -- Every writer of a declaration holds the schedule lock exclusive, so its version reads settled.
+    -- A declaration is written under the schedule lock held exclusive or under its state row, held here, so its version
+    -- reads settled.
     SELECT st.schedule_id, st.version, s.version AS schedule_version
     FROM {{schema}}.schedules_state st
     INNER JOIN {{schema}}.schedules s ON s.schedule_id = st.schedule_id

@@ -49,7 +49,7 @@ BEGIN TRY
                 )
             )
             AND (SELECT COUNT(*) FROM {{schema}}.tags t WHERE t.entity_code = @p_entity_code AND t.entity_id = @entity_id) >= 32
-            THROW 50000, 'A target may carry at most 32 tags.', 1;
+            THROW 50000, 'ACTA:TAG_CAP:A target may carry at most 32 tags.', 1;
 
         UPDATE t
         SET tag_value = i.tag_value, tag_value_search = i.tag_value_search

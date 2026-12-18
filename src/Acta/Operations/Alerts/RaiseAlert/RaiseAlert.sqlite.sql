@@ -1,3 +1,7 @@
+-- An unknown namespace or job, or a superseded execution fence, is refused before anything is written.
+SELECT ACTA_ERROR('raise_alert: unknown namespace')
+WHERE NOT EXISTS (SELECT 1 FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name);
+
 SELECT ACTA_ERROR('ACTA:EXECUTION_FENCED:raise_alert: the job is no longer executing this attempt.')
 WHERE
     @p_execution_number IS NOT NULL

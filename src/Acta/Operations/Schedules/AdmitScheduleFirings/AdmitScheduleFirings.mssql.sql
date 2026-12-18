@@ -111,7 +111,8 @@ BEGIN TRY
             SET @lock_schedule_id = (SELECT MIN(k.schedule_id) FROM @state_keys k WHERE k.schedule_id > @lock_schedule_id);
         END;
 
-    -- Every writer of a declaration holds the schedule lock exclusive, so its version reads settled.
+    -- A declaration is written under the schedule lock held exclusive or under its state row, held here, so its version
+    -- reads settled.
     UPDATE t
     SET schedule_version = s.version
     FROM @states t

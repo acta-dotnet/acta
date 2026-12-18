@@ -292,6 +292,7 @@
   - ResolveAlertAsync resolves the open incident by its key, with the job's ref as actor, and then finds none open
   - ResolveAlertAsync with a reason puts it on the alert.resolved event, after the alert's ref
   - Raising with a non-null unknown jobId throws ArgumentException, not a provider constraint error
+  - Raising into a namespace that does not exist is refused and writes no alert
   - Raising with a null jobId still inserts a job-less alert
   - A repeat at a higher severity is sent again; one at the same or a lower severity is not
 
@@ -960,6 +961,11 @@
 - **Contract:** Pause applies to a Suspended job, and pausing a Paused job is AlreadyInState with no second event and its version unchanged.
 - **Guarantees:**
   - Pause from Suspended is Applied and re-pause from Paused is AlreadyInState and writes nothing
+
+### Restart waits out a retire or a deploy before it re-charges a root
+- **Contract:** A restart of a finished charged root that waited on a retire of its definition, or on a deploy that drops its schedule, is Rejected and charges nothing.
+- **Guarantees:**
+  - A restart of a finished charged root behind a retire or a deploy that drops its schedule is Rejected
 
 ### Restart revives Failed or Cancelled jobs and rejects an executing one
 - **Contract:** Restart revives a Failed or Cancelled job with failure_count reset, retention and the stored result cleared, and is Rejected from Executing.

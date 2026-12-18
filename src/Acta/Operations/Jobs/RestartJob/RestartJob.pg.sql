@@ -28,6 +28,23 @@ FROM set_config('acta.restart_job_target', ARRAY(
     ) restart_job_lock
 )::TEXT, true);
 
+/* A finished charged root's schedule state row is locked in a statement of its own, so the decision reads the
+   schedule and its definition as the row's holder left them (docs/sql-internals.md, "A read after a lock"). */
+SELECT
+FROM (
+    SELECT st.schedule_id
+    FROM {{schema}}.schedules_state st
+    WHERE st.schedule_id = (
+        SELECT j.schedule_id
+        FROM {{schema}}.jobs j
+        INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
+        WHERE
+            j.job_id = ANY (current_setting('acta.restart_job_target')::BIGINT[])
+            AND r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+    )
+    FOR UPDATE OF st
+) restart_job_lock;
+
 -- Decided after the locks, so a firing that the job row's holder settled while this restart waited reads settled.
 WITH RECURSIVE
 ancestors AS (
@@ -128,23 +145,6 @@ found AS (
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id
     JOIN {{schema}}.definitions d ON d.definition_id = j.definition_id
     WHERE r.job_id = ANY (current_setting('acta.restart_job_target')::BIGINT[])
-),
-/* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart
-   is Rejected. */
-/* Checked under the state row's lock. */
-restart_job_lock AS (
-    SELECT st.schedule_id
-    FROM {{schema}}.schedules_state st
-    INNER JOIN found s ON s.schedule_id = st.schedule_id
-    INNER JOIN {{schema}}.schedules js ON js.schedule_id = st.schedule_id
-    INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
-    WHERE
-        s.recharge
-        AND s.action = 1 /* ControlAction.Applied */
-        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
-        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
-        AND st.outstanding_count < js.max_outstanding
-    FOR UPDATE OF st
 )
 SELECT
 FROM set_config('acta.restart_job_decision', COALESCE((
@@ -154,8 +154,19 @@ FROM set_config('acta.restart_job_decision', COALESCE((
             s.from_status, s.from_version, s.parent_job_id, s.latch_name, s.namespace_id, s.lineage_root_job_id,
             s.definition_id, s.tenant_id, s.execution_number, s.schedule_id, s.recharge, s.to_status,
             CASE
-                WHEN s.recharge AND s.action = 1 /* ControlAction.Applied */ AND NOT EXISTS (SELECT 1 FROM restart_job_lock)
-                    THEN 3 /* ControlAction.Rejected */
+                /* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the
+                   restart is Rejected. */
+                WHEN s.recharge AND s.action = 1 /* ControlAction.Applied */ AND NOT EXISTS (
+                    SELECT 1
+                    FROM {{schema}}.schedules_state st
+                    INNER JOIN {{schema}}.schedules js ON js.schedule_id = st.schedule_id
+                    INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
+                    WHERE
+                        st.schedule_id = s.schedule_id
+                        AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+                        AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
+                        AND st.outstanding_count < js.max_outstanding
+                ) THEN 3 /* ControlAction.Rejected */
                 ELSE s.action
             END AS action
         FROM found s

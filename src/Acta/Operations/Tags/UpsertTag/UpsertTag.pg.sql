@@ -57,7 +57,7 @@ SELECT FROM set_config(
 DO $$
 BEGIN
     IF current_setting('acta.upsert_tag_over_cap')::BOOLEAN THEN
-        RAISE EXCEPTION 'A target may carry at most 32 tags.';
+        RAISE EXCEPTION 'ACTA:TAG_CAP:A target may carry at most 32 tags.';
     END IF;
 END
 $$;

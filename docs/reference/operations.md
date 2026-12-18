@@ -123,7 +123,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `ReprioritizeJob` | `IJobs.ReprioritizeAsync` | `POST /jobs/{jobRef}/reprioritize` (`reprioritizeJob`, `acta.control`) | · | inline | `events`, `jobs_state` | `ReprioritizeJobSpec` |
 | `RescheduleJob` | `IJobs.RescheduleAsync` | `POST /jobs/{jobRef}/reschedule` (`rescheduleJob`, `acta.control`) | · | inline | `checkpoints`, `events`, `jobs_state`, `lanes` | `RescheduleJobSpec` |
 | `ResetJobState` | · | · | · | inline | `checkpoints`, `events`, `jobs_state`, `steps` | `ResetJobStateSpec` |
-| `RestartJob` | `IJobs.RestartAsync` | `POST /jobs/{jobRef}/restart` (`restartJob`, `acta.control`) | `restart` | inline | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules_state`, `steps` | `RestartJobSpec` |
+| `RestartJob` | `IJobs.RestartAsync` | `POST /jobs/{jobRef}/restart` (`restartJob`, `acta.control`) | `restart` | inline | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules_state`, `steps` | `RestartJobScheduleWaitSpec`, `RestartJobSpec` |
 | `ResumeJob` | `IJobs.ResumeAsync` | `POST /jobs/{jobRef}/resume` (`resumeJob`, `acta.control`) | `resume` | inline | `events`, `jobs_state`, `lanes`, `schedules_state` | `ResumeJobSpec` |
 | `UpdateJobInput` | `IJobs.UpdateInputAsync` | `PUT /jobs/{jobRef}/input` (`updateJobInput`, `acta.control`) | · | inline | `events`, `jobs`, `jobs_state` | `UpdateJobInputSpec` |
 

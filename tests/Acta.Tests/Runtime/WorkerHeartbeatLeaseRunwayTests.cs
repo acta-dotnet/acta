@@ -405,8 +405,18 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
     // handler outrunning it waits a timer tick and no longer.
     private static readonly IOptions<JobsOptions> TinyRunway = Options(TimeSpan.FromMilliseconds(2), leaseTtlSeconds: 0);
 
-    // Past the one-millisecond runway by any timer's reckoning.
+    // Past the one-millisecond runway.
     private static readonly TimeSpan TinyWait = TimeSpan.FromMilliseconds(5);
+
+    // Waits on the stopwatch, the clock the heartbeat measures the runway on: a timer alone can end before it.
+    private static async Task OutlastTinyRunwayAsync()
+    {
+        var from = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(from) < TinyWait)
+        {
+            await Task.Delay(TinyWait, TestContext.Current.CancellationToken);
+        }
+    }
 
     [Fact]
     public async Task A_handler_still_running_a_runway_after_a_beat_saw_its_timeout_is_named_once_and_stays_renewed()
@@ -423,7 +433,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         Assert.Empty(log.Errors);
 
         // The handler runs on, so a beat after the runway names it, once, and its lease and lock are still asked for.
-        await Task.Delay(TinyWait, TestContext.Current.CancellationToken);
+        await OutlastTinyRunwayAsync();
         Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
         Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
 
@@ -447,7 +457,7 @@ public sealed class WorkerHeartbeatLeaseRunwayTests
         var heartbeat = Heartbeat(WorkerStore(Capture), TinyRunway, log: log);
 
         Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
-        await Task.Delay(TinyWait, TestContext.Current.CancellationToken);
+        await OutlastTinyRunwayAsync();
         Assert.True(await heartbeat.TickAsync(TestContext.Current.CancellationToken));
 
         Assert.Empty(log.Errors);

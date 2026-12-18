@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -382,6 +383,30 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
             )
         );
         Assert.Equal("jobId", ex.ParamName);
+    }
+
+    [Fact(DisplayName = "Raising into a namespace that does not exist is refused and writes no alert")]
+    public async Task Unknown_namespace_is_refused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var title = Unique("no-namespace");
+        var ex = await Assert.ThrowsAnyAsync<DbException>(async () =>
+            await AlertTestOps.RaiseAsync(
+                Services,
+                Unique("no-such-namespace"),
+                null,
+                AlertSeverity.Warning,
+                AlertKind.Manual,
+                title,
+                "m",
+                "default",
+                AlertDeliveryStatus.Pending,
+                null,
+                ct
+            )
+        );
+        Assert.Contains("raise_alert: unknown namespace", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(await Db.From<AlertEntity>().Where(a => a.Title == title).ToListAsync(ct));
     }
 
     [Fact(DisplayName = "Raising with a null jobId still inserts a job-less alert")]

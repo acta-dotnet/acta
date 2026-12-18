@@ -5,8 +5,8 @@ namespace Acta;
 /// <summary><see cref="ITags.UpsertAsync"/>: normalizes the tag, resolves the target, then one upsert.</summary>
 internal sealed class UpsertTagHandler(GetTagTargetHandler getTagTarget, IDbSession session)
 {
-    // The UpsertTag SQL raises this when a new name would pass the cap.
-    private const string CapRaised = "may carry at most 32 tags";
+    // The token the UpsertTag SQL raises when a new name would pass the cap.
+    private const string CapRaised = "ACTA:TAG_CAP:";
 
     public async Task<UpsertTagResponse> HandleAsync(UpsertTagCommand command, CancellationToken ct)
     {

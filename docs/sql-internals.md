@@ -545,11 +545,17 @@ lock is held.
   again once it holds the parent's `jobs` row; for a child its parent's handler starts, the fence read is that
   second read. A cancel holds both of the job's rows, so without the second read a child enqueued behind its
   parent's cancel was stored under the cancelled parent, after the cancel had listed the children it walks.
+- `RestartJob` locks a finished charged root's `schedules_state` row in a statement of its own, and the decision
+  after it reads the schedule, its definition, and the count. A retire and a deploy that drops the schedule both write
+  that state row, so a restart that waited for one in the statement that also read the schedule re-charged the root to
+  a schedule just orphaned or a definition just retired.
 - A caller's REPEATABLE READ transaction keeps one snapshot for all its statements, so its second read is no newer
   than its first (docs/known-limitations.md).
 - SQL Server does the same with update locks, since a statement there reads the rows it does not lock from its own
   snapshot when read committed snapshot is on: `enqueue_job` and `enqueue_jobs` lock the parents' `jobs` rows alone,
-  the statement after reads their status, and a cancel locks both of the job's rows.
+  the statement after reads their status, a cancel locks both of the job's rows, and a restart locks the state row
+  before its check. There a row the plan reaches after the wait reads as committed by then, and one it reached before
+  the wait reads as it was, so the answer of a single statement would follow its join order.
 
 CockroachDB answers a whole routine call from the snapshot the call began with. A call that waited on a row lock can
 go on reading from before the holder's commit, unless the holder wrote the row it locked: then the call runs again on
@@ -824,9 +830,12 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
 `pg_advisory_xact_lock(<number of '{schema}.schedules'>, namespace_id)` or its `_shared` form on PostgreSQL
 ([PostgreSQL lock keys](#postgresql-lock-keys)).
 
-- `register_schedules`, `UpsertSchedule` (through `GetScheduleUpsertTarget`), `RemoveSchedule`, `RetireDefinition`,
-  `UpdateDefinitionOverrides`, and `SuspendNamespace` take it exclusive, and on
+- `register_schedules`, `UpsertSchedule` (through `GetScheduleUpsertTarget`), `RemoveSchedule`, `RetireDefinition`
+  and its cancel passes (`CancelDefinitionJobs`), `UpdateDefinitionOverrides`, `SuspendNamespace`, and retention's
+  `PurgeOrphanedSchedules` take it exclusive, and on
   SQL Server so does `RegisterDefinitions`, whose update and insert lock definition rows in different orders. A
+  tenant's suspension and resume (`SuspendTenant`, `ResumeTenant`) take, exclusive and in id order, the lock of every
+  namespace that holds a schedule of the tenant, before they park or unpark those schedules. A namespace's
   suspension takes it in a statement of its own before the namespace row; SQLite's one writer orders a suspension and
   an admission without it. An override takes it because it locks the definition row before the slot's `jobs` row,
   the reverse of registration, whose schedules check the definition row after the slot write.

@@ -229,14 +229,19 @@ BEGIN TRY
         SET @to_status = 15 /* JobStatus.Blocked */;
 
     /* A finished charged root runs again as a new firing of its schedule, charged to it again. */
-    /* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart
-       is Rejected. */
-    /* Checked under the state row's lock. */
     IF @schedule_id IS NOT NULL AND @from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
         BEGIN
+            /* A finished charged root's schedule state row is locked in a statement of its own, so the decision reads the
+               schedule and its definition as the row's holder left them (docs/sql-internals.md, "A read after a lock"). */
+            SELECT @schedule_id = st.schedule_id
+            FROM {{schema}}.schedules_state st WITH (UPDLOCK, ROWLOCK, FORCESEEK)
+            WHERE st.schedule_id = @schedule_id;
+
+            /* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the
+               restart is Rejected. */
             IF NOT EXISTS (
                 SELECT 1
-                FROM {{schema}}.schedules_state st WITH (UPDLOCK, ROWLOCK, FORCESEEK)
+                FROM {{schema}}.schedules_state st
                 INNER JOIN {{schema}}.schedules js ON js.schedule_id = st.schedule_id
                 INNER JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
                 WHERE
