@@ -600,6 +600,8 @@ SET
 WHERE job_id IN (SELECT d.head_id FROM temp._ces_done d);
 -- end lanes
 
+/* SQLite runs one writer at a time, so no landing waits for another transaction and the answer reads no row from
+   before one's commit. */
 SELECT
     json_extract(c.value, '$.job_id') AS job_id,
     json_extract(c.value, '$.execution_number') AS execution_number,

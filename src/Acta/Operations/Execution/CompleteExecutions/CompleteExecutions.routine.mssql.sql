@@ -885,6 +885,8 @@ BEGIN
 
         /* A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes with the
            landed ones. */
+        /* The answer is a statement of its own, so it reads a row the landing waited for as the other transaction
+           committed it. */
         /* No result set when every one landed. */
         IF @p_plain = 0 OR @landed < (SELECT COUNT(*) FROM @p_batch)
             SELECT

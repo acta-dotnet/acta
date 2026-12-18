@@ -92,9 +92,10 @@ public sealed class ExecutionFenceWaitSpec : ActaRuntimeTestBase<ConformanceFixt
         await LockWaitProbe.WaitAsync(Db, "complete_executions", LockWait.Row, completing, blocker, ct);
         await finish();
 
-        // Only that it did not land: PostgreSQL's plain landing answers from its statement's snapshot, taken before the
-        // transaction it waited on committed, so there the answer does not yet name what took the job.
-        Assert.NotEqual(CompleteExecutionsAction.Completed, (await completing).Action);
+        // The answer names what took the job, as that transaction committed it.
+        var answer = await completing;
+        Assert.Equal(taker == "reclaim" ? CompleteExecutionsAction.NotOwner : CompleteExecutionsAction.AlreadyTerminal, answer.Action);
+        Assert.Equal((byte)StatusAfter(taker), answer.FinalJobStatusCode);
         var state = await ReadJobAsync(job.JobId, ct);
         Assert.Equal(StatusAfter(taker), state.Status);
         Assert.Equal(0, state.JobState.ResultFormatId);

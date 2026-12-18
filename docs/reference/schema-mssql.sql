@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261217214633_init has no upgrade path: provision a new one.
+-- init migration other than M20261218062128_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261217214633_init')
+    WHERE name NOT IN ('M20261218062128_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261217214633_init =====
+-- ===== BEGIN M20261218062128_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -2283,6 +2283,8 @@ BEGIN
 
         /* A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes with the
            landed ones. */
+        /* The answer is a statement of its own, so it reads a row the landing waited for as the other transaction
+           committed it. */
         /* No result set when every one landed. */
         IF @p_plain = 0 OR @landed < (SELECT COUNT(*) FROM @p_batch)
             SELECT
@@ -5764,11 +5766,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261217214633_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261218062128_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261217214633_init', NULL);
+VALUES ('M20261218062128_init', NULL);
 GO
--- ===== END M20261217214633_init =====
+-- ===== END M20261218062128_init =====
 GO
 COMMIT TRANSACTION;
 GO

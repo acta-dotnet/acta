@@ -1002,14 +1002,15 @@ DECLARE
     v_settled_schedules INT4[] := '{}';
     v_pause_jobs BIGINT[] := '{}';
     v_locked_schedules INT4[];
+    v_missed_job_ids BIGINT[];
+    v_missed_execution_numbers BIGINT[];
 BEGIN
     /* A plain batch (the binder marks one with no shape, lane, or parent) takes a short path. */
-    /* PostgreSQL lands, stores, audits, and answers it in one statement, so it pays for one plan and one executor
-       start rather than one per step. */
+    /* PostgreSQL lands, stores and audits it in one statement, so it pays for one plan and one executor start
+       rather than one per step. */
     /* A plain landing's event takes the job's definition, tenant and recording from the claim, so it reads no jobs
        row; a plain job is a root, its own lineage root. */
     IF p_plain THEN
-        RETURN QUERY
         WITH completions AS (
             SELECT *
             FROM unnest(
@@ -1087,38 +1088,45 @@ BEGIN
                 OR (d.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1 AND d.alerts_enabled)
             RETURNING 1
         )
-        /* A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes with the
-           landed ones. */
-        /* PostgreSQL reads jobs_state here under the statement's snapshot: a row the update left alone reads as it stood
-           before the update, and so does a row whose lock the update waited for, which reads as it stood before the
-           other transaction committed. */
-        SELECT
-            c.job_id,
-            c.execution_number,
-            CAST(CASE
-                WHEN
-                    r.job_status_code IS NULL
-                    OR r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
-                    THEN 3 /* CompleteExecutionsAction.AlreadyTerminal */
-                WHEN r.leased_by_worker_id IS DISTINCT FROM p_leased_by_worker_id THEN 2 /* CompleteExecutionsAction.NotOwner */
-                ELSE 3 /* CompleteExecutionsAction.AlreadyTerminal */
-            END AS SMALLINT),
-            r.job_status_code,
-            r.next_run_at_utc,
-            now(),
-            CAST(0 AS SMALLINT),
-            CAST(0 AS SMALLINT)
+        SELECT array_agg(c.job_id), array_agg(c.execution_number)
+        INTO v_missed_job_ids, v_missed_execution_numbers
         FROM completions c
         LEFT JOIN done d ON d.job_id = c.job_id AND d.execution_number = c.execution_number
-        -- A probe for each completion that did not land: naming done holds it above that join, and OFFSET 0 keeps the
-        -- planner from turning it into a join.
-        LEFT JOIN LATERAL (
-            SELECT r.job_status_code, r.leased_by_worker_id, r.next_run_at_utc
-            FROM {{schema}}.jobs_state r
-            WHERE d.job_id IS NULL AND r.job_id = c.job_id
-            OFFSET 0
-        ) r ON true
         WHERE d.job_id IS NULL;
+
+        /* A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes with the
+           landed ones. */
+        /* The answer is a statement of its own, so it reads a row the landing waited for as the other transaction
+           committed it. */
+        /* PostgreSQL would read such a row in the landing's own statement as it stood before that commit. It runs the
+           answer only when a completion did not land. */
+        IF v_missed_job_ids IS NOT NULL THEN
+            RETURN QUERY
+            SELECT
+                c.job_id,
+                c.execution_number,
+                CAST(CASE
+                    WHEN
+                        r.job_status_code IS NULL
+                        OR r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+                        THEN 3 /* CompleteExecutionsAction.AlreadyTerminal */
+                    WHEN r.leased_by_worker_id IS DISTINCT FROM p_leased_by_worker_id THEN 2 /* CompleteExecutionsAction.NotOwner */
+                    ELSE 3 /* CompleteExecutionsAction.AlreadyTerminal */
+                END AS SMALLINT),
+                r.job_status_code,
+                r.next_run_at_utc,
+                now(),
+                CAST(0 AS SMALLINT),
+                CAST(0 AS SMALLINT)
+            FROM unnest(v_missed_job_ids, v_missed_execution_numbers) AS c (job_id, execution_number)
+            -- OFFSET 0 keeps the planner from turning the probe of each row into a join.
+            LEFT JOIN LATERAL (
+                SELECT r.job_status_code, r.leased_by_worker_id, r.next_run_at_utc
+                FROM {{schema}}.jobs_state r
+                WHERE r.job_id = c.job_id
+                OFFSET 0
+            ) r ON true;
+        END IF;
         RETURN;
     END IF;
 
@@ -5413,5 +5421,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261217214633_init', {{content_hash}})
+VALUES ('M20261218062128_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

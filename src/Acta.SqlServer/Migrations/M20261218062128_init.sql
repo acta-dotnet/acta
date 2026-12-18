@@ -2212,6 +2212,8 @@ BEGIN
 
         /* A plain batch answers only the completions it did not land, which CompleteExecutionsHandler completes with the
            landed ones. */
+        /* The answer is a statement of its own, so it reads a row the landing waited for as the other transaction
+           committed it. */
         /* No result set when every one landed. */
         IF @p_plain = 0 OR @landed < (SELECT COUNT(*) FROM @p_batch)
             SELECT
@@ -5693,7 +5695,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261217214633_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261218062128_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261217214633_init', {{content_hash}});
+VALUES ('M20261218062128_init', {{content_hash}});
 GO
