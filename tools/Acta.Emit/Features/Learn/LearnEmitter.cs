@@ -137,7 +137,17 @@ internal static partial class LearnEmitter
         return 0;
     }
 
-    /// <summary>Compares what is on disk with what would be emitted; answers how many findings it printed.</summary>
+    /// <summary>
+    /// The emitted files git holds, which are the ones outside <c>site/</c>: the pages are written when the site is
+    /// served or packed.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Committed(IReadOnlyDictionary<string, string> emitted) =>
+        emitted.Where(pair => !pair.Key.StartsWith("site/", StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Emits the section, which holds its sources to the rules, and compares the files git holds with what is on disk;
+    /// answers how many findings it printed.
+    /// </summary>
     public static int Check(string repoRoot)
     {
         IReadOnlyDictionary<string, string> emitted;
@@ -151,27 +161,16 @@ internal static partial class LearnEmitter
             return 1;
         }
 
-        var stale = Stale(repoRoot, emitted);
-        var strays = Strays(repoRoot, emitted);
-        foreach (var file in stale.Take(12))
+        var stale = Stale(repoRoot, Committed(emitted));
+        foreach (var file in stale)
         {
             Console.Error.WriteLine($"  DRIFT:   {file} (run `Acta.Emit docs`)");
         }
-        if (stale.Count > 12)
+        if (stale.Count == 0 && emitted.Count > 0)
         {
-            Console.Error.WriteLine($"           and {stale.Count - 12} more of the Learn section");
+            Console.WriteLine($"  ok:      the how-tos and tutorials emit, and {LearnPages.Table} is the table they emit");
         }
-        foreach (var file in strays)
-        {
-            Console.Error.WriteLine($"  STRAY:   {file} has no program behind it (run `Acta.Emit docs`)");
-        }
-        if (stale.Count == 0 && strays.Count == 0 && emitted.Count > 0)
-        {
-            Console.WriteLine(
-                $"  ok:      the how-tos and tutorials match their programs, READMEs, TUTORIAL.md files, and {LearnLibrary.SectionsFile}"
-            );
-        }
-        return stale.Count + strays.Count;
+        return stale.Count;
     }
 
     [GeneratedRegex(@"(?:href=""|\]\()(/learn(?:/[^""#)\s]*)?)")]

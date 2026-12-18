@@ -6,14 +6,6 @@ main > .share-group { padding-block: 56px 0; }
 main > .share-group:last-of-type { padding-bottom: var(--section); }
 .share-group :is(h2, h3) { font-size: 1.75rem; letter-spacing: -.03em; }
 .share-group > p { margin-top: 6px; color: var(--muted); }
-/* The folded group is for whoever finds it: one line under the last cards. */
-.share-group .fold { border-bottom: 0; }
-.share-group .fold > summary { align-items: center; width: fit-content; padding-block: 0; }
-.share-group .fold > summary b { color: var(--muted); font-size: 1.1875rem; letter-spacing: -.025em; }
-.share-group .fold > summary span { display: none; }
-.share-group .fold > summary:hover b { color: var(--link); }
-.share-group .fold[open] > summary b { color: var(--ink); font-size: 1.75rem; letter-spacing: -.03em; }
-.share-group .fold[open] > summary span { display: block; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 24px; margin-top: 24px; }
 .card-pic { display: block; border: 1px solid var(--outline); border-radius: var(--r-panel); background: #fdf7ec; overflow: hidden; }
 .card-pic:hover { border-color: var(--accent); }

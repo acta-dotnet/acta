@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 250">
+<path d="M136 20.5A24 24 0 1 0 164 20.5M150 10v24" fill="none" stroke="#141414" stroke-width="3.6" stroke-linecap="round"/>
+<rect x="2" y="84" width="296" height="154" rx="12" fill="#fff" stroke="#141414" stroke-width="3"/>
+<text x="20" y="112" class="m" style="font-size:14px;fill:#6b6f76">ship-order</text>
+<path d="M2 126h296" stroke="#141414" stroke-width="3"/>
+<circle cx="36" cy="160" r="14" fill="#b93a2f"/><path d="M31 155l10 10M41 155l-10 10" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+<text x="62" y="166" class="m" style="font-size:17px">attempt 1</text>
+<text x="280" y="166" text-anchor="end" class="m" style="font-size:15px;fill:#b93a2f">timeout</text>
+<rect x="12" y="184" width="276" height="42" rx="8" fill="#cfeadd"/>
+<circle cx="36" cy="205" r="14" fill="#1f7a5e"/><path d="M29.28 205.42l4.760000000000001 4.760000000000001 8.68-9.799999999999999" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="211" class="m" style="font-size:17px;font-weight:700">attempt 2</text>
+<text x="280" y="211" text-anchor="end" class="m" style="font-size:15px;fill:#1f7a5e;font-weight:700">412 ms</text>
+</svg>

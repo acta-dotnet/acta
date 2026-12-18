@@ -340,7 +340,10 @@ ship a migration: the operator views decode every code by name. A value that cha
 ## How-tos
 
 Every program in a numbered band under `learn/` is a how-to, and its page on useacta.net/learn is
-generated from the program: nothing about a how-to is written anywhere else.
+generated from the program: nothing about a how-to is written anywhere else. Git does not hold the pages.
+`dotnet run --project tools/Acta.Emit -- docs` writes them under `site/learn/`, which is what to run before
+serving the `site` folder to look at it, and `-- site` writes them and packs the site for publishing
+([Releasing](#releasing)).
 
 - **Title and summary.** One source file of the program opens with a comment whose first line starts
   `// How to` and names the task; the comment lines under it are the summary. A file the first-job
@@ -377,7 +380,7 @@ generated from the program: nothing about a how-to is written anywhere else.
   `nothing` lists questions that must find no how-to, and `gaps` records tasks no how-to answers
   yet. A new how-to adds its ask, and takes its question out of `gaps`.
   `node --test "tests/LearnSearch/*.test.js"` runs them against the generated `site/learn.html`
-  with the ranking the page loads, `site/assets/learn-search.js`.
+  with the ranking the page loads, `site/assets/learn-search.js`, so the pages are emitted first.
 
 `Acta.Emit -- check` fails for a how-to with no title, no step, no section, no search words, or no
 `## Remember` list, for a step that is left open, and for a setting shown with no card.
@@ -414,12 +417,13 @@ by 630 made by hand, when that file exists, and the site's card when it does not
 ## Generated files
 
 Generated files are drift-checked and never hand-edited, and `docs/reference/` holds nothing else: a
-hand-written page goes in `docs/`. A stale contract test names its own regeneration command:
+hand-written page goes in `docs/`. A stale contract test names its own regeneration command. The how-to
+pages are generated too, but git ignores them, so they have no row here ([How-tos](#how-tos)):
 
 | File | Regenerate |
 | --- | --- |
 | `docs/reference/data-model.md`, `code-families.md`, `schema-{pg,cockroach,mssql,sqlite}.sql` | `dotnet run --project tools/Acta.Emit -- docs` |
-| `docs/reference/how-tos.md`, `site/learn.html`, and everything under `site/learn/`, the how-tos and the tutorials, but the hand-kept `first-project.html` | `dotnet run --project tools/Acta.Emit -- docs` |
+| `docs/reference/how-tos.md`, the table of the how-tos | `dotnet run --project tools/Acta.Emit -- docs` |
 | Migrations and `src/Acta.SchemaModel/schema-snapshot.json` | `dotnet run --project tools/Acta.Emit -- schema add --name <n>` |
 | `docs/reference/conformance-contracts.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter DocsContractTests` |
 | `docs/reference/operations.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter OperationsIndexTests` |
@@ -430,8 +434,9 @@ hand-written page goes in `docs/`. A stale contract test names its own regenerat
 | `site/share/` and the cards of `site/support.html` | `node tools/share-cards/share-cards.mjs`, from the words in `tools/share-cards/cards.json` and the drawings beside them; `--pages` leaves the pictures as they are |
 | The persisted-code hash in `PersistedCodeContractTests` | re-pin by hand |
 
-`site/learn/first-project.html` is written by hand. `TutorialListingTests` compiles its listings against
-`src/`, so a listing that uses an API the source no longer has fails the fast gate.
+`site/learn/first-project.html` is written by hand, the one page under `site/learn/` git holds.
+`TutorialListingTests` compiles its listings against `src/`, so a listing that uses an API the source no
+longer has fails the fast gate.
 
 `dotnet run --project tools/Acta.Emit -- check` verifies the Emit-owned files. A regenerated baseline
 looks like a deliberate one once committed, so read each moved baseline and confirm the move was
@@ -594,14 +599,14 @@ LIMIT 1;
   snapshot on for a row its plan read first, so the lock is a statement of its own and the decision is read by the
   statement after it ([docs/sql-internals.md](./docs/sql-internals.md), "A read after a lock"). SQLite runs one writer
   and needs no split.
+- A refusal a handler recognizes carries a token before its sentence, the same in every dialect
+  (`ACTA:TAG_CAP:A target may carry at most 32 tags.`), and the handler looks for the token, never for the sentence.
+  A guard no handler reads raises a plain sentence.
 - Target line length 140, matching `.csharpierrc.json`.
 
 ## C# comment style
 
 Every fact has exactly one home, and a comment is the home of last resort. Deleting a comment that
-- A refusal a handler recognizes carries a token before its sentence, the same in every dialect
-  (`ACTA:TAG_CAP:A target may carry at most 32 tags.`), and the handler looks for the token, never for the sentence.
-  A guard no handler reads raises a plain sentence.
 restates code loses nothing - the code still says it. The homes, in order of preference:
 
 1. **The code.** If a name, type, structure change, or assertion can make the fact visible, put it
@@ -1172,7 +1177,8 @@ dotnet run -c Release --project tools/Acta.Verify -- release --db all --output a
 - Create the GitHub release from the tag (`gh release create v<version> --verify-tag`, adding `--prerelease` only for a pre-release), titled with the bare version and carrying the notes' summary, upgrade paragraph, highlights, evidence, and a link to the notes at the tag.
 - Clear the NuGet HTTP cache (`dotnet nuget locals http-cache --clear`), bump the Acta versions in `demos/Directory.Packages.props`, build both demos, and run one end to end: the demos consume the published packages.
 - Run the front page's primary prompt once, in an empty directory with a coding agent that sees only the prompt and the published site and packages, and keep the record in the release's evidence folder: client and model, date, the job ref before and after the restart, every hint given, and pass or fail. A hint makes it a fail; fix the cause, then run again.
-- Once the packages resolve from nuget.org, read useacta.net by hand before it deploys: the release lines on the front page and the start page name the released version, the benchmark strip cites the round the release notes cite, the how-to count is current, and every claim still matches the guide.
+- Once the packages resolve from nuget.org, pack the site with `dotnet run --project tools/Acta.Emit -- site`, which writes the how-to pages and `artifacts/site.zip`, and serve the `site` folder. The bundle is what a new deployment of the site is given, never the folder, whose how-to pages are only as new as the last run.
+- Read useacta.net by hand before it deploys: the release lines on the front page and the start page name the released version, the benchmark strip cites the round the release notes cite, the how-to count is current, and every claim still matches the guide.
 
 ## Repository layout
 

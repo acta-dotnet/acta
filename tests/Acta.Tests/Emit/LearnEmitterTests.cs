@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using Acta.Emit.Features.Learn;
+using Acta.Emit.Features.Site;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -6,7 +8,7 @@ namespace Acta.Tests.Emit;
 
 // The how-tos and tutorials are written from their programs. These drive the emitter against a throwaway root that
 // holds one how-to, and one tutorial where a fact is about tutorials, so each rule of the markup is a fact of its own;
-// the last test holds the real repository to its own pages.
+// the last test holds the real repository to its own programs.
 public sealed class LearnEmitterTests : IDisposable
 {
     private const string HowTo = "learn/000-basics/001-first";
@@ -738,18 +740,34 @@ public sealed class LearnEmitterTests : IDisposable
     }
 
     [Fact]
-    public void The_repositorys_how_tos_are_the_ones_its_programs_emit()
+    public void The_site_bundle_holds_the_site_at_its_root_with_the_emitted_pages()
+    {
+        Write("site/_headers", "/learn/*.md\n");
+
+        Assert.Equal(0, SiteCommand.Pack(_root));
+
+        using var bundle = ZipFile.OpenRead(LearnLibrary.PathOf(_root, SiteCommand.Bundle));
+        var entries = bundle.Entries.Select(entry => entry.FullName).ToList();
+        Assert.Contains("_headers", entries);
+        Assert.Contains("learn.html", entries);
+        Assert.Contains("learn/001-first.html", entries);
+        Assert.Contains("learn/001-first.md", entries);
+        Assert.DoesNotContain(entries, entry => entry.StartsWith("site/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_repositorys_how_tos_emit_and_their_table_is_the_one_emitted()
     {
         var root = IntegrationConfig.FindRepoRoot();
 
         var emitted = LearnEmitter.Emit(root);
 
         Assert.NotEmpty(emitted);
-        var stale = LearnEmitter.Stale(root, emitted).Concat(LearnEmitter.Strays(root, emitted)).ToList();
+        var stale = LearnEmitter.Stale(root, LearnEmitter.Committed(emitted));
         Assert.True(
             stale.Count == 0,
-            "The how-tos no longer match their programs. Regenerate them: dotnet run --project tools/Acta.Emit -- docs\n  "
-                + string.Join("\n  ", stale.Take(12))
+            "The table of how-tos no longer matches the programs. Regenerate it: dotnet run --project tools/Acta.Emit -- docs\n  "
+                + string.Join("\n  ", stale)
         );
     }
 

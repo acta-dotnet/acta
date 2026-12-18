@@ -180,7 +180,7 @@ const draw = async (picks = []) => {
 
 const picture = (card, kind) => `/share/cards/${card.slug}.${kind}`;
 const alt = (card) => ['Acta for .NET.', ...card.lines, card.sub, card.shows].filter(Boolean).join(' ');
-const more = (group) => (group.folded ? 'More opinions' : `More ${group.name.replace(/^For/, 'for')}`);
+const more = (group) => group.more ?? `More ${group.name.replace(/^For/, 'for')}`;
 
 const waysOf = (card) => {
   const link = `${origin}/share/${card.slug}`;
@@ -257,19 +257,11 @@ const dialog = `    <dialog class="share-dialog" aria-labelledby="share-title">
 const writePages = () => {
   const file = path.join(site, 'share.html');
   const inGroup = (group) => cards.filter((card) => card.group === group.id);
-  // A folded group is there for whoever opens it: the row of audiences above the cards does not name it.
   const sections = groups.map(
-    (group) => `    <section class="wrap share-group${group.folded ? ' folded' : ''}" id="${group.id}">
-${
-  group.folded
-    ? `      <details class="fold">
-      <summary><b>${esc(group.name)}</b><span>${esc(group.say)}</span></summary>
-${tiles(inGroup(group), 'h3')}
-      </details>`
-    : `      <h2>${esc(group.name)}</h2>
+    (group) => `    <section class="wrap share-group" id="${group.id}">
+      <h2>${esc(group.name)}</h2>
       <p>${esc(group.say)}</p>
-${tiles(inGroup(group), 'h3')}`
-}
+${tiles(inGroup(group), 'h3')}
     </section>
 `
   );

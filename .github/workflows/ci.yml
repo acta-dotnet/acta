@@ -46,7 +46,9 @@ jobs:
         run: dotnet csharpier check .
       - name: Emit drift-check
         run: dotnet run --project tools/Acta.Emit -- check
-      # The asks run the ranking on the index in site/learn.html, which the drift-check has just held to the programs.
+      # Git does not hold the how-to pages. Packing the site writes them, site/learn.html among them, the index the asks rank.
+      - name: Pack the site
+        run: dotnet run --project tools/Acta.Emit -- site
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'

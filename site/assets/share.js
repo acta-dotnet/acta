@@ -86,14 +86,6 @@
     for (const button of document.querySelectorAll('.share-one [data-way="copy-picture"]')) button.hidden = false;
   }
 
-  // A link to the folded cards, or to one of them, opens them.
-  const openFold = () => {
-    const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
-    const fold = target && (target.closest('.fold') ?? target.querySelector('.share-group .fold, .fold'));
-    if (fold && target.matches('.card, .folded')) fold.open = true;
-  };
-  openFold();
-  addEventListener('hashchange', openFold);
 
   document.addEventListener('click', (event) => {
     const button = event.target.closest('.share-ways [data-copy]');

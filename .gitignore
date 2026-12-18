@@ -501,6 +501,11 @@ src/Acta.Dashboard/DashboardApp/dist/
 # Design prototypes are working references, not pages of the site
 site/prototypes/
 
+# The how-to pages are emitted from the programs under learn/ (Acta.Emit docs, or site for the bundle)
+site/learn/*
+!site/learn/first-project.html
+site/learn.html
+
 # What a tutorial program under learn/tutorials leaves beside the folder it is run from
 acta-tutorial/
 

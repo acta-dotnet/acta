@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 190">
+<rect x="58" y="56" width="156" height="90" rx="10" fill="#fdecea"/>
+<text x="136" y="42" text-anchor="middle" class="t" style="font-size:15px;fill:#b93a2f">host down, 3 runs missed</text>
+<path d="M14 96h236" stroke="#141414" stroke-width="3" stroke-linecap="round"/>
+<circle cx="28" cy="96" r="15" fill="#1f7a5e"/><path d="M20.8 96.45l5.1000000000000005 5.1000000000000005 9.3-10.5" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="86" cy="96" r="12.5" fill="#fff" stroke="#b93a2f" stroke-width="2.5" stroke-dasharray="4 4"/>
+<circle cx="136" cy="96" r="12.5" fill="#fff" stroke="#b93a2f" stroke-width="2.5" stroke-dasharray="4 4"/>
+<circle cx="186" cy="96" r="12.5" fill="#fff" stroke="#b93a2f" stroke-width="2.5" stroke-dasharray="4 4"/>
+<circle cx="250" cy="96" r="19" fill="#1f7a5e"/><path d="M240.88 96.57l6.460000000000001 6.460000000000001 11.78-13.299999999999999" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="28" y="133" text-anchor="middle" class="m" style="font-size:12px;fill:#6b6f76">00:00</text>
+<text x="86" y="133" text-anchor="middle" class="m" style="font-size:12px;fill:#6b6f76">01:00</text>
+<text x="136" y="133" text-anchor="middle" class="m" style="font-size:12px;fill:#6b6f76">02:00</text>
+<text x="186" y="133" text-anchor="middle" class="m" style="font-size:12px;fill:#6b6f76">03:00</text>
+<text x="250" y="133" text-anchor="middle" class="m" style="font-size:12px;fill:#6b6f76">04:00</text>
+<text x="250" y="176" text-anchor="middle" class="t g b" style="font-size:16px">one catch-up run</text>
+</svg>
