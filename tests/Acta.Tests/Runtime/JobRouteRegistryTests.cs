@@ -161,7 +161,7 @@ public sealed class JobRouteRegistryTests
             .Empty.With("default", new JobDescriptorManifest("default", [Descriptor("sync", typeof(PingInput))]))
             .With("default", new JobDescriptorManifest("default", [Descriptor("sync", typeof(string))]));
 
-        Assert.Null(routes.Find("default", "sync"));
+        Assert.Null(routes.FindTypes("default", "sync"));
     }
 
     [Fact]

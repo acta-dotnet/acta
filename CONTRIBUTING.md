@@ -202,6 +202,7 @@ CI runs the test assemblies at once on four vCPUs shared with the databases, so 
   On SQL Server the counter is instance-wide, so run one SQL Server suite per instance at a time.
   On CockroachDB and YugabyteDB a conflict that only a retry clears is part of normal running, so the fixture keeps the product's retry there and runs its own schema work again from its start after one.
   The census still fails a CockroachDB run on any deadlock the cluster counted, so one suite runs per cluster at a time there too, and it skips on YugabyteDB, whose counters record none of the deadlocks it breaks.
+- A fact that needs real time to have passed, a stored instant moving on or a runway running out, waits with `SpecWaits.OutlastAsync`, never on a timer alone: a timer can end early, on Windows by a whole clock tick.
 - A real timer is armed after the setup it would race, not before, and a probe that holds a handler while the fact acts keeps the framework's five-minute timeout (`chaos-holding`).
 
 To check a change against a starved runner, pin the full suite's commands in [Test matrix](#test-matrix) to two cores and run them several times: prefix each with `taskset -c 0,1` on Linux, or with `start "" /affinity 3 /wait /b` from `cmd` on Windows.
@@ -228,6 +229,8 @@ A test owns what it created and reaches it only by an identifier nothing else ca
 - State outside the rows, such as a static gate or counter in a test job, is keyed by `TestNamespace` or the job id, since two tests run the same handler at once.
 - A fact that needs a table to itself (a row lock held until another session waits on it, a race with deadlock retry off) overrides `OwnSchema` and runs on a schema of its own.
 - A spec that names a ledger or counts its rows never uses the shared schema, whose one ledger every deploy in the run shares: it overrides `OwnLedger`, which gives its class a schema of its own on SQLite too.
+- A file or a folder a test creates in the temp folder is named `acta-<kind>-<guid>`, the guid in its 32-digit form (`acta-cli-read-0f3c….db`).
+  `TempLeftovers` removes entries of that shape that earlier runs left, as a suite starts: a killed run, or a SQLite file still open when its process ends, cleans nothing.
 - A runtime spec deploys only the test jobs it names: `[Deploys("add-numbers")]` on the class, and `JobsOf<TSpec>` as its manifest.
   Every test deploys its catalog into its own namespace, so the whole test manifest would be written once per fact.
   The list holds every job a fact enqueues, reads, or starts as a child, and the scheduled job a fact needs a schedule from.

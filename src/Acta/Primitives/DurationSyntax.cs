@@ -99,21 +99,6 @@ internal static class DurationSyntax
         return date.ContainsAny('Y', 'M');
     }
 
-    private static bool IsoIsTimeOnly(string s)
-    {
-        var t = s.IndexOf('T', StringComparison.Ordinal);
-        if (t < 0)
-        {
-            return false;
-        }
-
-        for (var i = 1; i < t; i++)
-        {
-            if (!char.IsDigit(s[i]) && s[i] != '.' && s[i] != '+' && s[i] != '-')
-            {
-                return false;
-            }
-        }
-        return true;
-    }
+    /// <summary>Whether an ISO 8601 duration starts <c>PT</c>: what stands between the P and the T is a calendar unit.</summary>
+    private static bool IsoIsTimeOnly(string s) => s.IndexOf('T', StringComparison.Ordinal) == 1;
 }

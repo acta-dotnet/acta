@@ -97,30 +97,25 @@ public sealed class ExtendJobLeaseSpec : ActaRuntimeTestBase<ConformanceFixture,
         return (await Services.GetRequiredService<WorkersOperations>().ExtendJobLeaseAsync(command, ct)).Renewed;
     }
 
-    // Runs the fact while a handler of this namespace's worker is in flight, then lets the handler finish.
+    // Runs the fact while a handler of this namespace's worker is in flight, then lets the handler finish. The attempt
+    // runs alone: a worker loop's heartbeat beats once as it starts, and that beat would renew the lease between a
+    // fact's two reads of it.
     private async Task InFlightAsync(Func<TestJobRow, Task> fact)
     {
         var ct = TestContext.Current.CancellationToken;
         DrainGate.Reset(TestNamespace);
         var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "drain-gate", JobPayload.None), ct);
-        using var host = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var run = Runtime.RunAsync(host.Token);
+        var run = Runtime.RunOnceAsync(enqueued, ct);
         try
         {
             await DrainGate.Entered(TestNamespace).WaitAsync(SpecWaits.Gate, ct);
             await fact(await ReadJobAsync(enqueued.JobId, ct));
-            DrainGate.Release(TestNamespace);
-            await SpecWaits.RepeatUntilAsync(
-                async () => (await ReadJobAsync(enqueued.JobId, ct)).Status,
-                status => status == JobStatus.Succeeded,
-                ct
-            );
         }
         finally
         {
             DrainGate.Release(TestNamespace);
-            await host.CancelAsync();
             await run.WaitAsync(SpecWaits.Gate, CancellationToken.None).ContinueWith(_ => { }, TaskScheduler.Default);
         }
+        Assert.Equal(JobStatus.Succeeded, (await ReadJobAsync(enqueued.JobId, ct)).Status);
     }
 }

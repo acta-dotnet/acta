@@ -1,6 +1,9 @@
 using Acta.Sqlite;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Data.Sqlite;
+using Xunit;
+
+[assembly: AssemblyFixture(typeof(TempLeftovers))]
 
 namespace Acta.Tests.Conformance.Sqlite.Testing;
 
@@ -16,6 +19,13 @@ public sealed class SqliteIntegrationSchema : IIntegrationSchema
     private static readonly string FrameworkNamespaceName = "acta-tests-" + Guid.NewGuid().ToString("N");
 
     private static readonly Lazy<Task<string>> s_bootstrap = new(BootstrapAsync, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>
+    /// One handle on the file for the life of the process. The provider closes every handle of its own when a test's
+    /// last session ends, and SQLite then folds the write-ahead log into the file, with a sync, and removes it. Tests
+    /// that run one at a time would each pay that; a handle that stays open keeps the log.
+    /// </summary>
+    private static SqliteConnection? s_keepsTheLog;
 
     private SqliteIntegrationSchema(string connectionString)
     {
@@ -48,6 +58,8 @@ public sealed class SqliteIntegrationSchema : IIntegrationSchema
 
         await SqliteMigrations.ApplyAsync(connectionString, IntegrationConfig.TestSchemaName, CancellationToken.None);
         await UpsertFrameworkNamespaceAsync(connectionString);
+        s_keepsTheLog = new SqliteConnection(connectionString);
+        await s_keepsTheLog.OpenAsync();
 
         return connectionString;
     }

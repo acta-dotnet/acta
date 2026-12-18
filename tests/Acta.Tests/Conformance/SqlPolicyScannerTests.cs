@@ -474,6 +474,19 @@ public sealed class MsSqlJobLockOrderAssertTests
             )
         );
     }
+
+    [Theory]
+    [InlineData("SELECT k.lock_key FROM {{schema}}.locks k WITH (UPDLOCK, HOLDLOCK) WHERE k.lock_key = @p_key;")]
+    [InlineData("SELECT r.job_id FROM {{schema}}.jobs_state AS r WITH (FORCESEEK (pk_jobs_state (job_id)), SERIALIZABLE);")]
+    public void A_range_lock_on_a_table_many_transactions_extend_fails(string sql) =>
+        Assert.NotEmpty(MsSqlJobLockOrderAssert.ScanContent("Operations/Fake/Fake.mssql.sql", sql));
+
+    [Theory]
+    [InlineData("SELECT t.tenant_id FROM {{schema}}.tenants t WITH (HOLDLOCK, FORCESEEK (ux_tenants_name (tenant_name)));")]
+    [InlineData("SELECT c.calendar_id FROM {{schema}}.calendars c WITH (UPDLOCK, HOLDLOCK) WHERE c.namespace_id = @ns;")]
+    [InlineData("SELECT k.lock_key FROM {{schema}}.locks k WITH (UPDLOCK, ROWLOCK) WHERE k.lock_key = @p_key;")]
+    public void A_range_lock_on_tenants_or_calendars_and_a_row_lock_anywhere_pass(string sql) =>
+        Assert.Empty(MsSqlJobLockOrderAssert.ScanContent("Operations/Fake/Fake.mssql.sql", sql));
 }
 
 public sealed class PgLockAliasAndSetConfigAssertTests

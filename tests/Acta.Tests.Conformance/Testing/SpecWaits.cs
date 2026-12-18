@@ -50,6 +50,19 @@ internal static class SpecWaits
         }
     }
 
+    /// <summary>
+    /// Waits until <paramref name="span"/> of real time has passed, for a fact that needs a clock to have moved on. A
+    /// timer alone can end early, on Windows by a whole clock tick, so the wait is held on the stopwatch.
+    /// </summary>
+    public static async Task OutlastAsync(TimeSpan span, CancellationToken ct)
+    {
+        var from = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(from) < span)
+        {
+            await Task.Delay(span, ct);
+        }
+    }
+
     /// <summary>Polls <paramref name="holds"/> until it is true, failing with <paramref name="failure"/> once <see cref="Gate"/> has passed.</summary>
     public static async Task UntilAsync(Func<Task<bool>> holds, string failure, CancellationToken ct)
     {

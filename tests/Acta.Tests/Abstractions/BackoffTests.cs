@@ -80,6 +80,8 @@ public sealed class BackoffTests
     [InlineData("1m..8h ~0%", 60, 28800, 2.0, 0.0, "1m..8h x2 ~0%")]
     [InlineData("PT1M..PT8H x2 ~10%", 60, 28800, 2.0, 0.1, "1m..8h x2 ~10%")]
     [InlineData("30d..90d", 2592000, 7776000, 2.0, 0.1, "30d..90d x2 ~10%")]
+    // 0.07 times 100 is a hair over 7 in a double: the text is rounded, or it would not read back.
+    [InlineData("30s ~7%", 30, 30, 1.0, 0.07, "30s ~7%")]
     public void Parse_reads_the_backoff_dsl(
         string expression,
         int initialSeconds,
@@ -223,6 +225,12 @@ public sealed class BackoffTests
 
         Assert.Equal(1, BackoffSchedule.ComputeDelaySeconds(1, backoff));
     }
+
+    [Theory(DisplayName = "A zero first delay stays zero at an attempt whose growth is past what a double holds")]
+    [InlineData("0s..1m x1000", 104)]
+    [InlineData("0s..1m x2", 1025)]
+    public void A_zero_first_delay_retries_at_once_at_any_attempt(string expression, int attempt) =>
+        Assert.Equal(0, BackoffSchedule.ComputeDelaySeconds(attempt, Backoff.Parse(expression)));
 
     [Theory]
     [InlineData(1, "1ms ~10%")]

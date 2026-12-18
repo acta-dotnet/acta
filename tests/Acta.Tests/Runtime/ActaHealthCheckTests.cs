@@ -103,16 +103,52 @@ public sealed class ActaHealthCheckTests
     public void Each_namespace_is_judged_alone_and_the_data_is_their_total()
     {
         var result = Judge(
-            ("orders", Overview(ready: 2, oldestReadyAge: 5, executing: 1, capacity: 8), TimeSpan.FromSeconds(3)),
-            ("billing", Overview(ready: 3, oldestReadyAge: 400, executing: 4, capacity: 4, scheduleLag: 20), TimeSpan.FromSeconds(3))
+            (
+                "orders",
+                Overview(
+                    ready: 2,
+                    oldestReadyAge: 5,
+                    executing: 1,
+                    failed: 1,
+                    alerts: 2,
+                    capacity: 8,
+                    scheduleLag: 30,
+                    dead: 1,
+                    stale: 2,
+                    dueSoon: 3
+                ),
+                TimeSpan.FromSeconds(3)
+            ),
+            (
+                "billing",
+                Overview(
+                    ready: 3,
+                    oldestReadyAge: 400,
+                    executing: 4,
+                    failed: 2,
+                    alerts: 3,
+                    capacity: 4,
+                    scheduleLag: 20,
+                    dead: 4,
+                    stale: 5,
+                    dueSoon: 6
+                ),
+                TimeSpan.FromSeconds(3)
+            )
         );
 
         Assert.Equal(HealthStatus.Degraded, result.Status);
         Assert.Equal("Work is not moving: the oldest due job has waited 400 s in namespace 'billing'", result.Description);
         Assert.Equal(5L, result.Data["readyCount"]);
+        Assert.Equal(5L, result.Data["executingCount"]);
+        Assert.Equal(3L, result.Data["failedCount"]);
+        Assert.Equal(5L, result.Data["unresolvedAlertCount"]);
+        Assert.Equal(5L, result.Data["deadWorkerCount"]);
+        Assert.Equal(7L, result.Data["staleWorkerCount"]);
+        Assert.Equal(9L, result.Data["dueSoonScheduleCount"]);
         Assert.Equal(12L, result.Data["executorCapacity"]);
         Assert.Equal(400L, result.Data["oldestReadyAgeSeconds"]);
-        Assert.Equal(20L, result.Data["scheduleLagSeconds"]);
+        Assert.Equal(30L, result.Data["scheduleLagSeconds"]);
     }
 
     [Fact]
@@ -219,7 +255,10 @@ public sealed class ActaHealthCheckTests
         long alerts = 0,
         long criticalAlerts = 0,
         long capacity = 0,
-        long? scheduleLag = null
+        long? scheduleLag = null,
+        long dead = 0,
+        long stale = 0,
+        long dueSoon = 0
     ) =>
         new(
             ReadyCount: ready,
@@ -228,9 +267,9 @@ public sealed class ActaHealthCheckTests
             FailedCount: failed,
             UnresolvedAlertCount: alerts,
             UnresolvedCriticalAlertCount: criticalAlerts,
-            DeadWorkerCount: 0,
-            StaleWorkerCount: 0,
-            DueSoonScheduleCount: 0,
+            DeadWorkerCount: dead,
+            StaleWorkerCount: stale,
+            DueSoonScheduleCount: dueSoon,
             ExecutorCapacity: capacity,
             ScheduleLagSeconds: scheduleLag
         );

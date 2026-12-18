@@ -380,6 +380,7 @@ public sealed class ComposableAddActaAndDeployTests
             using var host = hostBuilder.Build();
             await Assert.ThrowsAsync<ContractDriftException>(() => host.DeployActaAsync(dryRun: true, ct: Ct));
             await Assert.ThrowsAsync<ContractDriftException>(() => host.DeployActaAsync(force: false, dryRun: false, ct: Ct));
+            await Assert.ThrowsAsync<ContractDriftException>(() => host.MigrateActaAsync(ct: Ct));
             Assert.Equal("1.0.0", await ReadNamespaceVersionAsync(cs, "prog-deploy"));
 
             var forced = await host.DeployActaAsync(force: true, dryRun: false, ct: Ct);

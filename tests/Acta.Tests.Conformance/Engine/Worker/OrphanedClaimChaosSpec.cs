@@ -60,7 +60,7 @@ public sealed class OrphanedClaimChaosSpec : ActaRuntimeTestBase<ConformanceFixt
     private async Task LapsesToRecoveryAsync(long jobId, int expectedFailures, CancellationToken ct)
     {
         var claimedLease = (await ReadJobAsync(jobId, ct)).LeaseExpiresAtUtc;
-        await Task.Delay(5, ct);
+        await SpecWaits.OutlastAsync(TimeSpan.FromMilliseconds(5), ct);
         await RunAnsweredHeartbeatAsync(ct);
         Assert.Equal(claimedLease, (await ReadJobAsync(jobId, ct)).LeaseExpiresAtUtc);
 

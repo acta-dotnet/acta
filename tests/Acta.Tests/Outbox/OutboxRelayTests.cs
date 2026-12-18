@@ -516,6 +516,36 @@ public sealed class OutboxRelayTests
     }
 
     [Fact]
+    public async Task A_target_fault_on_a_half_of_a_rejected_batch_fails_the_tick_with_that_fault()
+    {
+        // The whole batch is rejected for its bad group, and the target then fails on the first half: the fault is
+        // the tick's, where a half that answered nothing would leave its rows claimed and undecided.
+        var store = new FakeStore(Row("good", job: "process"), Row("bad", job: "bad"));
+        var calls = 0;
+        var target = new FakeSubmission
+        {
+            OnEnqueue = () =>
+            {
+                if (++calls == 2)
+                {
+                    throw new InvalidOperationException("target unavailable");
+                }
+            },
+            RejectWhen = reqs => reqs.Any(r => r.JobName == "bad"),
+        };
+        var svc = new OutboxRelay(store.Source(), target.Jobs());
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            svc.RunTickAsync(Options(), TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("target unavailable", thrown.Message);
+        Assert.Equal(2, target.Calls);
+        Assert.Empty(store.Deleted);
+        Assert.Empty(store.Rescheduled);
+    }
+
+    [Fact]
     public async Task A_transient_store_failure_surfaces_as_an_infrastructure_tick_failure()
     {
         // A plain transient exception surfacing through the store (a source-database fault) fails the

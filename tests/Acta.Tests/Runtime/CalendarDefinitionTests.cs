@@ -738,6 +738,20 @@ public sealed class CalendarDefinitionTests
     }
 
     [Fact]
+    public void A_preview_keeps_an_unpublished_calendar_s_exception_and_a_failure_that_is_not_the_source_s()
+    {
+        // An unpublished calendar is answered as a conflict and a cancelled preview as cancelled: neither is an evaluation failure.
+        var unpublished = new CalendarUnavailableException("The calendar 'pay-days' has no published version.");
+        var cancelled = new OperationCanceledException();
+
+        Assert.Same(
+            unpublished,
+            Assert.Throws<CalendarUnavailableException>(() => ScheduleEvaluator.Preview<int>(() => throw unpublished))
+        );
+        Assert.Same(cancelled, Assert.Throws<OperationCanceledException>(() => ScheduleEvaluator.Preview<int>(() => throw cancelled)));
+    }
+
+    [Fact]
     public void A_subtraction_answers_its_last_piece_until_that_piece_has_passed()
     {
         Assert.Equal(new CalendarWindow(Utc(3, 3, 13), Utc(3, 3, 17)), WindowAt(Availability(AfternoonsCutAway), Utc(3, 1, 10)));

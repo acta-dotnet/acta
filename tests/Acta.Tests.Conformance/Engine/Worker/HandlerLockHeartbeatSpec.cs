@@ -42,7 +42,7 @@ public sealed class HandlerLockHeartbeatSpec : ActaRuntimeTestBase<ConformanceFi
         // SQLite stores the expiry at millisecond precision and the acquire-to-heartbeat gap here can be
         // sub-millisecond, which would make an applied extend land on the same stored instant and read as
         // "did not advance". Let the clock tick past the stored granularity before extending.
-        await Task.Delay(TimeSpan.FromMilliseconds(10), ct);
+        await SpecWaits.OutlastAsync(TimeSpan.FromMilliseconds(10), ct);
         await RunAnsweredHeartbeatAsync(ct);
         var after = await LeaseExpiryAsync(ct);
 

@@ -146,6 +146,17 @@ public sealed class FacadeReadValidationTests
         await Assert.ThrowsAsync<InvalidQueryException>(async () =>
             await ListAlerts().HandleAsync(new ListAlertsQuery(SeverityAtLeast: (AlertSeverity)200), Ct)
         );
+
+        await Assert.ThrowsAsync<InvalidQueryException>(async () =>
+            await ListAlerts().HandleAsync(new ListAlertsQuery(DeliveryStatus: (AlertDeliveryStatus)251), Ct)
+        );
+
+        await Assert.ThrowsAsync<InvalidQueryException>(async () =>
+            await new ListDefinitionsHandler(new EmptyPageSession()).HandleAsync(
+                new ListDefinitionsQuery(Status: (DefinitionStatus)251),
+                Ct
+            )
+        );
     }
 
     [Fact]

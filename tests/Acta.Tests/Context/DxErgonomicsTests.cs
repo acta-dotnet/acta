@@ -27,6 +27,17 @@ public sealed class DxErgonomicsTests
     }
 
     [Fact]
+    public async Task GetVariableOrDefaultAsync_answers_the_stored_value_and_the_default_when_absent()
+    {
+        var ctx = new RecordingJobContext();
+
+        Assert.Null(await ctx.GetVariableOrDefaultAsync<string>("stage"));
+
+        await ctx.SetVariableAsync("stage", "packed");
+        Assert.Equal("packed", await ctx.GetVariableOrDefaultAsync<string>("stage"));
+    }
+
+    [Fact]
     public async Task AlertAsync_defaults_severity_to_warning()
     {
         var ctx = new RecordingJobContext();

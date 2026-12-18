@@ -84,7 +84,7 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
 
         // Aging lands the slow row exactly on the horizon of the moment, which has to be strictly later
         // than the horizon the last pass checkpointed to: on a millisecond clock that needs a beat.
-        await Task.Delay(TimeSpan.FromMilliseconds(10), ct);
+        await SpecWaits.OutlastAsync(TimeSpan.FromMilliseconds(10), ct);
         await AlertTestOps.AgeEventsPastHorizonAsync(Services, NamespaceId, ct);
         await RunAlertsWithoutAgingAsync(subject.JobId, ct);
 
@@ -174,7 +174,7 @@ public sealed class AlertProjectionSafeHorizonSpec : ActaRuntimeTestBase<Conform
         Assert.Equal(AlertDeliveryStatus.Pending, raised.DeliveryStatusCode);
         Assert.Null(raised.ResolvedAtUtc);
 
-        await Task.Delay(TimeSpan.FromMilliseconds(10), ct);
+        await SpecWaits.OutlastAsync(TimeSpan.FromMilliseconds(10), ct);
         await AlertTestOps.AgeEventsPastHorizonAsync(Services, NamespaceId, ct);
         await RunAlertsWithoutAgingAsync(subject.JobId, ct);
 

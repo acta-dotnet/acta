@@ -172,8 +172,7 @@ public readonly record struct Backoff
     {
         var ranged = MaxDelay != InitialDelay;
         var text = ranged ? $"{FormatDuration(InitialDelay)}..{FormatDuration(MaxDelay)}" : FormatDuration(InitialDelay);
-        var defaultMultiplier = ranged ? 2.0 : 1.0;
-        if (Multiplier != defaultMultiplier || ranged)
+        if (ranged || Multiplier != 1.0)
         {
             text += $" x{FormatNumber(Multiplier)}";
         }

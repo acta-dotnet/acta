@@ -792,6 +792,8 @@ public class ScheduleEvaluatorTests
         Assert.True(d.SourceChanged);
         Assert.Equal(Utc(10, 10), d.NextOccurrenceAtUtc);
         Assert.Equal(Utc(10, 31), d.NextEvaluationAtUtc);
+        // No resume and no pause's end stood behind the cursor, so the pass that decides 10:10 may pause on its expiry.
+        Assert.Equal(ScheduleEvaluationStatus.Scheduled, d.Status);
     }
 
     private sealed class EveryTenMinutes : IActaCalendar

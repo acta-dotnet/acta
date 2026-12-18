@@ -8,7 +8,9 @@ namespace Acta.Tests.Conformance.Sql;
 /// (1) locking reads joining <c>jobs_state</c> and <c>jobs</c> place <c>jobs_state</c> first and carry
 /// <c>OPTION (FORCE ORDER, LOOP JOIN)</c> (docs/sql-internals.md, "Job lock order");
 /// (2) every <c>ACTA:EXECUTION_FENCED:</c> <c>THROW</c> uses canonical error code <c>50012</c>;
-/// (3) every <c>sp_getapplock</c> refusal <c>THROW</c> outside <c>AcquireSchemaLock</c> uses <c>51205</c>.
+/// (3) every <c>sp_getapplock</c> refusal <c>THROW</c> outside <c>AcquireSchemaLock</c> uses <c>51205</c>;
+/// (4) a range lock, <c>HOLDLOCK</c> or <c>SERIALIZABLE</c>, stands only on <c>tenants</c> and <c>calendars</c>
+/// (docs/sql-internals.md, "Deadlock prevention").
 /// </summary>
 public static partial class MsSqlJobLockOrderAssert
 {
@@ -111,6 +113,16 @@ public static partial class MsSqlJobLockOrderAssert
                 }
             }
         }
+
+        // Rule 4: a range lock stands only on the tables operator verbs alone extend.
+        foreach (Match match in RangeLockHint().Matches(masked))
+        {
+            if (match.Groups["table"].Value is not ("tenants" or "calendars"))
+            {
+                var line = LineOf(masked, match.Index);
+                yield return $"{logicalPath}:{line}: range lock on {match.Groups["table"].Value}; HOLDLOCK and SERIALIZABLE stand only on tenants and calendars (docs/sql-internals.md, Deadlock prevention)";
+            }
+        }
     }
 
     private static int LineOf(string text, int index) => 1 + text.AsSpan(0, index).Count('\n');
@@ -132,6 +144,12 @@ public static partial class MsSqlJobLockOrderAssert
 
     [GeneratedRegex(@"\bsp_getapplock\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AppLockCall();
+
+    [GeneratedRegex(
+        @"\.(?<table>[a-z_]+)\b(?:\s+(?:AS\s+)?[a-z_][a-z0-9_]*)?\s+WITH\s*\((?:[^()]|\([^()]*(?:\([^()]*\))?[^()]*\))*\b(?:HOLDLOCK|SERIALIZABLE)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex RangeLockHint();
 
     [GeneratedRegex(
         @"\bsp_getapplock\b[^;]*;\s*IF\s+@[A-Za-z0-9_]+\s*<\s*0\s*(?:BEGIN\s*)?THROW\s+(?<code>\d+)\b",
