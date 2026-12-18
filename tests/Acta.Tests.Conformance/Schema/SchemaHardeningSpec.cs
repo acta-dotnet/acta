@@ -34,21 +34,26 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.Equal("sys", sys!.NamespaceName);
     }
 
-    [Fact(DisplayName = "ck_definitions_max_attempts rejects an UPDATE to zero while a positive value updates cleanly")]
-    public async Task Definitions_check_family_rejects_max_attempts_zero()
+    [Fact(DisplayName = "An attempt limit is held to 1 through 32767, as a definition's default and as its override")]
+    public async Task Definitions_checks_hold_an_attempt_limit_to_what_a_failure_count_reaches()
     {
         var ct = TestContext.Current.CancellationToken;
         var seeder = new ActaTestSeeder(Db);
         var nsId = await seeder.SeedJobNamespaceAsync(Unique("defs-ck"), ct: ct);
         var defId = await seeder.SeedJobDefinitionAsync(nsId, Unique("defs-ck-def"), ct: ct);
+        var definition = Db.From<DefinitionEntity>().Where(d => d.Id == defId);
 
-        Assert.Equal(
-            1,
-            await Db.From<DefinitionEntity>().Where(d => d.Id == defId).UpdateOnlyAsync(() => new DefinitionEntity { MaxAttempts = 5 }, ct)
-        );
+        Assert.Equal(1, await definition.UpdateOnlyAsync(() => new DefinitionEntity { MaxAttempts = 1, MaxAttemptsOverride = 32767 }, ct));
+        Assert.Equal(1, await definition.UpdateOnlyAsync(() => new DefinitionEntity { MaxAttempts = 32767, MaxAttemptsOverride = 1 }, ct));
 
+        await Assert.ThrowsAnyAsync<DbException>(() => definition.UpdateOnlyAsync(() => new DefinitionEntity { MaxAttempts = 0 }, ct));
         await Assert.ThrowsAnyAsync<DbException>(() =>
-            Db.From<DefinitionEntity>().Where(d => d.Id == defId).UpdateOnlyAsync(() => new DefinitionEntity { MaxAttempts = 0 }, ct)
+            definition.UpdateOnlyAsync(() => new DefinitionEntity { MaxAttemptsOverride = 0 }, ct)
+        );
+        // A job's failure count stops at 32767, so a larger limit would never be reached.
+        await Assert.ThrowsAnyAsync<DbException>(() => definition.UpdateOnlyAsync(() => new DefinitionEntity { MaxAttempts = 32768 }, ct));
+        await Assert.ThrowsAnyAsync<DbException>(() =>
+            definition.UpdateOnlyAsync(() => new DefinitionEntity { MaxAttemptsOverride = 32768 }, ct)
         );
     }
 
@@ -246,7 +251,7 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
     }
 
     [Fact(
-        DisplayName = "A code column stores an id this build does not know, and ck_checkpoints_kind_shape still binds the kinds it names"
+        DisplayName = "A code column stores an id this build does not know, a job priority apart, and ck_checkpoints_kind_shape still binds the kinds it names"
     )]
     public async Task Code_column_stores_an_unknown_id()
     {
@@ -278,6 +283,38 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         // No value-list CHECK: a newer build adds a code value without a table change.
         Assert.Equal(1, await SetStatusAsync(Unassigned));
         Assert.Equal(1, await SetStatusAsync((byte)JobStatus.Ready));
+
+        // A job priority is the exception. The claim seeks the five bands by name, so 60 would be stored and never
+        // claimed; Unspecified is how a build reads a band it does not know, and no row stores it.
+        var seeder = new ActaTestSeeder(Db);
+        var defId = await seeder.SeedJobDefinitionAsync(
+            await seeder.SeedJobNamespaceAsync(Unique("band"), ct: ct),
+            Unique("band-def"),
+            ct: ct
+        );
+
+        Task<int> SetPriorityAsync(string table, string column, string key, long id, byte? priority) =>
+            Db.ExecuteRawAsync($"UPDATE {{schema}}.{table} SET {column} = {Literal(priority)} WHERE {key} = @p_id", ct, ("@p_id", id));
+
+        Assert.Equal(1, await SetPriorityAsync("jobs_state", "job_priority_code", "job_id", enq.JobId, (byte)JobPriority.High));
+        Assert.Equal(1, await SetPriorityAsync("definitions", "job_priority_code", "definition_id", defId, (byte)JobPriority.Bulk));
+        Assert.Equal(
+            1,
+            await SetPriorityAsync("definitions", "job_priority_code_override", "definition_id", defId, (byte)JobPriority.Realtime)
+        );
+        Assert.Equal(1, await SetPriorityAsync("definitions", "job_priority_code_override", "definition_id", defId, null));
+        foreach (byte noBand in new byte[] { 60, (byte)JobPriority.Unspecified })
+        {
+            await Assert.ThrowsAnyAsync<DbException>(() =>
+                SetPriorityAsync("jobs_state", "job_priority_code", "job_id", enq.JobId, noBand)
+            );
+            await Assert.ThrowsAnyAsync<DbException>(() =>
+                SetPriorityAsync("definitions", "job_priority_code", "definition_id", defId, noBand)
+            );
+            await Assert.ThrowsAnyAsync<DbException>(() =>
+                SetPriorityAsync("definitions", "job_priority_code_override", "definition_id", defId, noBand)
+            );
+        }
 
         // A newer build's kind, in either shape, and a newer build's status on each stateful arm.
         Assert.Equal(1, await InsertCheckpointAsync("unassigned-kind-stateless", Unassigned, null, due: false));

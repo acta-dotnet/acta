@@ -581,11 +581,19 @@
         },
         {
           "Name": "ck_definitions_max_attempts",
-          "Sql": "max_attempts \u003E= 1"
+          "Sql": "max_attempts BETWEEN 1 AND 32767"
         },
         {
           "Name": "ck_definitions_max_attempts_override",
-          "Sql": "max_attempts_override IS NULL OR max_attempts_override \u003E= 1"
+          "Sql": "max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767"
+        },
+        {
+          "Name": "ck_definitions_priority_band",
+          "Sql": "job_priority_code IN (10, 50, 70, 90, 100)"
+        },
+        {
+          "Name": "ck_definitions_priority_band_override",
+          "Sql": "job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100)"
         },
         {
           "Name": "ck_definitions_retention",
@@ -966,6 +974,10 @@
         {
           "Name": "ck_jobs_state_lease_consistency",
           "Sql": "(leased_by_worker_id IS NULL AND lease_expires_at_utc IS NULL) OR (leased_by_worker_id IS NOT NULL AND lease_expires_at_utc IS NOT NULL)"
+        },
+        {
+          "Name": "ck_jobs_state_priority_band",
+          "Sql": "job_priority_code IN (10, 50, 70, 90, 100)"
         },
         {
           "Name": "ck_jobs_state_ready_due",

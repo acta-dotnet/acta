@@ -142,8 +142,10 @@ CREATE TABLE {{schema}}.definitions (
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_definitions PRIMARY KEY (definition_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
-    , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
-    , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
+    , CONSTRAINT ck_definitions_priority_band CHECK (job_priority_code IN (10, 50, 70, 90, 100))
+    , CONSTRAINT ck_definitions_priority_band_override CHECK (job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100))
+    , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts BETWEEN 1 AND 32767)
+    , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767)
     , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds > 0)
     , CONSTRAINT ck_definitions_execution_timeout_override CHECK (execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override > 0)
     , CONSTRAINT ck_definitions_deadline CHECK (deadline_seconds >= 0)
@@ -282,6 +284,7 @@ CREATE TABLE {{schema}}.jobs_state (
     , CONSTRAINT ck_jobs_state_lane_position_pair CHECK ((lane_id IS NULL AND lane_position IS NULL) OR (lane_id IS NOT NULL AND lane_position IS NOT NULL))
     , CONSTRAINT ck_jobs_state_lease_consistency CHECK ((leased_by_worker_id IS NULL AND lease_expires_at_utc IS NULL) OR (leased_by_worker_id IS NOT NULL AND lease_expires_at_utc IS NOT NULL))
     , CONSTRAINT ck_jobs_state_counters CHECK (execution_number >= 0 AND failure_count >= 0)
+    , CONSTRAINT ck_jobs_state_priority_band CHECK (job_priority_code IN (10, 50, 70, 90, 100))
     , CONSTRAINT ck_jobs_state_status_lease CHECK (job_status_code = 50 OR leased_by_worker_id IS NULL)
     , CONSTRAINT ck_jobs_state_inflight_leased CHECK (job_status_code <> 50 OR leased_by_worker_id IS NOT NULL)
     , CONSTRAINT ck_jobs_state_ready_due CHECK (job_status_code <> 10 OR next_run_at_utc IS NOT NULL)
@@ -5695,7 +5698,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261218062128_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261218155711_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261218062128_init', {{content_hash}});
+VALUES ('M20261218155711_init', {{content_hash}});
 GO

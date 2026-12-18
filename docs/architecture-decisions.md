@@ -362,9 +362,12 @@ Reopening an entry means writing a proposal, not editing this file.
   *Reason:* one outcome has one word wherever a schedule decides it.
 - **A code names what a user made or waits on, never the mechanism behind it:** `child`, not `child-latch`.
   *Reason:* the mechanism may change; what the user wrote does not.
-- **No `codes` table, no generated per-table views, and no value-list CHECK on any code column.**
+- **No `codes` table, no generated per-table views, and no value-list CHECK on a code column but a job priority.**
   The full decode surface is `code-families.md`; SQL operators get curated `_view` surfaces with generated name-only `CASE` decodes for common workflow fields.
   *Reason:* one C# code truth without a sync table, and a new value changes no table, only the views that decode it.
+- **A job priority is the one code a CHECK holds to its values:** `ck_jobs_state_priority_band`, and the default and the override on `definitions`.
+  The codes read like a scale from 0 to 100, but the claim seeks the five bands by name, so a hand-written `60` would be stored and never claimed, with no error anywhere.
+  *Reason:* a new band already ships a migration that teaches the claim to seek it, and that migration changes the checks.
 - **`JobPayloadFormat` is the one exception, at `0` and at `255`.**
   Its `0` means no payload, `1..127` is framework-owned, and `128..255` is consumer-owned.
   *Reason:* payload formats are an extensible registry rather than a closed catalogue.

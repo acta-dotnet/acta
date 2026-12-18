@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261218062128_init has no upgrade path: provision a new one.
+-- init migration other than M20261218155711_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261218062128_init')
+    WHERE name NOT IN ('M20261218155711_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261218062128_init =====
+-- ===== BEGIN M20261218155711_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -213,8 +213,10 @@ CREATE TABLE acta.definitions (
     modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
     version bigint DEFAULT 0 NOT NULL
     , CONSTRAINT pk_definitions PRIMARY KEY (definition_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
-    , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts >= 1)
-    , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override >= 1)
+    , CONSTRAINT ck_definitions_priority_band CHECK (job_priority_code IN (10, 50, 70, 90, 100))
+    , CONSTRAINT ck_definitions_priority_band_override CHECK (job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100))
+    , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts BETWEEN 1 AND 32767)
+    , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767)
     , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds > 0)
     , CONSTRAINT ck_definitions_execution_timeout_override CHECK (execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override > 0)
     , CONSTRAINT ck_definitions_deadline CHECK (deadline_seconds >= 0)
@@ -353,6 +355,7 @@ CREATE TABLE acta.jobs_state (
     , CONSTRAINT ck_jobs_state_lane_position_pair CHECK ((lane_id IS NULL AND lane_position IS NULL) OR (lane_id IS NOT NULL AND lane_position IS NOT NULL))
     , CONSTRAINT ck_jobs_state_lease_consistency CHECK ((leased_by_worker_id IS NULL AND lease_expires_at_utc IS NULL) OR (leased_by_worker_id IS NOT NULL AND lease_expires_at_utc IS NOT NULL))
     , CONSTRAINT ck_jobs_state_counters CHECK (execution_number >= 0 AND failure_count >= 0)
+    , CONSTRAINT ck_jobs_state_priority_band CHECK (job_priority_code IN (10, 50, 70, 90, 100))
     , CONSTRAINT ck_jobs_state_status_lease CHECK (job_status_code = 50 OR leased_by_worker_id IS NULL)
     , CONSTRAINT ck_jobs_state_inflight_leased CHECK (job_status_code <> 50 OR leased_by_worker_id IS NOT NULL)
     , CONSTRAINT ck_jobs_state_ready_due CHECK (job_status_code <> 10 OR next_run_at_utc IS NOT NULL)
@@ -5766,11 +5769,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261218062128_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261218155711_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261218062128_init', NULL);
+VALUES ('M20261218155711_init', NULL);
 GO
--- ===== END M20261218062128_init =====
+-- ===== END M20261218155711_init =====
 GO
 COMMIT TRANSACTION;
 GO

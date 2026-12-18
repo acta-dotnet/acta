@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **269 columns**, **45 indexes**, **45 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **18 entities**, **269 columns**, **45 indexes**, **48 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -253,8 +253,10 @@ The live job policy: one row per definition, the single source of truth for ever
 
 | Name | SQL expression |
 |---|---|
-| `ck_definitions_max_attempts` | `max_attempts >= 1` |
-| `ck_definitions_max_attempts_override` | `max_attempts_override IS NULL OR max_attempts_override >= 1` |
+| `ck_definitions_priority_band` | `job_priority_code IN (10, 50, 70, 90, 100)` |
+| `ck_definitions_priority_band_override` | `job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100)` |
+| `ck_definitions_max_attempts` | `max_attempts BETWEEN 1 AND 32767` |
+| `ck_definitions_max_attempts_override` | `max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767` |
 | `ck_definitions_execution_timeout` | `execution_timeout_seconds > 0` |
 | `ck_definitions_execution_timeout_override` | `execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override > 0` |
 | `ck_definitions_deadline` | `deadline_seconds >= 0` |
@@ -423,6 +425,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 | `ck_jobs_state_lane_position_pair` | `(lane_id IS NULL AND lane_position IS NULL) OR (lane_id IS NOT NULL AND lane_position IS NOT NULL)` |
 | `ck_jobs_state_lease_consistency` | `(leased_by_worker_id IS NULL AND lease_expires_at_utc IS NULL) OR (leased_by_worker_id IS NOT NULL AND lease_expires_at_utc IS NOT NULL)` |
 | `ck_jobs_state_counters` | `execution_number >= 0 AND failure_count >= 0` |
+| `ck_jobs_state_priority_band` | `job_priority_code IN (10, 50, 70, 90, 100)` |
 | `ck_jobs_state_status_lease` | `job_status_code = 50 OR leased_by_worker_id IS NULL` |
 | `ck_jobs_state_inflight_leased` | `job_status_code <> 50 OR leased_by_worker_id IS NOT NULL` |
 | `ck_jobs_state_ready_due` | `job_status_code <> 10 OR next_run_at_utc IS NOT NULL` |

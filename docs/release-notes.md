@@ -59,6 +59,10 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
 
 ### Fixes
 
+- The tables refuse two values the engine cannot run.
+  A job priority that is not one of the five bands was stored by a hand-written statement and then never claimed, because the claim seeks the bands by name; `jobs_state` and `definitions` now hold a priority to 10, 50, 70, 90 and 100.
+  An attempt limit above 32767 could never be reached, because a job's failure count stops there; `definitions` now holds the limit and its override to 1 through 32767.
+  Acta's own entries already refused both.
 - A running job no longer loses its lease while its row is held without a gap.
   A lease renewal skips a row another transaction holds, every handler write holds its job's row, and every child that lands holds its parent's.
   A handler that enqueued children in a loop while they finished on other workers was skipped at every renewal, stopped at its lease deadline with nothing failed, charged an attempt, and could end Failed after `MaxAttempts`.

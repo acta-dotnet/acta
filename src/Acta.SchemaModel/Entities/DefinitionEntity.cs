@@ -11,8 +11,15 @@ namespace Acta;
 [DbTable("definitions")]
 [DbPrimaryKey(Name = "pk_definitions", Columns = ["definition_id"])]
 [DbUniqueIndex(Name = "ux_definitions_namespace_name", Columns = ["namespace_id", "definition_name"], Usage = "uniqueness")]
-[DbCheck(Name = "ck_definitions_max_attempts", Sql = "max_attempts >= 1")]
-[DbCheck(Name = "ck_definitions_max_attempts_override", Sql = "max_attempts_override IS NULL OR max_attempts_override >= 1")]
+// The one code column held to its values: see JobStateEntity's ck_jobs_state_priority_band.
+[DbCheck(Name = "ck_definitions_priority_band", Sql = "job_priority_code IN (10, 50, 70, 90, 100)")]
+[DbCheck(
+    Name = "ck_definitions_priority_band_override",
+    Sql = "job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100)"
+)]
+// A job's failure count stops at 32767, so a larger limit would never be reached.
+[DbCheck(Name = "ck_definitions_max_attempts", Sql = "max_attempts BETWEEN 1 AND 32767")]
+[DbCheck(Name = "ck_definitions_max_attempts_override", Sql = "max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767")]
 [DbCheck(Name = "ck_definitions_execution_timeout", Sql = "execution_timeout_seconds > 0")]
 [DbCheck(
     Name = "ck_definitions_execution_timeout_override",

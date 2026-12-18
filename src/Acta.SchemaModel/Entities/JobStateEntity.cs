@@ -79,6 +79,9 @@ namespace Acta;
     Sql = "(leased_by_worker_id IS NULL AND lease_expires_at_utc IS NULL) OR (leased_by_worker_id IS NOT NULL AND lease_expires_at_utc IS NOT NULL)"
 )]
 [DbCheck(Name = "ck_jobs_state_counters", Sql = "execution_number >= 0 AND failure_count >= 0")]
+// The one code column held to its values. The claim seeks the bands by name, so a priority between two of them
+// would be stored and never claimed; a new band changes this check in the migration that teaches the claim.
+[DbCheck(Name = "ck_jobs_state_priority_band", Sql = "job_priority_code IN (10, 50, 70, 90, 100)")]
 // Both directions, so with ck_jobs_state_lease_consistency Executing and a complete lease pair are the same
 // fact. ClaimJob and ClaimJobs are the only routines that enter Executing, and each writes the lease in the
 // same statement. Every routine that nulls the lease leaves Executing in the same statement: CompleteExecutions,

@@ -308,6 +308,7 @@ Persisted-code changes are family-scoped: annotated byte-backed enums are author
 A code is only ever appended: never rename or renumber one, reuse a retired or reserved identity, assign `255` in a closed family, or derive behavior from numeric order outside the three ordered families.
 Never perform a blind numeric replacement: update symbolic SQL literals (`/* Type.Member */`) by the member each comment names, regenerate docs/schema artifacts, and run all provider code-policy tests.
 Adding a value needs no table change, because no CHECK limits a column to the codes it knows (a shape CHECK binds only the codes it names) and an unknown id decodes as the family's id-0 member, but it does ship a migration: the operator views decode every code by name.
+A job priority is the exception: `ck_jobs_state_priority_band` and the two checks on `definitions` list the bands, so a new band changes them in the migration that teaches the claim routines to seek it.
 A value that changes engine behaviour ships readers first and writers a release later.
 
 ## How-tos

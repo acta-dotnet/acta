@@ -3138,12 +3138,12 @@
 - **Contract:** The hardened baseline schema enforces every new CHECK, admits one unresolved alert per deduplication key, seeds sys, and keeps jobs_state in step with jobs.
 - **Guarantees:**
   - The seeded sys namespace (id 1, name sys) exists on a fresh install
-  - ck_definitions_max_attempts rejects an UPDATE to zero while a positive value updates cleanly
+  - An attempt limit is held to 1 through 32767, as a definition's default and as its override
   - ck_alerts_job_ref_pair and ck_alerts_occurrence_count each reject their violating INSERT
   - ux_alerts_deduplication_key admits one unresolved row per (namespace_id, deduplication_key) and stops filtering once it is resolved
   - ck_jobs_state_counters rejects an UPDATE to a negative failure_count
   - ck_jobs_state_inflight_leased, ck_jobs_state_result_idle, and ck_jobs_state_ready_due bind a status to its columns, and ck_jobs_state_result_pair refuses half a result
-  - A code column stores an id this build does not know, and ck_checkpoints_kind_shape still binds the kinds it names
+  - A code column stores an id this build does not know, a job priority apart, and ck_checkpoints_kind_shape still binds the kinds it names
   - A code no byte holds is refused on every provider, and so is a job's event without its lineage root
   - Consumer payload format 255 remains storable
   - ck_checkpoints_kind_shape rejects every mismatched kind/status/due shape on INSERT and on UPDATE
