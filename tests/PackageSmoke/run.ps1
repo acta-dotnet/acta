@@ -115,6 +115,12 @@ foreach ($package in Get-ChildItem $feed -Filter '*.nupkg') {
         if ($meta.license.'#text' -ne 'Apache-2.0') { $failures += "license '$($meta.license.'#text')' is not Apache-2.0" }
         if ($meta.repository.url -ne 'https://github.com/acta-dotnet/acta') { $failures += "repository url '$($meta.repository.url)'" }
         if (-not $meta.readme -or $entries -notcontains $meta.readme) { $failures += 'readme not declared or not packed' }
+        else {
+            $readmeReader = New-Object System.IO.StreamReader(($zip.Entries | Where-Object { $_.FullName -eq $meta.readme }).Open())
+            try { $readme = $readmeReader.ReadToEnd() } finally { $readmeReader.Dispose() }
+            # nuget.org gives a relative link an empty address.
+            if ($readme -match '\]\((?!https?://|#|mailto:)') { $failures += 'readme holds a relative link, which nuget.org shows dead' }
+        }
         if ($meta.version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { $failures += "version '$($meta.version)' is not a MinVer semver" }
         # Repo-internal assemblies (Acta.Generators.Internal, Acta.SchemaModel) must never ship in any package or nuspec; Acta itself must pack Acta.Generators.dll.
         if ($entries | Where-Object { $_ -like '*Acta.Generators.Internal*' }) {

@@ -93,7 +93,7 @@
 <span class="k">var</span> joined = <span class="k">await</span> ctx.<span class="f">WaitChildrenAsync</span>([bottom, middle, head]);
 <span class="k">foreach</span> (<span class="k">var</span> outcome <span class="k">in</span> joined.Failed)
 {
-    <span class="k">await</span> ctx.<span class="f">FailAsync</span>(<span class="s">$&quot;</span><span class="s">child </span>{outcome.JobRef.Bare}<span class="s"> ended </span>{outcome.Status}<span class="s">; see its job events for the reason</span><span class="s">&quot;</span>);
+    <span class="k">await</span> ctx.<span class="f">FailAsync</span>(<span class="s">$&quot;</span><span class="s">child </span>{outcome.JobRef}<span class="s"> ended </span>{outcome.Status}<span class="s">; see its job events for the reason</span><span class="s">&quot;</span>);
 }</code></pre></figure>
 </section>
 <section class="step" id="step-2"><h2><span class="step-n">2</span>Wait for all of them, and decide what a failed child means</h2>
@@ -105,7 +105,7 @@
 <span class="hl"><span class="k">var</span> joined = <span class="k">await</span> ctx.<span class="f">WaitChildrenAsync</span>([bottom, middle, head]);</span>
 <span class="hl"><span class="k">foreach</span> (<span class="k">var</span> outcome <span class="k">in</span> joined.Failed)</span>
 <span class="hl">{</span>
-<span class="hl">    <span class="k">await</span> ctx.<span class="f">FailAsync</span>(<span class="s">$&quot;</span><span class="s">child </span>{outcome.JobRef.Bare}<span class="s"> ended </span>{outcome.Status}<span class="s">; see its job events for the reason</span><span class="s">&quot;</span>);</span>
+<span class="hl">    <span class="k">await</span> ctx.<span class="f">FailAsync</span>(<span class="s">$&quot;</span><span class="s">child </span>{outcome.JobRef}<span class="s"> ended </span>{outcome.Status}<span class="s">; see its job events for the reason</span><span class="s">&quot;</span>);</span>
 <span class="hl">}</span>
 
 <span class="k">var</span> b = <span class="k">await</span> ctx.<span class="f">GetChildResultAsync</span>&lt;<span class="t">Snowball</span>&gt;(bottom);
@@ -116,7 +116,7 @@
 <figure class="listing"><figcaption><span class="file">child-jobs.cs</span><span class="note">excerpt</span><button class="copy" type="button" aria-label="Copy child-jobs.cs">Copy</button></figcaption><pre><code class="language-csharp"><span class="k">var</span> joined = <span class="k">await</span> ctx.<span class="f">WaitChildrenAsync</span>([bottom, middle, head]);
 <span class="k">foreach</span> (<span class="k">var</span> outcome <span class="k">in</span> joined.Failed)
 {
-    <span class="k">await</span> ctx.<span class="f">FailAsync</span>(<span class="s">$&quot;</span><span class="s">child </span>{outcome.JobRef.Bare}<span class="s"> ended </span>{outcome.Status}<span class="s">; see its job events for the reason</span><span class="s">&quot;</span>);
+    <span class="k">await</span> ctx.<span class="f">FailAsync</span>(<span class="s">$&quot;</span><span class="s">child </span>{outcome.JobRef}<span class="s"> ended </span>{outcome.Status}<span class="s">; see its job events for the reason</span><span class="s">&quot;</span>);
 }
 
 <span class="hl"><span class="k">var</span> b = <span class="k">await</span> ctx.<span class="f">GetChildResultAsync</span>&lt;<span class="t">Snowball</span>&gt;(bottom);</span>

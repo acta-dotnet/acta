@@ -87,7 +87,7 @@ The lines that matter:
 [Schedule("monthly", "0 0 1 * *")]
 public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
     ctx.RunStepAsync("charge-fee", step =>
-        payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct)
+        payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef}", step.IdempotencyKey, ct)
     );
 ```
 
@@ -100,7 +100,7 @@ public sealed class MonthlyFeeJob(PaymentProvider payments)
     [Schedule("monthly", "0 0 1 * *")]
     public Task<Charge> Handle(JobContext ctx, CancellationToken ct) =>
         ctx.RunStepAsync("charge-fee", step =>
-            payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef.Bare}", step.IdempotencyKey, ct)
+            payments.ChargeAsync("cus_ada", 9_00, $"monthly fee, {ctx.JobRef}", step.IdempotencyKey, ct)
         );
 }
 ```

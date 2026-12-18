@@ -1264,7 +1264,7 @@ Renaming migrates nothing: a renamed step runs again, a renamed signal or timer 
 - Introduce a new name only for new work, gated (for example on a `ContractVersion` field) so old jobs do not perform it.
 - Bridge a renamed variable by reading the new name, then the old, and writing the new; never do this for steps.
 - Drain the jobs waiting on a signal or timer before renaming it.
-- Build a name from a ref with `ctx.JobRef.Bare` or `ctx.JobRef.Value`: never format `ctx.JobRef` directly on a named ledger, because the `@` in `job_...@eu` is refused (and a name/key built from the address changes if the ledger is named later). Build a lock key, an idempotency key, or an `IdempotencyKeyFor` discriminator from `ctx.JobRef.Bare`.
+- A name or a key built from a ref: a database with no ledger name prints `ctx.JobRef` bare, so `$"lock-{ctx.JobRef}"` is right as it stands. On a named ledger `ctx.JobRef` prints the address (`job_...@eu`), and its `@` is refused in a name, so there build a name, a lock key, an idempotency key or an `IdempotencyKeyFor` discriminator from `ctx.JobRef.Bare` or `ctx.JobRef.Value`. A key built from the printed ref changes when the database is named ([Ledger identity](./operator-guide.md#ledger-identity)).
 
 ### What a deploy checks
 

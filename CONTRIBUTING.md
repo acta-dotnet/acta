@@ -586,6 +586,9 @@ LIMIT 1;
 - In a PostgreSQL batch that answers rows, a statement that only takes a lock selects no column, so the session passes
   over it to the answer, and the relation that takes the lock is aliased `<stem>_lock`, the file's stem in snake case
   (`start_deployment_lock`), so a spec finds the statement by that name.
+- SQL that takes a lock follows the rules and the lock order in
+  [docs/sql-internals.md](./docs/sql-internals.md), "Deadlock prevention": read first and lock after, one command and
+  one short transaction, locks in the listed order, rows of one kind in key order, the row before its index entries.
 - A statement that can wait on a row lock decides and answers only from the row it locks and from columns that never
   change. PostgreSQL reads every other row as it stood before the wait, and so does SQL Server with read committed
   snapshot on for a row its plan read first, so the lock is a statement of its own and the decision is read by the
@@ -596,6 +599,9 @@ LIMIT 1;
 ## C# comment style
 
 Every fact has exactly one home, and a comment is the home of last resort. Deleting a comment that
+- A refusal a handler recognizes carries a token before its sentence, the same in every dialect
+  (`ACTA:TAG_CAP:A target may carry at most 32 tags.`), and the handler looks for the token, never for the sentence.
+  A guard no handler reads raises a plain sentence.
 restates code loses nothing - the code still says it. The homes, in order of preference:
 
 1. **The code.** If a name, type, structure change, or assertion can make the fact visible, put it

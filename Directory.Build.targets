@@ -53,16 +53,20 @@
     </ItemGroup>
   </Target>
 
-  <!-- nuget.org prints HTML as text, so the packed README leaves out the lines that centre its top on GitHub. -->
+  <!-- nuget.org prints HTML as text, so the packed README leaves out the lines that centre its top on GitHub. It gives a
+       relative link an empty address, so each one is written out against the main branch. -->
   <UsingTask TaskName="WriteReadme" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <SourceFile ParameterType="System.String" Required="true" />
       <DestinationFile ParameterType="System.String" Required="true" />
+      <Repository ParameterType="System.String" Required="true" />
     </ParameterGroup>
     <Task>
       <Code Type="Fragment" Language="cs">
         <![CDATA[
-        var lines = File.ReadLines(SourceFile).Where(line => !line.StartsWith("<", StringComparison.Ordinal));
+        var lines = File.ReadLines(SourceFile)
+            .Where(line => !line.StartsWith("<", StringComparison.Ordinal))
+            .Select(line => line.Replace("](./", "](" + Repository + "/blob/main/"));
         Directory.CreateDirectory(Path.GetDirectoryName(DestinationFile));
         File.WriteAllLines(DestinationFile, lines.SkipWhile(string.IsNullOrWhiteSpace));
         ]]>
@@ -73,7 +77,7 @@
     <PropertyGroup>
       <_PackedReadme>$([MSBuild]::NormalizePath('$(ProjectDir)', '$(IntermediateOutputPath)', 'README.md'))</_PackedReadme>
     </PropertyGroup>
-    <WriteReadme SourceFile="$(MSBuildThisFileDirectory)README.md" DestinationFile="$(_PackedReadme)" />
+    <WriteReadme SourceFile="$(MSBuildThisFileDirectory)README.md" DestinationFile="$(_PackedReadme)" Repository="$(RepositoryUrl)" />
     <ItemGroup>
       <None Include="$(_PackedReadme)" Pack="true" PackagePath="\" Visible="false" />
     </ItemGroup>

@@ -140,7 +140,7 @@ namespace Acta.Learn.AtMostOnceStep
     public static class ChargeCardJob
     {
         public static string SideEffectFile(JobRef jobRef) =>
-            Path.Combine(Path.GetTempPath(), $"acta-at-most-once-side-effects-{jobRef.Bare}.log");
+            Path.Combine(Path.GetTempPath(), $"acta-at-most-once-side-effects-{jobRef}.log");
 
         [Job("charge-card", MaxAttempts = 3, Backoff = "0s")]
         public static async Task Handle(ChargeCard input, JobContext ctx, CancellationToken ct)

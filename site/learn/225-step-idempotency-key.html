@@ -136,7 +136,7 @@
 <span class="hl">    [<span class="t">Schedule</span>(<span class="s">&quot;monthly&quot;</span>, <span class="st" data-st="expression" tabindex="0"><span class="s">&quot;0 0 1 * *&quot;</span></span>)]</span>
 <span class="hl">    <span class="k">public</span> <span class="t">Task</span>&lt;<span class="t">Charge</span>&gt; <span class="f">Handle</span>(<span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct) =&gt;</span>
 <span class="hl">        ctx.<span class="f">RunStepAsync</span>(<span class="ct" data-ct="step" tabindex="0"><span class="s">&quot;charge-fee&quot;</span></span>, step =&gt;</span>
-<span class="hl">            payments.<span class="f">ChargeAsync</span>(<span class="s">&quot;cus_ada&quot;</span>, <span class="n">9_00</span>, <span class="s">$&quot;</span><span class="s">monthly fee, </span>{ctx.JobRef.Bare}<span class="s">&quot;</span>, step.IdempotencyKey, ct)</span>
+<span class="hl">            payments.<span class="f">ChargeAsync</span>(<span class="s">&quot;cus_ada&quot;</span>, <span class="n">9_00</span>, <span class="s">$&quot;</span><span class="s">monthly fee, </span>{ctx.JobRef}<span class="s">&quot;</span>, step.IdempotencyKey, ct)</span>
 <span class="hl">        );</span>
 }</code></pre></figure>
 </section>

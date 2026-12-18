@@ -113,6 +113,135 @@ ignores `FOR SHARE` row locks there; PostgreSQL and YugabyteDB skip the probe wi
 parameters. `OutboxSourceDialect` does not enforce it on a CockroachDB outbox source because outbox source writes open
 explicit `READ COMMITTED` transaction blocks and its reads take no row locks.
 
+## Deadlock prevention
+
+Two transactions deadlock when each holds a lock the other waits for, and the database then aborts one of them. Acta's
+SQL is written so that its own transactions cannot form that circle. The rules are below; the sections under
+[Explicit exceptions and maintenance](#explicit-exceptions-and-maintenance) hold each rule's cases, named here in
+quotes. SQLite runs one writer at a time and cannot deadlock, so the rules bind the PostgreSQL and SQL Server files.
+
+**Read first, lock after.** What can be found without a lock is found before the first lock is taken.
+
+- A plan is made from plain reads and applied under locks only while what it read still holds. An admission plan
+  carries the versions it read, and a version that moved replans ("Schedule lock"). Retention, reclaim and the lock
+  sweep stage their batch without locks, then lock each row by key and check it again.
+- A column that never changes is read without a lock to learn what to lock: `jobs_state.lane_id` names the lane and
+  `jobs.parent_job_id` the parent.
+- A lookup through a secondary index answers ids alone, and a second statement locks each row by its primary key
+  ("Alert lock order", "Lane lock order").
+
+**A transaction opens late and ends soon.** A lock lives until its transaction ends, so a short transaction is a
+short wait for everyone behind it.
+
+- An operation is one command that begins and commits inside the database
+  ([Transaction and retry ownership](#transaction-and-retry-ownership)). Nothing else runs between its begin and its
+  commit: no serializer, no call to another service, no handler code.
+- A handler's body runs in no transaction. Each durable call is a transaction of its own, and a step's body has
+  ended before the write that records it.
+- Work without a bound runs in bounded batches, each a transaction of its own: a retention delete, a reclaim call, a
+  retire's cancel pass, a lane repair pass. A row a pass leaves behind is held by no one until the next pass.
+- What follows a commit stays out of the transaction: a worker is woken after the commit, and the outbox row of an
+  ingested job is deleted after the enqueue committed.
+- Two transactions span commands. A deploy's takes its named locks before the rows it writes ("Ledger lock",
+  "Schedule lock"). A caller's is joined by an enqueue and never owned: the caller decides how long its locks live
+  ([developer guide](./developer-guide.md#direct-transactional-enqueue)).
+
+**Locks are taken in one order.** A path takes what it needs from this list top to bottom, and a path that holds a
+later lock does not wait for an earlier one.
+
+1. The ledger lock and the `ledgers` row ("Ledger lock").
+2. The namespace name, the schedule locks, then the calendar name ("Schedule lock"). A lock that covers many rows
+   comes before any of the rows: a path that held a row and waited for the wide lock would deadlock with the wide
+   lock's holder as soon as that holder wanted the row.
+3. `lanes` rows ("Lane lock order").
+4. On SQL Server, the named locks of signals and child latches ("Step, checkpoint and rate locks").
+5. `jobs_state` rows, and a job's `jobs` row after its state row ("Job lock order").
+6. The rows that belong to a job, each after that job's row: its checkpoints and steps ("Execution fence"), its alerts
+   ("Alert lock order").
+7. `schedules_state` rows, then `schedules` rows ("Schedule lock").
+
+Two paths may take one pair of rows in both orders only when each already holds the same earlier lock, which lets one
+of them in at a time: a firing's checkpoint and its schedule's state row are taken either way, always under the job's
+`jobs_state` row. Where a path cannot keep the order, its section gives the reason the pair is safe, or names the
+deadlock that is left.
+
+**Rows of one kind are taken in key order.** Lanes go by `lane_id`, `jobs_state` rows by `job_id`, `schedules_state`
+rows by `schedule_id`, schedule locks by namespace id, and SQL Server's named locks by name.
+
+- Rows from two sources are sorted as one list. A completion batch locks its own rows and the parents its children
+  land on in one `job_id` order: own rows and then parents, each sorted, are two orders.
+- On the PostgreSQL servers the ids are sorted inside an array and locked one key probe at a time, because CockroachDB
+  drops the sort of a subquery ("Locks on several rows").
+
+**A row and its index entries are taken in one order.** SQL Server locks each index key apart from the row, and so
+does CockroachDB; PostgreSQL has no lock on an index entry. A statement that seeks an index under a lock and then
+reaches the row holds the key while it waits for the row, and a statement that moves or deletes the row holds the row
+and then wants the key.
+
+- The row goes first almost everywhere. A walk of a secondary index answers ids without a lock, and the lock or the
+  write then seeks the primary key: a heartbeat that walked `ix_jobs_state_worker_inflight` under locks would hold a key
+  a completion moves while that completion holds the row, so it updates by primary key; the alert paths that start
+  from `ix_alerts_job` or `ux_alerts_ref` lock by `pk_alerts` in a second statement ("Alert lock order").
+- A lock taken through a covering index lands on that index's key alone and never meets a lock taken by id, so a
+  lookup of a lane by name answers the id and the lock seeks the clustered key ("Lane lock order").
+- Where one path must hold the index key first, every path does: an alert with a deduplication identity is locked
+  through its identity index before the row, by a raise and by every retention delete ("Alert lock order").
+- On CockroachDB a write locks the row before it changes or deletes the row's index entry ("A row before its index
+  entries").
+
+**A lock is on a key that exists, never on a gap.** SQL Server's `HOLDLOCK` and serializable probes lock the range a
+missing key falls in, which its neighbours share, so writers of unrelated keys wait on each other. No statement on a
+table that many transactions extend at once uses them; `HOLDLOCK` is left to operator verbs, on `tenants` and
+`calendars`.
+
+- A row that may not exist is settled by a point update and then an insert, and the unique index decides a race
+  ("Deduplication race").
+- Where two paths must meet before the row exists, each takes a named application lock on the row's own name first
+  ("Step, checkpoint and rate locks").
+
+**A locking statement touches only its own rows.** A scan under locks takes every row it passes: it waits on other
+namespaces' open work, and on SQL Server it escalates to the table.
+
+- Every locking read seeks: by hint on SQL Server, by its predicate and key probes on PostgreSQL ("Locking reads
+  seek").
+- A set-based write seeks each foreign key it validates ("Foreign keys in set-based writes").
+- `jobs` and `jobs_state` take row locks only, so a statement that skips held rows can pass them ("Reads with
+  read-committed snapshot off").
+
+**A path that need not wait does not wait.** A statement that waits for nothing cannot be part of a circle.
+
+- `READPAST` and `SKIP LOCKED` pass a row another transaction holds, wherever a later pass meets the row again: a
+  claim, a lease renewal, a retention or recovery walk.
+- A statement that skips may run against the order. The heartbeat renews its lock holds and then its `jobs_state`
+  rows, which a handler's acquire takes the other way round, and it skips the rows.
+- A statement that holds nothing while it waits is as safe: `ExtendJobLease` waits for one row in one statement.
+- A read that would break the order takes no lock where the answer is still good enough: a timed-out child's cancel
+  reads the awaiting job's row unlocked ("Execution fence").
+
+The order decides who waits. What the waiter reads once it has the lock is a rule of its own, "A read after a lock".
+
+**The deadlocks that are left are retried.** A pair that can still deadlock meets in one instant, and its section
+names it: batches that share idempotency keys ("Deduplication race"), on PostgreSQL a restart of a child against a
+batch that suspends its parent (under "Explicit exceptions and maintenance"), a caller's transaction that takes a
+lane after a row ("Lane lock order"), and CockroachDB's index entries ("A row before its index entries"). The session
+runs an owned operation again when the database names it the victim, up to `Advanced.DeadlockRetryAttempts` attempts;
+a caller's transaction gets one attempt and the error
+([Transaction and retry ownership](#transaction-and-retry-ownership)).
+
+**The suite holds the rules.**
+
+- The PostgreSQL and SQL Server conformance runs turn the retry off, and `DeadlockCensusSpec` fails a run in which the
+  server's deadlock counter moved. A deadlock in the suite is a defect in the lock order, never a test to repeat
+  (CONTRIBUTING.md, "Tests and time").
+- `NamespaceIsolationSpec` holds every row of another namespace in an open transaction and names any statement that
+  waits.
+- `DialectLeakageAssert` refuses the two sorted-lock forms CockroachDB reorders.
+- A staged spec holds one transaction open, proves through `LockWaitProbe` that the other waits on it, and checks the
+  answer after the commit.
+
+A change that adds a lock finds the lock's place in the order first, then reads every path that already takes it for
+what that path holds before and asks for after.
+
 ## Explicit exceptions and maintenance
 
 Acquiring a lock or a concurrency slot in SQL Server's `locks` table must not use `HOLDLOCK` or
