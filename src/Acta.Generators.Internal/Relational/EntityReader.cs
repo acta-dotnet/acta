@@ -36,6 +36,7 @@ internal static class EntityReader
         var disablePageLocks = ReadNamedArg(tableAttr, "DisablePageLocks") is bool dpl && dpl;
         var fillFactor = ReadNamedArgInt(tableAttr, "FillFactor") ?? 0;
         var aggressiveAutovacuum = ReadNamedArg(tableAttr, "AggressiveAutovacuum") is bool aav && aav;
+        var sequence = ReadNamedArg(tableAttr, "Sequence") as string;
 
         // A PK-less entity still transforms so ACTA0401 can report it; Emit skips it for codegen.
         var pk = ReadPrimaryKey(cls);
@@ -68,6 +69,7 @@ internal static class EntityReader
             DisablePageLocks: disablePageLocks,
             FillFactor: fillFactor,
             AggressiveAutovacuum: aggressiveAutovacuum,
+            Sequence: sequence,
             PrimaryKeyName: pk.Name,
             PrimaryKeyColumns: pk.Columns,
             PrimaryKeySqlServerColumns: pk.SqlServerColumns,

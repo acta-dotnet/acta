@@ -303,6 +303,8 @@ CREATE TABLE IF NOT EXISTS {{schema}}.ledgers (
 );
 
 -- locks
+CREATE SEQUENCE IF NOT EXISTS {{schema}}.locks_fence_seq;
+GRANT USAGE ON SEQUENCE {{schema}}.locks_fence_seq TO PUBLIC;
 CREATE TABLE IF NOT EXISTS {{schema}}.locks (
     namespace_id int4 NOT NULL,
     lock_kind_code smallint NOT NULL,
@@ -376,6 +378,13 @@ CREATE TABLE IF NOT EXISTS {{schema}}.schedules_state (
 );
 CREATE INDEX IF NOT EXISTS ix_schedules_state_namespace_next ON {{schema}}.schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_schedules_state_due ON {{schema}}.schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL;
+
+-- sequences
+CREATE TABLE IF NOT EXISTS {{schema}}.sequences (
+    sequence_name varchar(64) NOT NULL,
+    last_value bigint NOT NULL
+    , CONSTRAINT pk_sequences PRIMARY KEY (sequence_name)
+);
 
 -- steps
 CREATE TABLE IF NOT EXISTS {{schema}}.steps (
@@ -5424,5 +5433,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261218155711_init', {{content_hash}})
+VALUES ('M20261218213229_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

@@ -378,7 +378,7 @@ await ctx.RunWithLockAsync($"product:{id}", async held =>
 - **In a lane or under a concurrency key, take the lock around the write as well.**
   Neither has a number to give, and `ctx.ExecutionNumber` counts one job's attempts, so it does not order two jobs.
 - **Compare the number, and use it only inside the action.**
-  It is the database time the lock was taken, in microseconds since 1970, with [the limits of that clock](./known-limitations.md#execution-model).
+  It is the ledger's count of locks taken, so a later holder's number is larger, numbers are skipped, and no clock is in it; [its limits](./known-limitations.md#execution-model) are few.
 
 #### At-most-once steps
 

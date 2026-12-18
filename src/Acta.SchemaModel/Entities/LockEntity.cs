@@ -5,9 +5,10 @@ namespace Acta;
 /// concurrency slot (slots 0 to N-1 of a key), a rate meter, and a waiting job's turn, which are never held. A lock or
 /// slot is held while <see cref="ExpiresAtUtc"/> is ahead of now: acquire steals an expired row, release deletes it, and
 /// retention reaps abandoned ones, so the table holds only current holds. <see cref="HoldToken"/> is minted per hold and
-/// guards extend and release, so a stale holder can never touch its successor's lock.
+/// guards extend and release, so a stale holder can never touch its successor's lock. A lock's fencing token is the next
+/// number of the table's sequence, and on SQLite and YugabyteDB the next of its row in <see cref="SequenceEntity"/>.
 /// </summary>
-[DbTable("locks", FillFactor = 80, AggressiveAutovacuum = true)]
+[DbTable("locks", FillFactor = 80, AggressiveAutovacuum = true, Sequence = "locks_fence_seq")]
 [DbPrimaryKey(Name = "pk_locks", Columns = ["namespace_id", "lock_kind_code", "lock_key", "slot"])]
 // Each check binds only the kinds it names, so a kind this build does not know still inserts.
 [DbCheck(Name = "ck_locks_slot", Sql = "slot >= 0 AND (lock_kind_code NOT IN (10, 30) OR slot = 0)")]

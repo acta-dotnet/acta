@@ -8,8 +8,8 @@ namespace Acta.Tests.Conformance.Operations.Locks;
 /// <summary>
 /// Conformance for <c>AcquireLock</c> - the steal-on-expiry acquire that backs
 /// <c>LocksOperations.AcquireLockAsync</c>. A free key is acquired and the lease row lands; a competing
-/// acquire on the same live key is blocked (returns <c>null</c>). A hold's fencing token is an instant inside its
-/// lease, and a steal's is never before the instant the stolen lease ended.
+/// acquire on the same live key is blocked (returns <c>null</c>). A hold's fencing token is larger than the one of
+/// the key's holder before it, after a steal and after a release alike.
 /// </summary>
 [ConformanceSpec(
     "acquire-lock.steal-on-expiry",
@@ -60,9 +60,7 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(-1L, lease.JobId);
         Assert.Null(lease.NextStartAtUtc);
         Assert.True(lease.ExpiresAtUtc > DateTime.UtcNow);
-        // The token is read after the lease began, and the row rounds the lease's end to a millisecond on some providers.
-        var left = lease.ExpiresAtUtc - DateTime.UnixEpoch.AddMicroseconds(taken.FencingToken);
-        Assert.InRange(left.TotalMilliseconds, 0, 30_001);
+        Assert.True(taken.FencingToken > 0);
 
         // A competing acquire on the still-live lease returns null.
         var rival = (await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct)).Token;
@@ -70,6 +68,21 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
 
         // Release so the row is cleaned up (idempotent - no assertion needed here).
         await locks.ReleaseLockAsync(TestNamespaceId, token!.Value, ct);
+    }
+
+    [Fact(DisplayName = "A key taken again after a release carries a larger fencing token")]
+    public async Task A_key_taken_again_after_a_release_carries_a_larger_fencing_token()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var locks = Services.GetRequiredService<LocksOperations>();
+        var key = Unique("ck.fence-grows");
+
+        var first = await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct);
+        Assert.True((await locks.ReleaseLockAsync(TestNamespaceId, first.Token!.Value, ct)).Released);
+        var second = await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -2, ct);
+
+        Assert.True(second.FencingToken > first.FencingToken);
+        Assert.True((await locks.ReleaseLockAsync(TestNamespaceId, second.Token!.Value, ct)).Released);
     }
 
     [Fact(DisplayName = "A competing acquire steals an expired lease under a new hold token, and the old token releases nothing")]
@@ -81,7 +94,8 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
 
         // Initial acquire: lands a lease row. Owners are negative synthetic ids so they can never
         // collide with a real job identity under the parallel suite.
-        var tokenA = (await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct)).Token;
+        var takenA = await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct);
+        var tokenA = takenA.Token;
         Assert.NotNull(tokenA);
 
         // Deterministically expire the lease by back-dating expires_at_utc.
@@ -103,7 +117,7 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         );
         var tokenB = takenB.Token;
         Assert.NotNull(tokenB);
-        Assert.True(DateTime.UnixEpoch.AddMicroseconds(takenB.FencingToken) > expired);
+        Assert.True(takenB.FencingToken > takenA.FencingToken);
 
         // Post-steal: the new owner is the stealer, whether the acquire took the expired row over in place or a
         // concurrent retention sweep reaped it first and the acquire inserted a fresh one.
@@ -119,6 +133,36 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
 
         // Clean up: release the stealer's token.
         await locks.ReleaseLockAsync(TestNamespaceId, tokenB.Value, ct);
+    }
+
+    [Fact(
+        DisplayName = "The fencing count is kept in the sequences table on SQLite and YugabyteDB, and that table stays empty on the others"
+    )]
+    public async Task Fencing_count_is_kept_in_a_row_only_where_a_sequence_cannot_count_in_order()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var locks = Services.GetRequiredService<LocksOperations>();
+        var key = Unique("ck.fence-home");
+
+        var taken = await locks.AcquireLockAsync(TestNamespaceId, key, TimeSpan.FromSeconds(30), ownerJobId: -1, ct);
+        var counted = await Db.From<Acta.SequenceEntity>().Where(s => s.SequenceName == "locks_fence_seq").SingleOrDefaultAsync(ct);
+
+        // A YugabyteDB the acquire took for PostgreSQL would draw from its connection's block of the sequence, and
+        // acquires on one pooled connection would still ascend: only the row tells.
+        if (
+            Db.Provider == DbProvider.Sqlite
+            || (Db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer == PgServer.YugabyteDb)
+        )
+        {
+            Assert.NotNull(counted);
+            Assert.True(counted.LastValue >= taken.FencingToken);
+        }
+        else
+        {
+            Assert.Null(counted);
+        }
+
+        await locks.ReleaseLockAsync(TestNamespaceId, taken.Token!.Value, ct);
     }
 
     private Task<Acta.LockEntity?> ReadAsync(string key, CancellationToken ct)

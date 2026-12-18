@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261218155711_init has no upgrade path: provision a new one.
+-- init migration other than M20261218213229_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261218155711_init')
+    WHERE name NOT IN ('M20261218213229_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261218155711_init =====
+-- ===== BEGIN M20261218213229_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -451,6 +451,13 @@ CREATE TABLE IF NOT EXISTS main.acta_schedules_state (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS main.acta_ix_schedules_state_namespace_next ON acta_schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL;
 CREATE INDEX IF NOT EXISTS main.acta_ix_schedules_state_due ON acta_schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL;
+
+-- sequences
+CREATE TABLE IF NOT EXISTS main.acta_sequences (
+    sequence_name text NOT NULL,
+    last_value integer NOT NULL
+    , CONSTRAINT pk_sequences PRIMARY KEY (sequence_name)
+) STRICT;
 
 -- steps
 CREATE TABLE IF NOT EXISTS main.acta_steps (
@@ -975,10 +982,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261218155711_init', NULL)
+VALUES ('M20261218213229_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261218155711_init =====
+-- ===== END M20261218213229_init =====
 
 COMMIT;
 

@@ -22,15 +22,10 @@ internal sealed class AcquireLockHandler(IDbSession session)
                     cmd.Add(session.Dialect, ActaSchema.JobState.ExecutionNumber, command.Fence?.ExecutionNumber);
                     cmd.Add(session.Dialect, ActaSchema.JobState.LeasedByWorkerId, command.Fence?.WorkerId);
                 },
-                static reader => reader.GetDateTimeUtc(1),
+                static reader => reader.GetInt64(1),
                 ct
             )
         );
-        return rows.Count > 0
-            ? new AcquireLockResponse(
-                new LockToken(LockKind.Lock, command.Key, 0, holdToken),
-                (rows[0] - DateTime.UnixEpoch).Ticks / TimeSpan.TicksPerMicrosecond
-            )
-            : default;
+        return rows.Count > 0 ? new AcquireLockResponse(new LockToken(LockKind.Lock, command.Key, 0, holdToken), rows[0]) : default;
     }
 }

@@ -99,6 +99,12 @@ internal static class SqlSchemaEmitter
             AppendTerminator(sb, dialect);
         }
 
+        if (e.Sequence is { } named && dialect.RenderSequence(named) is { } own)
+        {
+            sb.AppendLine(own);
+            AppendTerminator(sb, dialect);
+        }
+
         if (dialect.TableGuardBegin(e.TableName) is { } guardBegin)
         {
             sb.AppendLine(guardBegin);

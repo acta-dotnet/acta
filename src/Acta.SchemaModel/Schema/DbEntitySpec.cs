@@ -43,6 +43,9 @@ internal sealed class DbEntitySpec
     /// <summary><c>true</c> when <see cref="DbTableAttribute.AggressiveAutovacuum"/> tunes native PostgreSQL autovacuum.</summary>
     public bool AggressiveAutovacuum { get; init; }
 
+    /// <summary><see cref="DbTableAttribute.Sequence"/>; null for a table with no sequence of its own.</summary>
+    public string? Sequence { get; init; }
+
     /// <summary>All columns in declaration order.</summary>
     public required IReadOnlyList<DbColumnSpec> Columns { get; init; }
 

@@ -90,6 +90,7 @@ internal sealed record SchemaSnapshot(
                 e.DisablePageLocks ? "page_locks=disable" : null,
                 e.FillFactor > 0 ? $"fillfactor={e.FillFactor}" : null,
                 e.AggressiveAutovacuum ? "aggressive_autovacuum=true" : null,
+                e.Sequence is { } sequence ? $"sequence={sequence}" : null,
             }.OfType<string>()
         )
             is { Length: > 0 } options

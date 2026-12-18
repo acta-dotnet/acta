@@ -192,6 +192,7 @@ public class EntitySchemaTests
                 "schedules.availability_calendar_name",
                 "schedules.expression",
                 "schedules.schedule_name",
+                "sequences.sequence_name",
                 "steps.step_name",
                 "tags.tag_name",
                 "tags.tag_value_search",

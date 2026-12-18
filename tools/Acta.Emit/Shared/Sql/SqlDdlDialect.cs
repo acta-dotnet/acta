@@ -102,6 +102,12 @@ internal abstract class SqlDdlDialect
     public virtual string? RenderRangeSequence(string tableName, ColumnModel c) => null;
 
     /// <summary>
+    /// The statement creating a table's own sequence (<see cref="EntityModel.Sequence"/>), one that hands its numbers out
+    /// in the order they are asked for; null where the dialect has no sequences.
+    /// </summary>
+    public virtual string? RenderSequence(string name) => null;
+
+    /// <summary>
     /// Trailing <c>WITH (...)</c> clause for the table's <c>CREATE TABLE</c>, driven by the entity's
     /// storage flags (e.g. <see cref="DbTableAttribute.PageCompression"/>). Empty when none apply.
     /// </summary>

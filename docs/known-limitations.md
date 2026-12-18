@@ -50,10 +50,9 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
 - **A late write to a table of your own is yours to refuse.**
   Acta refuses its own writes from an attempt that lost its job.
   A handler's write to another table can still land after its lease ran out, under a lock, a lane or a concurrency key too, and replace a newer one: check [`held.FencingToken`](./developer-guide.md#a-late-write-to-a-table-of-your-own) in that write.
-  The token is read from the database clock, which leaves three edges.
-  A clock set back gives the next holder a smaller number, and its writes are refused until the clock passes the old one.
-  On CockroachDB and YugabyteDB two nodes' clocks can differ, so a holder that takes the lock right after a release can get a smaller number too; a write that throws when it changes no row is retried under a new one.
-  On SQLite, whose clock counts milliseconds, two holders within one millisecond get the same number.
+  The token is a count the ledger keeps, with no clock in it, so a later holder's number is always larger.
+  The count lives in the ledger's database: a number kept outside it, in another database or behind an API, outlives a ledger that is dropped and provisioned again, whose count starts over at 1.
+  On SQLite and YugabyteDB the count is a row of the `sequences` table, so there the lock acquires of one ledger take turns.
 - **A meter can run at two rates** when a deploy moves a definition onto another meter or a retune races a worker start.
   Workers warn, and one override on any participant fixes it.
 - **A provider error at admission bounces the attempt**: it is rescheduled with a message that says so and no reason, spends no budget, and raises no alert; a concurrency slot it took without an answer stays taken for up to one lease.

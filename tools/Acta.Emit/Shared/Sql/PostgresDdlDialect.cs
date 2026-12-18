@@ -118,6 +118,11 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
 
     // Postgres has no table-level compression (TOAST handles large values), no sequential-key hint,
     // and no page locks, so the storage and locking opt-ins render nothing here.
+    // No CACHE clause: PostgreSQL and CockroachDB then keep no block, and a block would hand numbers out of order across
+    // sessions. nextval checks the caller's privilege on the sequence, so PUBLIC may draw from it, as it may from the job ids'.
+    public override string? RenderSequence(string name) =>
+        $"CREATE SEQUENCE IF NOT EXISTS {SchemaPlaceholder}.{name};\n" + $"GRANT USAGE ON SEQUENCE {SchemaPlaceholder}.{name} TO PUBLIC;";
+
     public override string TableTrailingOptions(EntityModel e) => "";
 
     public override string PrimaryKeyTrailingOptions(bool disablePageLocks) => "";

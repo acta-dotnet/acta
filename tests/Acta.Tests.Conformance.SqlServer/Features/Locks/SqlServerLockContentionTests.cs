@@ -35,6 +35,7 @@ public sealed class SqlServerLockContentionTests
                 INTO {schema}.locks FROM {database.SchemaName}.locks;
                 ALTER TABLE {schema}.locks ADD PRIMARY KEY (namespace_id, lock_kind_code, lock_key, slot);
                 CREATE INDEX ix_expiry ON {schema}.locks (expires_at_utc);
+                CREATE SEQUENCE {schema}.locks_fence_seq AS bigint START WITH 1 MINVALUE 1;
                 INSERT INTO {schema}.locks VALUES
                     (1, 10, 'a', 0, -1, DATEADD(DAY, 1, SYSUTCDATETIME()), NEWID(), NULL),
                     (1, 10, 'z', 0, -1, DATEADD(DAY, 1, SYSUTCDATETIME()), NEWID(), NULL);
@@ -143,7 +144,10 @@ public sealed class SqlServerLockContentionTests
         {
             await DdlAsync(
                 admin,
-                $"DROP TABLE IF EXISTS {schema}.jobs_state; DROP TABLE IF EXISTS {schema}.locks; DROP SCHEMA {schema};",
+                $"""
+                DROP TABLE IF EXISTS {schema}.jobs_state; DROP TABLE IF EXISTS {schema}.locks;
+                DROP SEQUENCE IF EXISTS {schema}.locks_fence_seq; DROP SCHEMA {schema};
+                """,
                 CancellationToken.None
             );
         }

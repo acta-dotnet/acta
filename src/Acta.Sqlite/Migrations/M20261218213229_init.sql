@@ -375,6 +375,13 @@ CREATE TABLE IF NOT EXISTS {{schema}}.schedules_state (
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_schedules_state_namespace_next ON {{schema}}_schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_schedules_state_due ON {{schema}}_schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL;
 
+-- sequences
+CREATE TABLE IF NOT EXISTS {{schema}}.sequences (
+    sequence_name text NOT NULL,
+    last_value integer NOT NULL
+    , CONSTRAINT pk_sequences PRIMARY KEY (sequence_name)
+) STRICT;
+
 -- steps
 CREATE TABLE IF NOT EXISTS {{schema}}.steps (
     job_id integer NOT NULL,
@@ -898,5 +905,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261218155711_init', {{content_hash}})
+VALUES ('M20261218213229_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

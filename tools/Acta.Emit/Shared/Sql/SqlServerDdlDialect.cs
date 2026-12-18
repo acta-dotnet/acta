@@ -97,6 +97,11 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
         + $"    CREATE SEQUENCE {RangeSequenceName(tableName, c)} AS bigint START WITH 1 MINVALUE 1 MAXVALUE "
         + $"{(IdentityRangeSpan - 1).ToString(CultureInfo.InvariantCulture)} CACHE {RangeSequenceCache.ToString(CultureInfo.InvariantCulture)};";
 
+    // SQL Server keeps a sequence's cached block for the whole server, so its numbers come out in the order asked.
+    public override string? RenderSequence(string name) =>
+        $"IF OBJECT_ID(N'{SchemaPlaceholder}.{name}', N'SO') IS NULL\n"
+        + $"    CREATE SEQUENCE {SchemaPlaceholder}.{name} AS bigint START WITH 1 MINVALUE 1;";
+
     // ROW compression suits insert-hot append tables (events) without page-dictionary compression
     // stalls; PAGE compression suits cold tables. Both are per-table opt-ins on [DbTable].
     public override string TableTrailingOptions(EntityModel e) =>

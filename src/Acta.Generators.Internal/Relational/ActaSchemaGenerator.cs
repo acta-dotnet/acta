@@ -154,6 +154,7 @@ public sealed class ActaSchemaGenerator : IIncrementalGenerator
         bool DisablePageLocks,
         int FillFactor,
         bool AggressiveAutovacuum,
+        string? Sequence,
         string PrimaryKeyName,
         EquatableArray<string> PrimaryKeyColumns,
         EquatableArray<string> PrimaryKeySqlServerColumns,

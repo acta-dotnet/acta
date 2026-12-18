@@ -52,4 +52,10 @@ internal sealed class DbTableAttribute(string name) : Attribute
     /// SQL Server, and SQLite.
     /// </summary>
     public bool AggressiveAutovacuum { get; init; }
+
+    /// <summary>
+    /// Snake_case name of a sequence created beside the table on the server databases, for a number the table's
+    /// operations draw in the order they ask; SQLite has no sequences and gets none.
+    /// </summary>
+    public string? Sequence { get; init; }
 }

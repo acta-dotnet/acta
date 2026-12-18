@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261218155711_init has no upgrade path: provision a new one.
+-- init migration other than M20261218213229_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261218155711_init')
+    WHERE name NOT IN ('M20261218213229_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261218155711_init =====
+-- ===== BEGIN M20261218213229_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -390,6 +390,9 @@ END
 GO
 
 -- locks
+IF OBJECT_ID(N'acta.locks_fence_seq', N'SO') IS NULL
+    CREATE SEQUENCE acta.locks_fence_seq AS bigint START WITH 1 MINVALUE 1;
+GO
 IF OBJECT_ID(N'acta.locks', N'U') IS NULL
 BEGIN
 CREATE TABLE acta.locks (
@@ -481,6 +484,17 @@ CREATE TABLE acta.schedules_state (
 );
 CREATE INDEX ix_schedules_state_namespace_next ON acta.schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 CREATE INDEX ix_schedules_state_due ON acta.schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+END
+GO
+
+-- sequences
+IF OBJECT_ID(N'acta.sequences', N'U') IS NULL
+BEGIN
+CREATE TABLE acta.sequences (
+    sequence_name varchar(64) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+    last_value bigint NOT NULL
+    , CONSTRAINT pk_sequences PRIMARY KEY (sequence_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
+);
 END
 GO
 
@@ -5769,11 +5783,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261218155711_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261218213229_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261218155711_init', NULL);
+VALUES ('M20261218213229_init', NULL);
 GO
--- ===== END M20261218155711_init =====
+-- ===== END M20261218213229_init =====
 GO
 COMMIT TRANSACTION;
 GO

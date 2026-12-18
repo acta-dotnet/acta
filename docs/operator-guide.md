@@ -605,7 +605,7 @@ The example assumes the app reads its connection string with `GetConnectionStrin
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261218155711_init to schema acta
+applied M20261218213229_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -652,7 +652,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE acta_deploy GRANT USAGE ON SCHEMAS TO acta_app
 ALTER DEFAULT PRIVILEGES FOR ROLE acta_deploy GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO acta_app;
 ```
 
-The workers' login also uses what PUBLIC holds: PostgreSQL's default EXECUTE on functions, and the schema's own USAGE grant on the job id sequence.
+The workers' login also uses what PUBLIC holds: PostgreSQL's default EXECUTE on functions, and the schema's own USAGE grants on the job id sequence and on the locks' sequence.
 A database that revokes PUBLIC's privileges grants those to the workers' login instead.
 
 On SQL Server, the deploy login needs DDL in the database.
@@ -1106,6 +1106,11 @@ This is another reason handlers need idempotency keys and reconciliation paths f
 
 After restore, start workers normally and let recovery handle expired leases.
 Validate this in a staging restore drill before relying on it operationally.
+
+A restore also sets the lock fencing count back.
+A `fence` column in the restored database goes back with it.
+One kept in another database still holds a number from after the backup and refuses every holder until the count has passed it: set such a column to 0 after the restore, before the workers start.
+A ledger that is dropped and provisioned again counts from 1, so the same goes for every `fence` column that outlives it.
 
 Avoid partial restores of only some Acta tables.
 Every table in the Acta schema, migration history included, is one durable system.

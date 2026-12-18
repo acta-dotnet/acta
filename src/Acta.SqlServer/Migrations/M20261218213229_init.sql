@@ -319,6 +319,9 @@ END
 GO
 
 -- locks
+IF OBJECT_ID(N'{{schema}}.locks_fence_seq', N'SO') IS NULL
+    CREATE SEQUENCE {{schema}}.locks_fence_seq AS bigint START WITH 1 MINVALUE 1;
+GO
 IF OBJECT_ID(N'{{schema}}.locks', N'U') IS NULL
 BEGIN
 CREATE TABLE {{schema}}.locks (
@@ -410,6 +413,17 @@ CREATE TABLE {{schema}}.schedules_state (
 );
 CREATE INDEX ix_schedules_state_namespace_next ON {{schema}}.schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 CREATE INDEX ix_schedules_state_due ON {{schema}}.schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+END
+GO
+
+-- sequences
+IF OBJECT_ID(N'{{schema}}.sequences', N'U') IS NULL
+BEGIN
+CREATE TABLE {{schema}}.sequences (
+    sequence_name varchar(64) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+    last_value bigint NOT NULL
+    , CONSTRAINT pk_sequences PRIMARY KEY (sequence_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
+);
 END
 GO
 
@@ -5698,7 +5712,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261218155711_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261218213229_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261218155711_init', {{content_hash}});
+VALUES ('M20261218213229_init', {{content_hash}});
 GO

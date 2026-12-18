@@ -16,6 +16,7 @@ internal sealed class EntityModel(DbEntitySpec spec, XmlDocSource docs)
     public bool DisablePageLocks => _spec.DisablePageLocks;
     public int FillFactor => _spec.FillFactor;
     public bool AggressiveAutovacuum => _spec.AggressiveAutovacuum;
+    public string? Sequence => _spec.Sequence;
     public IReadOnlyList<ColumnModel> Columns { get; } = spec.Columns.Select(c => new ColumnModel(c, spec.ClrType, docs)).ToList();
     public IReadOnlyList<DbIndexSpec> Indexes => _spec.Indexes;
     public IReadOnlyList<DbCheckSpec> Checks => _spec.Checks;

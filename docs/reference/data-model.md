@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **18 entities**, **269 columns**, **45 indexes**, **48 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **19 entities**, **271 columns**, **45 indexes**, **48 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -22,6 +22,7 @@ Structural reference for the Acta persistence model: **18 entities**, **269 colu
 | [`acta.namespaces`](#entity-acta-namespaces) | Service-owned execution boundary. | [`NamespaceStatus`](./code-families.md#code-family-namespacestatus) |
 | [`acta.schedules`](#entity-acta-schedules) | One named recurring schedule of a definition, with its own identity: its declaration and operator lifecycle. | [`ScheduleOrigin`](./code-families.md#code-family-scheduleorigin), [`ScheduleExpressionKind`](./code-families.md#code-family-scheduleexpressionkind), [`MisfireStrategy`](./code-families.md#code-family-misfirestrategy), [`ScheduleFullBehavior`](./code-families.md#code-family-schedulefullbehavior), [`ScheduleExpireAction`](./code-families.md#code-family-scheduleexpireaction), [`ScheduleStatus`](./code-families.md#code-family-schedulestatus), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
 | [`acta.schedules_state`](#entity-acta-schedules-state) | The decision and wake state of one schedule, split from `ScheduleEntity` so an admission rewrites only this narrow row. | [`ScheduleEvaluationStatus`](./code-families.md#code-family-scheduleevaluationstatus) |
+| [`acta.sequences`](#entity-acta-sequences) | A counter that stands in for a database sequence where the database has none that hands its numbers out in the order they are asked for: SQLite has no sequences, and YugabyteDB gives each connection a block of a sequence's numbers. | · |
 | [`acta.steps`](#entity-acta-steps) | The durable outcome of one step, one row per `(JobId, StepName)`, behind `ctx.RunStepAsync`. | [`StepStatus`](./code-families.md#code-family-stepstatus), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
 | [`acta.tags`](#entity-acta-tags) | Exact searchable metadata attached to one entity. | [`EntityKind`](./code-families.md#code-family-entitykind) |
 | [`acta.tenants`](#entity-acta-tenants) | The tenants a job can be about: an optional, validated scope on individual jobs, orthogonal to the namespace, which stays the work-ownership boundary. | [`TenantStatus`](./code-families.md#code-family-tenantstatus) |
@@ -498,9 +499,11 @@ Which ledger this database is: the table's one row, whose `Id` is always 1. A fi
 
 ### `acta.locks` <a id="entity-acta-locks"></a>
 
-One row of the lock table, keyed by namespace, kind, key, and slot: a handler's `RunWithLockAsync` lock, a concurrency slot (slots 0 to N-1 of a key), a rate meter, and a waiting job's turn, which are never held. A lock or slot is held while `ExpiresAtUtc` is ahead of now: acquire steals an expired row, release deletes it, and retention reaps abandoned ones, so the table holds only current holds. `HoldToken` is minted per hold and guards extend and release, so a stale holder can never touch its successor's lock.
+One row of the lock table, keyed by namespace, kind, key, and slot: a handler's `RunWithLockAsync` lock, a concurrency slot (slots 0 to N-1 of a key), a rate meter, and a waiting job's turn, which are never held. A lock or slot is held while `ExpiresAtUtc` is ahead of now: acquire steals an expired row, release deletes it, and retention reaps abandoned ones, so the table holds only current holds. `HoldToken` is minted per hold and guards extend and release, so a stale holder can never touch its successor's lock. A lock's fencing token is the next number of the table's sequence, and on SQLite and YugabyteDB the next of its row in `SequenceEntity`.
 
 **CLR type** `Acta.LockEntity` · **Primary key** `pk_locks` (`namespace_id`, `lock_kind_code`, `lock_key`, `slot`)
+
+**Sequence** `acta.locks_fence_seq`, on every database but SQLite.
 
 **Columns**
 
@@ -659,6 +662,21 @@ The decision and wake state of one schedule, split from `ScheduleEntity` so an a
 | Name | SQL expression |
 |---|---|
 | `ck_schedules_state_outstanding_count` | `outstanding_count >= 0` |
+
+---
+
+### `acta.sequences` <a id="entity-acta-sequences"></a>
+
+A counter that stands in for a database sequence where the database has none that hands its numbers out in the order they are asked for: SQLite has no sequences, and YugabyteDB gives each connection a block of a sequence's numbers. One row per sequence, named as the sequence is on PostgreSQL, SQL Server and CockroachDB, where the table stays empty.
+
+**CLR type** `Acta.SequenceEntity` · **Primary key** `pk_sequences` (`sequence_name`)
+
+**Columns**
+
+| Column | Kind | Size | Nullable | Default | Codes | Description |
+|---|---|---|---|---|---|---|
+| `sequence_name`<a id="column-acta-sequences--sequence-name"></a> | `AsciiString` | 64 | no | · | PK, case-exact | The sequence the row stands in for, such as `locks_fence_seq`. |
+| `last_value`<a id="column-acta-sequences--last-value"></a> | `Int64` | · | no | · | · | The last number handed out. Taking the next one adds one to it under the row's lock. |
 
 ---
 

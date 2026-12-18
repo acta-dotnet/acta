@@ -459,9 +459,12 @@ Execution numbers only grow, so a worker's next execution fences out its last on
   The replay preloads (`GetJobStepState` and `ListJobChildLatches`) also check the attempt's fence in their `WHERE` clause on `jobs_state` without taking a row lock (`FOR SHARE`), refusing superseded attempts without adding tuple-lock writes.
   Other reads, and concurrency-slot holds and rate turns, which are leases on their own keys, are not fenced.
   Operator verbs are another authority and take no fence.
-- A handler's write to a table of its own is outside this fence, and the lock's fencing token (`LockContext.FencingToken`) is what it checks instead: the database time `AcquireLock` reads once it holds the lock's row.
-  The next holder takes that row only after the last one's transaction committed, so it reads a later time.
-  The time the statement began would not do, since an acquire can wait on `jobs_state` while another holder comes and goes.
+- A handler's write to a table of its own is outside this fence, and the lock's fencing token (`LockContext.FencingToken`) is what it checks instead: the next number of the ledger's count, which `AcquireLock` draws once it holds the lock's row.
+  PostgreSQL, SQL Server and CockroachDB draw it from the sequence `locks_fence_seq`, which hands its numbers out in the order they are asked for.
+  Its cache stays 1: with a larger one PostgreSQL and CockroachDB give each session a block of numbers, and a later holder on another session would draw a smaller number.
+  SQLite has no sequences, and YugabyteDB hands a sequence's numbers out in blocks per connection, so those two add one to the sequence's row in the `sequences` table instead, which is empty on the other three.
+  The next holder takes that row only after the last one's transaction committed, so it draws a later number.
+  A number drawn when the statement began would not do, since an acquire can wait on `jobs_state` while another holder comes and goes.
 - A refused routine raises `ACTA:EXECUTION_FENCED:`, while `RecordJobNote` answers that it wrote nothing and PostgreSQL/SQL Server `ResetJobState` answer no row (`ResetJobState.sqlite.sql` raises `ACTA:EXECUTION_FENCED:` through `ACTA_ERROR` so the inline batch aborts before its event insert and deletes).
   The context then marks the attempt fenced, cancels its token, and refuses its later writes without a round trip, and the executor ends the attempt as it ends a lost lease: no completion and no retry charged.
   Inside a held fence `record_job_step` still refuses a record that no longer fits: a started step's at a version that moved, and a step with no start when a row holds its name or the job's reset count has moved past the one its body began under (`ResetJobState` adds one to the count, kept in the job's `sys.reset` checkpoint, and a step's idempotency key is made from it).

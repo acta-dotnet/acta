@@ -160,7 +160,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 
 | Operation | Facade | HTTP | CLI | SQL | Writes | Specs |
 | --- | --- | --- | --- | --- | --- | --- |
-| `AcquireLock` | · | · | · | inline | `locks` | `AcquireLockSpec` |
+| `AcquireLock` | · | · | · | inline | `locks`, `sequences` | `AcquireLockSpec` |
 | `AcquireLockSlot` | · | · | · | inline | `locks` | `AcquireLockSlotSpec` |
 | `ReleaseLock` | · | · | · | inline | `locks` | `ReleaseLockSpec` |
 | `ReserveRate` | · | · | · | routine | `locks` | `ReserveRateSpec` |

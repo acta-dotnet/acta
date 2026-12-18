@@ -1136,7 +1136,7 @@
         }
       ],
       "ForeignKeys": [],
-      "Options": "fillfactor=80|aggressive_autovacuum=true"
+      "Options": "fillfactor=80|aggressive_autovacuum=true|sequence=locks_fence_seq"
     },
     {
       "Table": "namespaces",
@@ -1423,6 +1423,23 @@
       ],
       "ForeignKeys": [],
       "Options": "fillfactor=80|aggressive_autovacuum=true"
+    },
+    {
+      "Table": "sequences",
+      "PrimaryKey": "pk_sequences(sequence_name)|manual=False",
+      "Columns": [
+        {
+          "Name": "sequence_name",
+          "Signature": "AsciiString|64|0|0|False|None||coded=False|codeKind=|caseExact=True"
+        },
+        {
+          "Name": "last_value",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
+        }
+      ],
+      "Indexes": [],
+      "Checks": [],
+      "ForeignKeys": []
     },
     {
       "Table": "steps",

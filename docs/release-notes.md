@@ -19,7 +19,12 @@ Nothing useful is lost: past the ratio of the cap to the first delay every multi
 `Backoff.Exponential` holds the same bound.
 It took any multiplier from 1.0 up, so it could build a backoff whose own text `Backoff.Parse` refused.
 
-**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `jobs.correlation_key` is longer and tables gained checks, and all of it ships in the baseline, so the baseline is re-cut.
+**Set a fence column back to 0 if rc.17 filled it**: `held.FencingToken` is now a count, where rc.17 handed out the database time in microseconds.
+A row that kept an rc.17 token holds a far larger number than any count and would refuse every new holder, so clear it once, after the last rc.17 worker has stopped: `UPDATE products SET fence = 0`.
+The count never depends on a clock: a later holder of a lock always gets a larger number, also after a clock is set back, between two nodes of a cluster, and within one millisecond on SQLite.
+The property, the sample in the guide and the `WHERE fence <= @fence` check are unchanged.
+
+**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `locks` gained the sequence `locks_fence_seq`, the table `sequences` is new, `jobs.correlation_key` is longer and tables gained checks, and all of it ships in the baseline, so the baseline is re-cut.
 A database stamped by rc.17 is refused at startup with the drop-and-provision message.
 An outbox table a release candidate created keeps its shorter `correlation_key`: drop it and create it again.
 

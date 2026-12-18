@@ -142,6 +142,10 @@ internal static class SchemaSourceWriter
         {
             sb.AppendLine("                AggressiveAutovacuum = true,");
         }
+        if (e.Sequence is not null)
+        {
+            sb.AppendLine($"                Sequence = \"{e.Sequence}\",");
+        }
         sb.AppendLine("                Columns = new DbColumnSpec[]");
         sb.AppendLine("                {");
         foreach (var c in e.Columns)

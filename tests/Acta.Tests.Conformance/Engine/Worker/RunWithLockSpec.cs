@@ -95,9 +95,9 @@ public sealed class RunWithLockSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
 
         await first.Ctx.RunWithLockAsync(key, async frozen =>
         {
-            // The first holder's lease runs out two milliseconds after it began, while its write is still on the way.
+            // The first holder's lease has run out while its write is still on the way.
             var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
-            var ended = DateTime.UnixEpoch.AddMicroseconds(frozen.FencingToken).AddMilliseconds(2);
+            var ended = DateTime.UtcNow.AddHours(-1);
             await Db.From<LockEntity>()
                 .Where(l => l.NamespaceId == ns && l.Kind == LockKind.Lock && l.Key == key)
                 .UpdateOnlyAsync(() => new LockEntity { ExpiresAtUtc = ended }, ct);

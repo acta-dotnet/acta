@@ -1708,7 +1708,9 @@
 - **Guarantees:**
   - Simultaneous acquisitions of a new key return exactly one live token
   - First acquire returns a token and lands a lease row, and a competing acquire on a live key returns null
+  - A key taken again after a release carries a larger fencing token
   - A competing acquire steals an expired lease under a new hold token, and the old token releases nothing
+  - The fencing count is kept in the sequences table on SQLite and YugabyteDB, and that table stays empty on the others
 
 ### One heartbeat renews a handler-held lock and a lost lock cancels the attempt
 - **Contract:** The heartbeat renews every lock an attempt holds with its job lease, and a lost held lock aborts the attempt into a retryable failure within one heartbeat.

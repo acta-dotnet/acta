@@ -95,6 +95,11 @@ internal static class DataModelEmitter
             : $"`{e.PrimaryKey.Name}` ({pkCols})";
         sb.AppendLine(CultureInfo.InvariantCulture, $"**CLR type** `{e.ClrType.FullName}` · **Primary key** {pk}");
         sb.AppendLine();
+        if (e.Sequence is { } sequence)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"**Sequence** `acta.{sequence}`, on every database but SQLite.");
+            sb.AppendLine();
+        }
 
         EmitColumns(sb, e);
         EmitIndexes(sb, e);

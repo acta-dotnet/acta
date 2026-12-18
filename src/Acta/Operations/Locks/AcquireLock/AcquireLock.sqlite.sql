@@ -27,5 +27,22 @@ SET
     job_id = excluded.job_id,
     expires_at_utc = excluded.expires_at_utc,
     hold_token = excluded.hold_token
-WHERE {{schema}}_locks.expires_at_utc <= {{now}}
-RETURNING hold_token, {{now}} AS taken_at_utc;
+WHERE {{schema}}_locks.expires_at_utc <= {{now}};
+
+/* The fencing token is drawn once the row is held: a number drawn before a wait would be smaller than the one a
+   holder that came and went meanwhile was given. */
+/* SQLite has no sequences, so it counts in the sequence's row of the sequences table, and only for a lock it took. */
+INSERT INTO {{schema}}.sequences (sequence_name, last_value)
+SELECT 'locks_fence_seq', 1
+WHERE EXISTS (
+    SELECT 1
+    FROM {{schema}}.locks l
+    WHERE
+        l.namespace_id = @p_namespace_id
+        AND l.lock_kind_code = 10 /* LockKind.Lock */
+        AND l.lock_key = @p_lock_key
+        AND l.slot = 0
+        AND l.hold_token = @p_hold_token
+)
+ON CONFLICT (sequence_name) DO UPDATE SET last_value = {{schema}}_sequences.last_value + 1
+RETURNING @p_hold_token AS hold_token, last_value AS fencing_token;
