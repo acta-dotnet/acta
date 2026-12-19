@@ -359,9 +359,6 @@ internal static partial class ActaLog
         long actaDurationMs
     );
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "WorkerRuntime: initial heartbeat tick failed; retrying on the interval.")]
-    public static partial void HeartbeatInitialTickFailed(ILogger log, Exception exception);
-
     [LoggerMessage(Level = LogLevel.Error, Message = "WorkerRuntime: heartbeat tick failed; retrying next tick.")]
     public static partial void HeartbeatTickFailed(ILogger log, Exception exception);
 

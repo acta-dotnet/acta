@@ -72,24 +72,9 @@ internal sealed class WorkerHeartbeat(
         Volatile.Write(ref _answeredAt, Stopwatch.GetTimestamp());
         try
         {
-            // Immediate first tick: stamps last_seen at startup instead of waiting out the first
-            // interval (PeriodicTimer fires after one period).
-            try
-            {
-                await TickAsync(takeRecovery: true, ct);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                // Shutdown landed before the first tick completed; the periodic wait below observes
-                // the same cancellation and exits cleanly through the outer catch.
-            }
-            catch (Exception ex)
-            {
-                ActaLog.HeartbeatInitialTickFailed(_log, ex);
-            }
-
             using var timer = new PeriodicTimer(_interval);
-            while (await timer.WaitForNextTickAsync(ct))
+            // The first beat runs at once, so last_seen is stamped at startup: the timer first fires after one interval.
+            do
             {
                 try
                 {
@@ -103,7 +88,7 @@ internal sealed class WorkerHeartbeat(
                 {
                     ActaLog.HeartbeatTickFailed(_log, ex);
                 }
-            }
+            } while (await timer.WaitForNextTickAsync(ct));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -139,9 +124,6 @@ internal sealed class WorkerHeartbeat(
 
     private async Task<bool> TickAsync(bool takeRecovery, CancellationToken ct)
     {
-        // Refresh every worker's leases first and union the still-owned ids, THEN feed once: the registry
-        // holds every worker's jobs, so feeding per worker would see another worker's jobs as "dropped" and
-        // wrongly cancel them.
         await _tickGate.WaitAsync(ct);
         try
         {
@@ -167,17 +149,15 @@ internal sealed class WorkerHeartbeat(
             List<(long JobId, long ExecutionNumber)> held = [.. snapshot.Select(pair => pair.Entry.Key)];
             List<LockToken> heldLocks = [.. snapshot.SelectMany(pair => pair.Locks)];
 
-            // Renew the held leases and locks and union the still-owned ids. Capture the request-start
+            // Renew the held leases and locks. Capture the request-start
             // BEFORE the call: the store stamps the renewed expiry no earlier than this instant, so
             // requestStart + TTL is a conservative lower bound on when the lease actually lapses (unlike
-            // a post-response `now + TTL`, which overestimates the lease by the round-trip latency). A
-            // transient store fault throws rather than returning: tolerate it (leave `live` null) and
-            // move nothing this tick, so the deadlines cancel if the outage outlasts them. The renewal
+            // a post-response `now + TTL`, which overestimates the lease by the round-trip latency). The renewal
             // is not deadline-critical, so it is not bounded here beyond the caller's ct.
             // A row another transaction held is still owned but was not renewed, so it stays live without
             // moving its deadline.
             var renewRequestedAt = Stopwatch.GetTimestamp();
-            HashSet<(long JobId, long ExecutionNumber)>? live = [];
+            HashSet<(long JobId, long ExecutionNumber)> live = [];
             HashSet<(long JobId, long ExecutionNumber)> renewed = [];
             HashSet<Guid> renewedHolds = [];
             DateTime? definitionsModifiedAtUtc = null;
@@ -210,23 +190,18 @@ internal sealed class WorkerHeartbeat(
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                // Transient store fault during normal operation: leave `live` non-authoritative and move
-                // nothing. A fault at shutdown (ct cancelled) is not caught here - it flows to the loop's
-                // existing cancellation handling.
+                // A transient store fault: a definitive loss cannot be told from a blip, so the beat moves no
+                // deadline and reads no catalog, and the deadlines cancel if the outage outlasts them. A fault
+                // at shutdown (ct cancelled) is not caught here: it flows to the loop's cancellation handling.
                 ActaLog.LeaseExtensionFailed(_log, ex);
-                live = null;
+                return false;
             }
 
             FeedLeases(snapshot, live, renewed, renewedHolds, renewRequestedAt);
-            if (live is not null && definitionsModifiedAtUtc != _definitionsModifiedAtUtc)
+            if (definitionsModifiedAtUtc != _definitionsModifiedAtUtc)
             {
                 await OverlayDefinitionsAsync(ct);
                 _definitionsModifiedAtUtc = definitionsModifiedAtUtc;
-            }
-
-            if (live is null)
-            {
-                return false;
             }
 
             Volatile.Write(ref _answeredAt, Stopwatch.GetTimestamp());
@@ -388,22 +363,16 @@ internal sealed class WorkerHeartbeat(
     /// (operator cancel, a stolen or reclaimed lease, or the job claimed again) is cancelled now unless it is
     /// Finalizing, where the completion write's compare-and-swap decides; an entry still holding a lock the call did
     /// not renew is cancelled; otherwise each renewed hold and a renewed lease move their deadlines from the request
-    /// start, and a row skipped because another transaction held it keeps its deadline. <c>live</c> is null when the
-    /// refresh threw: a definitive loss cannot be told from a blip, so nothing moves and the deadlines decide.
+    /// start, and a row skipped because another transaction held it keeps its deadline.
     /// </summary>
     private void FeedLeases(
         (InFlightJob Entry, IReadOnlyCollection<LockToken> Locks)[] snapshot,
-        HashSet<(long JobId, long ExecutionNumber)>? live,
+        HashSet<(long JobId, long ExecutionNumber)> live,
         HashSet<(long JobId, long ExecutionNumber)> renewed,
         HashSet<Guid> renewedHolds,
         long renewRequestedAt
     )
     {
-        if (live is null)
-        {
-            return;
-        }
-
         var runway = _leaseRunway - Stopwatch.GetElapsedTime(renewRequestedAt);
         var ns = context.WorkerRegistration.NamespaceName;
         foreach (var (entry, locks) in snapshot)
