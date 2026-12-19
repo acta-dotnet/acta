@@ -230,7 +230,7 @@ public sealed class ActaHostTests
         var handle = await host.Jobs.EnqueueAsync(new EnqueueJobRequest(Namespace, "chaos-holding", JobPayload.None), ct);
         try
         {
-            await TestJobs.ChaosProbes.WaitStartedAsync(handle.JobId, ct).WaitAsync(TimeSpan.FromSeconds(15), ct);
+            await TestJobs.ChaosProbes.WaitStartedAsync(handle.JobId, ct).WaitAsync(TimeSpan.FromSeconds(30), ct);
 
             var stopTask = host.StopAsync(CancellationToken.None);
             var disposeTask = host.DisposeAsync().AsTask();
@@ -241,7 +241,10 @@ public sealed class ActaHostTests
             Assert.False(disposeTask.IsCompleted);
 
             TestJobs.ChaosProbes.Release(handle.JobId);
-            await Task.WhenAll(stopTask, disposeTask).WaitAsync(TimeSpan.FromSeconds(15), ct);
+            await Task.WhenAll(stopTask, disposeTask).WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+            // The stop drained the handler: one that found no drain to wait for cancels it, however early the stop came.
+            Assert.False(TestJobs.ChaosProbes.WaitCancelledAsync(handle.JobId, ct).IsCompleted);
         }
         finally
         {

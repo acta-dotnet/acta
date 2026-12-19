@@ -151,8 +151,12 @@ internal sealed class WorkerRuntime
         using var intake = CancellationTokenSource.CreateLinkedTokenSource(_drainCts.Token, stop.Token);
         // The claimer stops on intake (a graceful drain or a stop) or on stop; the heartbeat, the recovery pass it
         // takes, and in-flight execution run on stop, so a drain finishes in-flight work before DrainCompletion completes.
-        var pipeline = RunPipelineAsync(stop, intake.Token);
+        // The pipeline starts only once DrainCompletion names it: its first claim can start a handler before the call
+        // that starts the pipeline returns, and a stop arriving then would find no drain to wait for.
+        var start = new Task<Task>(() => RunPipelineAsync(stop, intake.Token));
+        var pipeline = start.Unwrap();
         DrainCompletion = pipeline;
+        start.Start(TaskScheduler.Default);
         // The admitter stops with the claimer on a drain: a draining host admits nothing new.
         var admission = StopOnFaultAsync(_admitter.RunAsync(WorkerNamespaceName, intake.Token), stop);
         await Task.WhenAll(pipeline, StopOnFaultAsync(_heartbeat.RunAsync(stop.Token), stop), admission);

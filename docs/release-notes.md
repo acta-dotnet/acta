@@ -156,6 +156,10 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   It read the schedule and the definition as they stood before the other transaction committed, so it answered `Applied` and charged the root to a schedule the deploy had just orphaned, where the root ran once more, or to a retired definition, where the worker cancelled it at the claim without running it.
   The restart now takes the schedule's state row in a statement of its own and decides after it.
   SQL Server answered correctly while its plan read the state row first and takes the lock the same way now; SQLite runs one writer and was never affected.
+- A graceful stop that arrives as a worker starts its first job waits for that job.
+  A worker named the drain a stop waits for only after its first claim had returned, and on SQLite, where a claim finishes without leaving its thread, the first handler could be running by then.
+  A stop in that gap found nothing to wait for and cancelled the handler; the row stayed Executing, and recovery ran the job again after its lease.
+  The drain is now named before the worker claims.
 
 ## 1.0.0-rc.17
 
