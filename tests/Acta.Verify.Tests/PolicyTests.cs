@@ -31,8 +31,8 @@ public sealed class PolicyTests
             Assert.NotEmpty(distributed.Scenarios);
         }
         var checkDistributed = Protocol.Plan("check", ["cockroach", "yugabyte", "cockroach-cluster", "yugabyte-cluster"], 1729);
-        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("drain-16-workers"), "cockroach"));
-        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("drain-16-workers"), "yugabyte"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("drain-4-workers"), "cockroach"));
+        Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("drain-4-workers"), "yugabyte"));
         Assert.Null(ScenarioRunner.Unwritten(checkDistributed.Scenario("node-stop"), "cockroach-cluster"));
         Assert.Null(ScenarioRunner.Unwritten(checkDistributed.Scenario("node-stop"), "yugabyte-cluster"));
         Assert.NotNull(ScenarioRunner.Unwritten(checkDistributed.Scenario("node-stop"), "pg"));
@@ -70,8 +70,8 @@ public sealed class PolicyTests
         };
         Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(scenario));
         Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(scenario with { Runner = "nonesuch" }));
-        var three = Release.Scenario("throughput") with { Namespaces = new Dictionary<string, int> { ["pg"] = 3 } };
-        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(three));
+        var five = Release.Scenario("throughput") with { Namespaces = new Dictionary<string, int> { ["pg"] = 5 } };
+        Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(five));
         var missingWorkers = Release.Scenario("throughput") with { Workers = new Dictionary<string, int> { ["pg"] = 4 } };
         Assert.Throws<InvalidOperationException>(() => ScenarioRunner.Validate(missingWorkers));
         var emptyRates = Release.Scenario("throughput") with { Rates = new Dictionary<string, int[]> { ["pg"] = [] } };

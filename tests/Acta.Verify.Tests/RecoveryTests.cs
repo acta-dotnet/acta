@@ -165,10 +165,10 @@ public sealed class RecoveryTests : IDisposable
                 ["scheduled_window_seconds"] = new(20, "seconds"),
                 ["worker_processes"] = new(4, "processes"),
             };
-
-        static CaseResult Trial(string id, string phase, string measurement, Dictionary<string, Metric> metrics) =>
-            new(id, "pg", phase, 1, "PASS", null, "PASS", "PASS", "COMPLETE", measurement, metrics, ["histories/trial-checks.json"]);
     }
+
+    private static CaseResult Trial(string id, string phase, string measurement, Dictionary<string, Metric> metrics) =>
+        new(id, "pg", phase, 1, "PASS", null, "PASS", "PASS", "COMPLETE", measurement, metrics, ["histories/trial-checks.json"]);
 
     [Fact]
     public void The_site_benchmark_page_is_the_published_record()
@@ -499,28 +499,40 @@ public sealed class RecoveryTests : IDisposable
     }
 
     [Fact]
-    public void The_report_says_how_workers_learn_of_new_work()
+    public void The_report_sets_the_drains_side_by_side_by_namespaces_and_workers()
     {
-        var plan = Protocol.Plan("release", ["pg"], 1729, ["three-steps", "throughput-16-workers"]);
+        var plan = Protocol.Plan("release", ["pg", "sqlite"], 1729, ["drain", "drain-one-worker", "drain-4-workers-4-namespaces"]);
         var bundle = new EvidenceBundle(_root, plan.RunId);
         bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
         bundle.Write("histories/trial-checks.json", new[] { new Check("trial", "root", true, "") }, VerifyJson.Default.CheckArray);
-        static CaseResult Held(string phase, double rate) =>
-            new(
-                "three-steps",
-                "pg",
-                phase,
-                1,
-                "PASS",
-                null,
-                "PASS",
-                "PASS",
-                "COMPLETE",
-                "VALID",
-                new() { ["offered_rate"] = new(rate, "roots/second") },
-                ["histories/trial-checks.json"]
-            );
-        Finish(bundle, "FAIL", [Held("measure", 1000)]);
+        static CaseResult Drained(string id, double rate) =>
+            Trial(id, "measure", "VALID", new() { ["db_steady_drain_rate"] = new(rate, "roots/s") });
+        Finish(bundle, "FAIL", [Drained("drain", 120_000), Drained("drain-one-worker", 40_000)]);
+
+        var report = Report.Markdown(bundle.DirectoryPath, BundleVerifier.Load(bundle.DirectoryPath));
+
+        Assert.Contains(
+            """
+            | PostgreSQL | 1 worker | 4 workers | 8 workers |
+            |---|---:|---:|---:|
+            | 1 namespace | 40,000 jobs/s |  |  |
+            | 2 namespaces |  |  | 120,000 jobs/s |
+            | 4 namespaces |  | no drain qualified |  |
+            """.ReplaceLineEndings("\n"),
+            report
+        );
+        // SQLite drains on one worker in one namespace only, so it has nothing to set side by side.
+        Assert.DoesNotContain("| SQLite | 1 worker", report);
+    }
+
+    [Fact]
+    public void The_report_says_how_workers_learn_of_new_work()
+    {
+        var plan = Protocol.Plan("release", ["pg"], 1729, ["three-steps", "throughput"]);
+        var bundle = new EvidenceBundle(_root, plan.RunId);
+        bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
+        bundle.Write("histories/trial-checks.json", new[] { new Check("trial", "root", true, "") }, VerifyJson.Default.CheckArray);
+        Finish(bundle, "FAIL", [Trial("three-steps", "measure", "VALID", new() { ["offered_rate"] = new(1000, "roots/second") })]);
 
         var report = Report.Markdown(bundle.DirectoryPath, BundleVerifier.Load(bundle.DirectoryPath));
 

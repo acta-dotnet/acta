@@ -7,7 +7,7 @@
   "calls": 8,
   "jobs_per_call": 1000,
   "jobs": {
-    "pg": 200000,
-    "mssql": 200000
+    "pg": 1000000,
+    "mssql": 1000000
   }
 }

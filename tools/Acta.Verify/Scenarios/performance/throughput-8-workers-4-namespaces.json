@@ -1,0 +1,20 @@
+{
+  "title": "Sustained throughput, eight workers over four namespaces",
+  "question": "How many jobs per second, one per enqueue call, do eight workers over four namespaces run and durably complete with a flat backlog and p99 under 2 s?",
+  "headline": "Throughput, eight workers over four namespaces",
+  "runner": "rate-ladder",
+  "workers": 8,
+  "namespaces": 4,
+  "calls": {
+    "pg": 512
+  },
+  "rates": {
+    "pg": [
+      40000
+    ],
+    "mssql": [
+      15000
+    ]
+  },
+  "p99_ms": 2000
+}

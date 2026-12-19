@@ -10,8 +10,10 @@ namespace Acta.Verify;
 
 internal static class RuntimeHost
 {
-    private static readonly string[] AllNamespaces = ["verify", "verify-other", "verify-2"];
+    /// <summary>The namespaces a load trial spreads its workers and roots over, in turn.</summary>
+    public static readonly string[] LoadNamespaces = ["verify", "verify-2", "verify-3", "verify-4"];
     private static readonly string[] CrossNamespaces = ["verify", "verify-other"];
+    private static readonly string[] AllNamespaces = [.. LoadNamespaces, "verify-other"];
 
     public static async Task<IHost> StartAsync(
         string provider,
@@ -123,6 +125,14 @@ internal static class RuntimeHost
                     {
                         j.AddWorker<VerifySecondJobs>();
                     }
+                    else if (ns == "verify-3")
+                    {
+                        j.AddWorker<VerifyThirdJobs>();
+                    }
+                    else if (ns == "verify-4")
+                    {
+                        j.AddWorker<VerifyFourthJobs>();
+                    }
                     else
                     {
                         j.OverrideNamespace<VerifyJobs>(ns).AddWorker<VerifyJobs>();
@@ -188,5 +198,17 @@ internal static class RuntimeHost
     private sealed class VerifySecondJobs : IJobManifest
     {
         public static JobDescriptorManifest Descriptors { get; } = VerifyJobs.Descriptors with { JobNamespace = "verify-2" };
+    }
+
+    /// <summary>The verify jobs declared under <c>verify-3</c>, for the same reason.</summary>
+    private sealed class VerifyThirdJobs : IJobManifest
+    {
+        public static JobDescriptorManifest Descriptors { get; } = VerifyJobs.Descriptors with { JobNamespace = "verify-3" };
+    }
+
+    /// <summary>The verify jobs declared under <c>verify-4</c>, for the same reason.</summary>
+    private sealed class VerifyFourthJobs : IJobManifest
+    {
+        public static JobDescriptorManifest Descriptors { get; } = VerifyJobs.Descriptors with { JobNamespace = "verify-4" };
     }
 }

@@ -179,7 +179,7 @@ acta-verify learn
   It holds `result.json`, the Markdown and offline HTML reports, the frozen plan, the environment, the checks, the fault and resource journals, the histograms, the per-trial aggregates, the per-job rows of any trial that did not pass, and `checksums.sha256`.
   Raw database state under `repro/state/` is outside the checksums.
 - **The report** answers first: the verdict and one line on the run, a verdict table per database (correctness, chaos, the ledger checks, and one row per headline), and the claim line a release may quote.
-  Then each measured scenario's question, setup and rates, with every miss in words; the correctness grid; what did not pass, one sentence each; and how the run was made, with the drives' Windows counters before, through and after it.
+  Then the drains side by side, by namespaces and workers; each measured scenario's question, setup and rates, with every miss in words; the correctness grid; what did not pass, one sentence each; and how the run was made, with the drives' Windows counters before, through and after it.
   Status words are PASS, FAIL and INCOMPLETE; raw codes stay in the JSON.
 - **The evidence budget:** a passing run's bundle, everything outside `repro/state/`, stays under `output.passing_bundle_budget_mb`.
   A passing run over it prints the overrun, writes `logs/evidence-budget.txt`, and ends INCOMPLETE with a harness error.

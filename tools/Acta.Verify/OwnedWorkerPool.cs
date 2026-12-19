@@ -33,9 +33,7 @@ internal sealed class OwnedWorkerPool : IDisposable
                 effects,
                 executors: executors,
                 heartbeatSeconds: null,
-                jobNamespace: crossNamespace ? "verify-cross"
-                    : i % namespaces == 0 ? "verify"
-                    : "verify-2"
+                jobNamespace: crossNamespace ? "verify-cross" : RuntimeHost.LoadNamespaces[i % namespaces]
             );
             _workers.Add(worker);
         }

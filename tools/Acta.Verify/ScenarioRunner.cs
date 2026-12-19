@@ -116,10 +116,13 @@ public static class ScenarioRunner
                 $"Scenario {scenario.Id} writes the setting {unread}, which the {scenario.Runner} runner does not read."
             );
         }
-        if (scenario.Namespaces.Values.Any(n => n is < 1 or > 2) || scenario.Work.Any(w => !ChildNamespaces.Contains(w.ChildNamespace)))
+        if (
+            scenario.Namespaces.Values.Any(n => n < 1 || n > RuntimeHost.LoadNamespaces.Length)
+            || scenario.Work.Any(w => !ChildNamespaces.Contains(w.ChildNamespace))
+        )
         {
             throw new InvalidOperationException(
-                $"Scenario {scenario.Id} writes namespaces the harness does not register: one or two, and children in {string.Join(" or ", ChildNamespaces)}."
+                $"Scenario {scenario.Id} writes namespaces the harness does not register: 1 to {RuntimeHost.LoadNamespaces.Length}, and children in {string.Join(" or ", ChildNamespaces)}."
             );
         }
         var active = scenario.Runner switch

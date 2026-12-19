@@ -642,7 +642,7 @@ internal static class LoadTrial
             return opened;
         }
 
-        string Namespace(int i) => i % spec.Namespaces == 0 ? "verify" : "verify-2";
+        string Namespace(int i) => RuntimeHost.LoadNamespaces[i % spec.Namespaces];
 
         int? Index(string key) =>
             key.StartsWith("root-", StringComparison.Ordinal)

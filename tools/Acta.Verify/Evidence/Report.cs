@@ -87,6 +87,7 @@ public static partial class Report
             text.Append(
                 "Speed is a number of the machine the run names and decides no verdict. Every job of every trial below was still reconciled, one by one, whether its rate held or not.\n\n"
             );
+            DrainTable(text, measured, cases, providers);
             foreach (var scenario in measured)
             {
                 Performance(text, plan, scenario, cases, providers);
@@ -247,6 +248,46 @@ public static partial class Report
                     + $"p99 {Milliseconds(Value(confirmed, "primary_latency_p99"))}, {environment.GetValueOrDefault("cpu_model", "this machine")}.";
             }
         }
+    }
+
+    /// <summary>
+    /// The drains side by side, a table for each database: a row for each count of namespaces, a column for each count of
+    /// workers. A database whose drains all run on one topology gets none.
+    /// </summary>
+    private static void DrainTable(StringBuilder text, Scenario[] measured, CaseResult[] cases, string[] providers)
+    {
+        var tables = providers
+            .Select(p =>
+                (
+                    Provider: p,
+                    Drains: measured
+                        .Where(s => s.Runner == "drain" && ScenarioRunner.Unwritten(s, p) is null)
+                        .ToLookup(s => (Namespaces: s.Namespaces[p], Workers: s.Workers[p]))
+                )
+            )
+            .Where(t => t.Drains.Count > 1)
+            .ToArray();
+        if (tables.Length == 0)
+        {
+            return;
+        }
+        text.Append("### Drain by namespaces and workers\n\nThe steady rate of every drain below, by the topology it ran on.\n\n");
+        foreach (var (provider, drains) in tables)
+        {
+            var workers = drains.Select(d => d.Key.Workers).Distinct().Order().ToArray();
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"| {Name(provider)} | {string.Join(" | ", workers.Select(w => Counted(w, "worker")))} |\n|---|{string.Concat(workers.Select(_ => "---:|"))}\n"
+            );
+            foreach (var namespaces in drains.Select(d => d.Key.Namespaces).Distinct().Order())
+            {
+                var cells = workers.Select(w => string.Join(", ", drains[(namespaces, w)].Select(s => Headline(s, cases, provider))));
+                text.Append(CultureInfo.InvariantCulture, $"| {Counted(namespaces, "namespace")} | {string.Join(" | ", cells)} |\n");
+            }
+            text.Append('\n');
+        }
+
+        static string Counted(int count, string noun) => $"{Number(count)} {noun}{(count == 1 ? "" : "s")}";
     }
 
     private static void Performance(StringBuilder text, RunPlan plan, Scenario scenario, CaseResult[] cases, string[] providers)
