@@ -554,7 +554,7 @@ BEGIN
         FOR SHARE;
 
         IF v_executing IS NULL THEN
-            RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:access_job_checkpoint: job % is no longer executing attempt %.', p_job_id, p_execution_number
+            RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:access_job_checkpoint: the job is no longer executing this attempt.'
                 USING ERRCODE = 'P0001';
         END IF;
     END IF;
@@ -696,7 +696,7 @@ BEGIN
     FOR UPDATE;
 
     IF v_executing IS NULL THEN
-        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:arm_or_consume_job_sleep_timer: job % is no longer executing attempt %.', p_job_id, p_execution_number
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:arm_or_consume_job_sleep_timer: the job is no longer executing this attempt.'
             USING ERRCODE = 'P0001';
     END IF;
 
@@ -1652,45 +1652,6 @@ BEGIN
                 version = {{schema}}.checkpoints.version + 1
             RETURNING 1
         ),
-        -- The child's reason and message ride the parent's event, the message capped because it can already sit at the
-        -- column width.
-        raised AS (
-            INSERT INTO {{schema}}.events (
-                event_code, created_at_utc, namespace_id,
-                entity_code, entity_id,
-                definition_id, tenant_id, lineage_root_job_id,
-                execution_number,
-                event_message, details_format_id, details
-            )
-            SELECT
-                22 /* EventCode.JobSignalRaised */, now(), s.namespace_id,
-                4 /* EntityKind.Job */, s.parent_job_id,
-                s.definition_id, s.tenant_id, s.lineage_root_job_id,
-                s.parent_execution,
-                CASE
-                    WHEN s.latch_expired
-                        THEN LEFT(s.landing || ' Child outcome not applied: the wait had already expired.', 512)
-                    ELSE s.landing
-                END,
-                -- The details name the child by its ref and how it ended, beside the reason it ended with.
-                1 /* JobPayloadFormat.Json */,
-                convert_to(
-                    json_strip_nulls(json_build_object(
-                        'reason', s.reason,
-                        'child', 'job_' || replace(s.child_ref::text, '-', ''),
-                        'status', CASE s.child_status
-                            WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
-                            WHEN 200 /* JobStatus.Failed */ THEN 'failed'
-                            ELSE 'cancelled'
-                        END
-                    ))::text,
-                    'UTF8'
-                )
-            FROM settled s
-            WHERE s.event_recording_code = 20 /* EventRecording.Audit */
-            ORDER BY s.parent_job_id, s.child_job_id
-            RETURNING 1
-        ),
         woken AS (
             UPDATE {{schema}}.jobs_state pr
             SET
@@ -1703,28 +1664,56 @@ BEGIN
                 AND pr.job_status_code = 20 /* JobStatus.Suspended */
             RETURNING pr.job_id
         ),
-        resumed AS (
+        /* The raised event goes once per child, then the resumed event once per parent. */
+        /* The child's reason and message ride the parent's event, the message capped because it can already sit at the
+           column width. */
+        recorded AS (
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,
                 entity_code, entity_id,
                 definition_id, tenant_id, lineage_root_job_id,
                 execution_number,
-                details_format_id, details
+                event_message, details_format_id, details
             )
             SELECT
-                20 /* EventCode.JobResumed */, now(), w.namespace_id,
-                4 /* EntityKind.Job */, w.parent_job_id,
-                w.definition_id, w.tenant_id, w.lineage_root_job_id,
-                w.parent_execution,
-                1 /* JobPayloadFormat.Json */, convert_to('{"reason":"signal-released"}', 'UTF8')
+                e.event_code, now(), e.namespace_id,
+                4 /* EntityKind.Job */, e.parent_job_id,
+                e.definition_id, e.tenant_id, e.lineage_root_job_id,
+                e.parent_execution,
+                e.event_message, 1 /* JobPayloadFormat.Json */, convert_to(e.details, 'UTF8')
             FROM (
-                SELECT DISTINCT s.parent_job_id, s.parent_execution, s.namespace_id, s.lineage_root_job_id, s.definition_id, s.tenant_id
+                SELECT
+                    22 /* EventCode.JobSignalRaised */ AS event_code, s.parent_job_id, s.child_job_id, s.namespace_id,
+                    s.definition_id, s.tenant_id, s.lineage_root_job_id, s.parent_execution,
+                    CASE
+                        WHEN s.latch_expired
+                            THEN LEFT(s.landing || ' Child outcome not applied: the wait had already expired.', 512)
+                        ELSE s.landing
+                    END AS event_message,
+                    -- The details name the child by its ref and how it ended, beside the reason it ended with.
+                    json_strip_nulls(json_build_object(
+                        'reason', s.reason,
+                        'child', 'job_' || replace(s.child_ref::text, '-', ''),
+                        'status', CASE s.child_status
+                            WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
+                            WHEN 200 /* JobStatus.Failed */ THEN 'failed'
+                            ELSE 'cancelled'
+                        END
+                    ))::text AS details
+                FROM settled s
+                WHERE s.event_recording_code = 20 /* EventRecording.Audit */
+                UNION ALL
+                SELECT DISTINCT
+                    20 /* EventCode.JobResumed */, s.parent_job_id, NULL::BIGINT, s.namespace_id,
+                    s.definition_id, s.tenant_id, s.lineage_root_job_id, s.parent_execution,
+                    NULL, '{"reason":"signal-released"}'
                 FROM settled s
                 WHERE
                     s.parent_status = 20 /* JobStatus.Suspended */
                     AND s.latch_pending
                     AND s.event_recording_code = 20 /* EventRecording.Audit */
-            ) w
+            ) e
+            ORDER BY e.event_code DESC, e.parent_job_id, e.child_job_id
             RETURNING 1
         )
         SELECT array_agg(s.child_job_id) INTO v_released
@@ -1904,11 +1893,8 @@ BEGIN
                     END,
                     evaluation_status_code = CASE
                         WHEN
-                            NOT k.paused
-                            AND (
-                                (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
-                                OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
-                            )
+                            (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
                             THEN 10 /* ScheduleEvaluationStatus.Scheduled */
                         ELSE st.evaluation_status_code
                     END,
@@ -2139,7 +2125,7 @@ BEGIN
             EXIT WHEN v_lane_id IS NOT NULL;
 
             INSERT INTO {{schema}}.lanes (namespace_id, lane_name, created_at_utc)
-            VALUES (v_ns_id, v_lane, now())
+            VALUES (v_ns_id, v_lane, statement_timestamp())
             ON CONFLICT (namespace_id, lane_name) DO NOTHING;
         END LOOP;
     END IF;
@@ -2159,8 +2145,7 @@ BEGIN
             FOR SHARE;
 
             IF v_parent_live IS NULL THEN
-                RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_job: parent job % is no longer executing attempt %.',
-                    p_parent_job_id, p_parent_execution_number
+                RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_job: the parent job is no longer executing this attempt.'
                     USING ERRCODE = 'P0001';
             END IF;
         END IF;
@@ -2292,7 +2277,7 @@ BEGIN
             p_input,
             p_concurrency_key,
             v_def_event_recording,
-            now())
+            statement_timestamp())
         ON CONFLICT (parent_job_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL
             DO NOTHING
@@ -2327,7 +2312,7 @@ BEGIN
             p_input,
             p_concurrency_key,
             v_def_event_recording,
-            now())
+            statement_timestamp())
         ON CONFLICT (namespace_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL
             DO NOTHING
@@ -2335,6 +2320,17 @@ BEGIN
     END IF;
 
     IF v_job_id IS NOT NULL THEN
+        -- Three empty arrays are a job with no tags, which runs no statement for them.
+        IF COALESCE(array_length(p_tag_name, 1), array_length(p_tag_value, 1), array_length(p_tag_value_search, 1)) IS NOT NULL THEN
+            INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+            SELECT 4 /* EntityKind.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
+            FROM unnest(
+                COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
+                COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
+                COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
+            ) AS t(tag_name, tag_value, tag_value_search);
+        END IF;
+
         -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as Blocked, keeping
         -- its due instant for when the settle ahead of it promotes it.
         INSERT INTO {{schema}}.jobs_state (
@@ -2371,23 +2367,12 @@ BEGIN
                 ELSE 10 /* JobStatus.Ready */
             END,
             COALESCE(p_job_priority_code_override, v_def_priority),
-            COALESCE(p_next_run_at_utc, now() + COALESCE(p_delay_seconds, 0) * INTERVAL '1 second'),
+            COALESCE(p_next_run_at_utc, statement_timestamp() + COALESCE(p_delay_seconds, 0) * INTERVAL '1 second'),
             0,
             0,
             NULL,
-            now(),
+            statement_timestamp(),
             0);
-
-        -- Three empty arrays are a job with no tags, which runs no statement for them.
-        IF COALESCE(array_length(p_tag_name, 1), array_length(p_tag_value, 1), array_length(p_tag_value_search, 1)) IS NOT NULL THEN
-            INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-            SELECT 4 /* EntityKind.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
-            FROM unnest(
-                COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
-                COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
-                COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
-            ) AS t(tag_name, tag_value, tag_value_search);
-        END IF;
 
         RETURN QUERY SELECT 0::INT4, v_job_id, p_job_ref, 1 /* EnqueueJobAction.Inserted */::INT4;
     ELSE
@@ -2584,7 +2569,7 @@ BEGIN
                     b.concurrency_key,
                     r.event_recording_code,
                     COALESCE(b.priority_override, r.job_priority_code) AS job_priority_code,
-                    COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc
+                    COALESCE(b.next_run_at_utc, statement_timestamp() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc
                 FROM unnest(
                     p_b_ordinal, p_b_job_ref, p_b_namespace_name, p_b_job_name,
                     p_b_correlation_key, p_b_job_priority_code_override,
@@ -2630,7 +2615,7 @@ BEGIN
                     b.input,
                     b.concurrency_key,
                     b.event_recording_code,
-                    now()
+                    statement_timestamp()
                 FROM batch b
                 RETURNING jobs.job_id, jobs.job_ref
             ),
@@ -2665,7 +2650,7 @@ BEGIN
                     0,
                     0,
                     NULL,
-                    now(),
+                    statement_timestamp(),
                     0
                 FROM landed l
                 ORDER BY l.job_id
@@ -2743,7 +2728,7 @@ BEGIN
 
         LOOP
             INSERT INTO {{schema}}.lanes (namespace_id, lane_name, created_at_utc)
-            SELECT e.namespace_id, e.lane_name, now()
+            SELECT e.namespace_id, e.lane_name, statement_timestamp()
             FROM unnest(v_lane_ns, v_lane_name) AS e(namespace_id, lane_name)
             WHERE NOT EXISTS (
                 SELECT 1
@@ -2836,8 +2821,7 @@ BEGIN
         FOR SHARE;
 
         IF v_fence_live IS NULL THEN
-            RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_jobs: parent job % is no longer executing attempt %.',
-                v_fence_parent_id, p_parent_execution_number
+            RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_jobs: the parent job is no longer executing this attempt.'
                 USING ERRCODE = 'P0001';
         END IF;
     END IF;
@@ -3029,7 +3013,7 @@ BEGIN
             b.concurrency_key,
             jd.event_recording_code_effective AS event_recording_code,
             COALESCE(b.priority_override, jd.job_priority_code_effective) AS job_priority_code,
-            COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc,
+            COALESCE(b.next_run_at_utc, statement_timestamp() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc,
             b.lane_id,
             b.lane_position,
             b.lane_busy
@@ -3115,7 +3099,7 @@ BEGIN
         END IF;
     END IF;
 
-    -- The roots, then the children with the state and tag rows of both, since CockroachDB writes a table once a
+    -- The roots, then the children with the tag and state rows of both, since CockroachDB writes a table once a
     -- statement. A later statement reads the outcomes: a row skipped because a concurrent producer committed its key
     -- while this one waited is invisible to the inserting statement's snapshot (the register_tenant pattern).
     WITH inserted_root AS (
@@ -3151,7 +3135,7 @@ BEGIN
             e.input,
             e.concurrency_key,
             e.event_recording_code,
-            now()
+            statement_timestamp()
         FROM unnest(
             s_job_id, s_job_ref, s_parent_job_id, s_idempotency_key, s_correlation_key, s_namespace_id,
             s_definition_id, s_tenant_id, s_input_format_id, s_input, s_concurrency_key, s_event_recording_code
@@ -3199,7 +3183,7 @@ BEGIN
             e.input,
             e.concurrency_key,
             e.event_recording_code,
-            now()
+            statement_timestamp()
         FROM unnest(
             s_job_id, s_job_ref, s_lineage_root_job_id, s_parent_job_id, s_idempotency_key, s_correlation_key,
             s_namespace_id, s_definition_id, s_tenant_id, s_input_format_id, s_input, s_concurrency_key, s_event_recording_code
@@ -3221,6 +3205,14 @@ BEGIN
         SELECT r.job_id FROM unnest(COALESCE(v_root_ids, ARRAY[]::BIGINT [])) AS r(job_id)
         UNION ALL
         SELECT c.job_id FROM inserted_child c
+    ),
+    tag_insert AS (
+        INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+        SELECT 4 /* EntityKind.Job */, e.job_id, t.tag_name, t.tag_value, t.tag_value_search
+        FROM unnest(p_tag_ordinal, p_tag_name, p_tag_value, p_tag_value_search) AS t(ordinal, tag_name, tag_value, tag_value_search)
+        INNER JOIN staged e ON e.ordinal = t.ordinal
+        INNER JOIN inserted i ON i.job_id = e.job_id
+        RETURNING 1
     ),
     /* A laned row enters Ready only as the first inserted row of its lane with no unfinished member already there;
        every later one waits as Blocked. */
@@ -3258,18 +3250,10 @@ BEGIN
             0,
             0,
             NULL,
-            now(),
+            statement_timestamp(),
             0
         FROM inserted i
         INNER JOIN staged e ON e.job_id = i.job_id
-        RETURNING 1
-    ),
-    tag_insert AS (
-        INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-        SELECT 4 /* EntityKind.Job */, e.job_id, t.tag_name, t.tag_value, t.tag_value_search
-        FROM unnest(p_tag_ordinal, p_tag_name, p_tag_value, p_tag_value_search) AS t(ordinal, tag_name, tag_value, tag_value_search)
-        INNER JOIN staged e ON e.ordinal = t.ordinal
-        INNER JOIN inserted i ON i.job_id = e.job_id
         RETURNING 1
     )
     SELECT array_agg((i.job_id IS NOT NULL) ORDER BY e.job_id)
@@ -3830,11 +3814,13 @@ DECLARE
     v_head_status SMALLINT;
     v_promoted_id BIGINT;
     v_locked_count BIGINT;
+    v_now TIMESTAMPTZ;
 BEGIN
     -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"): a reclaim
     -- settles firings as a completion does, so it waits out a registration, a retire, an override or a suspension.
     SELECT count(locked_rows.locked) INTO v_locked_count
     FROM (SELECT pg_advisory_xact_lock_shared(p_schedule_lock_key, p_namespace_id) AS locked) locked_rows;
+    v_now := clock_timestamp();
 
     /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
        repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
@@ -3905,7 +3891,7 @@ BEGIN
             r.job_status_code = 50 /* JobStatus.Executing */
             -- ix_jobs_state_worker_inflight's filter restated: a partial index serves only a query that states it.
             AND r.leased_by_worker_id IS NOT NULL
-            AND r.lease_expires_at_utc < now()
+            AND r.lease_expires_at_utc < v_now
             AND r.namespace_id = p_namespace_id
             AND (r.leased_by_worker_id, r.job_id) > (p_after_worker_id, p_after_job_id)
         ORDER BY r.leased_by_worker_id, r.job_id
@@ -3956,7 +3942,7 @@ BEGIN
        takes them. */
     UPDATE {{schema}}.workers w
     SET
-        modified_at_utc = now(),
+        modified_at_utc = v_now,
         version = w.version + 1
     FROM (
         SELECT w0.worker_id
@@ -3966,7 +3952,7 @@ BEGIN
             WHERE
                 r.job_id = ANY (v_batch)
                 AND r.job_status_code = 50 /* JobStatus.Executing */
-                AND r.lease_expires_at_utc < now()
+                AND r.lease_expires_at_utc < v_now
                 AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
             ORDER BY r.leased_by_worker_id
         )) AS x (worker_id)
@@ -4016,8 +4002,8 @@ BEGIN
             UPDATE {{schema}}.jobs_state pr
             SET
                 job_status_code = 10 /* JobStatus.Ready */,
-                next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
-                modified_at_utc = now(),
+                next_run_at_utc = GREATEST(pr.next_run_at_utc, v_now),
+                modified_at_utc = v_now,
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id
@@ -4046,7 +4032,7 @@ BEGIN
         details)
     SELECT
         20 /* EventCode.JobResumed */,
-        now(),
+        v_now,
         j.namespace_id,
         4 /* EntityKind.Job */,
         j.job_id,
@@ -4098,7 +4084,7 @@ BEGIN
         WHERE
             r.job_id = ANY (v_batch)
             AND r.job_status_code = 50 /* JobStatus.Executing */
-            AND r.lease_expires_at_utc < now()
+            AND r.lease_expires_at_utc < v_now
             AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
         FOR UPDATE OF r SKIP LOCKED
     ),
@@ -4119,13 +4105,13 @@ BEGIN
             next_run_at_utc = CASE
                 WHEN s.wait_resolved THEN r.next_run_at_utc
                 WHEN s.new_failure_count >= s.max_attempts THEN NULL
-                ELSE now() END,
+                ELSE v_now END,
             leased_by_worker_id = NULL,
             lease_expires_at_utc = NULL,
             retention_until_utc = CASE WHEN NOT s.wait_resolved AND NOT s.is_slot AND s.new_failure_count >= s.max_attempts
-                THEN now() + s.retention_seconds * INTERVAL '1 second'
+                THEN v_now + s.retention_seconds * INTERVAL '1 second'
                 ELSE r.retention_until_utc END,
-            modified_at_utc = now(),
+            modified_at_utc = v_now,
             version = r.version + 1
         FROM stuck s
         JOIN {{schema}}.jobs j ON j.job_id = s.job_id
@@ -4155,7 +4141,7 @@ BEGIN
             details)
         SELECT
             CASE WHEN r.new_status = 200 /* JobStatus.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
-            now(),
+            v_now,
             r.namespace_id,
             4 /* EntityKind.Job */,
             r.job_id,
@@ -4189,7 +4175,7 @@ BEGIN
         SET
             checkpoint_status_code = 200 /* CheckpointStatus.Failed */,
             execution_number = NULL,
-            modified_at_utc = now(),
+            modified_at_utc = v_now,
             version = cp.version + 1
         FROM reclaimed r
         WHERE
@@ -4257,7 +4243,7 @@ BEGIN
                 schedule_status_code = 30 /* ScheduleStatus.Paused */,
                 paused_until_utc = NULL,
                 pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
-                modified_at_utc = now(),
+                modified_at_utc = v_now,
                 version = js.version + 1
             FROM (
                 SELECT
@@ -4280,9 +4266,8 @@ BEGIN
                 js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
                 f.lineage_root_job_id, f.execution_number
         ),
-        -- One write per schedule state, since a row updated twice in one statement keeps only one of the updates: the
-        -- wake of a slot's parked members or of a schedule waiting for a root's capacity, the capacity each envelope
-        -- settled above releases, and the policy's park, which wins over a wake.
+        /* One write per schedules_state row folds wakes, capacity release, and the policy's park (which wins over a
+           wake). */
         state_written AS (
             UPDATE {{schema}}.schedules_state st
             SET
@@ -4292,20 +4277,17 @@ BEGIN
                     WHEN
                         (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
                         OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
-                        THEN now()
+                        THEN v_now
                     ELSE st.next_evaluation_at_utc
                 END,
                 evaluation_status_code = CASE
                     WHEN
-                        NOT k.paused
-                        AND (
-                            (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
-                            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
-                        )
+                        (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                        OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
                         THEN 10 /* ScheduleEvaluationStatus.Scheduled */
                     ELSE st.evaluation_status_code
                 END,
-                modified_at_utc = now(),
+                modified_at_utc = v_now,
                 version = st.version + 1
             FROM (
                 SELECT u.schedule_id, SUM(u.released) AS released, BOOL_OR(u.paused) AS paused, BOOL_OR(u.slot_wake) AS slot_wake
@@ -4336,7 +4318,7 @@ BEGIN
                 event_code, created_at_utc, namespace_id, entity_code, entity_id,
                 definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
             SELECT
-                37 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityKind.Job */, p.job_id,
+                37 /* EventCode.SchedulePaused */, v_now, p.namespace_id, 4 /* EntityKind.Job */, p.job_id,
                 p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                 1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
             FROM policy_paused p
@@ -4391,8 +4373,8 @@ BEGIN
             UPDATE {{schema}}.jobs_state pr
             SET
                 job_status_code = 10 /* JobStatus.Ready */,
-                next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
-                modified_at_utc = now(),
+                next_run_at_utc = GREATEST(pr.next_run_at_utc, v_now),
+                modified_at_utc = v_now,
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id
@@ -4433,7 +4415,7 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_now TIMESTAMPTZ := now();
+    v_now TIMESTAMPTZ := statement_timestamp();
     v_executing INT4;
     v_updated INT4;
 BEGIN
@@ -4449,7 +4431,7 @@ BEGIN
     FOR SHARE;
 
     IF v_executing IS NULL THEN
-        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:record_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:record_job_step: the job is no longer executing this attempt.'
             USING ERRCODE = 'P0001';
     END IF;
 
@@ -4596,9 +4578,9 @@ BEGIN
             p_lock_key,
             0,
             p_job_id,
-            to_timestamp(0),
+            clock_timestamp(),
             p_hold_token,
-            to_timestamp(0)
+            clock_timestamp()
         )
         ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE SET lock_key = EXCLUDED.lock_key
         RETURNING locks.expires_at_utc AS meter_booked_at, locks.next_start_at_utc AS meter_next_start_at
@@ -4608,7 +4590,7 @@ BEGIN
     /* The clock is read once the meter is locked, never when the call began: judged against a stale instant, every
        call a convoy on this meter delayed would be admitted together the moment the lock freed. */
     /* PostgreSQL reads the wall clock, since now() answers the transaction's start. A meter this call created holds
-       the epoch in both instants, which every step below reads as long past. */
+       the instant of its insert, which every step below reads as past. */
     v_now := clock_timestamp();
 
     /* The job's turn is read under its row's lock, so a sweep holding it is waited out and then seen. */
@@ -4752,7 +4734,7 @@ BEGIN
     FOR SHARE;
 
     IF v_executing IS NULL THEN
-        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:start_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:start_job_step: the job is no longer executing this attempt.'
             USING ERRCODE = 'P0001';
     END IF;
 
@@ -4914,7 +4896,7 @@ BEGIN
     FOR SHARE;
 
     IF v_executing IS NULL THEN
-        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:wait_job_signal: job % is no longer executing attempt %.', p_job_id, p_execution_number
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:wait_job_signal: the job is no longer executing this attempt.'
             USING ERRCODE = 'P0001';
     END IF;
 
@@ -5451,5 +5433,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261219085728_init', {{content_hash}})
+VALUES ('M20261219102250_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

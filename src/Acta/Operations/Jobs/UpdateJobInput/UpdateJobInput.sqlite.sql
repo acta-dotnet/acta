@@ -7,6 +7,9 @@ SELECT
     j.job_id,
     r.job_status_code AS from_status,
     r.version AS from_version,
+    r.execution_number,
+    j.input_format_id AS old_format_id,
+    length(j.input) AS old_bytes,
     r.job_status_code <> 50 /* JobStatus.Executing */
         AND j.input_format_id <> 0 /* JobPayloadFormat.None */
         AND (@p_expected_version IS NULL OR r.version = @p_expected_version) AS applies
@@ -14,24 +17,38 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
 
+UPDATE {{schema}}.jobs
+SET
+    input = @p_input,
+    input_format_id = @p_input_format_id
+WHERE
+    job_id = @p_job_id
+    AND EXISTS (SELECT 1 FROM temp._update_job_input s WHERE s.applies);
+
+-- The input lives on jobs, the version on jobs_state: an update moves it as every other control does.
+UPDATE {{schema}}.jobs_state
+SET
+    modified_at_utc = {{now}},
+    version = version + 1
+WHERE
+    job_id = @p_job_id
+    AND EXISTS (SELECT 1 FROM temp._update_job_input s WHERE s.applies);
+
 /* The details are the operator's, plus bounded JSON metadata about the previous payload (format name and byte
    count), never the payload itself. The writer's details are a compact JSON object, so the metadata joins it as
    more members before its closing brace. */
-/* Emitted before the update, so j.input_format_id and j.input still hold the old value, and gated on the same
-   guard. */
 WITH old_input (members) AS (
     SELECT
-        CASE WHEN j.input_format_id <> 0 /* JobPayloadFormat.None */ THEN
+        CASE WHEN s.old_format_id <> 0 /* JobPayloadFormat.None */ THEN
             '"format":"'
-            || CASE j.input_format_id
+            || CASE s.old_format_id
                 WHEN 1 /* JobPayloadFormat.Json */ THEN 'json'
                 WHEN 2 /* JobPayloadFormat.Bytes */ THEN 'bytes'
-                ELSE 'custom-' || j.input_format_id
+                ELSE 'custom-' || s.old_format_id
             END
-            || '","bytes":' || length(j.input)
+            || '","bytes":' || s.old_bytes
         END
-    FROM {{schema}}.jobs j
-    WHERE j.job_id = @p_job_id
+    FROM temp._update_job_input s
 )
 INSERT INTO {{schema}}.events (
     event_code,
@@ -56,7 +73,7 @@ SELECT
     j.definition_id,
     j.tenant_id,
     COALESCE(j.lineage_root_job_id, j.job_id),
-    r.execution_number,
+    s.execution_number,
     @p_event_message,
     @p_actor,
     CASE WHEN o.members IS NULL THEN @p_details_format_id ELSE 1 /* JobPayloadFormat.Json */ END,
@@ -66,29 +83,11 @@ SELECT
         ELSE CAST(substr(@p_details, 1, length(@p_details) - 1) || ',' || o.members || '}' AS BLOB)
     END
 FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 CROSS JOIN old_input o
 JOIN temp._update_job_input s ON s.job_id = j.job_id
 WHERE
     j.job_id = @p_job_id
     AND s.applies;
-
-UPDATE {{schema}}.jobs
-SET
-    input = @p_input,
-    input_format_id = @p_input_format_id
-WHERE
-    job_id = @p_job_id
-    AND EXISTS (SELECT 1 FROM temp._update_job_input s WHERE s.applies);
-
--- The input lives on jobs, the version on jobs_state: an update moves it as every other control does.
-UPDATE {{schema}}.jobs_state
-SET
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE
-    job_id = @p_job_id
-    AND EXISTS (SELECT 1 FROM temp._update_job_input s WHERE s.applies);
 
 SELECT
     CASE

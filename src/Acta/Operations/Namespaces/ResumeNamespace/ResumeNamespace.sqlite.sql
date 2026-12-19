@@ -6,6 +6,12 @@ SELECT n.namespace_id, n.namespace_status_code AS from_status, n.version AS from
 FROM {{schema}}.namespaces n
 WHERE n.namespace_name = @p_namespace_name;
 
+UPDATE {{schema}}.namespaces
+SET namespace_status_code = 10 /* NamespaceStatus.Active */, modified_at_utc = {{now}}, version = version + 1
+WHERE
+    namespace_name = @p_namespace_name
+    AND namespace_status_code <> 10 /* NamespaceStatus.Active */;
+
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -28,12 +34,6 @@ SELECT
     @p_details
 FROM temp._resume_namespace s
 WHERE s.from_status <> 10 /* NamespaceStatus.Active */;
-
-UPDATE {{schema}}.namespaces
-SET namespace_status_code = 10 /* NamespaceStatus.Active */, modified_at_utc = {{now}}, version = version + 1
-WHERE
-    namespace_name = @p_namespace_name
-    AND namespace_status_code <> 10 /* NamespaceStatus.Active */;
 
 SELECT
     CASE

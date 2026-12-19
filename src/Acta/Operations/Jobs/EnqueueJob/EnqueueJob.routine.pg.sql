@@ -110,7 +110,7 @@ BEGIN
             EXIT WHEN v_lane_id IS NOT NULL;
 
             INSERT INTO {{schema}}.lanes (namespace_id, lane_name, created_at_utc)
-            VALUES (v_ns_id, v_lane, now())
+            VALUES (v_ns_id, v_lane, statement_timestamp())
             ON CONFLICT (namespace_id, lane_name) DO NOTHING;
         END LOOP;
     END IF;
@@ -130,8 +130,7 @@ BEGIN
             FOR SHARE;
 
             IF v_parent_live IS NULL THEN
-                RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_job: parent job % is no longer executing attempt %.',
-                    p_parent_job_id, p_parent_execution_number
+                RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_job: the parent job is no longer executing this attempt.'
                     USING ERRCODE = 'P0001';
             END IF;
         END IF;
@@ -263,7 +262,7 @@ BEGIN
             p_input,
             p_concurrency_key,
             v_def_event_recording,
-            now())
+            statement_timestamp())
         ON CONFLICT (parent_job_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL
             DO NOTHING
@@ -298,7 +297,7 @@ BEGIN
             p_input,
             p_concurrency_key,
             v_def_event_recording,
-            now())
+            statement_timestamp())
         ON CONFLICT (namespace_id, idempotency_key)
             WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL
             DO NOTHING
@@ -306,6 +305,17 @@ BEGIN
     END IF;
 
     IF v_job_id IS NOT NULL THEN
+        -- Three empty arrays are a job with no tags, which runs no statement for them.
+        IF COALESCE(array_length(p_tag_name, 1), array_length(p_tag_value, 1), array_length(p_tag_value_search, 1)) IS NOT NULL THEN
+            INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+            SELECT 4 /* EntityKind.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
+            FROM unnest(
+                COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
+                COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
+                COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
+            ) AS t(tag_name, tag_value, tag_value_search);
+        END IF;
+
         -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as Blocked, keeping
         -- its due instant for when the settle ahead of it promotes it.
         INSERT INTO {{schema}}.jobs_state (
@@ -342,23 +352,12 @@ BEGIN
                 ELSE 10 /* JobStatus.Ready */
             END,
             COALESCE(p_job_priority_code_override, v_def_priority),
-            COALESCE(p_next_run_at_utc, now() + COALESCE(p_delay_seconds, 0) * INTERVAL '1 second'),
+            COALESCE(p_next_run_at_utc, statement_timestamp() + COALESCE(p_delay_seconds, 0) * INTERVAL '1 second'),
             0,
             0,
             NULL,
-            now(),
+            statement_timestamp(),
             0);
-
-        -- Three empty arrays are a job with no tags, which runs no statement for them.
-        IF COALESCE(array_length(p_tag_name, 1), array_length(p_tag_value, 1), array_length(p_tag_value_search, 1)) IS NOT NULL THEN
-            INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-            SELECT 4 /* EntityKind.Job */, v_job_id, t.tag_name, t.tag_value, t.tag_value_search
-            FROM unnest(
-                COALESCE(p_tag_name, ARRAY[]::VARCHAR []),
-                COALESCE(p_tag_value, ARRAY[]::VARCHAR []),
-                COALESCE(p_tag_value_search, ARRAY[]::VARCHAR [])
-            ) AS t(tag_name, tag_value, tag_value_search);
-        END IF;
 
         RETURN QUERY SELECT 0::INT4, v_job_id, p_job_ref, 1 /* EnqueueJobAction.Inserted */::INT4;
     ELSE

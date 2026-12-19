@@ -62,7 +62,8 @@ INSERT INTO {{schema}}.jobs (
     input_format_id,
     input,
     concurrency_key,
-    event_recording_code
+    event_recording_code,
+    created_at_utc
 )
 SELECT
     20 /* JobKind.Permanent */,
@@ -75,7 +76,8 @@ SELECT
     jd.default_input_format_id,
     jd.default_input,
     NULL,
-    jd.event_recording_code_effective
+    jd.event_recording_code_effective,
+    {{now}}
 FROM {{schema}}.definitions jd
 CROSS JOIN temp._us_ctx ctx
 WHERE
@@ -147,7 +149,10 @@ INSERT INTO {{schema}}.schedules (
     input,
     schedule_status_code,
     paused_until_utc,
-    description
+    description,
+    created_at_utc,
+    modified_at_utc,
+    version
 )
 SELECT
     @p_namespace_id,
@@ -173,7 +178,10 @@ SELECT
     @p_input,
     10 /* ScheduleStatus.Active */,
     NULL,
-    @p_description
+    @p_description,
+    {{now}},
+    {{now}},
+    0
 FROM temp._us_ctx ctx
 WHERE ctx.changed = 1 AND @p_existing_schedule_id IS NULL;
 
@@ -196,6 +204,7 @@ INSERT INTO {{schema}}.schedules_state (
     next_evaluation_at_utc,
     evaluation_status_code,
     outstanding_count,
+    modified_at_utc,
     version
 )
 SELECT
@@ -205,6 +214,7 @@ SELECT
     @p_next_occurrence_at_utc,
     CASE WHEN @p_next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
     0,
+    {{now}},
     0
 FROM temp._us_id u
 CROSS JOIN temp._us_ctx ctx

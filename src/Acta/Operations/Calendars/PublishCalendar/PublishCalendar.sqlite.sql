@@ -63,7 +63,6 @@ SET calendar_status_code = 20 /* CalendarStatus.Published */, published_at_utc =
 WHERE calendar_id = (SELECT t.candidate_id FROM _pub_target t) AND EXISTS (SELECT 1 FROM _pub_valid);
 
 /* The retime events are written before the cursor moves, as registration does, from the rows the plan carries. */
-/* The skipped range first, then the retime, a statement each. */
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
     entity_code, entity_id,
@@ -72,47 +71,27 @@ INSERT INTO {{schema}}.events (
     details_format_id, details
 )
 SELECT
-    41 /* EventCode.ScheduleSkipped */, {{now}}, s.namespace_id,
+    e.event_code, {{now}}, s.namespace_id,
     CASE WHEN s.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
     COALESCE(s.job_id, s.definition_id),
     s.definition_id, COALESCE(j.tenant_id, s.tenant_id), COALESCE(j.lineage_root_job_id, j.job_id),
     jr.execution_number,
-    1 /* JobPayloadFormat.Json */, CAST(r.skipped_details AS BLOB)
+    1 /* JobPayloadFormat.Json */, CAST(CASE e.event_code WHEN 41 /* EventCode.ScheduleSkipped */ THEN r.skipped_details ELSE r.retimed_details END AS BLOB)
 FROM _pub_rows r
 INNER JOIN {{schema}}.schedules s ON s.schedule_id = r.schedule_id
 INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
 LEFT JOIN {{schema}}.jobs j ON j.job_id = s.job_id
 LEFT JOIN {{schema}}.jobs_state jr ON jr.job_id = s.job_id
+CROSS JOIN (
+    SELECT 41 /* EventCode.ScheduleSkipped */ AS event_code, 1 AS ord
+    UNION ALL
+    SELECT 40 /* EventCode.ScheduleRetimed */, 2
+) e
 WHERE
-    r.skipped_details IS NOT NULL
+    CASE e.event_code WHEN 41 /* EventCode.ScheduleSkipped */ THEN r.skipped_details ELSE r.retimed_details END IS NOT NULL
     AND EXISTS (SELECT 1 FROM _pub_valid)
     AND COALESCE(j.event_recording_code, d.event_recording_code_effective) = 20 /* EventRecording.Audit */
-ORDER BY r.schedule_id;
-
-INSERT INTO {{schema}}.events (
-    event_code, created_at_utc, namespace_id,
-    entity_code, entity_id,
-    definition_id, tenant_id, lineage_root_job_id,
-    execution_number,
-    details_format_id, details
-)
-SELECT
-    40 /* EventCode.ScheduleRetimed */, {{now}}, s.namespace_id,
-    CASE WHEN s.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
-    COALESCE(s.job_id, s.definition_id),
-    s.definition_id, COALESCE(j.tenant_id, s.tenant_id), COALESCE(j.lineage_root_job_id, j.job_id),
-    jr.execution_number,
-    1 /* JobPayloadFormat.Json */, CAST(r.retimed_details AS BLOB)
-FROM _pub_rows r
-INNER JOIN {{schema}}.schedules s ON s.schedule_id = r.schedule_id
-INNER JOIN {{schema}}.definitions d ON d.definition_id = s.definition_id
-LEFT JOIN {{schema}}.jobs j ON j.job_id = s.job_id
-LEFT JOIN {{schema}}.jobs_state jr ON jr.job_id = s.job_id
-WHERE
-    r.retimed_details IS NOT NULL
-    AND EXISTS (SELECT 1 FROM _pub_valid)
-    AND COALESCE(j.event_recording_code, d.event_recording_code_effective) = 20 /* EventRecording.Audit */
-ORDER BY r.schedule_id;
+ORDER BY r.schedule_id, e.ord;
 
 UPDATE {{schema}}.schedules
 SET

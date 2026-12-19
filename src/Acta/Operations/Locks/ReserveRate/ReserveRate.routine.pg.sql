@@ -70,9 +70,9 @@ BEGIN
             p_lock_key,
             0,
             p_job_id,
-            to_timestamp(0),
+            clock_timestamp(),
             p_hold_token,
-            to_timestamp(0)
+            clock_timestamp()
         )
         ON CONFLICT (namespace_id, lock_kind_code, lock_key, slot) DO UPDATE SET lock_key = EXCLUDED.lock_key
         RETURNING locks.expires_at_utc AS meter_booked_at, locks.next_start_at_utc AS meter_next_start_at
@@ -82,7 +82,7 @@ BEGIN
     /* The clock is read once the meter is locked, never when the call began: judged against a stale instant, every
        call a convoy on this meter delayed would be admitted together the moment the lock freed. */
     /* PostgreSQL reads the wall clock, since now() answers the transaction's start. A meter this call created holds
-       the epoch in both instants, which every step below reads as long past. */
+       the instant of its insert, which every step below reads as past. */
     v_now := clock_timestamp();
 
     /* The job's turn is read under its row's lock, so a sweep holding it is waited out and then seen. */

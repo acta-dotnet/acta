@@ -59,6 +59,14 @@ FROM (
                 @p_tenant_name IS NOT NULL
                 AND jd.tenant_requirement_code = 30 /* TenantRequirement.Forbidden */
                 THEN 'ACTA:ENQ_TENANT_FORBIDDEN:Enqueue rejected: the job definition forbids a tenant and the row names one.'
+            WHEN
+                @p_parent_job_id IS NOT NULL
+                AND t.tenant_id IS NOT NULL
+                AND @p_tenant_override = 0
+                AND pj.tenant_id IS NOT NULL
+                AND pj.tenant_id <> t.tenant_id
+                THEN 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: a child TenantName differs from the parent'
+                    || ' tenant without an explicit override.'
             -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
             WHEN
                 @p_idempotency_key IS NOT NULL
@@ -73,14 +81,6 @@ FROM (
                         AND j.tenant_id <> t.tenant_id
                 )
                 THEN 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.'
-            WHEN
-                @p_parent_job_id IS NOT NULL
-                AND t.tenant_id IS NOT NULL
-                AND @p_tenant_override = 0
-                AND pj.tenant_id IS NOT NULL
-                AND pj.tenant_id <> t.tenant_id
-                THEN 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: a child TenantName differs from the parent'
-                    || ' tenant without an explicit override.'
         END AS err
     FROM {{schema}}.namespaces ns
     JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
@@ -129,8 +129,8 @@ WHERE
    below is decided on a stable member set. */
 /* On SQLite the immediate transaction is that mutex. The upsert takes the job's position, which the state insert
    reads back from the lane row. */
-INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position)
-SELECT ns.namespace_id, COALESCE(@p_lane_name, jd.lane_name), 1
+INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position, created_at_utc)
+SELECT ns.namespace_id, COALESCE(@p_lane_name, jd.lane_name), 1, {{now}}
 FROM {{schema}}.namespaces ns
 JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
 WHERE
@@ -141,7 +141,7 @@ ON CONFLICT (namespace_id, lane_name) DO UPDATE SET last_position = last_positio
 INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, lineage_root_job_id, parent_job_id, idempotency_key, correlation_key,
     namespace_id, definition_id, tenant_id,
-    input_format_id, input, concurrency_key, event_recording_code
+    input_format_id, input, concurrency_key, event_recording_code, created_at_utc
 )
 SELECT
     10 /* JobKind.Ordinary */,
@@ -154,12 +154,13 @@ SELECT
     jd.definition_id,
     (
         SELECT t.tenant_id FROM {{schema}}.tenants t
-        WHERE t.tenant_name = @p_tenant_name AND t.tenant_status_code = 10 /* TenantStatus.Active */
+        WHERE t.tenant_name = @p_tenant_name
     ),
     @p_input_format_id,
     @p_input,
     @p_concurrency_key,
-    jd.event_recording_code_effective
+    jd.event_recording_code_effective,
+    {{now}}
 FROM {{schema}}.namespaces ns
 JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
 WHERE
@@ -170,7 +171,7 @@ ON CONFLICT (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AN
 INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, lineage_root_job_id, parent_job_id, idempotency_key, correlation_key,
     namespace_id, definition_id, tenant_id,
-    input_format_id, input, concurrency_key, event_recording_code
+    input_format_id, input, concurrency_key, event_recording_code, created_at_utc
 )
 SELECT
     10 /* JobKind.Ordinary */,
@@ -186,7 +187,7 @@ SELECT
         ELSE COALESCE(
             (
                 SELECT t.tenant_id FROM {{schema}}.tenants t
-                WHERE t.tenant_name = @p_tenant_name AND t.tenant_status_code = 10 /* TenantStatus.Active */
+                WHERE t.tenant_name = @p_tenant_name
             ),
             pj.tenant_id
         )
@@ -194,7 +195,8 @@ SELECT
     @p_input_format_id,
     @p_input,
     @p_concurrency_key,
-    jd.event_recording_code_effective
+    jd.event_recording_code_effective,
+    {{now}}
 FROM {{schema}}.namespaces ns
 JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = @p_job_name
 JOIN {{schema}}.jobs pj ON pj.job_id = @p_parent_job_id

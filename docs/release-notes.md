@@ -138,6 +138,15 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   It landed nothing, as before, but its answer read the job as it stood before the other transaction committed: a reclaimed job answered `AlreadyTerminal` where it is `NotOwner`, and a cancelled one answered with the status `Executing`.
   The worker's `completion skipped` log line carried that answer.
   No job ended in a wrong state, and SQL Server and SQLite always answered correctly.
+- An operation takes the same steps in the same order on every database, and a test holds its three SQL files to that.
+  Where they differed, the same call could answer or store something else on one of them:
+  - PostgreSQL: an enqueue in the caller's transaction counted its delay from the moment that transaction opened, so a job due in ten seconds could be due at once; it counts from the enqueue, as elsewhere.
+  - PostgreSQL: a reprioritize or a reschedule waited for an application's open transaction that had enqueued a child of the job; it waits for none now.
+  - PostgreSQL: a schedule its failure policy paused while it waited for a free slot kept that waiting status; it reads as scheduled, and paused, as elsewhere.
+  - SQL Server: a deploy that changed a schedule's description in letter case or trailing spaces alone, or a deployment's owner or description in trailing spaces alone, did not store the change.
+  - SQL Server: the overview's oldest ready age and schedule lag counted second boundaries and could read one second high.
+  - SQL Server: an enqueue that broke a tenant rule and also used another tenant's idempotency key was refused for the key; it is refused for the rule, as elsewhere.
+  - SQLite: a completion that paused its schedule listed `schedule.paused` before the attempt that caused it.
 - PostgreSQL: a restart of a finished root of a schedule that waited on a retire of its definition, or on a deploy that dropped its schedule, answers `Rejected`.
   It read the schedule and the definition as they stood before the other transaction committed, so it answered `Applied` and charged the root to a schedule the deploy had just orphaned, where the root ran once more, or to a retired definition, where the worker cancelled it at the claim without running it.
   The restart now takes the schedule's state row in a statement of its own and decides after it.

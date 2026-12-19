@@ -37,6 +37,10 @@ FROM (
         AND c.calendar_status_code = 20 /* CalendarStatus.Published */
 ) t;
 
+UPDATE {{schema}}.calendars
+SET calendar_status_code = 240 /* CalendarStatus.Archived */, modified_at_utc = {{now}}
+WHERE calendar_id IN (SELECT t.calendar_id FROM temp._archive_calendar t WHERE t.applies = 1);
+
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -59,10 +63,6 @@ SELECT
     @p_details
 FROM temp._archive_calendar t
 WHERE t.applies = 1;
-
-UPDATE {{schema}}.calendars
-SET calendar_status_code = 240 /* CalendarStatus.Archived */, modified_at_utc = {{now}}
-WHERE calendar_id IN (SELECT t.calendar_id FROM temp._archive_calendar t WHERE t.applies = 1);
 
 SELECT
     CASE

@@ -675,45 +675,6 @@ BEGIN
                 version = {{schema}}.checkpoints.version + 1
             RETURNING 1
         ),
-        -- The child's reason and message ride the parent's event, the message capped because it can already sit at the
-        -- column width.
-        raised AS (
-            INSERT INTO {{schema}}.events (
-                event_code, created_at_utc, namespace_id,
-                entity_code, entity_id,
-                definition_id, tenant_id, lineage_root_job_id,
-                execution_number,
-                event_message, details_format_id, details
-            )
-            SELECT
-                22 /* EventCode.JobSignalRaised */, now(), s.namespace_id,
-                4 /* EntityKind.Job */, s.parent_job_id,
-                s.definition_id, s.tenant_id, s.lineage_root_job_id,
-                s.parent_execution,
-                CASE
-                    WHEN s.latch_expired
-                        THEN LEFT(s.landing || ' Child outcome not applied: the wait had already expired.', 512)
-                    ELSE s.landing
-                END,
-                -- The details name the child by its ref and how it ended, beside the reason it ended with.
-                1 /* JobPayloadFormat.Json */,
-                convert_to(
-                    json_strip_nulls(json_build_object(
-                        'reason', s.reason,
-                        'child', 'job_' || replace(s.child_ref::text, '-', ''),
-                        'status', CASE s.child_status
-                            WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
-                            WHEN 200 /* JobStatus.Failed */ THEN 'failed'
-                            ELSE 'cancelled'
-                        END
-                    ))::text,
-                    'UTF8'
-                )
-            FROM settled s
-            WHERE s.event_recording_code = 20 /* EventRecording.Audit */
-            ORDER BY s.parent_job_id, s.child_job_id
-            RETURNING 1
-        ),
         woken AS (
             UPDATE {{schema}}.jobs_state pr
             SET
@@ -726,28 +687,56 @@ BEGIN
                 AND pr.job_status_code = 20 /* JobStatus.Suspended */
             RETURNING pr.job_id
         ),
-        resumed AS (
+        /* The raised event goes once per child, then the resumed event once per parent. */
+        /* The child's reason and message ride the parent's event, the message capped because it can already sit at the
+           column width. */
+        recorded AS (
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,
                 entity_code, entity_id,
                 definition_id, tenant_id, lineage_root_job_id,
                 execution_number,
-                details_format_id, details
+                event_message, details_format_id, details
             )
             SELECT
-                20 /* EventCode.JobResumed */, now(), w.namespace_id,
-                4 /* EntityKind.Job */, w.parent_job_id,
-                w.definition_id, w.tenant_id, w.lineage_root_job_id,
-                w.parent_execution,
-                1 /* JobPayloadFormat.Json */, convert_to('{"reason":"signal-released"}', 'UTF8')
+                e.event_code, now(), e.namespace_id,
+                4 /* EntityKind.Job */, e.parent_job_id,
+                e.definition_id, e.tenant_id, e.lineage_root_job_id,
+                e.parent_execution,
+                e.event_message, 1 /* JobPayloadFormat.Json */, convert_to(e.details, 'UTF8')
             FROM (
-                SELECT DISTINCT s.parent_job_id, s.parent_execution, s.namespace_id, s.lineage_root_job_id, s.definition_id, s.tenant_id
+                SELECT
+                    22 /* EventCode.JobSignalRaised */ AS event_code, s.parent_job_id, s.child_job_id, s.namespace_id,
+                    s.definition_id, s.tenant_id, s.lineage_root_job_id, s.parent_execution,
+                    CASE
+                        WHEN s.latch_expired
+                            THEN LEFT(s.landing || ' Child outcome not applied: the wait had already expired.', 512)
+                        ELSE s.landing
+                    END AS event_message,
+                    -- The details name the child by its ref and how it ended, beside the reason it ended with.
+                    json_strip_nulls(json_build_object(
+                        'reason', s.reason,
+                        'child', 'job_' || replace(s.child_ref::text, '-', ''),
+                        'status', CASE s.child_status
+                            WHEN 100 /* JobStatus.Succeeded */ THEN 'succeeded'
+                            WHEN 200 /* JobStatus.Failed */ THEN 'failed'
+                            ELSE 'cancelled'
+                        END
+                    ))::text AS details
+                FROM settled s
+                WHERE s.event_recording_code = 20 /* EventRecording.Audit */
+                UNION ALL
+                SELECT DISTINCT
+                    20 /* EventCode.JobResumed */, s.parent_job_id, NULL::BIGINT, s.namespace_id,
+                    s.definition_id, s.tenant_id, s.lineage_root_job_id, s.parent_execution,
+                    NULL, '{"reason":"signal-released"}'
                 FROM settled s
                 WHERE
                     s.parent_status = 20 /* JobStatus.Suspended */
                     AND s.latch_pending
                     AND s.event_recording_code = 20 /* EventRecording.Audit */
-            ) w
+            ) e
+            ORDER BY e.event_code DESC, e.parent_job_id, e.child_job_id
             RETURNING 1
         )
         SELECT array_agg(s.child_job_id) INTO v_released
@@ -927,11 +916,8 @@ BEGIN
                     END,
                     evaluation_status_code = CASE
                         WHEN
-                            NOT k.paused
-                            AND (
-                                (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
-                                OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
-                            )
+                            (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
                             THEN 10 /* ScheduleEvaluationStatus.Scheduled */
                         ELSE st.evaluation_status_code
                     END,

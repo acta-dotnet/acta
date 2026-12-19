@@ -1,25 +1,27 @@
-/* A worker marked Dead that heartbeats is alive again, and says so as its registration did. */
-/* SQLite writes the event first, before the update replaces the status it reads. */
-INSERT INTO {{schema}}.events (event_code, created_at_utc, namespace_id, worker_id, entity_code, entity_id)
-SELECT 48 /* EventCode.WorkerStarted */, {{now}}, w.namespace_id, w.worker_id, 7 /* EntityKind.Worker */, w.worker_id
-FROM {{schema}}.workers w
-WHERE w.worker_id = @p_leased_by_worker_id AND w.worker_status_code = 200 /* WorkerStatus.Dead */;
-
 UPDATE {{schema}}.workers
 SET
     last_seen_at_utc = {{now}},
     expires_at_utc = {{now}} + (@p_lease_ttl_seconds) * 1000,
-    -- A worker marked Dead through a database outage longer than its dead-after window is alive again the moment it
-    -- heartbeats; Stopped stays Stopped.
     worker_status_code = CASE
-        WHEN @p_draining = 1 AND worker_status_code IN (10 /* WorkerStatus.Active */, 200 /* WorkerStatus.Dead */)
-            THEN 80 /* WorkerStatus.Draining */
-        WHEN worker_status_code = 200 /* WorkerStatus.Dead */ THEN 10 /* WorkerStatus.Active */
+        WHEN @p_draining = 1 AND worker_status_code = 10 /* WorkerStatus.Active */ THEN 80 /* WorkerStatus.Draining */
         ELSE worker_status_code
     END,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE worker_id = @p_leased_by_worker_id;
+
+/* A worker marked Dead through a database outage longer than its dead-after window is alive again the moment it
+   heartbeats; Stopped stays Stopped. */
+/* On SQLite it is a statement of its own, which changes() reports to the event below. */
+UPDATE {{schema}}.workers
+SET worker_status_code = CASE WHEN @p_draining = 1 THEN 80 /* WorkerStatus.Draining */ ELSE 10 /* WorkerStatus.Active */ END
+WHERE worker_id = @p_leased_by_worker_id AND worker_status_code = 200 /* WorkerStatus.Dead */;
+
+-- A worker marked Dead that heartbeats is alive again, and says so as its registration did.
+INSERT INTO {{schema}}.events (event_code, created_at_utc, namespace_id, worker_id, entity_code, entity_id)
+SELECT 48 /* EventCode.WorkerStarted */, {{now}}, w.namespace_id, w.worker_id, 7 /* EntityKind.Worker */, w.worker_id
+FROM {{schema}}.workers w
+WHERE w.worker_id = @p_leased_by_worker_id AND changes() > 0;
 
 /* Lock holds renew first. A renewed hold is answered by its token so a worker tells stale and current holds
    apart; a hold whose token moved is not answered, and the attempt that relied on it stops. */

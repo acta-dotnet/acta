@@ -19,7 +19,7 @@ FROM set_config('acta.reprioritize_job_decision', COALESCE((
         FROM {{schema}}.jobs_state r
         JOIN {{schema}}.jobs j ON j.job_id = r.job_id
         WHERE r.job_id = @p_job_id
-        FOR UPDATE OF r, j
+        FOR UPDATE OF r
     ) reprioritize_job_lock
 ), '[]'), true);
 

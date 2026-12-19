@@ -1,5 +1,5 @@
-INSERT INTO {{schema}}.tenants (tenant_name, display_name, description, tenant_status_code)
-VALUES (@p_tenant_name, @p_display_name, @p_description, 10 /* TenantStatus.Active */)
+INSERT INTO {{schema}}.tenants (tenant_name, display_name, description, tenant_status_code, created_at_utc, modified_at_utc, version)
+VALUES (@p_tenant_name, @p_display_name, @p_description, 10 /* TenantStatus.Active */, {{now}}, {{now}}, 0)
 ON CONFLICT (tenant_name) DO NOTHING;
 
 -- changes() counts the rows of the INSERT just above, the last write statement: 1 when this call created the tenant.

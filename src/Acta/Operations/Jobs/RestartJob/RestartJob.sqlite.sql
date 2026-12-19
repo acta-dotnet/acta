@@ -7,6 +7,8 @@ SELECT
     j.job_id,
     r.job_status_code AS from_status,
     r.version AS from_version,
+    r.execution_number,
+    r.lane_id,
     CASE
         WHEN r.job_status_code = 50 /* JobStatus.Executing */ THEN 1
         -- A job past its Strict deadline would be cancelled again at admission, so it is not restarted: a new job is.
@@ -29,7 +31,6 @@ SELECT
         ELSE 0
     END AS rejected,
     CASE
-        WHEN j.job_kind_code = 20 /* JobKind.Permanent */ THEN 40 /* JobStatus.Idle */
         WHEN
             r.lane_id IS NOT NULL
             AND EXISTS (
@@ -57,6 +58,7 @@ SELECT
                     )
             )
             THEN 15 /* JobStatus.Blocked */
+        WHEN j.job_kind_code = 20 /* JobKind.Permanent */ THEN 40 /* JobStatus.Idle */
         ELSE 10 /* JobStatus.Ready */
     END AS to_status,
     -- A finished charged root runs again as a new firing of its schedule, charged to it again.
@@ -69,32 +71,14 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
 
-/* SQLite runs one writer at a time, so the check takes no lock on the schedule state row first. */
-/* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart
-   is Rejected. */
-UPDATE temp._restart_job
-SET rejected = 1
-WHERE
-    recharge = 1
-    AND NOT EXISTS (
-        SELECT 1
-        FROM {{schema}}.jobs j
-        JOIN {{schema}}.schedules js ON js.schedule_id = j.schedule_id
-        JOIN {{schema}}.schedules_state st ON st.schedule_id = js.schedule_id
-        JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
-        WHERE
-            j.job_id = @p_job_id
-            AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
-            AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
-            AND st.outstanding_count < js.max_outstanding
-    );
-
 -- A finished laned job is not reactivated while an unfinished ancestor or descendant sits in its lane, the state
 -- the enqueue ancestor guard refuses (docs/sql-internals.md, "Lane lock order").
 UPDATE temp._restart_job
 SET rejected = 1
 WHERE
-    from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+    rejected = 0
+    AND lane_id IS NOT NULL
+    AND from_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
     AND EXISTS (
         WITH RECURSIVE
             ancestors (job_id, parent_job_id) AS (
@@ -123,50 +107,33 @@ WHERE
         SELECT 1
         FROM lineage c
         JOIN {{schema}}.jobs_state lr ON lr.job_id = c.job_id
-        JOIN {{schema}}.jobs_state r ON r.job_id = @p_job_id
         WHERE
-            lr.lane_id = r.lane_id
+            lr.lane_id = temp._restart_job.lane_id
             AND lr.job_status_code IN (
                 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
                 30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
             )
     );
 
-INSERT INTO {{schema}}.events (
-    event_code,
-    created_at_utc,
-    namespace_id,
-    entity_code,
-    entity_id,
-    definition_id,
-    tenant_id,
-    lineage_root_job_id,
-    execution_number,
-    event_message,
-    actor,
-    details_format_id,
-    details)
-SELECT
-    19 /* EventCode.JobRestarted */,
-    {{now}},
-    j.namespace_id,
-    4 /* EntityKind.Job */,
-    j.job_id,
-    j.definition_id,
-    j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
-    r.execution_number,
-    @p_event_message,
-    @p_actor,
-    @p_details_format_id,
-    @p_details
-FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-JOIN temp._restart_job s ON s.job_id = j.job_id
+/* SQLite runs one writer at a time, so the check takes no lock on the schedule state row first. */
+/* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the restart
+   is Rejected. */
+UPDATE temp._restart_job
+SET rejected = 1
 WHERE
-    j.job_id = @p_job_id
-    AND (@p_expected_version IS NULL OR r.version = @p_expected_version)
-    AND s.rejected = 0;
+    recharge = 1
+    AND NOT EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs j
+        JOIN {{schema}}.schedules js ON js.schedule_id = j.schedule_id
+        JOIN {{schema}}.schedules_state st ON st.schedule_id = js.schedule_id
+        JOIN {{schema}}.definitions d ON d.definition_id = js.definition_id
+        WHERE
+            j.job_id = @p_job_id
+            AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
+            AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
+            AND st.outstanding_count < js.max_outstanding
+    );
 
 -- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out, and
 -- the event's details name the signal. A timeout the handler went past ended nothing, so its expiry stays.
@@ -195,14 +162,35 @@ WHERE
         LIMIT 1
     );
 
--- A failed at-most-once step, whose body threw, runs again on the operator's say-so; an interrupted one stays,
--- since only someone who reconciled its outcome can say it may run again.
-DELETE FROM {{schema}}.steps
+/* A re-charged root's settled envelope is outstanding again, and takes its schedule's capacity once. */
+/* The charge is the envelope rows the update moved, which changes() counts. */
+UPDATE {{schema}}.checkpoints
+SET
+    checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
+    execution_number = NULL,
+    modified_at_utc = {{now}},
+    version = version + 1
 WHERE
     job_id = @p_job_id
-    AND step_status_code = 200 /* StepStatus.Failed */
-    AND (SELECT s.rejected FROM temp._restart_job s) = 0
-    AND (@p_expected_version IS NULL OR (SELECT s.from_version FROM temp._restart_job s) = @p_expected_version);
+    AND checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+    AND checkpoint_name = 'sys.firing'
+    AND checkpoint_status_code IN (
+        100 /* CheckpointStatus.Succeeded */, 200 /* CheckpointStatus.Failed */, 220 /* CheckpointStatus.Cancelled */
+    )
+    AND EXISTS (
+        SELECT 1
+        FROM temp._restart_job s
+        WHERE s.recharge = 1 AND s.rejected = 0 AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
+    );
+
+UPDATE {{schema}}.schedules_state
+SET
+    outstanding_count = outstanding_count + changes(),
+    modified_at_utc = {{now}},
+    version = version + 1
+WHERE
+    schedule_id = (SELECT j.schedule_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id)
+    AND changes() > 0;
 
 UPDATE {{schema}}.jobs_state
 SET
@@ -246,36 +234,6 @@ WHERE
         WHERE s.rejected = 0 AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
     );
 
-/* A re-charged root's settled envelope is outstanding again, and takes its schedule's capacity once. */
-/* The charge is the envelope rows the update moved, which changes() counts. */
-UPDATE {{schema}}.checkpoints
-SET
-    checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
-    execution_number = NULL,
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE
-    job_id = @p_job_id
-    AND checkpoint_kind_code = 60 /* CheckpointKind.Firing */
-    AND checkpoint_name = 'sys.firing'
-    AND checkpoint_status_code IN (
-        100 /* CheckpointStatus.Succeeded */, 200 /* CheckpointStatus.Failed */, 220 /* CheckpointStatus.Cancelled */
-    )
-    AND EXISTS (
-        SELECT 1
-        FROM temp._restart_job s
-        WHERE s.recharge = 1 AND s.rejected = 0 AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
-    );
-
-UPDATE {{schema}}.schedules_state
-SET
-    outstanding_count = outstanding_count + changes(),
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE
-    schedule_id = (SELECT j.schedule_id FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id)
-    AND changes() > 0;
-
 -- The members parked on the slot evaluate again now that it is Idle.
 UPDATE {{schema}}.schedules_state
 SET
@@ -294,6 +252,50 @@ WHERE
             AND s.to_status = 40 /* JobStatus.Idle */
             AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
     );
+
+-- A failed at-most-once step, whose body threw, runs again on the operator's say-so; an interrupted one stays,
+-- since only someone who reconciled its outcome can say it may run again.
+DELETE FROM {{schema}}.steps
+WHERE
+    job_id = @p_job_id
+    AND step_status_code = 200 /* StepStatus.Failed */
+    AND (SELECT s.rejected FROM temp._restart_job s) = 0
+    AND (@p_expected_version IS NULL OR (SELECT s.from_version FROM temp._restart_job s) = @p_expected_version);
+
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    entity_code,
+    entity_id,
+    definition_id,
+    tenant_id,
+    lineage_root_job_id,
+    execution_number,
+    event_message,
+    actor,
+    details_format_id,
+    details)
+SELECT
+    19 /* EventCode.JobRestarted */,
+    {{now}},
+    j.namespace_id,
+    4 /* EntityKind.Job */,
+    j.job_id,
+    j.definition_id,
+    j.tenant_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
+    s.execution_number,
+    @p_event_message,
+    @p_actor,
+    @p_details_format_id,
+    @p_details
+FROM {{schema}}.jobs j
+JOIN temp._restart_job s ON s.job_id = j.job_id
+WHERE
+    j.job_id = @p_job_id
+    AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
+    AND s.rejected = 0;
 
 SELECT
     CASE

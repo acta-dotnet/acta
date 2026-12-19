@@ -208,7 +208,7 @@ PostgreSQL executes the claim batch in one implicit transaction; on SQL Server t
 Source reads use the query path.
 Schema bootstrap and object installation have their separate migration transaction and lock.
 
-Retention is six inline operations, each of which deletes one bounded batch: `PurgeExpiredJobs`, `PurgeExpiredEvents`, `PurgeExpiredAlerts`, `PurgeExpiredWorkers`, `PurgeExpiredLocks`, and `PurgeUnusedLanes`.
+Retention is a list of inline operations, each of which deletes one bounded batch: `PurgeExpiredJobs`, `PurgeExpiredEvents`, `PurgeExpiredAlerts`, `PurgeExpiredWorkers`, `PurgeExpiredLocks`, `PurgeUnusedLanes`, and `PurgeOrphanedSchedules`.
 `RetentionJob` reads database time once, calculates fixed sweep cutoffs, and runs them in that order.
 Jobs and events wait for the alerts projector: each is judged at the earlier of its cutoff and the instant the namespace's projector has read to, the time of the alert floor, so a job goes once its `retention_until_utc` is before that instant and an event once it was created before it.
 A namespace with no projector is judged at the cutoff alone.
@@ -235,7 +235,7 @@ Statements that touch many `jobs_state` rows lock the base row first and never h
 
 `ExtendWorkerLeases` takes the (job, execution) pairs and the lock holds the process holds, and never waits for a row: it skips one another transaction holds (`READPAST` on SQL Server, `SKIP LOCKED` on PostgreSQL), in its read of the held rows and in its renewal.
 It answers each pair with a flag saying whether it was renewed, a pair whose row it skipped among them, and leaves out only a pair whose row it read and found no longer leased by the worker at that execution.
-A row already deleted reads like a held one, so an attempt whose job row is gone stops at its lease deadline rather than the next beat.
+A pair whose row is already deleted is left out too on PostgreSQL and SQLite; SQL Server's `READPAST` cannot tell a deleted row from a held one, so there its attempt stops at the lease deadline rather than the next beat.
 A child's completion holds its own `jobs_state` row and its parent's while it waits for the parent's latch, so a renewal that waited on either would hold its worker's heartbeat behind that wait.
 The caller cancels an attempt only when its pair is not answered, and moves its lease deadline only when the row was renewed.
 The lock holds renew first and without skipping, then the `jobs_state` rows with skipping, so the routine never waits on a `jobs_state` row while it holds a `locks` row.
@@ -515,6 +515,16 @@ So in the PostgreSQL SQL, which CockroachDB runs too, a holder writes the row it
   `ResetJobState`, `AdmitScheduleFirings`, `PauseSchedule`, and `ResumeSchedule` write back `failure_count` on a recurring slot's `jobs_state` row so `version` and `modified_at_utc` stay and no expected-version check moves.
 - PostgreSQL and YugabyteDB read each statement afresh, so skipping the CockroachDB-only write-backs on the hot paths avoids extra dead tuples while preserving snapshot refresh on CockroachDB.
 
+### The instant a PostgreSQL statement stamps
+
+`now()` is the start of the transaction, so which clock an operation reads follows from whose transaction it runs in.
+SQL Server's `SYSUTCDATETIME()` and SQLite's clock are read by the call itself and need no such rule.
+
+- An operation that owns its transaction stamps `now()`.
+- One that also runs inside another transaction, or after a statement that waited for a lock, stamps `statement_timestamp()`, the instant of the call: an enqueue in the caller's transaction, a database step's record, every statement of a deploy, a schedule's upsert, and the definitions stamp.
+  `now()` there is the moment that transaction opened, so a delay would count from before the enqueue.
+- One that waits for a lock and then decides what is due reads `clock_timestamp()` once the lock is held: `claim_jobs`, `reclaim_stuck_jobs`, and `reserve_rate`.
+
 ### Locks on several rows
 
 Two statements that lock some of the same rows wait for each other without a deadlock only when both take the rows in one order.
@@ -711,7 +721,8 @@ A deploy into a ledger that needs none of it does not take it.
 
 Each namespace has one schedule lock, held until its transaction ends: `sp_getapplock` on `{schema}.schedules.{namespace_id}` with a `Transaction` owner on SQL Server, and `pg_advisory_xact_lock(<number of '{schema}.schedules'>, namespace_id)` or its `_shared` form on PostgreSQL ([PostgreSQL lock keys](#postgresql-lock-keys)).
 
-- `register_schedules`, `UpsertSchedule` (through `GetScheduleUpsertTarget`), `RemoveSchedule`, `RetireDefinition` and its cancel passes (`CancelDefinitionJobs`), `UpdateDefinitionOverrides`, `SuspendNamespace`, and retention's `PurgeOrphanedSchedules` take it exclusive, and on SQL Server so does `RegisterDefinitions`, whose update and insert lock definition rows in different orders.
+- `register_schedules`, `UpsertSchedule` (through `GetScheduleUpsertTarget`), `RemoveSchedule`, `RetireDefinition` and its cancel passes (`CancelDefinitionJobs`), `UpdateDefinitionOverrides`, `SuspendNamespace`, and retention's `PurgeOrphanedSchedules` take it exclusive.
+  A deploy holds it from `StartDeployment`, its first statement in the namespace, so `RegisterDefinitions` takes none of its own.
   A tenant's suspension and resume (`SuspendTenant`, `ResumeTenant`) take, exclusive and in id order, the lock of every namespace that holds a schedule of the tenant, before they park or unpark those schedules.
   A namespace's suspension takes it in a statement of its own before the namespace row; SQLite's one writer orders a suspension and an admission without it.
   An override takes it because it locks the definition row before the slot's `jobs` row, the reverse of registration, whose schedules check the definition row after the slot write.

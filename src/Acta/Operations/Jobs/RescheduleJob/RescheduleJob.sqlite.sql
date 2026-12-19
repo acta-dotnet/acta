@@ -5,6 +5,7 @@ SELECT
     j.job_id,
     r.job_status_code AS from_status,
     r.version AS from_version,
+    r.execution_number,
     /* An Idle or Paused permanent slot with no firing outstanding takes a manual firing at the instant; a slot
        mid-firing moves its instant like any waiting job. */
     /* Idle applies to a permanent slot alone. */
@@ -86,41 +87,6 @@ WHERE
         WHERE j.job_id = @p_job_id AND n.namespace_status_code = 10 /* NamespaceStatus.Active */
     );
 
-INSERT INTO {{schema}}.events (
-    event_code,
-    created_at_utc,
-    namespace_id,
-    entity_code,
-    entity_id,
-    definition_id,
-    tenant_id,
-    lineage_root_job_id,
-    execution_number,
-    event_message,
-    actor,
-    details_format_id,
-    details)
-SELECT
-    18 /* EventCode.JobRescheduled */,
-    {{now}},
-    j.namespace_id,
-    4 /* EntityKind.Job */,
-    j.job_id,
-    j.definition_id,
-    j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
-    r.execution_number,
-    @p_event_message,
-    @p_actor,
-    @p_details_format_id,
-    @p_details
-FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-WHERE
-    j.job_id = @p_job_id
-    AND (@p_expected_version IS NULL OR r.version = @p_expected_version)
-    AND EXISTS (SELECT 1 FROM temp._reschedule_job s WHERE s.applies = 1);
-
 -- A null instant is now; a manual firing starts with a fresh failure budget.
 UPDATE {{schema}}.jobs_state
 SET
@@ -153,6 +119,41 @@ ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     execution_number = NULL,
     modified_at_utc = {{now}},
     version = version + 1;
+
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    entity_code,
+    entity_id,
+    definition_id,
+    tenant_id,
+    lineage_root_job_id,
+    execution_number,
+    event_message,
+    actor,
+    details_format_id,
+    details)
+SELECT
+    18 /* EventCode.JobRescheduled */,
+    {{now}},
+    j.namespace_id,
+    4 /* EntityKind.Job */,
+    j.job_id,
+    j.definition_id,
+    j.tenant_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
+    s.execution_number,
+    @p_event_message,
+    @p_actor,
+    @p_details_format_id,
+    @p_details
+FROM {{schema}}.jobs j
+JOIN temp._reschedule_job s ON s.job_id = j.job_id
+WHERE
+    j.job_id = @p_job_id
+    AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
+    AND s.applies = 1;
 
 SELECT
     CASE

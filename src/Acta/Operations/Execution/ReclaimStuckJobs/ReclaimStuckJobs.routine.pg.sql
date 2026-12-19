@@ -31,11 +31,13 @@ DECLARE
     v_head_status SMALLINT;
     v_promoted_id BIGINT;
     v_locked_count BIGINT;
+    v_now TIMESTAMPTZ;
 BEGIN
     -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"): a reclaim
     -- settles firings as a completion does, so it waits out a registration, a retire, an override or a suspension.
     SELECT count(locked_rows.locked) INTO v_locked_count
     FROM (SELECT pg_advisory_xact_lock_shared(p_schedule_lock_key, p_namespace_id) AS locked) locked_rows;
+    v_now := clock_timestamp();
 
     /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
        repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
@@ -106,7 +108,7 @@ BEGIN
             r.job_status_code = 50 /* JobStatus.Executing */
             -- ix_jobs_state_worker_inflight's filter restated: a partial index serves only a query that states it.
             AND r.leased_by_worker_id IS NOT NULL
-            AND r.lease_expires_at_utc < now()
+            AND r.lease_expires_at_utc < v_now
             AND r.namespace_id = p_namespace_id
             AND (r.leased_by_worker_id, r.job_id) > (p_after_worker_id, p_after_job_id)
         ORDER BY r.leased_by_worker_id, r.job_id
@@ -157,7 +159,7 @@ BEGIN
        takes them. */
     UPDATE {{schema}}.workers w
     SET
-        modified_at_utc = now(),
+        modified_at_utc = v_now,
         version = w.version + 1
     FROM (
         SELECT w0.worker_id
@@ -167,7 +169,7 @@ BEGIN
             WHERE
                 r.job_id = ANY (v_batch)
                 AND r.job_status_code = 50 /* JobStatus.Executing */
-                AND r.lease_expires_at_utc < now()
+                AND r.lease_expires_at_utc < v_now
                 AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
             ORDER BY r.leased_by_worker_id
         )) AS x (worker_id)
@@ -217,8 +219,8 @@ BEGIN
             UPDATE {{schema}}.jobs_state pr
             SET
                 job_status_code = 10 /* JobStatus.Ready */,
-                next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
-                modified_at_utc = now(),
+                next_run_at_utc = GREATEST(pr.next_run_at_utc, v_now),
+                modified_at_utc = v_now,
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id
@@ -247,7 +249,7 @@ BEGIN
         details)
     SELECT
         20 /* EventCode.JobResumed */,
-        now(),
+        v_now,
         j.namespace_id,
         4 /* EntityKind.Job */,
         j.job_id,
@@ -299,7 +301,7 @@ BEGIN
         WHERE
             r.job_id = ANY (v_batch)
             AND r.job_status_code = 50 /* JobStatus.Executing */
-            AND r.lease_expires_at_utc < now()
+            AND r.lease_expires_at_utc < v_now
             AND (r.lane_id IS NULL OR r.lane_id = ANY (v_lanes))
         FOR UPDATE OF r SKIP LOCKED
     ),
@@ -320,13 +322,13 @@ BEGIN
             next_run_at_utc = CASE
                 WHEN s.wait_resolved THEN r.next_run_at_utc
                 WHEN s.new_failure_count >= s.max_attempts THEN NULL
-                ELSE now() END,
+                ELSE v_now END,
             leased_by_worker_id = NULL,
             lease_expires_at_utc = NULL,
             retention_until_utc = CASE WHEN NOT s.wait_resolved AND NOT s.is_slot AND s.new_failure_count >= s.max_attempts
-                THEN now() + s.retention_seconds * INTERVAL '1 second'
+                THEN v_now + s.retention_seconds * INTERVAL '1 second'
                 ELSE r.retention_until_utc END,
-            modified_at_utc = now(),
+            modified_at_utc = v_now,
             version = r.version + 1
         FROM stuck s
         JOIN {{schema}}.jobs j ON j.job_id = s.job_id
@@ -356,7 +358,7 @@ BEGIN
             details)
         SELECT
             CASE WHEN r.new_status = 200 /* JobStatus.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
-            now(),
+            v_now,
             r.namespace_id,
             4 /* EntityKind.Job */,
             r.job_id,
@@ -390,7 +392,7 @@ BEGIN
         SET
             checkpoint_status_code = 200 /* CheckpointStatus.Failed */,
             execution_number = NULL,
-            modified_at_utc = now(),
+            modified_at_utc = v_now,
             version = cp.version + 1
         FROM reclaimed r
         WHERE
@@ -458,7 +460,7 @@ BEGIN
                 schedule_status_code = 30 /* ScheduleStatus.Paused */,
                 paused_until_utc = NULL,
                 pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
-                modified_at_utc = now(),
+                modified_at_utc = v_now,
                 version = js.version + 1
             FROM (
                 SELECT
@@ -481,9 +483,8 @@ BEGIN
                 js.schedule_id, js.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id,
                 f.lineage_root_job_id, f.execution_number
         ),
-        -- One write per schedule state, since a row updated twice in one statement keeps only one of the updates: the
-        -- wake of a slot's parked members or of a schedule waiting for a root's capacity, the capacity each envelope
-        -- settled above releases, and the policy's park, which wins over a wake.
+        /* One write per schedules_state row folds wakes, capacity release, and the policy's park (which wins over a
+           wake). */
         state_written AS (
             UPDATE {{schema}}.schedules_state st
             SET
@@ -493,20 +494,17 @@ BEGIN
                     WHEN
                         (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
                         OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
-                        THEN now()
+                        THEN v_now
                     ELSE st.next_evaluation_at_utc
                 END,
                 evaluation_status_code = CASE
                     WHEN
-                        NOT k.paused
-                        AND (
-                            (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
-                            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
-                        )
+                        (k.slot_wake AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                        OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
                         THEN 10 /* ScheduleEvaluationStatus.Scheduled */
                     ELSE st.evaluation_status_code
                 END,
-                modified_at_utc = now(),
+                modified_at_utc = v_now,
                 version = st.version + 1
             FROM (
                 SELECT u.schedule_id, SUM(u.released) AS released, BOOL_OR(u.paused) AS paused, BOOL_OR(u.slot_wake) AS slot_wake
@@ -537,7 +535,7 @@ BEGIN
                 event_code, created_at_utc, namespace_id, entity_code, entity_id,
                 definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
             SELECT
-                37 /* EventCode.SchedulePaused */, now(), p.namespace_id, 4 /* EntityKind.Job */, p.job_id,
+                37 /* EventCode.SchedulePaused */, v_now, p.namespace_id, 4 /* EntityKind.Job */, p.job_id,
                 p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
                 1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}', 'UTF8')
             FROM policy_paused p
@@ -592,8 +590,8 @@ BEGIN
             UPDATE {{schema}}.jobs_state pr
             SET
                 job_status_code = 10 /* JobStatus.Ready */,
-                next_run_at_utc = GREATEST(pr.next_run_at_utc, now()),
-                modified_at_utc = now(),
+                next_run_at_utc = GREATEST(pr.next_run_at_utc, v_now),
+                modified_at_utc = v_now,
                 version = pr.version + 1
             WHERE
                 pr.job_id = v_head_id

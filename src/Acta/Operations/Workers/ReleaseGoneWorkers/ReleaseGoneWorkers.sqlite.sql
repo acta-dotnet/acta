@@ -1,17 +1,8 @@
-/* A released worker still Active or Draining turns Dead, as the dead-worker sweep would turn it. */
-/* The event is written before the update replaces the status it reads. */
-INSERT INTO {{schema}}.events (
-    event_code,
-    namespace_id,
-    worker_id,
-    entity_code,
-    entity_id)
-SELECT
-    47 /* EventCode.WorkerDied */,
-    w.namespace_id,
-    w.worker_id,
-    7 /* EntityKind.Worker */,
-    w.worker_id
+-- A released worker still Active or Draining turns Dead, as the dead-worker sweep would turn it.
+DROP TABLE IF EXISTS temp._released_workers;
+
+CREATE TEMP TABLE _released_workers AS
+SELECT w.worker_id, w.namespace_id
 FROM {{schema}}.workers w
 WHERE
     w.worker_id IN (SELECT g.value FROM json_each(@p_worker_ids) g)
@@ -22,9 +13,23 @@ SET
     worker_status_code = 200 /* WorkerStatus.Dead */,
     modified_at_utc = {{now}},
     version = version + 1
-WHERE
-    worker_id IN (SELECT g.value FROM json_each(@p_worker_ids) g)
-    AND worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */);
+WHERE worker_id IN (SELECT d.worker_id FROM temp._released_workers d);
+
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    worker_id,
+    entity_code,
+    entity_id)
+SELECT
+    47 /* EventCode.WorkerDied */,
+    {{now}},
+    d.namespace_id,
+    d.worker_id,
+    7 /* EntityKind.Worker */,
+    d.worker_id
+FROM temp._released_workers d;
 
 -- The holds its executing jobs took, a RunWithLockAsync lock or a concurrency slot, free now; a rate meter's rows
 -- hold nothing and stay.

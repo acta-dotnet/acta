@@ -1,5 +1,20 @@
 /* A finished job, or a permanent job between firings, forgets the signal, so its next wait for it waits again. */
-/* The event goes first, since it reads the checkpoint the delete removes. */
+/* On SQLite changes() says whether the delete found the signal. */
+DELETE FROM {{schema}}.checkpoints
+WHERE
+    job_id = @p_job_id
+    AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */
+    AND checkpoint_name = @p_checkpoint_name
+    AND EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs_state r
+        WHERE
+            r.job_id = @p_job_id
+            AND r.job_status_code IN (
+                40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
+            )
+    );
+
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -31,33 +46,11 @@ SELECT
     @p_details
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-JOIN {{schema}}.checkpoints c
-    ON
-        c.job_id = j.job_id
-        AND c.checkpoint_kind_code = 20 /* CheckpointKind.Signal */
-        AND c.checkpoint_name = @p_checkpoint_name
 WHERE
     j.job_id = @p_job_id
-    AND r.job_status_code IN (
-        40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
-    );
+    AND changes() > 0;
 
-DELETE FROM {{schema}}.checkpoints
-WHERE
-    job_id = @p_job_id
-    AND checkpoint_kind_code = 20 /* CheckpointKind.Signal */
-    AND checkpoint_name = @p_checkpoint_name
-    AND EXISTS (
-        SELECT 1
-        FROM {{schema}}.jobs_state r
-        WHERE
-            r.job_id = @p_job_id
-            AND r.job_status_code IN (
-                40 /* JobStatus.Idle */, 100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */
-            )
-    );
-
--- The delete is the last write, so changes() counts it.
+-- The event is the last write, so changes() counts it.
 SELECT
     CASE
         WHEN r.job_id IS NULL THEN 2 /* ControlAction.NotFound */

@@ -18,7 +18,7 @@ SET failure_count = r.failure_count
 FROM reset_job_state_lock k
 WHERE r.job_id = k.job_id;
 
--- Every delete reads the locked target, and an audited definition records the reset.
+-- Every delete reads the locked target.
 WITH target AS (
     SELECT
         r.job_id, r.execution_number, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, j.definition_id, j.tenant_id,
@@ -53,6 +53,40 @@ cleared_checkpoints AS (
 cleared_steps AS (
     DELETE FROM {{schema}}.steps WHERE job_id IN (SELECT t.job_id FROM target t)
     RETURNING 1
+)
+SELECT FROM target;
+
+/* The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made
+   from. */
+/* A statement of its own: CockroachDB writes a table once per statement, and the delete above wrote checkpoints. */
+WITH target AS (
+    SELECT
+        r.job_id, r.execution_number, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, j.definition_id, j.tenant_id,
+        j.event_recording_code, j.job_ref
+    FROM {{schema}}.jobs_state r
+    JOIN {{schema}}.jobs j ON j.job_id = r.job_id
+    WHERE
+        r.job_id = @p_job_id
+        AND r.job_status_code = 50 /* JobStatus.Executing */
+        AND r.execution_number = @p_execution_number
+        AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
+),
+counted AS (
+    INSERT INTO {{schema}}.checkpoints (
+        job_id, checkpoint_kind_code, checkpoint_name,
+        value_format_id, execution_number,
+        created_at_utc, modified_at_utc, version
+    )
+    SELECT
+        t.job_id, 70 /* CheckpointKind.Reset */, 'sys.reset',
+        0 /* JobPayloadFormat.None */, t.execution_number,
+        now(), now(), 1
+    FROM target t
+    ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
+        execution_number = EXCLUDED.execution_number,
+        modified_at_utc = now(),
+        version = {{schema}}.checkpoints.version + 1
+    RETURNING version
 ),
 -- The job's own handler asked for the reset, so the job's ref is the actor.
 recorded AS (
@@ -73,28 +107,4 @@ recorded AS (
     WHERE t.event_recording_code = 20 /* EventRecording.Audit */
     RETURNING 1
 )
-SELECT FROM target;
-
-/* The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made
-   from. */
-/* A statement of its own: CockroachDB writes a table once per statement, and the delete above wrote checkpoints. */
-INSERT INTO {{schema}}.checkpoints (
-    job_id, checkpoint_kind_code, checkpoint_name,
-    value_format_id, execution_number,
-    created_at_utc, modified_at_utc, version
-)
-SELECT
-    r.job_id, 70 /* CheckpointKind.Reset */, 'sys.reset',
-    0 /* JobPayloadFormat.None */, r.execution_number,
-    now(), now(), 1
-FROM {{schema}}.jobs_state r
-WHERE
-    r.job_id = @p_job_id
-    AND r.job_status_code = 50 /* JobStatus.Executing */
-    AND r.execution_number = @p_execution_number
-    AND r.leased_by_worker_id IS NOT DISTINCT FROM @p_leased_by_worker_id
-ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
-    execution_number = EXCLUDED.execution_number,
-    modified_at_utc = now(),
-    version = {{schema}}.checkpoints.version + 1
-RETURNING version AS reset_count;
+SELECT c.version AS reset_count FROM counted c;

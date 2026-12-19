@@ -64,7 +64,7 @@ upserted AS (
            worker read its catalog stands. */
         /* It is read under the schedule lock. */
         jd.event_recording_code_effective,
-        now()
+        statement_timestamp()
     FROM defs AS d
     INNER JOIN {{schema}}.definitions AS jd ON jd.definition_id = d.definition_id
     -- A PerOccurrence definition has no slot: each admitted occurrence is a root of its own.
@@ -100,7 +100,7 @@ SELECT
     0,
     0,
     NULL,
-    now(),
+    statement_timestamp(),
     0
 FROM unnest(@p_d_definition_id) AS d(definition_id)
 INNER JOIN json_to_recordset(current_setting('acta.register_schedules_slots')::json) AS sl (definition_id INT4, slot_id BIGINT)
@@ -111,7 +111,7 @@ INNER JOIN {{schema}}.definitions AS jd ON jd.definition_id = d.definition_id
 ORDER BY sl.slot_id
 ON CONFLICT (job_id) DO UPDATE SET
     job_priority_code = EXCLUDED.job_priority_code,
-    modified_at_utc = now(),
+    modified_at_utc = statement_timestamp(),
     version = {{schema}}.jobs_state.version + 1
 WHERE
     -- The declaration's priority reaches a slot between firings; one an attempt or an operator holds keeps its own.
@@ -120,7 +120,7 @@ WHERE
 
 UPDATE {{schema}}.jobs_state AS r
 SET
-    modified_at_utc = now(),
+    modified_at_utc = statement_timestamp(),
     version = r.version + 1
 WHERE r.job_id = ANY(current_setting('acta.register_schedules_input_changed')::BIGINT[]);
 
@@ -136,7 +136,7 @@ INSERT INTO {{schema}}.events (
     details_format_id, details
 )
 SELECT
-    40 /* EventCode.ScheduleRetimed */, now(), @p_namespace_id,
+    40 /* EventCode.ScheduleRetimed */, statement_timestamp(), @p_namespace_id,
     4 /* EntityKind.Job */, s.job_id,
     s.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
     r.execution_number,
@@ -160,7 +160,7 @@ INSERT INTO {{schema}}.events (
     details_format_id, details
 )
 SELECT
-    40 /* EventCode.ScheduleRetimed */, now(), @p_namespace_id,
+    40 /* EventCode.ScheduleRetimed */, statement_timestamp(), @p_namespace_id,
     3 /* EntityKind.Definition */, s.definition_id,
     s.definition_id, s.tenant_id,
     1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || s.schedule_name || '"}', 'UTF8')
@@ -188,7 +188,7 @@ SET
     END,
     evaluation_status_code = CASE WHEN src.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
     version = st.version + 1,
-    modified_at_utc = now()
+    modified_at_utc = statement_timestamp()
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint, @p_s_next_occurrence_at_utc)
     AS src(definition_id, schedule_name, timing_fingerprint, next_occurrence_at_utc)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
@@ -211,10 +211,10 @@ WHERE
 -- pause are left alone. Written before the declaration overwrites what this compares.
 UPDATE {{schema}}.schedules_state AS st
 SET
-    next_evaluation_at_utc = now(),
+    next_evaluation_at_utc = statement_timestamp(),
     evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
     version = st.version + 1,
-    modified_at_utc = now()
+    modified_at_utc = statement_timestamp()
 FROM unnest(
     @p_s_definition_id, @p_s_schedule_name, @p_s_max_outstanding, @p_s_full_behavior_code,
     @p_s_expire_after_seconds, @p_s_expire_action_code)
@@ -252,7 +252,7 @@ SET
     schedule_status_code = CASE WHEN tgt.schedule_status_code = 240 /* ScheduleStatus.Orphaned */
         THEN 10 /* ScheduleStatus.Active */ ELSE tgt.schedule_status_code END,
     description = src.description,
-    modified_at_utc = now(),
+    modified_at_utc = statement_timestamp(),
     version = tgt.version + 1
 FROM unnest(
     @p_s_definition_id, @p_s_schedule_name, @p_s_expression, @p_s_time_zone,
@@ -292,7 +292,7 @@ WHERE
 UPDATE {{schema}}.schedules AS tgt
 SET
     timing_fingerprint = src.timing_fingerprint,
-    modified_at_utc = now(),
+    modified_at_utc = statement_timestamp(),
     version = tgt.version + 1
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_timing_fingerprint)
     AS src(definition_id, schedule_name, timing_fingerprint)
@@ -349,8 +349,8 @@ SELECT
     10 /* ScheduleStatus.Active */,
     NULL,
     src.description,
-    now(),
-    now(),
+    statement_timestamp(),
+    statement_timestamp(),
     0
 FROM unnest(
     @p_s_definition_id, @p_s_schedule_name, @p_s_expression, @p_s_time_zone,
@@ -386,7 +386,7 @@ SELECT
     CASE WHEN src.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
     0,
     0,
-    now()
+    statement_timestamp()
 FROM unnest(@p_s_definition_id, @p_s_schedule_name, @p_s_next_occurrence_at_utc)
     AS src(definition_id, schedule_name, next_occurrence_at_utc)
 INNER JOIN {{schema}}.schedules AS s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
@@ -398,7 +398,7 @@ WITH orphaned AS (
         schedule_status_code = 240 /* ScheduleStatus.Orphaned */,
         paused_until_utc = NULL,
         pause_message = NULL,
-        modified_at_utc = now(),
+        modified_at_utc = statement_timestamp(),
         version = js.version + 1
     WHERE
         js.definition_id = ANY(@p_d_definition_id)
@@ -413,39 +413,36 @@ WITH orphaned AS (
         )
     RETURNING js.schedule_id, js.schedule_name, js.job_id, js.definition_id
 ),
--- A deploy that drops a schedule says so at every recording level, on its slot or, with none, on its definition.
-recorded AS (
-    INSERT INTO {{schema}}.events (
-        event_code, created_at_utc, namespace_id,
-        entity_code, entity_id,
-        definition_id, tenant_id, lineage_root_job_id,
-        execution_number,
-        details_format_id, details
-    )
-    SELECT
-        35 /* EventCode.ScheduleOrphaned */, now(), @p_namespace_id,
-        CASE WHEN o.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
-        COALESCE(o.job_id, o.definition_id),
-        o.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
-        COALESCE(r.execution_number, 0),
-        1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || o.schedule_name || '"}', 'UTF8')
+parked AS (
+    UPDATE {{schema}}.schedules_state AS st
+    SET
+        next_occurrence_at_utc = NULL,
+        next_evaluation_at_utc = NULL,
+        evaluation_status_code = 30 /* ScheduleEvaluationStatus.Exhausted */,
+        version = st.version + 1,
+        modified_at_utc = statement_timestamp()
     FROM orphaned AS o
-    LEFT JOIN {{schema}}.jobs AS j ON j.job_id = o.job_id
-    LEFT JOIN {{schema}}.jobs_state AS r ON r.job_id = o.job_id
+    WHERE st.schedule_id = o.schedule_id
     RETURNING 1
 )
-UPDATE {{schema}}.schedules_state AS st
-SET
-    next_occurrence_at_utc = NULL,
-
-    next_evaluation_at_utc = NULL,
-
-    evaluation_status_code = 30 /* ScheduleEvaluationStatus.Exhausted */,
-
-    version = st.version + 1,
-    modified_at_utc = now()
+-- A deploy that drops a schedule says so at every recording level, on its slot or, with none, on its definition.
+INSERT INTO {{schema}}.events (
+    event_code, created_at_utc, namespace_id,
+    entity_code, entity_id,
+    definition_id, tenant_id, lineage_root_job_id,
+    execution_number,
+    details_format_id, details
+)
+SELECT
+    35 /* EventCode.ScheduleOrphaned */, statement_timestamp(), @p_namespace_id,
+    CASE WHEN o.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
+    COALESCE(o.job_id, o.definition_id),
+    o.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),
+    COALESCE(r.execution_number, 0),
+    1 /* JobPayloadFormat.Json */, convert_to('{"schedule":"' || o.schedule_name || '"}', 'UTF8')
 FROM orphaned AS o
-WHERE st.schedule_id = o.schedule_id;
+LEFT JOIN {{schema}}.jobs AS j ON j.job_id = o.job_id
+LEFT JOIN {{schema}}.jobs_state AS r ON r.job_id = o.job_id;
 
 SELECT r.definition_id, r.slot_id
 FROM json_to_recordset(current_setting('acta.register_schedules_slots')::json) AS r (definition_id INT4, slot_id BIGINT);

@@ -73,42 +73,6 @@ WHERE
 ORDER BY h.ord
 LIMIT 100;
 
-UPDATE {{schema}}.jobs_state
-SET
-    job_status_code = 10 /* JobStatus.Ready */,
-    next_run_at_utc = MAX(next_run_at_utc, {{now}}),
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE job_id IN (SELECT rl.job_id FROM temp._repair_lanes rl);
-
-INSERT INTO {{schema}}.events (
-    event_code,
-    namespace_id,
-    entity_code,
-    entity_id,
-    definition_id,
-    tenant_id,
-    lineage_root_job_id,
-    execution_number,
-    event_message,
-    details_format_id,
-    details)
-SELECT
-    20 /* EventCode.JobResumed */,
-    j.namespace_id,
-    4 /* EntityKind.Job */,
-    j.job_id,
-    j.definition_id,
-    j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
-    r.execution_number,
-    'Lane had no live head; crash recovery released its lowest Blocked member.',
-    1 /* JobPayloadFormat.Json */,
-    CAST('{"reason":"lane-repaired"}' AS BLOB)
-FROM {{schema}}.jobs j
-INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-INNER JOIN temp._repair_lanes rl ON rl.job_id = j.job_id;
-
 DROP TABLE IF EXISTS temp._reclaim_jobs;
 
 CREATE TEMP TABLE _reclaim_jobs AS
@@ -170,11 +134,82 @@ FROM (
     LIMIT @p_batch_size
 ) s;
 
+/* Each worker a stuck row names is stamped as its Orphaned event is written, so the purge keeps it while that
+   event lasts. */
+/* The stamp is that event's instant. */
+UPDATE {{schema}}.workers
+SET
+    modified_at_utc = {{now}},
+    version = version + 1
+WHERE worker_id IN (SELECT rj.worker_id FROM temp._reclaim_jobs rj);
+
+UPDATE {{schema}}.jobs_state
+SET
+    job_status_code = 10 /* JobStatus.Ready */,
+    next_run_at_utc = MAX(next_run_at_utc, {{now}}),
+    modified_at_utc = {{now}},
+    version = version + 1
+WHERE job_id IN (SELECT rl.job_id FROM temp._repair_lanes rl);
+
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    entity_code,
+    entity_id,
+    definition_id,
+    tenant_id,
+    lineage_root_job_id,
+    execution_number,
+    event_message,
+    details_format_id,
+    details)
+SELECT
+    20 /* EventCode.JobResumed */,
+    {{now}},
+    j.namespace_id,
+    4 /* EntityKind.Job */,
+    j.job_id,
+    j.definition_id,
+    j.tenant_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
+    r.execution_number,
+    'Lane had no live head; crash recovery released its lowest Blocked member.',
+    1 /* JobPayloadFormat.Json */,
+    CAST('{"reason":"lane-repaired"}' AS BLOB)
+FROM {{schema}}.jobs j
+INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
+INNER JOIN temp._repair_lanes rl ON rl.job_id = j.job_id;
+
+UPDATE {{schema}}.jobs_state
+SET
+    job_status_code = rj.to_status,
+    failure_count = CASE WHEN rj.wait_resolved = 1
+        THEN {{schema}}_jobs_state.failure_count
+        ELSE rj.new_failure_count END,
+    next_run_at_utc = CASE
+        WHEN rj.to_status = 10 /* JobStatus.Ready */ THEN {{now}}
+        WHEN rj.to_status IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */) THEN NULL
+        ELSE {{schema}}_jobs_state.next_run_at_utc END,
+    leased_by_worker_id = NULL,
+    lease_expires_at_utc = NULL,
+    retention_until_utc = CASE WHEN rj.to_status = 200 /* JobStatus.Failed */
+        THEN {{now}} + (jd.retention_seconds_effective) * 1000
+        ELSE {{schema}}_jobs_state.retention_until_utc END,
+    modified_at_utc = {{now}},
+    version = {{schema}}_jobs_state.version + 1
+FROM {{schema}}.jobs j
+JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
+JOIN temp._reclaim_jobs rj ON rj.job_id = j.job_id
+WHERE
+    j.job_id = {{schema}}_jobs_state.job_id;
+
 -- An orphaned attempt that spent the budget is the job failing for good; any other lands Ready or back on its
 -- wait. Every recording level records it in this transaction, so the projector meets every lease-loss transition
 -- it alerts on.
 INSERT INTO {{schema}}.events (
     event_code,
+    created_at_utc,
     namespace_id,
     entity_code,
     entity_id,
@@ -188,13 +223,14 @@ INSERT INTO {{schema}}.events (
     details)
 SELECT
     CASE WHEN rj.to_status = 200 /* JobStatus.Failed */ THEN 13 /* EventCode.JobFailed */ ELSE 10 /* EventCode.JobExecutionOrphaned */ END,
+    {{now}},
     j.namespace_id,
     4 /* EntityKind.Job */,
     j.job_id,
     j.definition_id,
     j.tenant_id,
     COALESCE(j.lineage_root_job_id, j.job_id),
-    r.leased_by_worker_id,
+    rj.worker_id,
     r.execution_number,
     CASE
         WHEN rj.wait_resolved = 1 AND rj.released = 1
@@ -226,38 +262,6 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 INNER JOIN temp._reclaim_jobs rj ON rj.job_id = j.job_id;
 
-/* Each worker a stuck row names is stamped as its Orphaned event is written, so the purge keeps it while that
-   event lasts. */
-/* SQLite stamps it after the event. */
-UPDATE {{schema}}.workers
-SET
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE worker_id IN (SELECT rj.worker_id FROM temp._reclaim_jobs rj);
-
-UPDATE {{schema}}.jobs_state
-SET
-    job_status_code = rj.to_status,
-    failure_count = CASE WHEN rj.wait_resolved = 1
-        THEN {{schema}}_jobs_state.failure_count
-        ELSE rj.new_failure_count END,
-    next_run_at_utc = CASE
-        WHEN rj.to_status = 10 /* JobStatus.Ready */ THEN {{now}}
-        WHEN rj.to_status IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */) THEN NULL
-        ELSE {{schema}}_jobs_state.next_run_at_utc END,
-    leased_by_worker_id = NULL,
-    lease_expires_at_utc = NULL,
-    retention_until_utc = CASE WHEN rj.to_status = 200 /* JobStatus.Failed */
-        THEN {{now}} + (jd.retention_seconds_effective) * 1000
-        ELSE {{schema}}_jobs_state.retention_until_utc END,
-    modified_at_utc = {{now}},
-    version = {{schema}}_jobs_state.version + 1
-FROM {{schema}}.jobs j
-JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-JOIN temp._reclaim_jobs rj ON rj.job_id = j.job_id
-WHERE
-    j.job_id = {{schema}}_jobs_state.job_id;
-
 /* A lost attempt that spent the budget settles the firing Failed: a slot's, which wakes the members parked on
    the slot, or a charged root's, which releases its schedule's capacity. */
 /* SQLite's one writer makes the Pending envelopes read here the rows the update below moves. */
@@ -283,42 +287,6 @@ WHERE
     checkpoint_kind_code = 60 /* CheckpointKind.Firing */
     AND checkpoint_name = 'sys.firing'
     AND job_id IN (SELECT s.job_id FROM temp._reclaim_settled s);
-
-UPDATE {{schema}}.schedules_state AS st
-SET
-    outstanding_count = st.outstanding_count - c.settled,
-    next_evaluation_at_utc = CASE
-        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN {{now}}
-        ELSE st.next_evaluation_at_utc
-    END,
-    evaluation_status_code = CASE
-        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
-        ELSE st.evaluation_status_code
-    END,
-    modified_at_utc = {{now}},
-    version = st.version + 1
-FROM (
-    SELECT s.schedule_id, COUNT(*) AS settled
-    FROM temp._reclaim_settled s
-    WHERE s.schedule_id IS NOT NULL
-    GROUP BY s.schedule_id
-) c
-WHERE st.schedule_id = c.schedule_id;
-
-UPDATE {{schema}}.schedules_state
-SET
-    next_evaluation_at_utc = {{now}},
-    evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE
-    evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */)
-    AND schedule_id IN (
-        SELECT js.schedule_id
-        FROM {{schema}}.schedules js
-        JOIN temp._reclaim_jobs rj ON rj.job_id = js.job_id
-        WHERE rj.to_status = 40 /* JobStatus.Idle */
-    );
 
 /* A lost attempt that spent the budget is a firing that failed for good: the definition's firing failure policy
    applies as it does on a completion, pausing only the owning schedule for a per-occurrence root and the slot's
@@ -357,12 +325,52 @@ SET
     version = version + 1
 WHERE schedule_id IN (SELECT p.schedule_id FROM temp._reclaim_policy_paused p);
 
-UPDATE {{schema}}.schedules_state
+/* One write per schedules_state row folds wakes, capacity release, and the policy's park (which wins over a
+   wake). */
+UPDATE {{schema}}.schedules_state AS st
 SET
-    next_evaluation_at_utc = NULL,
+    outstanding_count = st.outstanding_count - k.released,
+    next_evaluation_at_utc = CASE
+        WHEN k.paused = 1 THEN NULL
+        WHEN
+            (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+            THEN {{now}}
+        ELSE st.next_evaluation_at_utc
+    END,
+    evaluation_status_code = CASE
+        WHEN
+            (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+            THEN 10 /* ScheduleEvaluationStatus.Scheduled */
+        ELSE st.evaluation_status_code
+    END,
     modified_at_utc = {{now}},
-    version = version + 1
-WHERE schedule_id IN (SELECT p.schedule_id FROM temp._reclaim_policy_paused p);
+    version = st.version + 1
+FROM (
+    SELECT u.schedule_id, SUM(u.released) AS released, MAX(u.paused) AS paused, MAX(u.slot_wake) AS slot_wake
+    FROM (
+        SELECT js.schedule_id, 0 AS released, 0 AS paused, 1 AS slot_wake
+        FROM temp._reclaim_jobs rj
+        INNER JOIN {{schema}}.schedules js ON js.job_id = rj.job_id
+        WHERE rj.to_status = 40 /* JobStatus.Idle */
+        UNION ALL
+        SELECT s.schedule_id, 1, 0, 0
+        FROM temp._reclaim_settled s
+        WHERE s.schedule_id IS NOT NULL
+        UNION ALL
+        SELECT p.schedule_id, 0, 1, 0
+        FROM temp._reclaim_policy_paused p
+    ) u
+    GROUP BY u.schedule_id
+) k
+WHERE
+    st.schedule_id = k.schedule_id
+    AND (
+        k.released > 0
+        OR k.paused = 1
+        OR (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+    );
 
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id, entity_code, entity_id,

@@ -61,6 +61,22 @@ WHERE
     AND checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     AND job_id IN (SELECT rs.job_id FROM temp._retire_slots rs);
 
+UPDATE {{schema}}.schedules_state AS st
+SET
+    next_occurrence_at_utc = NULL,
+    next_evaluation_at_utc = NULL,
+    evaluation_status_code = 30 /* ScheduleEvaluationStatus.Exhausted */,
+    version = st.version + 1,
+    modified_at_utc = {{now}}
+FROM {{schema}}.schedules s
+WHERE
+    st.schedule_id = s.schedule_id
+    AND s.definition_id IN (
+        SELECT d.definition_id
+        FROM temp._retire_definition d
+        WHERE d.version = @p_version AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
+    );
+
 -- The schedules lose their timing fingerprint, so a build that registers the definition again retimes them from
 -- now, as it would a changed declaration.
 UPDATE {{schema}}.schedules
@@ -73,25 +89,6 @@ WHERE definition_id IN (
     FROM temp._retire_definition s
     WHERE s.version = @p_version AND s.definition_status_code <> 240 /* DefinitionStatus.Retired */
 );
-
-UPDATE {{schema}}.schedules_state AS st
-SET
-    next_occurrence_at_utc = NULL,
-
-    next_evaluation_at_utc = NULL,
-
-    evaluation_status_code = 30 /* ScheduleEvaluationStatus.Exhausted */,
-
-    version = st.version + 1,
-    modified_at_utc = {{now}}
-FROM {{schema}}.schedules s
-WHERE
-    st.schedule_id = s.schedule_id
-    AND s.definition_id IN (
-        SELECT d.definition_id
-        FROM temp._retire_definition d
-        WHERE d.version = @p_version AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */
-    );
 
 INSERT INTO {{schema}}.events (
     event_code,

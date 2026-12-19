@@ -55,32 +55,9 @@ BEGIN TRY
             OR j.input <> d.input
         );
 
-    -- The declaration's priority reaches a slot between firings; one an attempt or an operator holds keeps its own.
-    UPDATE r
-    SET
-        job_priority_code = jd.job_priority_code_effective,
-        modified_at_utc = @now,
-        version = r.version + 1
-    FROM {{schema}}.jobs_state AS r WITH (FORCESEEK)
-    INNER JOIN {{schema}}.jobs AS j WITH (INDEX (ux_jobs_slot), FORCESEEK) ON j.job_id = r.job_id
-    INNER JOIN @p_definitions AS d ON d.definition_id = j.definition_id
-    INNER JOIN {{schema}}.definitions AS jd WITH (FORCESEEK) ON jd.definition_id = d.definition_id
-    WHERE
-        j.job_kind_code = 20 /* JobKind.Permanent */
-        AND r.job_status_code = 40 /* JobStatus.Idle */
-        AND r.job_priority_code <> jd.job_priority_code_effective;
-
-    UPDATE r
-    SET
-        modified_at_utc = @now,
-        version = r.version + 1
-    FROM {{schema}}.jobs_state AS r WITH (FORCESEEK)
-    INNER JOIN @input_changed AS c ON c.job_id = r.job_id;
-
     /* The slot's event recording is the definition row's effective recording, so an override committed after this
        worker read its catalog stands. */
     /* It is read under the schedule lock. */
-    /* It is written after the slot's state row (docs/sql-internals.md, "Job lock order"). */
     UPDATE j
     SET
         input_format_id = d.input_format_id,
@@ -122,6 +99,21 @@ BEGIN TRY
             WHERE j.definition_id = d.definition_id AND j.job_kind_code = 20 /* JobKind.Permanent */
         );
 
+    -- The declaration's priority reaches a slot between firings; one an attempt or an operator holds keeps its own.
+    UPDATE r
+    SET
+        job_priority_code = jd.job_priority_code_effective,
+        modified_at_utc = @now,
+        version = r.version + 1
+    FROM {{schema}}.jobs_state AS r WITH (FORCESEEK)
+    INNER JOIN {{schema}}.jobs AS j WITH (INDEX (ux_jobs_slot), FORCESEEK) ON j.job_id = r.job_id
+    INNER JOIN @p_definitions AS d ON d.definition_id = j.definition_id
+    INNER JOIN {{schema}}.definitions AS jd WITH (FORCESEEK) ON jd.definition_id = d.definition_id
+    WHERE
+        j.job_kind_code = 20 /* JobKind.Permanent */
+        AND r.job_status_code = 40 /* JobStatus.Idle */
+        AND r.job_priority_code <> jd.job_priority_code_effective;
+
     INSERT INTO {{schema}}.jobs_state (
         job_id, namespace_id, job_status_code, job_priority_code, next_run_at_utc,
         execution_number, failure_count, retention_until_utc,
@@ -149,6 +141,13 @@ BEGIN TRY
         WHERE r.job_id = j.job_id
     );
 
+    UPDATE r
+    SET
+        modified_at_utc = @now,
+        version = r.version + 1
+    FROM {{schema}}.jobs_state AS r WITH (FORCESEEK)
+    INNER JOIN @input_changed AS c ON c.job_id = r.job_id;
+
     DECLARE @slots TABLE (definition_id INT NOT NULL PRIMARY KEY, slot_id BIGINT NOT NULL);
 
     -- The definition's slot, inserted by this call or found by its kind.
@@ -160,7 +159,8 @@ BEGIN TRY
     INNER JOIN {{schema}}.jobs AS j WITH (INDEX (ux_jobs_slot), FORCESEEK)
         ON
             j.definition_id = d.definition_id
-            AND j.job_kind_code = 20 /* JobKind.Permanent */;
+            AND j.job_kind_code = 20 /* JobKind.Permanent */
+    WHERE d.scheduled_delivery_code = 10 /* ScheduledDelivery.Permanent */;
 
     /* A schedule whose timing changed, or that a deploy brings back from orphaning, is retimed: undecided
        occurrences of the old stream are discarded and the plan's cursor is the first of the new. */
@@ -270,6 +270,8 @@ BEGIN TRY
             EXCEPT
             SELECT src.max_outstanding, src.full_behavior_code, src.expire_after_seconds, src.expire_action_code);
 
+    /* On SQL Server the binary collation sees a case edit of the description, and DATALENGTH one in its trailing
+       spaces. */
     UPDATE tgt
     SET
         expression = src.expression,
@@ -304,12 +306,14 @@ BEGIN TRY
             tgt.schedule_status_code = 240 /* ScheduleStatus.Orphaned */
             OR EXISTS (
                 SELECT tgt.expression, tgt.time_zone_id, tgt.expression_kind_code, tgt.misfire_strategy_code,
-                    tgt.description, tgt.timing_fingerprint, tgt.max_outstanding, tgt.full_behavior_code,
+                    tgt.description COLLATE Latin1_General_100_BIN2, DATALENGTH(tgt.description),
+                    tgt.timing_fingerprint, tgt.max_outstanding, tgt.full_behavior_code,
                     tgt.expire_after_seconds, tgt.expire_action_code, tgt.availability_calendar_name,
                     tgt.start_at_utc, tgt.end_before_utc
                 EXCEPT
                 SELECT src.expression, src.time_zone_id, src.expression_kind_code, src.misfire_strategy_code,
-                    src.description, src.timing_fingerprint, src.max_outstanding, src.full_behavior_code,
+                    src.description, DATALENGTH(src.description),
+                    src.timing_fingerprint, src.max_outstanding, src.full_behavior_code,
                     src.expire_after_seconds, src.expire_action_code, src.availability_calendar_name,
                     src.start_at_utc, src.end_before_utc)
         );
@@ -427,11 +431,8 @@ BEGIN TRY
     UPDATE st
     SET
         next_occurrence_at_utc = NULL,
-
         next_evaluation_at_utc = NULL,
-
         evaluation_status_code = 30 /* ScheduleEvaluationStatus.Exhausted */,
-
         version = st.version + 1,
         modified_at_utc = @now
     FROM {{schema}}.schedules_state AS st WITH (FORCESEEK)

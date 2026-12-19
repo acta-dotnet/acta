@@ -185,13 +185,9 @@ BEGIN TRY
 
     /* A cancelled head hands its lane to the next member; a cancelled Blocked follower leaves the head where it is,
        which the promotion reads for itself. */
-    /* Promotion runs under the lane lock and re-reads rather than trusting an update that matched nothing. */
     DECLARE @head_id BIGINT, @head_status TINYINT, @promoted INT = 0;
-    WHILE @lane_id IS NOT NULL AND @promoted = 0
+    IF @lane_id IS NOT NULL
         BEGIN
-            SET @head_id = NULL;
-            SET @head_status = NULL;
-
             SELECT TOP (1)
                 @head_id = m.job_id,
                 @head_status = m.job_status_code
@@ -205,35 +201,33 @@ BEGIN TRY
                 )
             ORDER BY m.lane_position;
 
-            IF @head_status IS NULL OR @head_status <> 15 /* JobStatus.Blocked */
-                BREAK;
-
             -- A restarted member can wait Blocked below a running one, so the first unfinished member is promoted only while
             -- no member runs (docs/sql-internals.md, "Lane lock order").
-            IF EXISTS (
-                SELECT 1
-                FROM {{schema}}.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
-                WHERE
-                    o.lane_id = @lane_id
-                    AND o.lane_id IS NOT NULL
-                    AND o.job_status_code IN (
-                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
-                        50 /* JobStatus.Executing */
-                    )
-            )
-                BREAK;
+            IF @head_status = 15 /* JobStatus.Blocked */
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM {{schema}}.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
+                    WHERE
+                        o.lane_id = @lane_id
+                        AND o.lane_id IS NOT NULL
+                        AND o.job_status_code IN (
+                            10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                            50 /* JobStatus.Executing */
+                        )
+                )
+                BEGIN
+                    UPDATE {{schema}}.jobs_state
+                    SET
+                        job_status_code = 10 /* JobStatus.Ready */,
+                        next_run_at_utc = CASE WHEN next_run_at_utc > @now THEN next_run_at_utc ELSE @now END,
+                        modified_at_utc = @now,
+                        version = version + 1
+                    WHERE
+                        job_id = @head_id
+                        AND job_status_code = 15 /* JobStatus.Blocked */;
 
-            UPDATE {{schema}}.jobs_state
-            SET
-                job_status_code = 10 /* JobStatus.Ready */,
-                next_run_at_utc = CASE WHEN next_run_at_utc > @now THEN next_run_at_utc ELSE @now END,
-                modified_at_utc = @now,
-                version = version + 1
-            WHERE
-                job_id = @head_id
-                AND job_status_code = 15 /* JobStatus.Blocked */;
-
-            SET @promoted = @@ROWCOUNT;
+                    SET @promoted = @@ROWCOUNT;
+                END;
         END;
 
     /* An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's

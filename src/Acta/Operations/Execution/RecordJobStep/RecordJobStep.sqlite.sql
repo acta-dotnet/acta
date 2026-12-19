@@ -18,12 +18,14 @@ WHERE NOT EXISTS (
    here too: a reset removes the row, and a later start of the name makes another at the same version. */
 INSERT INTO {{schema}}.steps (
     job_id, step_name, step_status_code,
-    result_format_id, result, failure_message, started_execution_number, recorded_execution_number
+    result_format_id, result, failure_message, started_execution_number, recorded_execution_number,
+    created_at_utc, modified_at_utc, version
 )
 SELECT
     @p_job_id, @p_step_name,
     CASE WHEN @p_succeeded THEN 100 /* StepStatus.Succeeded */ ELSE 200 /* StepStatus.Failed */ END,
-    @p_result_format_id, @p_result, @p_failure_message, NULL, @p_execution_number
+    @p_result_format_id, @p_result, @p_failure_message, NULL, @p_execution_number,
+    {{now}}, {{now}}, 0
 WHERE
     @p_reset_count = COALESCE((
         SELECT c.version

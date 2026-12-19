@@ -100,13 +100,18 @@ SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(SELECT purge_expired
             SELECT 1 FROM {{schema}}.schedules s
             JOIN {{schema}}.definitions d ON d.definition_id = j.definition_id
             WHERE s.job_id = j.job_id AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */)
-        -- A job stays while an alert of it is undelivered: the failure it reports has reached nobody yet.
-        AND NOT EXISTS (
-            SELECT 1 FROM {{schema}}.alerts a
-            WHERE a.job_id = j.job_id
-              AND a.delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */))
     FOR UPDATE OF r, j SKIP LOCKED
 ) purge_expired_jobs_lock)::TEXT, true);
+
+/* A job stays while an alert of it is undelivered: the failure it reports has reached nobody yet. */
+SELECT FROM set_config('acta.purge_expired_jobs_ids', ARRAY(
+    SELECT k.job_id
+    FROM unnest(current_setting('acta.purge_expired_jobs_ids')::BIGINT[]) AS k (job_id)
+    WHERE NOT EXISTS (
+        SELECT 1 FROM {{schema}}.alerts a
+        WHERE a.job_id = k.job_id
+          AND a.delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */))
+)::TEXT, true);
 
 /* Each delete below seeks its rows by job id. */
 /* It takes the batch as one array. */
@@ -142,8 +147,8 @@ WHERE st.schedule_id IN (
     SELECT s.schedule_id FROM {{schema}}.schedules s WHERE s.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[])
 );
 DELETE FROM {{schema}}.schedules s WHERE s.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
-DELETE FROM {{schema}}.jobs j WHERE j.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
 DELETE FROM {{schema}}.jobs_state r WHERE r.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
+DELETE FROM {{schema}}.jobs j WHERE j.job_id = ANY (current_setting('acta.purge_expired_jobs_ids')::BIGINT[]);
 
 SELECT
     cardinality(current_setting('acta.purge_expired_jobs_ids')::BIGINT[])::INT4 AS deleted_count,

@@ -218,6 +218,8 @@ A worker takes a new one at every start, the only one of the six that process st
 Retention deletes old workers, so the low ids are free again by then, and an operator starts the count over: on PostgreSQL and YugabyteDB `ALTER TABLE acta.workers ALTER COLUMN worker_id RESTART WITH 1`, on SQL Server `DBCC CHECKIDENT ('acta.workers', RESEED, 0)`.
 Job, event and alert ids are 64-bit.
 
+On SQLite a tenant search ignores case for ASCII letters only, since SQLite's `lower` knows no others: `žaga` does not find `ŽAGA` there, and does on PostgreSQL and SQL Server.
+
 Microsoft.Data.Sqlite (verified in 10.0.16, the version Acta pins) carries an unsynchronized enumeration in `SqliteConnection.Deactivate`: returning a pooled connection walks the custom-function dictionary with no lock, so a concurrent reclaim can fault inside the driver.
 Acta avoids triggering this race on its own pooled connections by registering `acta_error` only on the non-pooled persistent writer handle (and on caller-owned connections passed to transactional enqueues, where the caller owns pooling).
 Applications that pass pooled `SqliteConnection` instances into Acta's transactional enqueue overloads can still encounter the upstream driver race under heavy concurrent pool churn.

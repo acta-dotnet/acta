@@ -7,31 +7,6 @@ SELECT jd.definition_id, jd.namespace_id, jd.version, LOWER(COALESCE(jd.rate_nam
 FROM {{schema}}.definitions jd
 WHERE jd.definition_id = @p_definition_id;
 
-INSERT INTO {{schema}}.events (
-    event_code,
-    created_at_utc,
-    namespace_id,
-    entity_code,
-    entity_id,
-    definition_id,
-    event_message,
-    actor,
-    details_format_id,
-    details)
-SELECT
-    6 /* EventCode.DefinitionOverridesUpdated */,
-    {{now}},
-    s.namespace_id,
-    3 /* EntityKind.Definition */,
-    s.definition_id,
-    s.definition_id,
-    @p_event_message,
-    @p_actor,
-    @p_details_format_id,
-    @p_details
-FROM temp._update_definition_overrides s
-WHERE s.version = @p_version;
-
 UPDATE {{schema}}.definitions
 SET
     job_priority_code_override = @p_job_priority_code_override,
@@ -61,7 +36,7 @@ WHERE definition_id = @p_definition_id AND version = @p_version;
 UPDATE {{schema}}.definitions
 SET
     rate_limit_override = @p_rate_limit_override,
-    modified_at_utc = MAX({{now}}, COALESCE((SELECT MAX(d.modified_at_utc) FROM {{schema}}.definitions d WHERE d.namespace_id = (SELECT x.namespace_id FROM {{schema}}.definitions x WHERE x.definition_id = @p_definition_id)), 0) + 1),
+    modified_at_utc = (SELECT d.modified_at_utc FROM {{schema}}.definitions d WHERE d.definition_id = @p_definition_id),
     version = version + 1
 WHERE
     definition_id <> @p_definition_id
@@ -101,7 +76,35 @@ SET event_recording_code = (
 WHERE
     definition_id = @p_definition_id
     AND job_kind_code = 20 /* JobKind.Permanent */
+    AND event_recording_code IS NOT (
+        SELECT jd.event_recording_code_effective FROM {{schema}}.definitions jd WHERE jd.definition_id = @p_definition_id
+    )
     AND EXISTS (SELECT 1 FROM temp._update_definition_overrides s WHERE s.version = @p_version);
+
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    entity_code,
+    entity_id,
+    definition_id,
+    event_message,
+    actor,
+    details_format_id,
+    details)
+SELECT
+    6 /* EventCode.DefinitionOverridesUpdated */,
+    {{now}},
+    s.namespace_id,
+    3 /* EntityKind.Definition */,
+    s.definition_id,
+    s.definition_id,
+    @p_event_message,
+    @p_actor,
+    @p_details_format_id,
+    @p_details
+FROM temp._update_definition_overrides s
+WHERE s.version = @p_version;
 
 SELECT
     CASE

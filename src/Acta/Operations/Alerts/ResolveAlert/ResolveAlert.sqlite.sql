@@ -27,6 +27,23 @@ SELECT
 FROM {{schema}}.alerts a
 WHERE a.alert_ref = @p_alert_ref;
 
+UPDATE {{schema}}.alerts
+SET
+    resolved_at_utc = (SELECT now_utc FROM temp._resolve_alert),
+    -- Same settlement as the automatic resolve: a queued notification for a condition an operator declared cleared
+    -- is cancelled, and an already-settled status stands as the record of what the send did.
+    delivery_status_code = CASE
+        WHEN delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
+            THEN 150 /* AlertDeliveryStatus.Suppressed */
+        ELSE delivery_status_code
+    END,
+    retry_after_utc = NULL,
+    modified_at_utc = (SELECT now_utc FROM temp._resolve_alert),
+    version = version + 1
+WHERE
+    alert_ref = @p_alert_ref
+    AND EXISTS (SELECT 1 FROM temp._resolve_alert t WHERE t.already_resolved = 0);
+
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -56,23 +73,6 @@ SELECT
 FROM temp._resolve_alert t
 LEFT JOIN {{schema}}.jobs j ON j.job_id = t.job_id
 WHERE t.already_resolved = 0;
-
-UPDATE {{schema}}.alerts
-SET
-    resolved_at_utc = (SELECT now_utc FROM temp._resolve_alert),
-    -- Same settlement as the automatic resolve: a queued notification for a condition an operator declared cleared
-    -- is cancelled, and an already-settled status stands as the record of what the send did.
-    delivery_status_code = CASE
-        WHEN delivery_status_code IN (10 /* AlertDeliveryStatus.Pending */, 20 /* AlertDeliveryStatus.Retrying */)
-            THEN 150 /* AlertDeliveryStatus.Suppressed */
-        ELSE delivery_status_code
-    END,
-    retry_after_utc = NULL,
-    modified_at_utc = (SELECT now_utc FROM temp._resolve_alert),
-    version = version + 1
-WHERE
-    alert_ref = @p_alert_ref
-    AND EXISTS (SELECT 1 FROM temp._resolve_alert t WHERE t.already_resolved = 0);
 
 SELECT
     CASE

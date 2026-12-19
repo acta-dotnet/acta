@@ -12,6 +12,24 @@ WHERE
     AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
     AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */;
 
+UPDATE {{schema}}.schedules_state
+SET
+    -- The remembered cursor stays; the admitter applies the misfire policy to it at its next pass.
+    next_evaluation_at_utc = {{now}},
+    evaluation_status_code = 60 /* ScheduleEvaluationStatus.Resumed */,
+    version = version + 1,
+    modified_at_utc = {{now}}
+WHERE schedule_id IN (SELECT t.schedule_id FROM temp._rs_target t WHERE t.unchanged = 0);
+
+UPDATE {{schema}}.schedules
+SET
+    schedule_status_code = 10 /* ScheduleStatus.Active */,
+    paused_until_utc = NULL,
+    pause_message = NULL,
+    modified_at_utc = {{now}},
+    version = version + 1
+WHERE schedule_id IN (SELECT t.schedule_id FROM temp._rs_target t WHERE t.unchanged = 0);
+
 -- Recorded against the slot, or against the definition when the schedule has none.
 INSERT INTO {{schema}}.events (
     event_code,
@@ -46,25 +64,6 @@ JOIN {{schema}}.schedules js ON js.schedule_id = t.schedule_id
 LEFT JOIN {{schema}}.jobs j ON j.job_id = js.job_id
 LEFT JOIN {{schema}}.jobs_state r ON r.job_id = js.job_id
 WHERE t.unchanged = 0;
-
-UPDATE {{schema}}.schedules
-SET
-    schedule_status_code = 10 /* ScheduleStatus.Active */,
-    paused_until_utc = NULL,
-    pause_message = NULL,
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE schedule_id IN (SELECT t.schedule_id FROM temp._rs_target t WHERE t.unchanged = 0);
-
-UPDATE {{schema}}.schedules_state
-SET
-    -- The remembered cursor stays; the admitter applies the misfire policy to it at its next pass.
-    next_evaluation_at_utc = {{now}},
-    evaluation_status_code = 60 /* ScheduleEvaluationStatus.Resumed */,
-    version = version + 1,
-    modified_at_utc = {{now}}
-WHERE schedule_id IN (SELECT t.schedule_id FROM temp._rs_target t WHERE t.unchanged = 0);
-
 
 SELECT
     CASE

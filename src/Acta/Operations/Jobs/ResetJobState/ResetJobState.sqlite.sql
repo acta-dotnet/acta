@@ -11,6 +11,31 @@ WHERE NOT EXISTS (
         AND r.leased_by_worker_id = @p_leased_by_worker_id
 );
 
+-- The scheduler's firing envelope and the reset count are not the handler's state and stay.
+DELETE FROM {{schema}}.checkpoints
+WHERE
+    job_id = @p_job_id
+    AND checkpoint_kind_code NOT IN (60 /* CheckpointKind.Firing */, 70 /* CheckpointKind.Reset */);
+DELETE FROM {{schema}}.steps
+WHERE job_id = @p_job_id;
+
+-- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made
+-- from.
+INSERT INTO {{schema}}.checkpoints (
+    job_id, checkpoint_kind_code, checkpoint_name,
+    value_format_id, execution_number,
+    created_at_utc, modified_at_utc, version
+)
+VALUES (
+    @p_job_id, 70 /* CheckpointKind.Reset */, 'sys.reset',
+    0 /* JobPayloadFormat.None */, @p_execution_number,
+    {{now}}, {{now}}, 1
+)
+ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
+    execution_number = excluded.execution_number,
+    modified_at_utc = {{now}},
+    version = {{schema}}_checkpoints.version + 1;
+
 -- The job's own handler asked for the reset, so the job's ref is the actor.
 INSERT INTO {{schema}}.events (
     event_code, created_at_utc, namespace_id,
@@ -36,26 +61,6 @@ WHERE
     j.job_id = @p_job_id
     AND j.event_recording_code = 20 /* EventRecording.Audit */;
 
--- The scheduler's firing envelope and the reset count are not the handler's state and stay.
-DELETE FROM {{schema}}.checkpoints
-WHERE
-    job_id = @p_job_id
-    AND checkpoint_kind_code NOT IN (60 /* CheckpointKind.Firing */, 70 /* CheckpointKind.Reset */);
-DELETE FROM {{schema}}.steps
-WHERE job_id = @p_job_id;
-
--- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made
--- from.
-INSERT INTO {{schema}}.checkpoints (
-    job_id, checkpoint_kind_code, checkpoint_name,
-    value_format_id, execution_number, version
-)
-VALUES (
-    @p_job_id, 70 /* CheckpointKind.Reset */, 'sys.reset',
-    0 /* JobPayloadFormat.None */, @p_execution_number, 1
-)
-ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
-    execution_number = excluded.execution_number,
-    modified_at_utc = {{now}},
-    version = {{schema}}_checkpoints.version + 1
-RETURNING version AS reset_count;
+SELECT c.version AS reset_count
+FROM {{schema}}.checkpoints c
+WHERE c.job_id = @p_job_id AND c.checkpoint_kind_code = 70 /* CheckpointKind.Reset */ AND c.checkpoint_name = 'sys.reset';

@@ -5,18 +5,13 @@ SELECT
     j.job_id,
     r.job_status_code AS from_status,
     r.version AS from_version,
-    /* A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to
-       run it. */
+    r.execution_number,
     /* A laned job resumes Blocked while another member runs or an older member is unfinished (docs/sql-internals.md,
        "Lane lock order"). */
     /* The immediate transaction is the lane's mutex on SQLite. */
+    /* A slot with no firing outstanding resumes Idle, for admission to find; one paused mid-firing resumes Ready to
+       run it. */
     CASE
-        WHEN j.job_kind_code = 20 /* JobKind.Permanent */ AND NOT EXISTS (
-            SELECT 1
-            FROM {{schema}}.checkpoints cp
-            WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
-                AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
-        ) THEN 40 /* JobStatus.Idle */
         WHEN
             r.lane_id IS NOT NULL
             AND EXISTS (
@@ -39,46 +34,17 @@ SELECT
                     )
             )
             THEN 15 /* JobStatus.Blocked */
+        WHEN j.job_kind_code = 20 /* JobKind.Permanent */ AND NOT EXISTS (
+            SELECT 1
+            FROM {{schema}}.checkpoints cp
+            WHERE cp.job_id = j.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+                AND cp.checkpoint_name = 'sys.firing' AND cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
+        ) THEN 40 /* JobStatus.Idle */
         ELSE 10 /* JobStatus.Ready */
     END AS to_status
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
-
-INSERT INTO {{schema}}.events (
-    event_code,
-    created_at_utc,
-    namespace_id,
-    entity_code,
-    entity_id,
-    definition_id,
-    tenant_id,
-    lineage_root_job_id,
-    execution_number,
-    event_message,
-    actor,
-    details_format_id,
-    details)
-SELECT
-    20 /* EventCode.JobResumed */,
-    {{now}},
-    j.namespace_id,
-    4 /* EntityKind.Job */,
-    j.job_id,
-    j.definition_id,
-    j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
-    r.execution_number,
-    @p_event_message,
-    @p_actor,
-    @p_details_format_id,
-    @p_details
-FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-WHERE
-    j.job_id = @p_job_id
-    AND (@p_expected_version IS NULL OR r.version = @p_expected_version)
-    AND r.job_status_code = 30 /* JobStatus.Paused */;
 
 UPDATE {{schema}}.jobs_state
 SET
@@ -124,6 +90,41 @@ WHERE
             AND s.from_status = 30 /* JobStatus.Paused */
             AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
     );
+
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    entity_code,
+    entity_id,
+    definition_id,
+    tenant_id,
+    lineage_root_job_id,
+    execution_number,
+    event_message,
+    actor,
+    details_format_id,
+    details)
+SELECT
+    20 /* EventCode.JobResumed */,
+    {{now}},
+    j.namespace_id,
+    4 /* EntityKind.Job */,
+    j.job_id,
+    j.definition_id,
+    j.tenant_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
+    s.execution_number,
+    @p_event_message,
+    @p_actor,
+    @p_details_format_id,
+    @p_details
+FROM {{schema}}.jobs j
+JOIN temp._resume_job s ON s.job_id = j.job_id
+WHERE
+    j.job_id = @p_job_id
+    AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
+    AND s.from_status = 30 /* JobStatus.Paused */;
 
 SELECT
     CASE

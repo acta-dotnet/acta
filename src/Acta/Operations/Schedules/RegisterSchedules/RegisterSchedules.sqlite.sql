@@ -28,7 +28,8 @@ INSERT INTO {{schema}}.jobs (
     input_format_id,
     input,
     concurrency_key,
-    event_recording_code)
+    event_recording_code,
+    created_at_utc)
 SELECT
     20 /* JobKind.Permanent */,
     json_extract(d.value, '$.job_ref'),
@@ -45,7 +46,8 @@ SELECT
     NULL,
     -- The slot's event recording is the definition row's effective recording, so an override committed after this
     -- worker read its catalog stands.
-    jd.event_recording_code_effective
+    jd.event_recording_code_effective,
+    {{now}}
 FROM json_each(@p_definitions) d
 INNER JOIN {{schema}}.definitions jd ON jd.definition_id = json_extract(d.value, '$.definition_id')
 -- A PerOccurrence definition has no slot: each admitted occurrence is a root of its own.
@@ -65,7 +67,8 @@ SELECT json_extract(d.value, '$.definition_id') AS definition_id, j.job_id AS sl
 FROM json_each(@p_definitions) d
 JOIN {{schema}}.jobs j
     ON j.definition_id = json_extract(d.value, '$.definition_id')
-    AND j.job_kind_code = 20 /* JobKind.Permanent */;
+    AND j.job_kind_code = 20 /* JobKind.Permanent */
+WHERE json_extract(d.value, '$.scheduled_delivery_code') = 10 /* ScheduledDelivery.Permanent */;
 
 INSERT INTO {{schema}}.jobs_state (
     job_id,
@@ -305,7 +308,10 @@ INSERT INTO {{schema}}.schedules (
     end_before_utc,
     schedule_status_code,
     paused_until_utc,
-    description)
+    description,
+    created_at_utc,
+    modified_at_utc,
+    version)
 SELECT
     @p_namespace_id,
     src.job_id,
@@ -327,7 +333,10 @@ SELECT
     src.end_before_utc,
     10 /* ScheduleStatus.Active */,
     NULL,
-    src.description
+    src.description,
+    {{now}},
+    {{now}},
+    0
 FROM temp._reg_schedules src
 WHERE true
 ON CONFLICT (definition_id, schedule_name) DO NOTHING;
@@ -339,6 +348,7 @@ INSERT INTO {{schema}}.schedules_state (
     next_evaluation_at_utc,
     evaluation_status_code,
     outstanding_count,
+    modified_at_utc,
     version)
 SELECT
     s.schedule_id,
@@ -347,6 +357,7 @@ SELECT
     src.next_occurrence_at_utc,
     CASE WHEN src.next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
     0,
+    {{now}},
     0
 FROM temp._reg_schedules src
 JOIN {{schema}}.schedules s ON s.definition_id = src.definition_id AND s.schedule_name = src.schedule_name
@@ -383,11 +394,8 @@ WHERE js.schedule_id = o.schedule_id;
 UPDATE {{schema}}.schedules_state AS st
 SET
     next_occurrence_at_utc = NULL,
-
     next_evaluation_at_utc = NULL,
-
     evaluation_status_code = 30 /* ScheduleEvaluationStatus.Exhausted */,
-
     version = st.version + 1,
     modified_at_utc = {{now}}
 FROM temp._reg_orphaned o

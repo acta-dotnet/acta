@@ -154,8 +154,8 @@ WHERE EXISTS (
    enqueue, so Ready versus Blocked below is decided on a stable member set, and no lane row is locked. */
 /* Each lane hands the batch one range of positions. */
 /* The upsert moves the counter one position for every row naming it. */
-INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position)
-SELECT ns.namespace_id, COALESCE(json_extract(r.value, '$.lane_name'), jd.lane_name), COUNT(*)
+INSERT INTO {{schema}}.lanes (namespace_id, lane_name, last_position, created_at_utc)
+SELECT ns.namespace_id, COALESCE(json_extract(r.value, '$.lane_name'), jd.lane_name), COUNT(*), {{now}}
 FROM jsonb_each(@p_rows) r
 JOIN {{schema}}.namespaces ns ON ns.namespace_name = json_extract(r.value, '$.namespace_name')
 JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = json_extract(r.value, '$.job_name')
@@ -169,7 +169,7 @@ ON CONFLICT (namespace_id, lane_name) DO UPDATE SET last_position = last_positio
 INSERT INTO {{schema}}.jobs (
     job_kind_code, job_ref, lineage_root_job_id, parent_job_id, idempotency_key, correlation_key,
     namespace_id, definition_id, tenant_id,
-    input_format_id, input, concurrency_key, event_recording_code
+    input_format_id, input, concurrency_key, event_recording_code, created_at_utc
 )
 SELECT
     10 /* JobKind.Ordinary */,
@@ -185,7 +185,7 @@ SELECT
         ELSE COALESCE(
             (
                 SELECT t.tenant_id FROM {{schema}}.tenants t
-                WHERE t.tenant_name = JSON_EXTRACT(r.value, '$.tenant_name') AND t.tenant_status_code = 10 /* TenantStatus.Active */
+                WHERE t.tenant_name = JSON_EXTRACT(r.value, '$.tenant_name')
             ),
             pj.tenant_id
         )
@@ -196,7 +196,8 @@ SELECT
             THEN COALESCE(SUBSTR(@p_inputs, JSON_EXTRACT(r.value, '$.input_at'), JSON_EXTRACT(r.value, '$.input_length')), X'')
     END,
     JSON_EXTRACT(r.value, '$.concurrency_key'),
-    jd.event_recording_code_effective
+    jd.event_recording_code_effective,
+    {{now}}
 FROM jsonb_each(@p_rows) r
 JOIN {{schema}}.namespaces ns ON ns.namespace_name = json_extract(r.value, '$.namespace_name')
 JOIN {{schema}}.definitions jd ON jd.namespace_id = ns.namespace_id AND jd.definition_name = json_extract(r.value, '$.job_name')

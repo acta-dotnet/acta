@@ -219,6 +219,17 @@ BEGIN
                         INTO @inserted (ordinal, job_id, job_ref);
                     END;
 
+                IF @p_has_tags = 1
+                    INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+                    SELECT
+                        4 /* EntityKind.Job */,
+                        i.job_id,
+                        t.tag_name,
+                        t.tag_value,
+                        t.tag_value_search
+                    FROM @p_tags t
+                    INNER JOIN @inserted i ON i.ordinal = t.ordinal;
+
                 INSERT INTO {{schema}}.jobs_state (
                     job_id, namespace_id, job_status_code, job_priority_code, next_run_at_utc,
                     execution_number, failure_count, retention_until_utc,
@@ -242,17 +253,6 @@ BEGIN
                         rt.namespace_name = b.namespace_name
                         AND rt.job_name = b.job_name
                 ORDER BY i.job_id;
-
-                IF @p_has_tags = 1
-                    INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-                    SELECT
-                        4 /* EntityKind.Job */,
-                        i.job_id,
-                        t.tag_name,
-                        t.tag_value,
-                        t.tag_value_search
-                    FROM @p_tags t
-                    INNER JOIN @inserted i ON i.ordinal = t.ordinal;
 
                 IF @has_keys = 0
                     SELECT
@@ -565,19 +565,6 @@ BEGIN
                             END;
                     END;
 
-                -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is
-                -- taken.
-                IF
-                    @has_keys = 1
-                    AND EXISTS (
-                        SELECT 1
-                        FROM @existing x
-                        INNER JOIN @resolved r ON r.ordinal = x.ordinal
-                        INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = x.job_id
-                        WHERE j.parent_job_id IS NULL AND j.tenant_id <> r.tenant_id
-                    )
-                    THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more rows name an idempotency key another tenant''s job holds.', 1;
-
                 IF
                     EXISTS (
                         SELECT 1
@@ -675,6 +662,48 @@ BEGIN
                         THROW 50010, @ancestor_msg, 1;
                     END;
 
+                -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is
+                -- taken.
+                IF
+                    @has_keys = 1
+                    AND EXISTS (
+                        SELECT 1
+                        FROM @existing x
+                        INNER JOIN @resolved r ON r.ordinal = x.ordinal
+                        INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = x.job_id
+                        WHERE j.parent_job_id IS NULL AND j.tenant_id <> r.tenant_id
+                    )
+                    THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more rows name an idempotency key another tenant''s job holds.', 1;
+
+                IF @laned = 1
+                    BEGIN
+                        /* Each lane hands the batch one range of positions. */
+                        /* One position for every row naming it. */
+                        DECLARE @lane_ranges TABLE (lane_id BIGINT PRIMARY KEY, last_position BIGINT NOT NULL);
+                        UPDATE l
+                        SET last_position = l.last_position + w.row_count
+                        OUTPUT INSERTED.lane_id, INSERTED.last_position INTO @lane_ranges (lane_id, last_position)
+                        FROM {{schema}}.lanes l WITH (FORCESEEK, ROWLOCK)
+                        INNER JOIN (
+                            SELECT h.lane_id, COUNT(*) AS row_count
+                            FROM @resolved h
+                            WHERE h.lane_id IS NOT NULL
+                            GROUP BY h.lane_id
+                        ) w ON w.lane_id = l.lane_id;
+
+                        -- A lane's rows take the top of the range its counter moved past, in ordinal order.
+                        UPDATE r
+                        SET lane_position = n.taken_position
+                        FROM @resolved r
+                        INNER JOIN (
+                            SELECT
+                                h.ordinal,
+                                g.last_position + 1 - ROW_NUMBER() OVER (PARTITION BY h.lane_id ORDER BY h.ordinal DESC) AS taken_position
+                            FROM @resolved h
+                            INNER JOIN @lane_ranges g ON g.lane_id = h.lane_id
+                        ) n ON n.ordinal = r.ordinal;
+                    END;
+
                 MERGE INTO {{schema}}.jobs AS tgt
                 USING (
                     SELECT
@@ -722,6 +751,17 @@ BEGIN
                 OUTPUT src.ordinal, INSERTED.job_id, INSERTED.job_ref
                 INTO @inserted (ordinal, job_id, job_ref);
 
+                IF @p_has_tags = 1
+                    INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+                    SELECT
+                        4 /* EntityKind.Job */,
+                        i.job_id,
+                        t.tag_name,
+                        t.tag_value,
+                        t.tag_value_search
+                    FROM @p_tags t
+                    INNER JOIN @inserted i ON i.ordinal = t.ordinal;
+
                 IF @laned = 0
                     INSERT INTO {{schema}}.jobs_state (
                         job_id, namespace_id, job_status_code, job_priority_code, next_run_at_utc,
@@ -745,34 +785,6 @@ BEGIN
                     OPTION (FORCE ORDER, LOOP JOIN);
                 ELSE
                     BEGIN
-                        /* Each lane hands the batch one range of positions. */
-                        /* One position for every row the dedup probe kept. */
-                        DECLARE @lane_ranges TABLE (lane_id BIGINT PRIMARY KEY, last_position BIGINT NOT NULL);
-                        UPDATE l
-                        SET last_position = l.last_position + w.row_count
-                        OUTPUT INSERTED.lane_id, INSERTED.last_position INTO @lane_ranges (lane_id, last_position)
-                        FROM {{schema}}.lanes l WITH (FORCESEEK, ROWLOCK)
-                        INNER JOIN (
-                            SELECT h.lane_id, COUNT(*) AS row_count
-                            FROM @resolved h
-                            INNER JOIN @inserted i ON i.ordinal = h.ordinal
-                            WHERE h.lane_id IS NOT NULL
-                            GROUP BY h.lane_id
-                        ) w ON w.lane_id = l.lane_id;
-
-                        -- A lane's rows take the top of the range its counter moved past, in ordinal order.
-                        UPDATE r
-                        SET lane_position = n.taken_position
-                        FROM @resolved r
-                        INNER JOIN (
-                            SELECT
-                                h.ordinal,
-                                g.last_position + 1 - ROW_NUMBER() OVER (PARTITION BY h.lane_id ORDER BY h.ordinal DESC) AS taken_position
-                            FROM @resolved h
-                            INNER JOIN @lane_ranges g ON g.lane_id = h.lane_id
-                            INNER JOIN @inserted i ON i.ordinal = h.ordinal
-                        ) n ON n.ordinal = r.ordinal;
-
                         -- A laned row enters Ready only as the first inserted row of its lane with no unfinished member already there;
                         -- every later one waits as Blocked.
                         UPDATE r
@@ -781,6 +793,7 @@ BEGIN
                         INNER JOIN (
                             SELECT h.lane_id, MIN(h.lane_position) AS lane_position
                             FROM @resolved h
+                            INNER JOIN @inserted i ON i.ordinal = h.ordinal
                             WHERE h.lane_position IS NOT NULL
                             GROUP BY h.lane_id
                         ) f
@@ -826,17 +839,6 @@ BEGIN
                         INNER JOIN @resolved r ON r.ordinal = i.ordinal
                         OPTION (FORCE ORDER, LOOP JOIN);
                     END;
-
-                IF @p_has_tags = 1
-                    INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-                    SELECT
-                        4 /* EntityKind.Job */,
-                        i.job_id,
-                        t.tag_name,
-                        t.tag_value,
-                        t.tag_value_search
-                    FROM @p_tags t
-                    INNER JOIN @inserted i ON i.ordinal = t.ordinal;
 
                 SELECT
                     b.ordinal,

@@ -1,10 +1,20 @@
 DROP TABLE IF EXISTS temp._reprioritize_job;
 
 CREATE TEMP TABLE _reprioritize_job AS
-SELECT j.job_id, r.job_status_code AS from_status, r.version AS from_version
+SELECT j.job_id, r.job_status_code AS from_status, r.version AS from_version, r.execution_number
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
+
+UPDATE {{schema}}.jobs_state
+SET
+    job_priority_code = @p_job_priority_code,
+    modified_at_utc = {{now}},
+    version = version + 1
+WHERE
+    job_id = @p_job_id
+    AND (@p_expected_version IS NULL OR version = @p_expected_version)
+    AND job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
 
 INSERT INTO {{schema}}.events (
     event_code,
@@ -29,27 +39,17 @@ SELECT
     j.definition_id,
     j.tenant_id,
     COALESCE(j.lineage_root_job_id, j.job_id),
-    r.execution_number,
+    s.execution_number,
     @p_event_message,
     @p_actor,
     @p_details_format_id,
     @p_details
 FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
+JOIN temp._reprioritize_job s ON s.job_id = j.job_id
 WHERE
     j.job_id = @p_job_id
-    AND (@p_expected_version IS NULL OR r.version = @p_expected_version)
-    AND r.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
-
-UPDATE {{schema}}.jobs_state
-SET
-    job_priority_code = @p_job_priority_code,
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE
-    job_id = @p_job_id
-    AND (@p_expected_version IS NULL OR version = @p_expected_version)
-    AND job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
+    AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
+    AND s.from_status NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
 
 SELECT
     CASE

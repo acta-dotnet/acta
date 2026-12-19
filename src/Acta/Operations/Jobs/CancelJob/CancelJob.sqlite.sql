@@ -27,89 +27,12 @@ WHERE
 DROP TABLE IF EXISTS temp._cancel_job;
 
 CREATE TEMP TABLE _cancel_job AS
-SELECT j.job_id, r.job_status_code AS from_status, j.parent_job_id, j.job_ref, r.version AS from_version
+SELECT
+    j.job_id, r.job_status_code AS from_status, j.parent_job_id, j.job_ref, r.version AS from_version,
+    r.execution_number, r.leased_by_worker_id AS worker_id, 0 AS lane_promoted
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
-
--- An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's
--- event alone. The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a
--- compact JSON object, so its members follow the outcome once its opening brace is dropped.
-INSERT INTO {{schema}}.events (
-    event_code,
-    created_at_utc,
-    namespace_id,
-    worker_id,
-    entity_code,
-    entity_id,
-    definition_id,
-    tenant_id,
-    lineage_root_job_id,
-    execution_number,
-    actor,
-    details_format_id,
-    details)
-SELECT
-    12 /* EventCode.JobExecutionYielded */,
-    {{now}},
-    j.namespace_id,
-    r.leased_by_worker_id,
-    4 /* EntityKind.Job */,
-    j.job_id,
-    j.definition_id,
-    j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
-    r.execution_number,
-    @p_actor,
-    1 /* JobPayloadFormat.Json */,
-    CAST(CASE
-        WHEN @p_details IS NULL THEN '{"outcome":"cancelled"}'
-        ELSE '{"outcome":"cancelled",' || substr(@p_details, 2)
-    END AS BLOB)
-FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-WHERE
-    j.job_id = @p_job_id
-    AND j.event_recording_code = 20 /* EventRecording.Audit */
-    AND (@p_expected_version IS NULL OR r.version = @p_expected_version)
-    AND r.job_status_code = 50 /* JobStatus.Executing */;
-
--- A caller's own cancel is recorded at every level; one an ancestor's cancel or attempt cascades, only at Audit.
-INSERT INTO {{schema}}.events (
-    event_code,
-    created_at_utc,
-    namespace_id,
-    entity_code,
-    entity_id,
-    definition_id,
-    tenant_id,
-    lineage_root_job_id,
-    execution_number,
-    event_message,
-    actor,
-    details_format_id,
-    details)
-SELECT
-    8 /* EventCode.JobCancelled */,
-    {{now}},
-    j.namespace_id,
-    4 /* EntityKind.Job */,
-    j.job_id,
-    j.definition_id,
-    j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
-    r.execution_number,
-    @p_event_message,
-    @p_actor,
-    @p_details_format_id,
-    @p_details
-FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-WHERE
-    j.job_id = @p_job_id
-    AND (j.event_recording_code = 20 /* EventRecording.Audit */ OR (@p_fence_job_id IS NULL AND @p_walk_root_job_id IS NULL))
-    AND (@p_expected_version IS NULL OR r.version = @p_expected_version)
-    AND r.job_status_code IN (40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 50 /* JobStatus.Executing */);
 
 UPDATE {{schema}}.jobs_state
 SET
@@ -217,6 +140,88 @@ WHERE
         LIMIT 1
     );
 
+-- Kept before the events below move changes().
+UPDATE temp._cancel_job SET lane_promoted = changes() WHERE job_id = @p_job_id;
+
+-- An executing job's attempt yields first, then the job is cancelled; the cancel's sentence is on the job's
+-- event alone. The attempt's details lead with its outcome, then the cancel's own: the writer's payload is a
+-- compact JSON object, so its members follow the outcome once its opening brace is dropped.
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    worker_id,
+    entity_code,
+    entity_id,
+    definition_id,
+    tenant_id,
+    lineage_root_job_id,
+    execution_number,
+    actor,
+    details_format_id,
+    details)
+SELECT
+    12 /* EventCode.JobExecutionYielded */,
+    {{now}},
+    j.namespace_id,
+    s.worker_id,
+    4 /* EntityKind.Job */,
+    j.job_id,
+    j.definition_id,
+    j.tenant_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
+    s.execution_number,
+    @p_actor,
+    1 /* JobPayloadFormat.Json */,
+    CAST(CASE
+        WHEN @p_details IS NULL THEN '{"outcome":"cancelled"}'
+        ELSE '{"outcome":"cancelled",' || substr(@p_details, 2)
+    END AS BLOB)
+FROM {{schema}}.jobs j
+JOIN temp._cancel_job s ON s.job_id = j.job_id
+WHERE
+    j.job_id = @p_job_id
+    AND j.event_recording_code = 20 /* EventRecording.Audit */
+    AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
+    AND s.from_status = 50 /* JobStatus.Executing */;
+
+-- A caller's own cancel is recorded at every level; one an ancestor's cancel or attempt cascades, only at Audit.
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    entity_code,
+    entity_id,
+    definition_id,
+    tenant_id,
+    lineage_root_job_id,
+    execution_number,
+    event_message,
+    actor,
+    details_format_id,
+    details)
+SELECT
+    8 /* EventCode.JobCancelled */,
+    {{now}},
+    j.namespace_id,
+    4 /* EntityKind.Job */,
+    j.job_id,
+    j.definition_id,
+    j.tenant_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
+    s.execution_number,
+    @p_event_message,
+    @p_actor,
+    @p_details_format_id,
+    @p_details
+FROM {{schema}}.jobs j
+JOIN temp._cancel_job s ON s.job_id = j.job_id
+WHERE
+    j.job_id = @p_job_id
+    AND (j.event_recording_code = 20 /* EventRecording.Audit */ OR (@p_fence_job_id IS NULL AND @p_walk_root_job_id IS NULL))
+    AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
+    AND s.from_status IN (40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 50 /* JobStatus.Executing */);
+
 SELECT
     CASE
         WHEN s.job_id IS NULL THEN 2 /* ControlAction.NotFound */
@@ -240,6 +245,6 @@ SELECT
         WHEN s.from_status IN (40 /* JobStatus.Idle */, 30 /* JobStatus.Paused */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 50 /* JobStatus.Executing */) THEN s.from_version + 1
         ELSE s.from_version
     END AS version,
-    CASE WHEN changes() > 0 THEN 1 ELSE 0 END AS lane_promoted
+    COALESCE(s.lane_promoted, 0) AS lane_promoted
 FROM (SELECT @p_job_id AS qid) q
 LEFT JOIN temp._cancel_job s ON s.job_id = q.qid;

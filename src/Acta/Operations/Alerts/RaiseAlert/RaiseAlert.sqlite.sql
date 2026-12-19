@@ -27,7 +27,7 @@ INSERT INTO {{schema}}.alerts (
     namespace_id, alert_ref, job_id, job_ref,
     alert_severity_code, alert_kind_code, title, alert_message, channel_name,
     deduplication_key, occurrence_count, last_projected_execution_number,
-    delivery_status_code, retry_count
+    delivery_status_code, retry_count, created_at_utc, modified_at_utc, version
 )
 SELECT
     ns.namespace_id,
@@ -43,6 +43,9 @@ SELECT
     1,
     @p_source_execution_number,
     @p_delivery_status_code,
+    0,
+    {{now}},
+    {{now}},
     0
 FROM {{schema}}.namespaces ns
 LEFT JOIN {{schema}}.jobs jr ON jr.job_id = @p_job_id

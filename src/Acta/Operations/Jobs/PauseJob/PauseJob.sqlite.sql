@@ -1,45 +1,10 @@
 DROP TABLE IF EXISTS temp._pause_job;
 
 CREATE TEMP TABLE _pause_job AS
-SELECT j.job_id, r.job_status_code AS from_status, r.version AS from_version
+SELECT j.job_id, r.job_status_code AS from_status, r.version AS from_version, r.execution_number, 0 AS lane_promoted
 FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE j.job_id = @p_job_id;
-
-INSERT INTO {{schema}}.events (
-    event_code,
-    created_at_utc,
-    namespace_id,
-    entity_code,
-    entity_id,
-    definition_id,
-    tenant_id,
-    lineage_root_job_id,
-    execution_number,
-    event_message,
-    actor,
-    details_format_id,
-    details)
-SELECT
-    16 /* EventCode.JobPaused */,
-    {{now}},
-    j.namespace_id,
-    4 /* EntityKind.Job */,
-    j.job_id,
-    j.definition_id,
-    j.tenant_id,
-    COALESCE(j.lineage_root_job_id, j.job_id),
-    r.execution_number,
-    @p_event_message,
-    @p_actor,
-    @p_details_format_id,
-    @p_details
-FROM {{schema}}.jobs j
-JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
-WHERE
-    j.job_id = @p_job_id
-    AND (@p_expected_version IS NULL OR r.version = @p_expected_version)
-    AND r.job_status_code IN (40 /* JobStatus.Idle */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */);
 
 UPDATE {{schema}}.jobs_state
 SET
@@ -56,7 +21,6 @@ WHERE
 /* A paused running member leaves its lane with no runner, so the lane hands on as a settle would: to its first
    unfinished member by position if that member is Blocked and no member runs. Such a member is an older one a
    restart left waiting. */
-/* This is the last write, so changes() counts it. */
 UPDATE {{schema}}.jobs_state
 SET
     job_status_code = 10 /* JobStatus.Ready */,
@@ -100,6 +64,44 @@ WHERE
         LIMIT 1
     );
 
+-- Kept before the event below moves changes().
+UPDATE temp._pause_job SET lane_promoted = changes() WHERE job_id = @p_job_id;
+
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    entity_code,
+    entity_id,
+    definition_id,
+    tenant_id,
+    lineage_root_job_id,
+    execution_number,
+    event_message,
+    actor,
+    details_format_id,
+    details)
+SELECT
+    16 /* EventCode.JobPaused */,
+    {{now}},
+    j.namespace_id,
+    4 /* EntityKind.Job */,
+    j.job_id,
+    j.definition_id,
+    j.tenant_id,
+    COALESCE(j.lineage_root_job_id, j.job_id),
+    s.execution_number,
+    @p_event_message,
+    @p_actor,
+    @p_details_format_id,
+    @p_details
+FROM {{schema}}.jobs j
+JOIN temp._pause_job s ON s.job_id = j.job_id
+WHERE
+    j.job_id = @p_job_id
+    AND (@p_expected_version IS NULL OR s.from_version = @p_expected_version)
+    AND s.from_status IN (40 /* JobStatus.Idle */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */);
+
 SELECT
     CASE
         WHEN s.job_id IS NULL THEN 2 /* ControlAction.NotFound */
@@ -121,6 +123,6 @@ SELECT
         WHEN s.from_status IN (40 /* JobStatus.Idle */, 20 /* JobStatus.Suspended */, 10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */) THEN s.from_version + 1
         ELSE s.from_version
     END AS version,
-    CASE WHEN changes() > 0 THEN 1 ELSE 0 END AS lane_promoted
+    COALESCE(s.lane_promoted, 0) AS lane_promoted
 FROM (SELECT @p_job_id AS qid) q
 LEFT JOIN temp._pause_job s ON s.job_id = q.qid;

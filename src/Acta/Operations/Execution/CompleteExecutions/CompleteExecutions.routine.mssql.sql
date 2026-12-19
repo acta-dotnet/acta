@@ -581,8 +581,25 @@ BEGIN
                     WHERE p.latch_state IS NULL AND p.parent_status IS NOT NULL
                     OPTION (LOOP JOIN);
 
-                    -- The child's reason and message ride the parent's event, the message capped because it can already sit at the
-                    -- column width.
+                    UPDATE pr
+                    SET
+                        job_status_code = 10 /* JobStatus.Ready */,
+                        next_run_at_utc = @now,
+                        modified_at_utc = @now,
+                        version = pr.version + 1
+                    FROM (
+                        SELECT DISTINCT parent_job_id
+                        FROM #parents
+                        WHERE
+                            parent_status = 20 /* JobStatus.Suspended */
+                            AND latch_state = 10 /* CheckpointStatus.Pending */
+                    ) w
+                    INNER JOIN {{schema}}.jobs_state pr WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON pr.job_id = w.parent_job_id
+                    WHERE pr.job_status_code = 20 /* JobStatus.Suspended */;
+
+                    /* The raised event goes once per child, then the resumed event once per parent. */
+                    /* The child's reason and message ride the parent's event, the message capped because it can already sit at the
+                       column width. */
                     INSERT INTO {{schema}}.events (
                         event_code, created_at_utc, namespace_id,
                         entity_code, entity_id,
@@ -621,22 +638,6 @@ BEGIN
                     INNER JOIN {{schema}}.jobs pj WITH (FORCESEEK) ON pj.job_id = p.parent_job_id
                     WHERE pj.event_recording_code = 20 /* EventRecording.Audit */ AND p.parent_status IS NOT NULL
                     ORDER BY p.parent_job_id, p.child_job_id;
-
-                    UPDATE pr
-                    SET
-                        job_status_code = 10 /* JobStatus.Ready */,
-                        next_run_at_utc = @now,
-                        modified_at_utc = @now,
-                        version = pr.version + 1
-                    FROM (
-                        SELECT DISTINCT parent_job_id
-                        FROM #parents
-                        WHERE
-                            parent_status = 20 /* JobStatus.Suspended */
-                            AND latch_state = 10 /* CheckpointStatus.Pending */
-                    ) w
-                    INNER JOIN {{schema}}.jobs_state pr WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON pr.job_id = w.parent_job_id
-                    WHERE pr.job_status_code = 20 /* JobStatus.Suspended */;
 
                     INSERT INTO {{schema}}.events (
                         event_code, created_at_utc, namespace_id,
@@ -781,41 +782,6 @@ BEGIN
                                 END;
                         END
 
-                    -- A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
-                    -- the slot evaluates again; completion never moves a cursor.
-                    UPDATE st
-                    SET
-                        next_evaluation_at_utc = @now,
-                        evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
-                        modified_at_utc = @now,
-                        version = st.version + 1
-                    FROM @wake_schedules w
-                    INNER JOIN {{schema}}.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
-                    WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
-
-                    -- A charged root releases its schedule's capacity for the envelope it settled above, and wakes the schedule when
-                    -- it waited for that capacity.
-                    UPDATE st
-                    SET
-                        outstanding_count = st.outstanding_count - s.settled,
-                        next_evaluation_at_utc = CASE
-                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN @now
-                            ELSE st.next_evaluation_at_utc
-                        END,
-                        evaluation_status_code = CASE
-                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
-                            ELSE st.evaluation_status_code
-                        END,
-                        modified_at_utc = @now,
-                        version = st.version + 1
-                    FROM {{schema}}.schedules_state st WITH (FORCESEEK)
-                    INNER JOIN (
-                        SELECT x.schedule_id, COUNT(*) AS settled
-                        FROM @settled x
-                        WHERE x.schedule_id IS NOT NULL
-                        GROUP BY x.schedule_id
-                    ) s ON s.schedule_id = st.schedule_id;
-
                     IF EXISTS (SELECT 1 FROM @policy_schedules)
                         BEGIN
                             UPDATE js
@@ -831,22 +797,66 @@ BEGIN
                             WHERE js.schedule_status_code = 10 /* ScheduleStatus.Active */
                             OPTION (FORCE ORDER, LOOP JOIN);
 
-                            UPDATE st
-                            SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1
-                            FROM {{schema}}.schedules_state st WITH (FORCESEEK)
-                            INNER JOIN @policy_paused p ON p.schedule_id = st.schedule_id;
-
-                            INSERT INTO {{schema}}.events (
-                                event_code, created_at_utc, namespace_id, entity_code, entity_id,
-                                definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
-                            SELECT
-                                37 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityKind.Job */, p.job_id,
-                                j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
-                                1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
-                            FROM @policy_paused p
-                            INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = p.job_id
-                            INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = p.job_id;
                         END
+
+                    /* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
+                       the slot evaluates again; completion never moves a cursor. A charged root releases its schedule's capacity for
+                       the envelope it settled above, and wakes the schedule when it waited for that capacity. */
+                    /* One write per schedules_state row folds wakes, capacity release, and the policy's park (which wins over a
+                       wake). */
+                    UPDATE st
+                    SET
+                        outstanding_count = st.outstanding_count - k.released,
+                        next_evaluation_at_utc = CASE
+                            WHEN k.paused = 1 THEN NULL
+                            WHEN
+                                (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                                OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+                                THEN @now
+                            ELSE st.next_evaluation_at_utc
+                        END,
+                        evaluation_status_code = CASE
+                            WHEN
+                                (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                                OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+                                THEN 10 /* ScheduleEvaluationStatus.Scheduled */
+                            ELSE st.evaluation_status_code
+                        END,
+                        modified_at_utc = @now,
+                        version = st.version + 1
+                    FROM (
+                        SELECT u.schedule_id, SUM(u.released) AS released, MAX(u.paused) AS paused, MAX(u.slot_wake) AS slot_wake
+                        FROM (
+                            SELECT w.schedule_id, 0 AS released, 0 AS paused, 1 AS slot_wake
+                            FROM @wake_schedules w
+                            UNION ALL
+                            SELECT x.schedule_id, 1, 0, 0
+                            FROM @settled x
+                            WHERE x.schedule_id IS NOT NULL
+                            UNION ALL
+                            SELECT p.schedule_id, 0, 1, 0
+                            FROM @policy_paused p
+                        ) u
+                        GROUP BY u.schedule_id
+                    ) k
+                    INNER JOIN {{schema}}.schedules_state st WITH (FORCESEEK) ON st.schedule_id = k.schedule_id
+                    WHERE
+                        k.released > 0
+                        OR k.paused = 1
+                        OR (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                    OPTION (FORCE ORDER, LOOP JOIN);
+
+                    IF EXISTS (SELECT 1 FROM @policy_paused)
+                        INSERT INTO {{schema}}.events (
+                            event_code, created_at_utc, namespace_id, entity_code, entity_id,
+                            definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
+                        SELECT
+                            37 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityKind.Job */, p.job_id,
+                            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+                            1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
+                        FROM @policy_paused p
+                        INNER JOIN {{schema}}.jobs j WITH (FORCESEEK) ON j.job_id = p.job_id
+                        INNER JOIN {{schema}}.jobs_state r WITH (FORCESEEK) ON r.job_id = p.job_id;
                 END
 
             /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished

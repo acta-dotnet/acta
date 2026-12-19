@@ -37,7 +37,7 @@ BEGIN
     FOR SHARE;
 
     IF v_executing IS NULL THEN
-        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:start_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:start_job_step: the job is no longer executing this attempt.'
             USING ERRCODE = 'P0001';
     END IF;
 

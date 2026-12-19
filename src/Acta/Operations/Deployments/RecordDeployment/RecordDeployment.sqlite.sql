@@ -1,6 +1,6 @@
 -- With no version (a start under MigrateOnStartup) only the namespace's owner and description are written.
-INSERT INTO {{schema}}.deployments (namespace_id, deployment_version)
-SELECT @p_namespace_id, @p_deployment_version
+INSERT INTO {{schema}}.deployments (namespace_id, deployment_version, created_at_utc)
+SELECT @p_namespace_id, @p_deployment_version, {{now}}
 WHERE
     @p_deployment_version IS NOT NULL
     AND NOT EXISTS (

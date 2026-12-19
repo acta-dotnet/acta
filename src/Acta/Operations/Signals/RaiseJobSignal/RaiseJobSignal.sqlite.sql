@@ -81,8 +81,8 @@ SELECT COALESCE(
 ) AS message;
 
 INSERT INTO {{schema}}.checkpoints (
-    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value, execution_number, modified_at_utc,
-    version
+    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value,
+    execution_number, created_at_utc, modified_at_utc, version
 )
 SELECT
     @p_job_id,
@@ -92,6 +92,7 @@ SELECT
     @p_value_format_id,
     @p_value,
     NULL,
+    {{now}},
     {{now}},
     0
 WHERE
@@ -181,6 +182,20 @@ WHERE
     AND NOT EXISTS (SELECT 1 FROM temp._raise_stale)
     AND NOT EXISTS (SELECT 1 FROM temp._raise_settled);
 
+UPDATE {{schema}}.jobs_state
+SET
+    job_status_code = 10 /* JobStatus.Ready */,
+    next_run_at_utc = {{now}},
+    modified_at_utc = {{now}},
+    version = version + 1
+WHERE
+    job_id = @p_job_id
+    AND job_status_code = 20 /* JobStatus.Suspended */
+    AND EXISTS (SELECT 1 FROM temp._raise_pending)
+    AND NOT EXISTS (SELECT 1 FROM temp._raise_stale)
+    AND NOT EXISTS (SELECT 1 FROM temp._raise_settled);
+
+-- changes() counts the job the update above released.
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -214,24 +229,8 @@ FROM {{schema}}.jobs j
 JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 WHERE
     j.job_id = @p_job_id
-    AND r.job_status_code = 20 /* JobStatus.Suspended */
     AND j.event_recording_code = 20 /* EventRecording.Audit */
-    AND EXISTS (SELECT 1 FROM temp._raise_pending)
-    AND NOT EXISTS (SELECT 1 FROM temp._raise_stale)
-    AND NOT EXISTS (SELECT 1 FROM temp._raise_settled);
-
-UPDATE {{schema}}.jobs_state
-SET
-    job_status_code = 10 /* JobStatus.Ready */,
-    next_run_at_utc = {{now}},
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE
-    job_id = @p_job_id
-    AND job_status_code = 20 /* JobStatus.Suspended */
-    AND EXISTS (SELECT 1 FROM temp._raise_pending)
-    AND NOT EXISTS (SELECT 1 FROM temp._raise_stale)
-    AND NOT EXISTS (SELECT 1 FROM temp._raise_settled);
+    AND changes() > 0;
 
 SELECT
     CASE

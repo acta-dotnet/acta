@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261219085728_init has no upgrade path: provision a new one.
+-- init migration other than M20261219102250_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261219085728_init')
+    WHERE name NOT IN ('M20261219102250_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261219085728_init =====
+-- ===== BEGIN M20261219102250_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -1997,8 +1997,25 @@ BEGIN
                     WHERE p.latch_state IS NULL AND p.parent_status IS NOT NULL
                     OPTION (LOOP JOIN);
 
-                    -- The child's reason and message ride the parent's event, the message capped because it can already sit at the
-                    -- column width.
+                    UPDATE pr
+                    SET
+                        job_status_code = 10 /* JobStatus.Ready */,
+                        next_run_at_utc = @now,
+                        modified_at_utc = @now,
+                        version = pr.version + 1
+                    FROM (
+                        SELECT DISTINCT parent_job_id
+                        FROM #parents
+                        WHERE
+                            parent_status = 20 /* JobStatus.Suspended */
+                            AND latch_state = 10 /* CheckpointStatus.Pending */
+                    ) w
+                    INNER JOIN acta.jobs_state pr WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON pr.job_id = w.parent_job_id
+                    WHERE pr.job_status_code = 20 /* JobStatus.Suspended */;
+
+                    /* The raised event goes once per child, then the resumed event once per parent. */
+                    /* The child's reason and message ride the parent's event, the message capped because it can already sit at the
+                       column width. */
                     INSERT INTO acta.events (
                         event_code, created_at_utc, namespace_id,
                         entity_code, entity_id,
@@ -2037,22 +2054,6 @@ BEGIN
                     INNER JOIN acta.jobs pj WITH (FORCESEEK) ON pj.job_id = p.parent_job_id
                     WHERE pj.event_recording_code = 20 /* EventRecording.Audit */ AND p.parent_status IS NOT NULL
                     ORDER BY p.parent_job_id, p.child_job_id;
-
-                    UPDATE pr
-                    SET
-                        job_status_code = 10 /* JobStatus.Ready */,
-                        next_run_at_utc = @now,
-                        modified_at_utc = @now,
-                        version = pr.version + 1
-                    FROM (
-                        SELECT DISTINCT parent_job_id
-                        FROM #parents
-                        WHERE
-                            parent_status = 20 /* JobStatus.Suspended */
-                            AND latch_state = 10 /* CheckpointStatus.Pending */
-                    ) w
-                    INNER JOIN acta.jobs_state pr WITH (INDEX (pk_jobs_state), FORCESEEK, ROWLOCK) ON pr.job_id = w.parent_job_id
-                    WHERE pr.job_status_code = 20 /* JobStatus.Suspended */;
 
                     INSERT INTO acta.events (
                         event_code, created_at_utc, namespace_id,
@@ -2197,41 +2198,6 @@ BEGIN
                                 END;
                         END
 
-                    -- A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
-                    -- the slot evaluates again; completion never moves a cursor.
-                    UPDATE st
-                    SET
-                        next_evaluation_at_utc = @now,
-                        evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
-                        modified_at_utc = @now,
-                        version = st.version + 1
-                    FROM @wake_schedules w
-                    INNER JOIN acta.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
-                    WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
-
-                    -- A charged root releases its schedule's capacity for the envelope it settled above, and wakes the schedule when
-                    -- it waited for that capacity.
-                    UPDATE st
-                    SET
-                        outstanding_count = st.outstanding_count - s.settled,
-                        next_evaluation_at_utc = CASE
-                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN @now
-                            ELSE st.next_evaluation_at_utc
-                        END,
-                        evaluation_status_code = CASE
-                            WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
-                            ELSE st.evaluation_status_code
-                        END,
-                        modified_at_utc = @now,
-                        version = st.version + 1
-                    FROM acta.schedules_state st WITH (FORCESEEK)
-                    INNER JOIN (
-                        SELECT x.schedule_id, COUNT(*) AS settled
-                        FROM @settled x
-                        WHERE x.schedule_id IS NOT NULL
-                        GROUP BY x.schedule_id
-                    ) s ON s.schedule_id = st.schedule_id;
-
                     IF EXISTS (SELECT 1 FROM @policy_schedules)
                         BEGIN
                             UPDATE js
@@ -2247,22 +2213,66 @@ BEGIN
                             WHERE js.schedule_status_code = 10 /* ScheduleStatus.Active */
                             OPTION (FORCE ORDER, LOOP JOIN);
 
-                            UPDATE st
-                            SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1
-                            FROM acta.schedules_state st WITH (FORCESEEK)
-                            INNER JOIN @policy_paused p ON p.schedule_id = st.schedule_id;
-
-                            INSERT INTO acta.events (
-                                event_code, created_at_utc, namespace_id, entity_code, entity_id,
-                                definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
-                            SELECT
-                                37 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityKind.Job */, p.job_id,
-                                j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
-                                1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
-                            FROM @policy_paused p
-                            INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = p.job_id
-                            INNER JOIN acta.jobs_state r WITH (FORCESEEK) ON r.job_id = p.job_id;
                         END
+
+                    /* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
+                       the slot evaluates again; completion never moves a cursor. A charged root releases its schedule's capacity for
+                       the envelope it settled above, and wakes the schedule when it waited for that capacity. */
+                    /* One write per schedules_state row folds wakes, capacity release, and the policy's park (which wins over a
+                       wake). */
+                    UPDATE st
+                    SET
+                        outstanding_count = st.outstanding_count - k.released,
+                        next_evaluation_at_utc = CASE
+                            WHEN k.paused = 1 THEN NULL
+                            WHEN
+                                (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                                OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+                                THEN @now
+                            ELSE st.next_evaluation_at_utc
+                        END,
+                        evaluation_status_code = CASE
+                            WHEN
+                                (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                                OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+                                THEN 10 /* ScheduleEvaluationStatus.Scheduled */
+                            ELSE st.evaluation_status_code
+                        END,
+                        modified_at_utc = @now,
+                        version = st.version + 1
+                    FROM (
+                        SELECT u.schedule_id, SUM(u.released) AS released, MAX(u.paused) AS paused, MAX(u.slot_wake) AS slot_wake
+                        FROM (
+                            SELECT w.schedule_id, 0 AS released, 0 AS paused, 1 AS slot_wake
+                            FROM @wake_schedules w
+                            UNION ALL
+                            SELECT x.schedule_id, 1, 0, 0
+                            FROM @settled x
+                            WHERE x.schedule_id IS NOT NULL
+                            UNION ALL
+                            SELECT p.schedule_id, 0, 1, 0
+                            FROM @policy_paused p
+                        ) u
+                        GROUP BY u.schedule_id
+                    ) k
+                    INNER JOIN acta.schedules_state st WITH (FORCESEEK) ON st.schedule_id = k.schedule_id
+                    WHERE
+                        k.released > 0
+                        OR k.paused = 1
+                        OR (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                    OPTION (FORCE ORDER, LOOP JOIN);
+
+                    IF EXISTS (SELECT 1 FROM @policy_paused)
+                        INSERT INTO acta.events (
+                            event_code, created_at_utc, namespace_id, entity_code, entity_id,
+                            definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
+                        SELECT
+                            37 /* EventCode.SchedulePaused */, @now, j.namespace_id, 4 /* EntityKind.Job */, p.job_id,
+                            j.definition_id, j.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id), r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+                            1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
+                        FROM @policy_paused p
+                        INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = p.job_id
+                        INNER JOIN acta.jobs_state r WITH (FORCESEEK) ON r.job_id = p.job_id;
                 END
 
             /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished
@@ -2588,10 +2598,6 @@ BEGIN
                     END;
             END;
 
-        -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
-        IF @existing_tenant IS NOT NULL AND @tenant_id IS NOT NULL AND @existing_tenant <> @tenant_id
-            THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.', 1;
-
         IF @def_tenant_req = 20 /* TenantRequirement.Required */ AND @tenant_id IS NULL AND @parent_tenant IS NULL
             BEGIN
                 THROW 50007, 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.', 1;
@@ -2642,6 +2648,10 @@ BEGIN
                     END;
             END;
 
+        -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
+        IF @existing_tenant IS NOT NULL AND @tenant_id IS NOT NULL AND @existing_tenant <> @tenant_id
+            THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.', 1;
+
         IF @existing_id IS NULL
             BEGIN
                 -- Drawn as the column's default draws it (docs/sql-internals.md, "Job and event ids"): SCOPE_IDENTITY sees no
@@ -2675,6 +2685,16 @@ BEGIN
 
         IF @job_id IS NOT NULL
             BEGIN
+                IF @p_has_tags = 1
+                    INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+                    SELECT
+                        4 /* EntityKind.Job */,
+                        @job_id,
+                        t.tag_name,
+                        t.tag_value,
+                        t.tag_value_search
+                    FROM @p_tags t;
+
                 -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as Blocked, keeping
                 -- its due instant for when the settle ahead of it promotes it.
                 DECLARE @status TINYINT = 10 /* JobStatus.Ready */;
@@ -2705,16 +2725,6 @@ BEGIN
                     0, 0, NULL,
                     @now, 0
                 );
-
-                IF @p_has_tags = 1
-                    INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-                    SELECT
-                        4 /* EntityKind.Job */,
-                        @job_id,
-                        t.tag_name,
-                        t.tag_value,
-                        t.tag_value_search
-                    FROM @p_tags t;
             END;
 
         SELECT
@@ -2966,6 +2976,17 @@ BEGIN
                         INTO @inserted (ordinal, job_id, job_ref);
                     END;
 
+                IF @p_has_tags = 1
+                    INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+                    SELECT
+                        4 /* EntityKind.Job */,
+                        i.job_id,
+                        t.tag_name,
+                        t.tag_value,
+                        t.tag_value_search
+                    FROM @p_tags t
+                    INNER JOIN @inserted i ON i.ordinal = t.ordinal;
+
                 INSERT INTO acta.jobs_state (
                     job_id, namespace_id, job_status_code, job_priority_code, next_run_at_utc,
                     execution_number, failure_count, retention_until_utc,
@@ -2989,17 +3010,6 @@ BEGIN
                         rt.namespace_name = b.namespace_name
                         AND rt.job_name = b.job_name
                 ORDER BY i.job_id;
-
-                IF @p_has_tags = 1
-                    INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-                    SELECT
-                        4 /* EntityKind.Job */,
-                        i.job_id,
-                        t.tag_name,
-                        t.tag_value,
-                        t.tag_value_search
-                    FROM @p_tags t
-                    INNER JOIN @inserted i ON i.ordinal = t.ordinal;
 
                 IF @has_keys = 0
                     SELECT
@@ -3312,19 +3322,6 @@ BEGIN
                             END;
                     END;
 
-                -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is
-                -- taken.
-                IF
-                    @has_keys = 1
-                    AND EXISTS (
-                        SELECT 1
-                        FROM @existing x
-                        INNER JOIN @resolved r ON r.ordinal = x.ordinal
-                        INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = x.job_id
-                        WHERE j.parent_job_id IS NULL AND j.tenant_id <> r.tenant_id
-                    )
-                    THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more rows name an idempotency key another tenant''s job holds.', 1;
-
                 IF
                     EXISTS (
                         SELECT 1
@@ -3422,6 +3419,48 @@ BEGIN
                         THROW 50010, @ancestor_msg, 1;
                     END;
 
+                -- A key another tenant's job holds refuses the whole batch, naming neither: the caller learns only that it is
+                -- taken.
+                IF
+                    @has_keys = 1
+                    AND EXISTS (
+                        SELECT 1
+                        FROM @existing x
+                        INNER JOIN @resolved r ON r.ordinal = x.ordinal
+                        INNER JOIN acta.jobs j WITH (FORCESEEK) ON j.job_id = x.job_id
+                        WHERE j.parent_job_id IS NULL AND j.tenant_id <> r.tenant_id
+                    )
+                    THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: one or more rows name an idempotency key another tenant''s job holds.', 1;
+
+                IF @laned = 1
+                    BEGIN
+                        /* Each lane hands the batch one range of positions. */
+                        /* One position for every row naming it. */
+                        DECLARE @lane_ranges TABLE (lane_id BIGINT PRIMARY KEY, last_position BIGINT NOT NULL);
+                        UPDATE l
+                        SET last_position = l.last_position + w.row_count
+                        OUTPUT INSERTED.lane_id, INSERTED.last_position INTO @lane_ranges (lane_id, last_position)
+                        FROM acta.lanes l WITH (FORCESEEK, ROWLOCK)
+                        INNER JOIN (
+                            SELECT h.lane_id, COUNT(*) AS row_count
+                            FROM @resolved h
+                            WHERE h.lane_id IS NOT NULL
+                            GROUP BY h.lane_id
+                        ) w ON w.lane_id = l.lane_id;
+
+                        -- A lane's rows take the top of the range its counter moved past, in ordinal order.
+                        UPDATE r
+                        SET lane_position = n.taken_position
+                        FROM @resolved r
+                        INNER JOIN (
+                            SELECT
+                                h.ordinal,
+                                g.last_position + 1 - ROW_NUMBER() OVER (PARTITION BY h.lane_id ORDER BY h.ordinal DESC) AS taken_position
+                            FROM @resolved h
+                            INNER JOIN @lane_ranges g ON g.lane_id = h.lane_id
+                        ) n ON n.ordinal = r.ordinal;
+                    END;
+
                 MERGE INTO acta.jobs AS tgt
                 USING (
                     SELECT
@@ -3469,6 +3508,17 @@ BEGIN
                 OUTPUT src.ordinal, INSERTED.job_id, INSERTED.job_ref
                 INTO @inserted (ordinal, job_id, job_ref);
 
+                IF @p_has_tags = 1
+                    INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+                    SELECT
+                        4 /* EntityKind.Job */,
+                        i.job_id,
+                        t.tag_name,
+                        t.tag_value,
+                        t.tag_value_search
+                    FROM @p_tags t
+                    INNER JOIN @inserted i ON i.ordinal = t.ordinal;
+
                 IF @laned = 0
                     INSERT INTO acta.jobs_state (
                         job_id, namespace_id, job_status_code, job_priority_code, next_run_at_utc,
@@ -3492,34 +3542,6 @@ BEGIN
                     OPTION (FORCE ORDER, LOOP JOIN);
                 ELSE
                     BEGIN
-                        /* Each lane hands the batch one range of positions. */
-                        /* One position for every row the dedup probe kept. */
-                        DECLARE @lane_ranges TABLE (lane_id BIGINT PRIMARY KEY, last_position BIGINT NOT NULL);
-                        UPDATE l
-                        SET last_position = l.last_position + w.row_count
-                        OUTPUT INSERTED.lane_id, INSERTED.last_position INTO @lane_ranges (lane_id, last_position)
-                        FROM acta.lanes l WITH (FORCESEEK, ROWLOCK)
-                        INNER JOIN (
-                            SELECT h.lane_id, COUNT(*) AS row_count
-                            FROM @resolved h
-                            INNER JOIN @inserted i ON i.ordinal = h.ordinal
-                            WHERE h.lane_id IS NOT NULL
-                            GROUP BY h.lane_id
-                        ) w ON w.lane_id = l.lane_id;
-
-                        -- A lane's rows take the top of the range its counter moved past, in ordinal order.
-                        UPDATE r
-                        SET lane_position = n.taken_position
-                        FROM @resolved r
-                        INNER JOIN (
-                            SELECT
-                                h.ordinal,
-                                g.last_position + 1 - ROW_NUMBER() OVER (PARTITION BY h.lane_id ORDER BY h.ordinal DESC) AS taken_position
-                            FROM @resolved h
-                            INNER JOIN @lane_ranges g ON g.lane_id = h.lane_id
-                            INNER JOIN @inserted i ON i.ordinal = h.ordinal
-                        ) n ON n.ordinal = r.ordinal;
-
                         -- A laned row enters Ready only as the first inserted row of its lane with no unfinished member already there;
                         -- every later one waits as Blocked.
                         UPDATE r
@@ -3528,6 +3550,7 @@ BEGIN
                         INNER JOIN (
                             SELECT h.lane_id, MIN(h.lane_position) AS lane_position
                             FROM @resolved h
+                            INNER JOIN @inserted i ON i.ordinal = h.ordinal
                             WHERE h.lane_position IS NOT NULL
                             GROUP BY h.lane_id
                         ) f
@@ -3573,17 +3596,6 @@ BEGIN
                         INNER JOIN @resolved r ON r.ordinal = i.ordinal
                         OPTION (FORCE ORDER, LOOP JOIN);
                     END;
-
-                IF @p_has_tags = 1
-                    INSERT INTO acta.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-                    SELECT
-                        4 /* EntityKind.Job */,
-                        i.job_id,
-                        t.tag_name,
-                        t.tag_value,
-                        t.tag_value_search
-                    FROM @p_tags t
-                    INNER JOIN @inserted i ON i.ordinal = t.ordinal;
 
                 SELECT
                     b.ordinal,
@@ -4542,37 +4554,6 @@ BEGIN
                     END;
             END
 
-        UPDATE st
-        SET
-            next_evaluation_at_utc = @now,
-            evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
-            modified_at_utc = @now,
-            version = st.version + 1
-        FROM @wake_schedules w
-        INNER JOIN acta.schedules_state st WITH (FORCESEEK) ON st.schedule_id = w.schedule_id
-        WHERE st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
-
-        UPDATE st
-        SET
-            outstanding_count = st.outstanding_count - s.settled,
-            next_evaluation_at_utc = CASE
-                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN @now
-                ELSE st.next_evaluation_at_utc
-            END,
-            evaluation_status_code = CASE
-                WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
-                ELSE st.evaluation_status_code
-            END,
-            modified_at_utc = @now,
-            version = st.version + 1
-        FROM acta.schedules_state st WITH (FORCESEEK)
-        INNER JOIN (
-            SELECT x.schedule_id, COUNT(*) AS settled
-            FROM @settled x
-            WHERE x.schedule_id IS NOT NULL
-            GROUP BY x.schedule_id
-        ) s ON s.schedule_id = st.schedule_id;
-
         IF EXISTS (SELECT 1 FROM @policy_schedules)
             BEGIN
                 UPDATE js
@@ -4588,21 +4569,62 @@ BEGIN
                 WHERE js.schedule_status_code = 10 /* ScheduleStatus.Active */
                 OPTION (FORCE ORDER, LOOP JOIN);
 
-                UPDATE st
-                SET next_evaluation_at_utc = NULL, modified_at_utc = @now, version = st.version + 1
-                FROM acta.schedules_state st WITH (FORCESEEK)
-                INNER JOIN @policy_paused p ON p.schedule_id = st.schedule_id;
-
-                INSERT INTO acta.events (
-                    event_code, created_at_utc, namespace_id, entity_code, entity_id,
-                    definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
-                SELECT
-                    37 /* EventCode.SchedulePaused */, @now, r.namespace_id, 4 /* EntityKind.Job */, r.job_id,
-                    r.definition_id, r.tenant_id, r.lineage_root_job_id, r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
-                    1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
-                FROM @policy_paused p
-                INNER JOIN @reclaimed r ON r.job_id = p.job_id;
             END
+
+        /* One write per schedules_state row folds wakes, capacity release, and the policy's park (which wins over a
+           wake). */
+        UPDATE st
+        SET
+            outstanding_count = st.outstanding_count - k.released,
+            next_evaluation_at_utc = CASE
+                WHEN k.paused = 1 THEN NULL
+                WHEN
+                    (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                    OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+                    THEN @now
+                ELSE st.next_evaluation_at_utc
+            END,
+            evaluation_status_code = CASE
+                WHEN
+                    (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+                    OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+                    THEN 10 /* ScheduleEvaluationStatus.Scheduled */
+                ELSE st.evaluation_status_code
+            END,
+            modified_at_utc = @now,
+            version = st.version + 1
+        FROM (
+            SELECT u.schedule_id, SUM(u.released) AS released, MAX(u.paused) AS paused, MAX(u.slot_wake) AS slot_wake
+            FROM (
+                SELECT w.schedule_id, 0 AS released, 0 AS paused, 1 AS slot_wake
+                FROM @wake_schedules w
+                UNION ALL
+                SELECT x.schedule_id, 1, 0, 0
+                FROM @settled x
+                WHERE x.schedule_id IS NOT NULL
+                UNION ALL
+                SELECT p.schedule_id, 0, 1, 0
+                FROM @policy_paused p
+            ) u
+            GROUP BY u.schedule_id
+        ) k
+        INNER JOIN acta.schedules_state st WITH (FORCESEEK) ON st.schedule_id = k.schedule_id
+        WHERE
+            k.released > 0
+            OR k.paused = 1
+            OR (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+        OPTION (FORCE ORDER, LOOP JOIN);
+
+        IF EXISTS (SELECT 1 FROM @policy_paused)
+            INSERT INTO acta.events (
+                event_code, created_at_utc, namespace_id, entity_code, entity_id,
+                definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
+            SELECT
+                37 /* EventCode.SchedulePaused */, @now, r.namespace_id, 4 /* EntityKind.Job */, r.job_id,
+                r.definition_id, r.tenant_id, r.lineage_root_job_id, r.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+                1 /* JobPayloadFormat.Json */, CONVERT(VARBINARY(MAX), '{"schedule":"' + p.schedule_name + '","reason":"firing-failed"}')
+            FROM @policy_paused p
+            INNER JOIN @reclaimed r ON r.job_id = p.job_id;
 
         /* A head reclaimed to Failed hands its lane to the first unfinished member by position when that member is
            Blocked and no member runs; a head re-armed Ready keeps its lane. */
@@ -5797,11 +5819,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261219085728_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261219102250_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261219085728_init', NULL);
+VALUES ('M20261219102250_init', NULL);
 GO
--- ===== END M20261219085728_init =====
+-- ===== END M20261219102250_init =====
 GO
 COMMIT TRANSACTION;
 GO

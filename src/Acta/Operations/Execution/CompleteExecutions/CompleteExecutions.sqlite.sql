@@ -170,163 +170,6 @@ SET
 FROM temp._ces_done d
 WHERE r.job_id = d.job_id;
 
--- begin recurring
-/* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
-   the slot evaluates again; completion never moves a cursor. */
-UPDATE {{schema}}.schedules_state AS st
-SET
-    next_evaluation_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
-    evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
-    modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
-    version = st.version + 1
-FROM {{schema}}.schedules js
-INNER JOIN temp._ces_done d ON d.job_id = js.job_id
-INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
-WHERE
-    st.schedule_id = js.schedule_id
-    AND d.to_status IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
-    AND j.job_kind_code = 20 /* JobKind.Permanent */
-    AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */);
-
-/* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the
-   root lands terminal. */
-/* SQLite's one writer makes the Pending envelopes read here the rows the update below moves. */
-CREATE TEMP TABLE IF NOT EXISTS _ces_settled (
-    job_id INTEGER,
-    execution_number INTEGER,
-    schedule_id INTEGER,
-    checkpoint_status_code INTEGER
-);
-
-DELETE FROM temp._ces_settled WHERE 1 = 1;
-
-INSERT INTO temp._ces_settled
-SELECT
-    d.job_id,
-    d.execution_number,
-    j.schedule_id,
-    CASE
-        WHEN d.to_status = 220 /* JobStatus.Cancelled */ THEN 220 /* CheckpointStatus.Cancelled */
-        WHEN d.to_status = 200 /* JobStatus.Failed */ OR d.succeeded = 0 THEN 200 /* CheckpointStatus.Failed */
-        ELSE 100 /* CheckpointStatus.Succeeded */
-    END AS checkpoint_status_code
-FROM temp._ces_done d
-INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
-INNER JOIN {{schema}}.checkpoints cp
-    ON cp.job_id = d.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */ AND cp.checkpoint_name = 'sys.firing'
-WHERE
-    cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
-    AND (
-        (j.job_kind_code = 20 /* JobKind.Permanent */ AND d.to_status IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
-        OR (j.schedule_id IS NOT NULL AND d.to_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
-    );
-
-UPDATE {{schema}}.checkpoints AS cp
-SET
-    checkpoint_status_code = s.checkpoint_status_code,
-    execution_number = s.execution_number,
-    modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
-    version = cp.version + 1
-FROM temp._ces_settled s
-WHERE
-    cp.job_id = s.job_id
-    AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
-    AND cp.checkpoint_name = 'sys.firing';
-
--- A charged root releases its schedule's capacity for the envelope it settled above, and wakes the schedule when
--- it waited for that capacity.
-UPDATE {{schema}}.schedules_state AS st
-SET
-    outstanding_count = st.outstanding_count - c.settled,
-    next_evaluation_at_utc = CASE
-        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN (SELECT now_utc FROM temp._ces_done LIMIT 1)
-        ELSE st.next_evaluation_at_utc
-    END,
-    evaluation_status_code = CASE
-        WHEN st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */ THEN 10 /* ScheduleEvaluationStatus.Scheduled */
-        ELSE st.evaluation_status_code
-    END,
-    modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
-    version = st.version + 1
-FROM (
-    SELECT s.schedule_id, COUNT(*) AS settled
-    FROM temp._ces_settled s
-    WHERE s.schedule_id IS NOT NULL
-    GROUP BY s.schedule_id
-) c
-WHERE st.schedule_id = c.schedule_id;
-
-/* The firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other tenants)
-   and the slot's active schedules on Permanent. */
-/* A failed firing is a spent budget back to Idle, or a charged root Failed; a held or stopped slot is not one.
-   Two in a batch pause each once. */
-CREATE TEMP TABLE IF NOT EXISTS _ces_policy_paused (
-    schedule_id INTEGER,
-    schedule_name TEXT,
-    job_id INTEGER,
-    namespace_id INTEGER,
-    definition_id INTEGER,
-    tenant_id INTEGER,
-    lineage_root_job_id INTEGER,
-    execution_number INTEGER
-);
-
-DELETE FROM temp._ces_policy_paused WHERE 1 = 1;
-
-INSERT INTO temp._ces_policy_paused
-SELECT f.schedule_id, f.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id, f.lineage_root_job_id,
-    f.execution_number
-FROM (
-    SELECT js.schedule_id, js.schedule_name, j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
-        COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, d.execution_number,
-        ROW_NUMBER() OVER (PARTITION BY js.schedule_id ORDER BY j.created_at_utc, j.job_id) AS rn
-    FROM temp._ces_done d
-    INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
-    INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-    INNER JOIN {{schema}}.schedules js
-        ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
-        OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
-    WHERE
-        (
-            (j.job_kind_code = 20 /* JobKind.Permanent */ AND d.to_status = 40 /* JobStatus.Idle */ AND d.succeeded = 0)
-            OR (j.schedule_id IS NOT NULL AND d.to_status = 200 /* JobStatus.Failed */)
-        )
-        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
-        AND jd.definition_status_code = 10 /* DefinitionStatus.Active */
-        AND js.schedule_status_code = 10 /* ScheduleStatus.Active */
-) f
-WHERE f.rn = 1;
-
-UPDATE {{schema}}.schedules
-SET
-    schedule_status_code = 30 /* ScheduleStatus.Paused */,
-    paused_until_utc = NULL,
-    pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
-    modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
-    version = version + 1
-WHERE schedule_id IN (SELECT p.schedule_id FROM temp._ces_policy_paused p);
-
-UPDATE {{schema}}.schedules_state
-SET
-    next_evaluation_at_utc = NULL,
-    modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
-    version = version + 1
-WHERE schedule_id IN (SELECT p.schedule_id FROM temp._ces_policy_paused p);
-
-INSERT INTO {{schema}}.events (
-    event_code, created_at_utc, namespace_id, entity_code, entity_id,
-    definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
-SELECT
-    37 /* EventCode.SchedulePaused */, (SELECT now_utc FROM temp._ces_done LIMIT 1), p.namespace_id, 4 /* EntityKind.Job */, p.job_id,
-    p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
-    1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}' AS BLOB)
-FROM temp._ces_policy_paused p;
-
-DELETE FROM temp._ces_policy_paused WHERE 1 = 1;
-
-DELETE FROM temp._ces_settled WHERE 1 = 1;
--- end recurring
-
 /* The attempt's own event under the recording gate (EventRecording) plus the alert overlay, which writes a
    one-shot's success past attempt 1, since a restart zeroes the count yet the success must resolve what the
    failure opened; a recurring fire keeps the recovery rule, or every idle tick would write. */
@@ -456,8 +299,8 @@ WHERE
     AND to_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */);
 
 INSERT INTO {{schema}}.checkpoints (
-    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value, execution_number, modified_at_utc,
-    version
+    job_id, checkpoint_kind_code, checkpoint_name, checkpoint_status_code, value_format_id, value,
+    execution_number, created_at_utc, modified_at_utc, version
 )
 SELECT
     d.parent_job_id,
@@ -476,6 +319,7 @@ SELECT
     ),
     NULL,
     (SELECT now_utc FROM temp._ces_done LIMIT 1),
+    (SELECT now_utc FROM temp._ces_done LIMIT 1),
     0
 FROM temp._ces_done d
 WHERE
@@ -489,7 +333,23 @@ ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
     version = {{schema}}.checkpoints.version + 1;
 
-/* The resumed event goes once per parent, the raised event once per child. */
+UPDATE {{schema}}.jobs_state
+SET
+    job_status_code = 10 /* JobStatus.Ready */,
+    next_run_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
+    modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
+    version = version + 1
+WHERE
+    job_status_code = 20 /* JobStatus.Suspended */
+    AND job_id IN (
+        SELECT d.parent_job_id
+        FROM temp._ces_done d
+        WHERE
+            d.parent_status = 20 /* JobStatus.Suspended */
+            AND d.latch_state = 10 /* CheckpointStatus.Pending */
+    );
+
+/* The raised event goes once per child, then the resumed event once per parent. */
 /* The child's reason and message ride the parent's event, the message capped because it can already sit at the
    column width. */
 INSERT INTO {{schema}}.events (
@@ -547,23 +407,170 @@ WHERE
     d.parent_status = 20 /* JobStatus.Suspended */
     AND d.latch_state = 10 /* CheckpointStatus.Pending */
     AND pj.event_recording_code = 20 /* EventRecording.Audit */;
+-- end children
 
-UPDATE {{schema}}.jobs_state
+-- begin recurring
+/* The envelope settles once: a slot's when the slot lands Idle, Failed, or Cancelled, a charged root's when the
+   root lands terminal. */
+/* SQLite's one writer makes the Pending envelopes read here the rows the update below moves. */
+CREATE TEMP TABLE IF NOT EXISTS _ces_settled (
+    job_id INTEGER,
+    execution_number INTEGER,
+    schedule_id INTEGER,
+    checkpoint_status_code INTEGER
+);
+
+DELETE FROM temp._ces_settled WHERE 1 = 1;
+
+INSERT INTO temp._ces_settled
+SELECT
+    d.job_id,
+    d.execution_number,
+    j.schedule_id,
+    CASE
+        WHEN d.to_status = 220 /* JobStatus.Cancelled */ THEN 220 /* CheckpointStatus.Cancelled */
+        WHEN d.to_status = 200 /* JobStatus.Failed */ OR d.succeeded = 0 THEN 200 /* CheckpointStatus.Failed */
+        ELSE 100 /* CheckpointStatus.Succeeded */
+    END AS checkpoint_status_code
+FROM temp._ces_done d
+INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
+INNER JOIN {{schema}}.checkpoints cp
+    ON cp.job_id = d.job_id AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */ AND cp.checkpoint_name = 'sys.firing'
+WHERE
+    cp.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
+    AND (
+        (j.job_kind_code = 20 /* JobKind.Permanent */ AND d.to_status IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
+        OR (j.schedule_id IS NOT NULL AND d.to_status IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */))
+    );
+
+UPDATE {{schema}}.checkpoints AS cp
 SET
-    job_status_code = 10 /* JobStatus.Ready */,
-    next_run_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
+    checkpoint_status_code = s.checkpoint_status_code,
+    execution_number = s.execution_number,
+    modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
+    version = cp.version + 1
+FROM temp._ces_settled s
+WHERE
+    cp.job_id = s.job_id
+    AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+    AND cp.checkpoint_name = 'sys.firing';
+
+/* The firing failure policy pauses only the failing firing's schedule on PerOccurrence (isolating other tenants)
+   and the slot's active schedules on Permanent. */
+/* A failed firing is a spent budget back to Idle, or a charged root Failed; a held or stopped slot is not one.
+   Two in a batch pause each once. */
+CREATE TEMP TABLE IF NOT EXISTS _ces_policy_paused (
+    schedule_id INTEGER,
+    schedule_name TEXT,
+    job_id INTEGER,
+    namespace_id INTEGER,
+    definition_id INTEGER,
+    tenant_id INTEGER,
+    lineage_root_job_id INTEGER,
+    execution_number INTEGER
+);
+
+DELETE FROM temp._ces_policy_paused WHERE 1 = 1;
+
+INSERT INTO temp._ces_policy_paused
+SELECT f.schedule_id, f.schedule_name, f.job_id, f.namespace_id, f.definition_id, f.tenant_id, f.lineage_root_job_id,
+    f.execution_number
+FROM (
+    SELECT js.schedule_id, js.schedule_name, j.job_id, j.namespace_id, j.definition_id, j.tenant_id,
+        COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, d.execution_number,
+        ROW_NUMBER() OVER (PARTITION BY js.schedule_id ORDER BY j.created_at_utc, j.job_id) AS rn
+    FROM temp._ces_done d
+    INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
+    INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
+    INNER JOIN {{schema}}.schedules js
+        ON (j.schedule_id IS NOT NULL AND js.schedule_id = j.schedule_id)
+        OR (j.schedule_id IS NULL AND js.job_id = j.job_id)
+    WHERE
+        (
+            (j.job_kind_code = 20 /* JobKind.Permanent */ AND d.to_status = 40 /* JobStatus.Idle */ AND d.succeeded = 0)
+            OR (j.schedule_id IS NOT NULL AND d.to_status = 200 /* JobStatus.Failed */)
+        )
+        AND jd.firing_failure_policy_code = 20 /* FiringFailurePolicy.Pause */
+        AND jd.definition_status_code = 10 /* DefinitionStatus.Active */
+        AND js.schedule_status_code = 10 /* ScheduleStatus.Active */
+) f
+WHERE f.rn = 1;
+
+UPDATE {{schema}}.schedules
+SET
+    schedule_status_code = 30 /* ScheduleStatus.Paused */,
+    paused_until_utc = NULL,
+    pause_message = 'Paused by the firing failure policy: the last firing failed for good.',
     modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
     version = version + 1
-WHERE
-    job_status_code = 20 /* JobStatus.Suspended */
-    AND job_id IN (
-        SELECT d.parent_job_id
+WHERE schedule_id IN (SELECT p.schedule_id FROM temp._ces_policy_paused p);
+
+/* A permanent slot that landed Idle, Failed, or Cancelled settled its firing, so every member schedule parked on
+   the slot evaluates again; completion never moves a cursor. A charged root releases its schedule's capacity for
+   the envelope it settled above, and wakes the schedule when it waited for that capacity. */
+/* One write per schedules_state row folds wakes, capacity release, and the policy's park (which wins over a
+   wake). */
+UPDATE {{schema}}.schedules_state AS st
+SET
+    outstanding_count = st.outstanding_count - k.released,
+    next_evaluation_at_utc = CASE
+        WHEN k.paused = 1 THEN NULL
+        WHEN
+            (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+            THEN (SELECT now_utc FROM temp._ces_done LIMIT 1)
+        ELSE st.next_evaluation_at_utc
+    END,
+    evaluation_status_code = CASE
+        WHEN
+            (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
+            OR (k.released > 0 AND st.evaluation_status_code = 20 /* ScheduleEvaluationStatus.WaitingForCapacity */)
+            THEN 10 /* ScheduleEvaluationStatus.Scheduled */
+        ELSE st.evaluation_status_code
+    END,
+    modified_at_utc = (SELECT now_utc FROM temp._ces_done LIMIT 1),
+    version = st.version + 1
+FROM (
+    SELECT u.schedule_id, SUM(u.released) AS released, MAX(u.paused) AS paused, MAX(u.slot_wake) AS slot_wake
+    FROM (
+        SELECT js.schedule_id, 0 AS released, 0 AS paused, 1 AS slot_wake
         FROM temp._ces_done d
+        INNER JOIN {{schema}}.jobs j ON j.job_id = d.job_id
+        INNER JOIN {{schema}}.schedules js ON js.job_id = d.job_id
         WHERE
-            d.parent_status = 20 /* JobStatus.Suspended */
-            AND d.latch_state = 10 /* CheckpointStatus.Pending */
+            d.to_status IN (40 /* JobStatus.Idle */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+            AND j.job_kind_code = 20 /* JobKind.Permanent */
+        UNION ALL
+        SELECT s.schedule_id, 1, 0, 0
+        FROM temp._ces_settled s
+        WHERE s.schedule_id IS NOT NULL
+        UNION ALL
+        SELECT p.schedule_id, 0, 1, 0
+        FROM temp._ces_policy_paused p
+    ) u
+    GROUP BY u.schedule_id
+) k
+WHERE
+    st.schedule_id = k.schedule_id
+    AND (
+        k.released > 0
+        OR k.paused = 1
+        OR (k.slot_wake = 1 AND st.evaluation_status_code IN (20 /* ScheduleEvaluationStatus.WaitingForCapacity */, 50 /* ScheduleEvaluationStatus.JobUnavailable */))
     );
--- end children
+
+INSERT INTO {{schema}}.events (
+    event_code, created_at_utc, namespace_id, entity_code, entity_id,
+    definition_id, tenant_id, lineage_root_job_id, execution_number, event_message, details_format_id, details)
+SELECT
+    37 /* EventCode.SchedulePaused */, (SELECT now_utc FROM temp._ces_done LIMIT 1), p.namespace_id, 4 /* EntityKind.Job */, p.job_id,
+    p.definition_id, p.tenant_id, p.lineage_root_job_id, p.execution_number, 'Paused by the firing failure policy: the last firing failed for good.',
+    1 /* JobPayloadFormat.Json */, CAST('{"schedule":"' || p.schedule_name || '","reason":"firing-failed"}' AS BLOB)
+FROM temp._ces_policy_paused p;
+
+DELETE FROM temp._ces_policy_paused WHERE 1 = 1;
+
+DELETE FROM temp._ces_settled WHERE 1 = 1;
+-- end recurring
 
 -- begin lanes
 /* A laned job that finished, or that its handler paused, leaves the lane with no runner: the first unfinished

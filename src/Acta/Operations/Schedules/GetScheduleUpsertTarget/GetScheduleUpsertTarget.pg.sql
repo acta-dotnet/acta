@@ -32,7 +32,7 @@ SELECT
     st.next_occurrence_at_utc,
     st.evaluation_status_code AS evaluation_status,
     t.tenant_status_code AS tenant_status,
-    (now() AT TIME ZONE 'UTC') AS now_utc
+    (statement_timestamp() AT TIME ZONE 'UTC') AS now_utc
 FROM {{schema}}.namespaces n
 LEFT JOIN {{schema}}.definitions d ON d.namespace_id = n.namespace_id AND d.definition_name = @p_job_name
 LEFT JOIN {{schema}}.schedules s ON s.definition_id = d.definition_id AND s.schedule_name = @p_schedule_name

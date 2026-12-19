@@ -9,25 +9,27 @@ WHERE
     worker_status_code IN (10 /* WorkerStatus.Active */, 80 /* WorkerStatus.Draining */)
     AND expires_at_utc < {{now}} - (@p_past_expiry_seconds) * 1000;
 
-INSERT INTO {{schema}}.events (
-    event_code,
-    namespace_id,
-    worker_id,
-    entity_code,
-    entity_id)
-SELECT
-    47 /* EventCode.WorkerDied */,
-    d.namespace_id,
-    d.worker_id,
-    7 /* EntityKind.Worker */,
-    d.worker_id
-FROM temp._dead_workers d;
-
 UPDATE {{schema}}.workers
 SET
     worker_status_code = 200 /* WorkerStatus.Dead */,
     modified_at_utc = {{now}},
     version = version + 1
 WHERE worker_id IN (SELECT worker_id FROM temp._dead_workers);
+
+INSERT INTO {{schema}}.events (
+    event_code,
+    created_at_utc,
+    namespace_id,
+    worker_id,
+    entity_code,
+    entity_id)
+SELECT
+    47 /* EventCode.WorkerDied */,
+    {{now}},
+    d.namespace_id,
+    d.worker_id,
+    7 /* EntityKind.Worker */,
+    d.worker_id
+FROM temp._dead_workers d;
 
 SELECT (SELECT COUNT(*) FROM temp._dead_workers) AS marked;

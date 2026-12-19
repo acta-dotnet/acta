@@ -19,7 +19,7 @@ WHERE
 
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name,
-    value_format_id, value, execution_number
+    value_format_id, value, execution_number, created_at_utc, modified_at_utc, version
 )
 SELECT
     @p_job_id,
@@ -27,7 +27,10 @@ SELECT
     @p_checkpoint_name,
     @p_value_format_id,
     @p_value,
-    @p_execution_number
+    @p_execution_number,
+    {{now}},
+    {{now}},
+    0
 WHERE @p_action = 10 /* AccessJobCheckpointAction.Set */
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
     value_format_id = excluded.value_format_id,
@@ -38,7 +41,7 @@ ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO UPDATE SET
 
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name,
-    value_format_id, value, execution_number
+    value_format_id, value, execution_number, created_at_utc, modified_at_utc, version
 )
 SELECT
     @p_job_id,
@@ -46,7 +49,10 @@ SELECT
     @p_checkpoint_name,
     @p_value_format_id,
     @p_value,
-    @p_execution_number
+    @p_execution_number,
+    {{now}},
+    {{now}},
+    0
 WHERE @p_action = 30 /* AccessJobCheckpointAction.GetOrSet */
 ON CONFLICT (job_id, checkpoint_kind_code, checkpoint_name) DO NOTHING;
 

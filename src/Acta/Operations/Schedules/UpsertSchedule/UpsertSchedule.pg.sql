@@ -94,7 +94,7 @@ SELECT
     jd.default_input,
     NULL,
     jd.event_recording_code_effective,
-    now()
+    statement_timestamp()
 FROM {{schema}}.definitions jd
 WHERE
     current_setting('acta.upsert_schedule_changed') = '1'
@@ -140,7 +140,7 @@ SELECT
     0,
     0,
     NULL,
-    now(),
+    statement_timestamp(),
     0
 FROM {{schema}}.definitions jd
 WHERE
@@ -205,8 +205,8 @@ WITH inserted AS (
         10 /* ScheduleStatus.Active */,
         NULL,
         @p_description,
-        now(),
-        now(),
+        statement_timestamp(),
+        statement_timestamp(),
         0
     WHERE
         current_setting('acta.upsert_schedule_changed') = '1'
@@ -237,7 +237,7 @@ SELECT
     CASE WHEN @p_next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
     0,
     0,
-    now()
+    statement_timestamp()
 WHERE
     current_setting('acta.upsert_schedule_changed') = '1'
     AND @p_existing_schedule_id IS NULL;
@@ -252,7 +252,7 @@ INSERT INTO {{schema}}.events (
     actor, details_format_id, details
 )
 SELECT
-    40 /* EventCode.ScheduleRetimed */, now(), @p_namespace_id,
+    40 /* EventCode.ScheduleRetimed */, statement_timestamp(), @p_namespace_id,
     CASE WHEN s.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
     COALESCE(s.job_id, s.definition_id),
     s.definition_id, NULLIF(current_setting('acta.upsert_schedule_tenant_id'), '')::INT4, COALESCE(j.lineage_root_job_id, j.job_id),
@@ -273,7 +273,7 @@ SET
     next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc ELSE @p_next_occurrence_at_utc END,
     evaluation_status_code = CASE WHEN @p_next_occurrence_at_utc IS NULL THEN 30 /* ScheduleEvaluationStatus.Exhausted */ ELSE 10 /* ScheduleEvaluationStatus.Scheduled */ END,
     version = st.version + 1,
-    modified_at_utc = now()
+    modified_at_utc = statement_timestamp()
 FROM {{schema}}.schedules s
 WHERE
     current_setting('acta.upsert_schedule_changed') = '1'
@@ -284,10 +284,10 @@ WHERE
 
 UPDATE {{schema}}.schedules_state st
 SET
-    next_evaluation_at_utc = now(),
+    next_evaluation_at_utc = statement_timestamp(),
     evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */,
     version = st.version + 1,
-    modified_at_utc = now()
+    modified_at_utc = statement_timestamp()
 WHERE
     current_setting('acta.upsert_schedule_changed') = '1'
     AND @p_existing_schedule_id IS NOT NULL
@@ -300,7 +300,7 @@ UPDATE {{schema}}.schedules_state st
 SET
     next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc ELSE st.next_occurrence_at_utc END,
     version = st.version + 1,
-    modified_at_utc = now()
+    modified_at_utc = statement_timestamp()
 FROM {{schema}}.schedules s
 WHERE
     current_setting('acta.upsert_schedule_changed') = '1'
@@ -333,7 +333,7 @@ SET
     input_format_id = @p_input_format_id,
     input = @p_input,
     description = @p_description,
-    modified_at_utc = now(),
+    modified_at_utc = statement_timestamp(),
     version = version + 1
 WHERE
     current_setting('acta.upsert_schedule_changed') = '1'
@@ -349,7 +349,7 @@ INSERT INTO {{schema}}.events (
     event_message, actor, details_format_id, details
 )
 SELECT
-    43 /* EventCode.ScheduleUpserted */, now(), @p_namespace_id,
+    43 /* EventCode.ScheduleUpserted */, statement_timestamp(), @p_namespace_id,
     CASE WHEN s.job_id IS NULL THEN 3 /* EntityKind.Definition */ ELSE 4 /* EntityKind.Job */ END,
     COALESCE(s.job_id, s.definition_id),
     s.definition_id, s.tenant_id, COALESCE(j.lineage_root_job_id, j.job_id),

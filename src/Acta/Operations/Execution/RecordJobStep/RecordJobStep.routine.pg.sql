@@ -16,7 +16,7 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_now TIMESTAMPTZ := now();
+    v_now TIMESTAMPTZ := statement_timestamp();
     v_executing INT4;
     v_updated INT4;
 BEGIN
@@ -32,7 +32,7 @@ BEGIN
     FOR SHARE;
 
     IF v_executing IS NULL THEN
-        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:record_job_step: job % is no longer executing attempt %.', p_job_id, p_execution_number
+        RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:record_job_step: the job is no longer executing this attempt.'
             USING ERRCODE = 'P0001';
     END IF;
 

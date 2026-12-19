@@ -103,11 +103,8 @@ BEGIN TRY
        restart left waiting. */
     /* The order of its locks: docs/sql-internals.md, "Lane lock order". */
     DECLARE @head_id BIGINT, @head_status TINYINT, @promoted INT = 0;
-    WHILE @lane_id IS NOT NULL AND @from_status IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */) AND @promoted = 0
+    IF @lane_id IS NOT NULL AND @from_status IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
         BEGIN
-            SET @head_id = NULL;
-            SET @head_status = NULL;
-
             SELECT TOP (1)
                 @head_id = m.job_id,
                 @head_status = m.job_status_code
@@ -121,33 +118,31 @@ BEGIN TRY
                 )
             ORDER BY m.lane_position;
 
-            IF @head_status IS NULL OR @head_status <> 15 /* JobStatus.Blocked */
-                BREAK;
+            IF @head_status = 15 /* JobStatus.Blocked */
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM {{schema}}.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
+                    WHERE
+                        o.lane_id = @lane_id
+                        AND o.lane_id IS NOT NULL
+                        AND o.job_status_code IN (
+                            10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                            50 /* JobStatus.Executing */
+                        )
+                )
+                BEGIN
+                    UPDATE {{schema}}.jobs_state
+                    SET
+                        job_status_code = 10 /* JobStatus.Ready */,
+                        next_run_at_utc = CASE WHEN next_run_at_utc > @now THEN next_run_at_utc ELSE @now END,
+                        modified_at_utc = @now,
+                        version = version + 1
+                    WHERE
+                        job_id = @head_id
+                        AND job_status_code = 15 /* JobStatus.Blocked */;
 
-            IF EXISTS (
-                SELECT 1
-                FROM {{schema}}.jobs_state o WITH (INDEX (ix_jobs_state_lane), FORCESEEK)
-                WHERE
-                    o.lane_id = @lane_id
-                    AND o.lane_id IS NOT NULL
-                    AND o.job_status_code IN (
-                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
-                        50 /* JobStatus.Executing */
-                    )
-            )
-                BREAK;
-
-            UPDATE {{schema}}.jobs_state
-            SET
-                job_status_code = 10 /* JobStatus.Ready */,
-                next_run_at_utc = CASE WHEN next_run_at_utc > @now THEN next_run_at_utc ELSE @now END,
-                modified_at_utc = @now,
-                version = version + 1
-            WHERE
-                job_id = @head_id
-                AND job_status_code = 15 /* JobStatus.Blocked */;
-
-            SET @promoted = @@ROWCOUNT;
+                    SET @promoted = @@ROWCOUNT;
+                END;
         END;
 
     INSERT INTO {{schema}}.events (

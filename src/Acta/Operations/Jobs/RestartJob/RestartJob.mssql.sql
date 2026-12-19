@@ -10,7 +10,7 @@ BEGIN TRY
     DECLARE
         @from_status TINYINT, @namespace_id INT,
         @lineage_root_job_id BIGINT, @definition_id INT, @tenant_id INT, @execution_number BIGINT,
-        @version BIGINT, @parent_job_id BIGINT, @schedule_id INT, @recharged INT;
+        @version BIGINT, @parent_job_id BIGINT, @schedule_id INT, @recharge BIT = 0, @recharged INT, @slot BIT;
     DECLARE @lane_id BIGINT, @lane_position BIGINT, @to_status TINYINT = 10 /* JobStatus.Ready */;
 
     /* Lock order: the lane, then the job's rows (docs/sql-internals.md, "Lane lock order"). lane_id never changes,
@@ -53,7 +53,8 @@ BEGIN TRY
         @execution_number = r.execution_number,
         @version = r.version,
         @parent_job_id = j.parent_job_id,
-        @schedule_id = j.schedule_id
+        @schedule_id = j.schedule_id,
+        @slot = CASE WHEN j.job_kind_code = 20 /* JobKind.Permanent */ THEN 1 ELSE 0 END
     FROM {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK)
     INNER JOIN {{schema}}.jobs j ON j.job_id = r.job_id
     WHERE r.job_id = @p_job_id
@@ -109,10 +110,6 @@ BEGIN TRY
                 @version AS version;
             GOTO Finish;
         END;
-
-    DECLARE @slot BIT = CASE WHEN EXISTS (
-        SELECT 1 FROM {{schema}}.jobs j WHERE j.job_id = @p_job_id AND j.job_kind_code = 20 /* JobKind.Permanent */
-    ) THEN 1 ELSE 0 END;
 
     -- A slot whose firing is still outstanding is not restarted around it; one with none restarts Idle, for admission.
     IF @slot = 1 AND EXISTS (
@@ -236,6 +233,7 @@ BEGIN TRY
             SELECT @schedule_id = st.schedule_id
             FROM {{schema}}.schedules_state st WITH (UPDLOCK, ROWLOCK, FORCESEEK)
             WHERE st.schedule_id = @schedule_id;
+            SET @recharge = 1;
 
             /* A charged root is re-charged only while its schedule is live and below MaxOutstanding; otherwise the
                restart is Rejected. */
@@ -257,34 +255,6 @@ BEGIN TRY
                         @version AS version;
                     GOTO Finish;
                 END;
-
-            /* A re-charged root's settled envelope is outstanding again, and takes its schedule's capacity once. */
-            /* The charge counts the envelope that moved. */
-            UPDATE cp
-            SET
-                checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
-                execution_number = NULL,
-                modified_at_utc = @now,
-                version = cp.version + 1
-            FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
-            WHERE
-                cp.job_id = @p_job_id
-                AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
-                AND cp.checkpoint_name = 'sys.firing'
-                AND cp.checkpoint_status_code IN (
-                    100 /* CheckpointStatus.Succeeded */, 200 /* CheckpointStatus.Failed */, 220 /* CheckpointStatus.Cancelled */
-                );
-            SET @recharged = @@ROWCOUNT;
-
-            UPDATE st
-            SET
-                outstanding_count = st.outstanding_count + @recharged,
-                modified_at_utc = @now,
-                version = st.version + 1
-            FROM {{schema}}.schedules_state st WITH (FORCESEEK)
-            WHERE
-                st.schedule_id = @schedule_id
-                AND @recharged > 0;
         END;
 
     -- A restart reopens the signal wait whose timeout ended the job: its last execution ended with reason wait-timed-out,
@@ -316,6 +286,37 @@ BEGIN TRY
                     END = 'wait-timed-out'
                 ORDER BY f.created_at_utc DESC, f.event_id DESC
             );
+
+    IF @recharge = 1
+        BEGIN
+            /* A re-charged root's settled envelope is outstanding again, and takes its schedule's capacity once. */
+            /* The charge counts the envelope that moved. */
+            UPDATE cp
+            SET
+                checkpoint_status_code = 10 /* CheckpointStatus.Pending */,
+                execution_number = NULL,
+                modified_at_utc = @now,
+                version = cp.version + 1
+            FROM {{schema}}.checkpoints cp WITH (FORCESEEK)
+            WHERE
+                cp.job_id = @p_job_id
+                AND cp.checkpoint_kind_code = 60 /* CheckpointKind.Firing */
+                AND cp.checkpoint_name = 'sys.firing'
+                AND cp.checkpoint_status_code IN (
+                    100 /* CheckpointStatus.Succeeded */, 200 /* CheckpointStatus.Failed */, 220 /* CheckpointStatus.Cancelled */
+                );
+            SET @recharged = @@ROWCOUNT;
+
+            UPDATE st
+            SET
+                outstanding_count = st.outstanding_count + @recharged,
+                modified_at_utc = @now,
+                version = st.version + 1
+            FROM {{schema}}.schedules_state st WITH (FORCESEEK)
+            WHERE
+                st.schedule_id = @schedule_id
+                AND @recharged > 0;
+        END;
 
     UPDATE {{schema}}.jobs_state
     SET

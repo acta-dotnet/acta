@@ -29,7 +29,7 @@ FROM set_config('acta.reschedule_job_target', ARRAY(
         FROM {{schema}}.jobs_state r
         JOIN {{schema}}.jobs j ON j.job_id = r.job_id
         WHERE r.job_id = @p_job_id
-        FOR UPDATE OF r, j
+        FOR UPDATE OF r
     ) reschedule_job_lock
 )::TEXT, true);
 

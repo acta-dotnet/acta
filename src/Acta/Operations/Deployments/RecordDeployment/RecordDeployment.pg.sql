@@ -1,7 +1,7 @@
 /* With no version (a start under MigrateOnStartup) only the namespace's owner and description are written. */
 /* Runs in the deploy's transaction, under the namespace's schedule lock the deploy took at its start. */
 INSERT INTO {{schema}}.deployments (namespace_id, deployment_version, created_at_utc)
-SELECT @p_namespace_id, @p_deployment_version, now()
+SELECT @p_namespace_id, @p_deployment_version, statement_timestamp()
 WHERE @p_deployment_version IS NOT NULL
 ON CONFLICT (namespace_id, deployment_version) DO NOTHING;
 
@@ -11,7 +11,7 @@ UPDATE {{schema}}.namespaces SET
     deployment_version = COALESCE(@p_deployment_version, deployment_version),
     owner_team = COALESCE(@p_owner_team, owner_team),
     description = COALESCE(@p_description, description),
-    modified_at_utc = now(),
+    modified_at_utc = statement_timestamp(),
     version = version + 1
 WHERE
     namespace_id = @p_namespace_id
@@ -28,7 +28,7 @@ INSERT INTO {{schema}}.events (
     event_message, details_format_id, details
 )
 SELECT
-    27 /* EventCode.NamespaceDeployed */, now(), @p_namespace_id,
+    27 /* EventCode.NamespaceDeployed */, statement_timestamp(), @p_namespace_id,
     5 /* EntityKind.Namespace */, @p_namespace_id,
     @p_event_message, @p_details_format_id, @p_details
 WHERE @p_deployment_version IS NOT NULL;

@@ -3,7 +3,7 @@
    namespaces.namespace_id on every deploy. Two deploys that add one name meet on its unique index, and the
    second waits for the first and adds nothing. */
 INSERT INTO {{schema}}.namespaces (namespace_name, namespace_status_code, created_at_utc, modified_at_utc, version)
-SELECT d.namespace_name, @p_namespace_status_code, now(), now(), 0
+SELECT d.namespace_name, @p_namespace_status_code, statement_timestamp(), statement_timestamp(), 0
 FROM json_array_elements_text(@p_namespace_names::json) AS d (namespace_name)
 WHERE NOT EXISTS (
     SELECT 1 FROM {{schema}}.namespaces n

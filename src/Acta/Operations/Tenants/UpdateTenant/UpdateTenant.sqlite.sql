@@ -6,6 +6,12 @@ SELECT t.tenant_id, t.version AS from_version
 FROM {{schema}}.tenants t
 WHERE t.tenant_name = @p_tenant_name;
 
+UPDATE {{schema}}.tenants
+SET display_name = @p_display_name, description = @p_description, modified_at_utc = {{now}}, version = version + 1
+WHERE
+    tenant_name = @p_tenant_name
+    AND version = @p_expected_version;
+
 -- The audit row belongs to the sys namespace the baseline seeds (id 1) and names the tenant.
 INSERT INTO {{schema}}.events (
     event_code,
@@ -29,12 +35,6 @@ SELECT
     @p_details
 FROM temp._update_tenant s
 WHERE s.from_version = @p_expected_version;
-
-UPDATE {{schema}}.tenants
-SET display_name = @p_display_name, description = @p_description, modified_at_utc = {{now}}, version = version + 1
-WHERE
-    tenant_name = @p_tenant_name
-    AND version = @p_expected_version;
 
 SELECT
     CASE

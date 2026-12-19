@@ -31,7 +31,7 @@ SELECT
             AND (@p_namespace_name IS NULL OR r.namespace_id = @ns_id)
     ) AS ready_count,
     (
-        SELECT CAST(DATEDIFF(SECOND, MIN(r.next_run_at_utc), @now) AS BIGINT)
+        SELECT DATEDIFF_BIG(MILLISECOND, MIN(r.next_run_at_utc), @now) / 1000
         FROM {{schema}}.jobs_state r WITH (NOLOCK)
         WHERE
             r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
@@ -107,7 +107,7 @@ SELECT
             AND (@p_namespace_name IS NULL OR w.namespace_id = @ns_id)
     ) AS executor_capacity,
     (
-        SELECT CAST(DATEDIFF(SECOND, MIN(st.next_occurrence_at_utc), @now) AS BIGINT)
+        SELECT DATEDIFF_BIG(MILLISECOND, MIN(st.next_occurrence_at_utc), @now) / 1000
         FROM {{schema}}.schedules_state st WITH (NOLOCK)
         INNER JOIN {{schema}}.schedules s WITH (NOLOCK) ON s.schedule_id = st.schedule_id
         INNER JOIN {{schema}}.definitions d WITH (NOLOCK) ON d.definition_id = s.definition_id

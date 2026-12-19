@@ -6,6 +6,12 @@ SELECT n.namespace_id, n.version AS from_version
 FROM {{schema}}.namespaces n
 WHERE n.namespace_name = @p_namespace_name;
 
+UPDATE {{schema}}.namespaces
+SET owner_team = @p_owner_team, description = @p_description, modified_at_utc = {{now}}, version = version + 1
+WHERE
+    namespace_name = @p_namespace_name
+    AND version = @p_expected_version;
+
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -28,12 +34,6 @@ SELECT
     @p_details
 FROM temp._update_namespace s
 WHERE s.from_version = @p_expected_version;
-
-UPDATE {{schema}}.namespaces
-SET owner_team = @p_owner_team, description = @p_description, modified_at_utc = {{now}}, version = version + 1
-WHERE
-    namespace_name = @p_namespace_name
-    AND version = @p_expected_version;
 
 SELECT
     CASE

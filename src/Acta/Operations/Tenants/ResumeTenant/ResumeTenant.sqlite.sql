@@ -7,6 +7,12 @@ SELECT t.tenant_id, t.tenant_status_code AS from_status, t.version AS from_versi
 FROM {{schema}}.tenants t
 WHERE t.tenant_name = @p_tenant_name;
 
+UPDATE {{schema}}.tenants
+SET tenant_status_code = 10 /* TenantStatus.Active */, modified_at_utc = {{now}}, version = version + 1
+WHERE
+    tenant_name = @p_tenant_name
+    AND tenant_status_code <> 10 /* TenantStatus.Active */;
+
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -30,12 +36,6 @@ SELECT
     @p_details
 FROM temp._resume_tenant s
 WHERE s.from_status <> 10 /* TenantStatus.Active */;
-
-UPDATE {{schema}}.tenants
-SET tenant_status_code = 10 /* TenantStatus.Active */, modified_at_utc = {{now}}, version = version + 1
-WHERE
-    tenant_name = @p_tenant_name
-    AND tenant_status_code <> 10 /* TenantStatus.Active */;
 
 UPDATE {{schema}}.schedules_state AS st
 SET

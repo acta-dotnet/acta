@@ -154,7 +154,7 @@ BEGIN
                     b.concurrency_key,
                     r.event_recording_code,
                     COALESCE(b.priority_override, r.job_priority_code) AS job_priority_code,
-                    COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc
+                    COALESCE(b.next_run_at_utc, statement_timestamp() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc
                 FROM unnest(
                     p_b_ordinal, p_b_job_ref, p_b_namespace_name, p_b_job_name,
                     p_b_correlation_key, p_b_job_priority_code_override,
@@ -200,7 +200,7 @@ BEGIN
                     b.input,
                     b.concurrency_key,
                     b.event_recording_code,
-                    now()
+                    statement_timestamp()
                 FROM batch b
                 RETURNING jobs.job_id, jobs.job_ref
             ),
@@ -235,7 +235,7 @@ BEGIN
                     0,
                     0,
                     NULL,
-                    now(),
+                    statement_timestamp(),
                     0
                 FROM landed l
                 ORDER BY l.job_id
@@ -313,7 +313,7 @@ BEGIN
 
         LOOP
             INSERT INTO {{schema}}.lanes (namespace_id, lane_name, created_at_utc)
-            SELECT e.namespace_id, e.lane_name, now()
+            SELECT e.namespace_id, e.lane_name, statement_timestamp()
             FROM unnest(v_lane_ns, v_lane_name) AS e(namespace_id, lane_name)
             WHERE NOT EXISTS (
                 SELECT 1
@@ -406,8 +406,7 @@ BEGIN
         FOR SHARE;
 
         IF v_fence_live IS NULL THEN
-            RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_jobs: parent job % is no longer executing attempt %.',
-                v_fence_parent_id, p_parent_execution_number
+            RAISE EXCEPTION 'ACTA:EXECUTION_FENCED:enqueue_jobs: the parent job is no longer executing this attempt.'
                 USING ERRCODE = 'P0001';
         END IF;
     END IF;
@@ -599,7 +598,7 @@ BEGIN
             b.concurrency_key,
             jd.event_recording_code_effective AS event_recording_code,
             COALESCE(b.priority_override, jd.job_priority_code_effective) AS job_priority_code,
-            COALESCE(b.next_run_at_utc, now() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc,
+            COALESCE(b.next_run_at_utc, statement_timestamp() + COALESCE(b.delay_seconds, 0) * INTERVAL '1 second') AS next_run_at_utc,
             b.lane_id,
             b.lane_position,
             b.lane_busy
@@ -685,7 +684,7 @@ BEGIN
         END IF;
     END IF;
 
-    -- The roots, then the children with the state and tag rows of both, since CockroachDB writes a table once a
+    -- The roots, then the children with the tag and state rows of both, since CockroachDB writes a table once a
     -- statement. A later statement reads the outcomes: a row skipped because a concurrent producer committed its key
     -- while this one waited is invisible to the inserting statement's snapshot (the register_tenant pattern).
     WITH inserted_root AS (
@@ -721,7 +720,7 @@ BEGIN
             e.input,
             e.concurrency_key,
             e.event_recording_code,
-            now()
+            statement_timestamp()
         FROM unnest(
             s_job_id, s_job_ref, s_parent_job_id, s_idempotency_key, s_correlation_key, s_namespace_id,
             s_definition_id, s_tenant_id, s_input_format_id, s_input, s_concurrency_key, s_event_recording_code
@@ -769,7 +768,7 @@ BEGIN
             e.input,
             e.concurrency_key,
             e.event_recording_code,
-            now()
+            statement_timestamp()
         FROM unnest(
             s_job_id, s_job_ref, s_lineage_root_job_id, s_parent_job_id, s_idempotency_key, s_correlation_key,
             s_namespace_id, s_definition_id, s_tenant_id, s_input_format_id, s_input, s_concurrency_key, s_event_recording_code
@@ -791,6 +790,14 @@ BEGIN
         SELECT r.job_id FROM unnest(COALESCE(v_root_ids, ARRAY[]::BIGINT [])) AS r(job_id)
         UNION ALL
         SELECT c.job_id FROM inserted_child c
+    ),
+    tag_insert AS (
+        INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+        SELECT 4 /* EntityKind.Job */, e.job_id, t.tag_name, t.tag_value, t.tag_value_search
+        FROM unnest(p_tag_ordinal, p_tag_name, p_tag_value, p_tag_value_search) AS t(ordinal, tag_name, tag_value, tag_value_search)
+        INNER JOIN staged e ON e.ordinal = t.ordinal
+        INNER JOIN inserted i ON i.job_id = e.job_id
+        RETURNING 1
     ),
     /* A laned row enters Ready only as the first inserted row of its lane with no unfinished member already there;
        every later one waits as Blocked. */
@@ -828,18 +835,10 @@ BEGIN
             0,
             0,
             NULL,
-            now(),
+            statement_timestamp(),
             0
         FROM inserted i
         INNER JOIN staged e ON e.job_id = i.job_id
-        RETURNING 1
-    ),
-    tag_insert AS (
-        INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-        SELECT 4 /* EntityKind.Job */, e.job_id, t.tag_name, t.tag_value, t.tag_value_search
-        FROM unnest(p_tag_ordinal, p_tag_name, p_tag_value, p_tag_value_search) AS t(ordinal, tag_name, tag_value, tag_value_search)
-        INNER JOIN staged e ON e.ordinal = t.ordinal
-        INNER JOIN inserted i ON i.job_id = e.job_id
         RETURNING 1
     )
     SELECT array_agg((i.job_id IS NOT NULL) ORDER BY e.job_id)

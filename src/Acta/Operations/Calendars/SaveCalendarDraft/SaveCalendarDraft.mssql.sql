@@ -35,6 +35,13 @@ BEGIN TRY
     IF @lock_result < 0
         THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
 
+    /* The name's own lock, across namespaces: two first saves of one name, one shared and one in a namespace, hold
+       different schedule locks, and each would miss the other's uncommitted row in the read below. */
+    SET @lock_resource = N'{{schema}}.calendars.' + @p_calendar_name;
+    EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Exclusive', 'Transaction', -1;
+    IF @lock_result < 0
+        THROW 51205, 'ACTA:SCHEDULE_LOCK:The calendar name lock was not granted (deadlock victim or cancelled).', 1;
+
     /* A family keeps its first role, so its latest version's role is the family's. */
     /* A definition the latest version holds, unless that version is Archived, saves nothing and answers that
        version. */
@@ -54,13 +61,6 @@ BEGIN TRY
         c.namespace_id = @namespace_id
         AND c.calendar_name = @p_calendar_name
     ORDER BY c.version DESC;
-
-    /* The name's own lock, across namespaces: two first saves of one name, one shared and one in a namespace, hold
-       different schedule locks, and each would miss the other's uncommitted row in the read below. */
-    SET @lock_resource = N'{{schema}}.calendars.' + @p_calendar_name;
-    EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Exclusive', 'Transaction', -1;
-    IF @lock_result < 0
-        THROW 51205, 'ACTA:SCHEDULE_LOCK:The calendar name lock was not granted (deadlock victim or cancelled).', 1;
 
     /* A name is one family: a namespace's calendar cannot take a shared calendar's name, and a shared one cannot take a
        name any namespace holds, so a schedule's plain name never resolves two ways. */

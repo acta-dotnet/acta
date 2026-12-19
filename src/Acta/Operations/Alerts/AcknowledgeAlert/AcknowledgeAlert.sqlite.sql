@@ -14,6 +14,15 @@ SELECT
 FROM {{schema}}.alerts a
 WHERE a.alert_ref = @p_alert_ref;
 
+UPDATE {{schema}}.alerts
+SET
+    acknowledged_at_utc = (SELECT now_utc FROM temp._acknowledge_alert),
+    modified_at_utc = (SELECT now_utc FROM temp._acknowledge_alert),
+    version = version + 1
+WHERE
+    alert_ref = @p_alert_ref
+    AND EXISTS (SELECT 1 FROM temp._acknowledge_alert t WHERE t.already_ack = 0);
+
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -43,15 +52,6 @@ SELECT
 FROM temp._acknowledge_alert t
 LEFT JOIN {{schema}}.jobs j ON j.job_id = t.job_id
 WHERE t.already_ack = 0;
-
-UPDATE {{schema}}.alerts
-SET
-    acknowledged_at_utc = (SELECT now_utc FROM temp._acknowledge_alert),
-    modified_at_utc = (SELECT now_utc FROM temp._acknowledge_alert),
-    version = version + 1
-WHERE
-    alert_ref = @p_alert_ref
-    AND EXISTS (SELECT 1 FROM temp._acknowledge_alert t WHERE t.already_ack = 0);
 
 SELECT
     CASE

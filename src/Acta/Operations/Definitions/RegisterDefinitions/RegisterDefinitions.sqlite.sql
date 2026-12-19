@@ -32,7 +32,9 @@ INSERT INTO {{schema}}.definitions (
     description,
     definition_hash,
     created_deployment_version,
+    created_at_utc,
     modified_at_utc,
+    version,
     manifest,
     input_template_json)
 SELECT
@@ -72,7 +74,9 @@ SELECT
     json_extract(d.value, '$.description'),
     json_extract(d.value, '$.definition_hash'),
     @p_created_deployment_version,
+    {{now}},
     MAX({{now}}, COALESCE((SELECT MAX(x.modified_at_utc) FROM {{schema}}.definitions x WHERE x.namespace_id = @p_namespace_id), 0) + 1),
+    0,
     json_extract(d.value, '$.manifest'),
     json_extract(d.value, '$.input_template_json')
 FROM json_each(@p_definitions) d

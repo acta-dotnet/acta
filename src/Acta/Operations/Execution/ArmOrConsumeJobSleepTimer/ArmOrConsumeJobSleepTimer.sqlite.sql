@@ -20,6 +20,17 @@ WHERE
     AND jt.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     AND jt.due_at_utc <= {{now}};
 
+UPDATE {{schema}}.checkpoints
+SET
+    checkpoint_status_code = 120 /* CheckpointStatus.Consumed */,
+    execution_number = @p_execution_number,
+    modified_at_utc = {{now}},
+    version = version + 1
+WHERE
+    job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND checkpoint_name = @p_checkpoint_name
+    AND checkpoint_status_code = 10 /* CheckpointStatus.Pending */
+    AND EXISTS (SELECT 1 FROM temp._due_timer);
+
 -- Only the worker still executing may clear the instant. A reclaimed row is Ready again on an instant the
 -- reclaim owns, and ck_jobs_state_ready_due requires a Ready row to keep one.
 UPDATE {{schema}}.jobs_state
@@ -30,17 +41,6 @@ SET
 WHERE
     job_id = @p_job_id
     AND job_status_code = 50 /* JobStatus.Executing */
-    AND EXISTS (SELECT 1 FROM temp._due_timer);
-
-UPDATE {{schema}}.checkpoints
-SET
-    checkpoint_status_code = 120 /* CheckpointStatus.Consumed */,
-    execution_number = @p_execution_number,
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE
-    job_id = @p_job_id AND checkpoint_kind_code = 30 /* CheckpointKind.Timer */ AND checkpoint_name = @p_checkpoint_name
-    AND checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     AND EXISTS (SELECT 1 FROM temp._due_timer);
 
 INSERT INTO {{schema}}.checkpoints (

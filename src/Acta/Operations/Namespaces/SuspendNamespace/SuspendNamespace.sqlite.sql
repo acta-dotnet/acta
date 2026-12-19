@@ -6,6 +6,12 @@ SELECT n.namespace_id, n.namespace_status_code AS from_status, n.version AS from
 FROM {{schema}}.namespaces n
 WHERE n.namespace_name = @p_namespace_name;
 
+UPDATE {{schema}}.namespaces
+SET namespace_status_code = 20 /* NamespaceStatus.Suspended */, modified_at_utc = {{now}}, version = version + 1
+WHERE
+    namespace_name = @p_namespace_name
+    AND namespace_status_code <> 20 /* NamespaceStatus.Suspended */;
+
 INSERT INTO {{schema}}.events (
     event_code,
     created_at_utc,
@@ -28,12 +34,6 @@ SELECT
     @p_details
 FROM temp._suspend_namespace s
 WHERE s.from_status <> 20 /* NamespaceStatus.Suspended */;
-
-UPDATE {{schema}}.namespaces
-SET namespace_status_code = 20 /* NamespaceStatus.Suspended */, modified_at_utc = {{now}}, version = version + 1
-WHERE
-    namespace_name = @p_namespace_name
-    AND namespace_status_code <> 20 /* NamespaceStatus.Suspended */;
 
 SELECT
     CASE

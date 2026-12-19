@@ -85,12 +85,19 @@ BEGIN TRY
        version. */
     /* Slot rows and schedule states are each a key seek under an update lock. */
     INSERT INTO @slots (job_id, valid)
-    SELECT
-        g.job_id,
-        CASE WHEN r.version = g.expected_job_version AND (g.admit = 0 OR r.job_status_code = 40 /* JobStatus.Idle */) THEN 1 ELSE 0 END
+    SELECT g.job_id, 0
     FROM @groups g
-    INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = g.job_id
     WHERE g.job_id IS NOT NULL;
+
+    UPDATE s
+    SET valid = CASE
+        WHEN r.version = g.expected_job_version AND (g.admit = 0 OR r.job_status_code = 40 /* JobStatus.Idle */) THEN 1
+        ELSE 0
+    END
+    FROM @slots s
+    INNER JOIN {{schema}}.jobs_state r WITH (UPDLOCK, ROWLOCK, FORCESEEK) ON r.job_id = s.job_id
+    INNER JOIN @groups g ON g.job_id = r.job_id
+    OPTION (FORCE ORDER, LOOP JOIN);
 
     -- Every schedule state the plan touches whose declaration exists, a member's or a per-occurrence group's own, in
     -- id order.

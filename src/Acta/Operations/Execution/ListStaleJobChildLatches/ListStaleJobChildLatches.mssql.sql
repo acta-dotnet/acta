@@ -20,8 +20,7 @@ LEFT JOIN {{schema}}.jobs c ON c.job_ref = l.child_job_ref
 LEFT JOIN {{schema}}.jobs_state cr WITH (READCOMMITTEDLOCK, READPAST) ON cr.job_id = c.job_id
 WHERE
     js.checkpoint_kind_code = 50 /* CheckpointKind.Child */
-    AND js.checkpoint_name LIKE 'sys.child.%'
-    AND l.child_job_ref IS NOT NULL
+    AND js.checkpoint_name LIKE 'sys.child.' + REPLICATE('[0-9a-f]', 32)
     AND js.checkpoint_status_code = 10 /* CheckpointStatus.Pending */
     -- A terminal parent waits on nothing, and a job that is not the parent's child never raises the latch.
     AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)

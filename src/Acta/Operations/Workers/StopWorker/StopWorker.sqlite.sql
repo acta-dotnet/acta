@@ -9,12 +9,14 @@ WHERE
 
 INSERT INTO {{schema}}.events (
     event_code,
+    created_at_utc,
     namespace_id,
     worker_id,
     entity_code,
     entity_id)
 SELECT
     49 /* EventCode.WorkerStopped */,
+    {{now}},
     @p_namespace_id,
     w.worker_id,
     7 /* EntityKind.Worker */,

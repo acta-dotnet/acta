@@ -232,10 +232,6 @@ BEGIN
                     END;
             END;
 
-        -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
-        IF @existing_tenant IS NOT NULL AND @tenant_id IS NOT NULL AND @existing_tenant <> @tenant_id
-            THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.', 1;
-
         IF @def_tenant_req = 20 /* TenantRequirement.Required */ AND @tenant_id IS NULL AND @parent_tenant IS NULL
             BEGIN
                 THROW 50007, 'ACTA:ENQ_TENANT_REQUIRED:Enqueue rejected: the job definition requires a tenant and the row carries none.', 1;
@@ -286,6 +282,10 @@ BEGIN
                     END;
             END;
 
+        -- A key another tenant's job holds is refused, naming neither: the caller learns only that it is taken.
+        IF @existing_tenant IS NOT NULL AND @tenant_id IS NOT NULL AND @existing_tenant <> @tenant_id
+            THROW 50009, 'ACTA:ENQ_TENANT_MISMATCH:Enqueue rejected: the idempotency key belongs to another tenant''s job.', 1;
+
         IF @existing_id IS NULL
             BEGIN
                 -- Drawn as the column's default draws it (docs/sql-internals.md, "Job and event ids"): SCOPE_IDENTITY sees no
@@ -319,6 +319,16 @@ BEGIN
 
         IF @job_id IS NOT NULL
             BEGIN
+                IF @p_has_tags = 1
+                    INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
+                    SELECT
+                        4 /* EntityKind.Job */,
+                        @job_id,
+                        t.tag_name,
+                        t.tag_value,
+                        t.tag_value_search
+                    FROM @p_tags t;
+
                 -- A laned job enters Ready only when no member of its lane is unfinished; otherwise it waits as Blocked, keeping
                 -- its due instant for when the settle ahead of it promotes it.
                 DECLARE @status TINYINT = 10 /* JobStatus.Ready */;
@@ -349,16 +359,6 @@ BEGIN
                     0, 0, NULL,
                     @now, 0
                 );
-
-                IF @p_has_tags = 1
-                    INSERT INTO {{schema}}.tags (entity_code, entity_id, tag_name, tag_value, tag_value_search)
-                    SELECT
-                        4 /* EntityKind.Job */,
-                        @job_id,
-                        t.tag_name,
-                        t.tag_value,
-                        t.tag_value_search
-                    FROM @p_tags t;
             END;
 
         SELECT

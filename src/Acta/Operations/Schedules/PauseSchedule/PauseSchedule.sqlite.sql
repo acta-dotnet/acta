@@ -12,6 +12,22 @@ WHERE
     AND js.schedule_status_code <> 240 /* ScheduleStatus.Orphaned */
     AND d.definition_status_code <> 240 /* DefinitionStatus.Retired */;
 
+UPDATE {{schema}}.schedules_state
+SET
+    next_evaluation_at_utc = @p_paused_until_utc,
+    version = version + 1,
+    modified_at_utc = {{now}}
+WHERE schedule_id IN (SELECT t.schedule_id FROM temp._ps_target t WHERE t.unchanged = 0);
+
+UPDATE {{schema}}.schedules
+SET
+    schedule_status_code = 30 /* ScheduleStatus.Paused */,
+    paused_until_utc = @p_paused_until_utc,
+    pause_message = @p_pause_message,
+    modified_at_utc = {{now}},
+    version = version + 1
+WHERE schedule_id IN (SELECT t.schedule_id FROM temp._ps_target t WHERE t.unchanged = 0);
+
 -- Recorded against the slot, or against the definition when the schedule has none.
 INSERT INTO {{schema}}.events (
     event_code,
@@ -46,23 +62,6 @@ JOIN {{schema}}.schedules js ON js.schedule_id = t.schedule_id
 LEFT JOIN {{schema}}.jobs j ON j.job_id = js.job_id
 LEFT JOIN {{schema}}.jobs_state r ON r.job_id = js.job_id
 WHERE t.unchanged = 0;
-
-UPDATE {{schema}}.schedules
-SET
-    schedule_status_code = 30 /* ScheduleStatus.Paused */,
-    paused_until_utc = @p_paused_until_utc,
-    pause_message = @p_pause_message,
-    modified_at_utc = {{now}},
-    version = version + 1
-WHERE schedule_id IN (SELECT t.schedule_id FROM temp._ps_target t WHERE t.unchanged = 0);
-
-UPDATE {{schema}}.schedules_state
-SET
-    next_evaluation_at_utc = @p_paused_until_utc,
-    version = version + 1,
-    modified_at_utc = {{now}}
-WHERE schedule_id IN (SELECT t.schedule_id FROM temp._ps_target t WHERE t.unchanged = 0);
-
 
 SELECT
     CASE
