@@ -121,7 +121,7 @@ public sealed class ArchitectureBoundaryTests
     }
 
     /// <summary>
-    /// The projects EF Core may reach: Acta.EntityFrameworkCore, its tests, its how-to, and Acta.Tests, whose gates over
+    /// The projects EF Core may reach: Acta.EntityFrameworkCore, its tests, its how-tos, and Acta.Tests, whose gates over
     /// every shipped assembly (the public API baseline, <c>ShippedCode</c>) load the package.
     /// </summary>
     private static readonly string[] EntityFrameworkCoreProjects =
@@ -129,6 +129,7 @@ public sealed class ArchitectureBoundaryTests
         "src/Acta.EntityFrameworkCore/Acta.EntityFrameworkCore.csproj",
         "tests/Acta.Tests.EntityFrameworkCore/Acta.Tests.EntityFrameworkCore.csproj",
         "learn/000-fundamentals/030-enqueue-with-ef-core/030-enqueue-with-ef-core.csproj",
+        "learn/200-durable-execution/228-database-step-ef-core/228-database-step-ef-core.csproj",
         "tests/Acta.Tests/Acta.Tests.csproj",
     ];
 
@@ -138,7 +139,7 @@ public sealed class ArchitectureBoundaryTests
     /// ProjectReference closure, so a reference to Acta.EntityFrameworkCore, as a project or as a package, fails too.
     /// </summary>
     [Fact]
-    public void EntityFrameworkCore_reaches_only_its_package_its_tests_and_its_how_to()
+    public void EntityFrameworkCore_reaches_only_its_package_its_tests_and_its_how_tos()
     {
         var repoRoot = ResolveRepoRoot();
         var failures = new List<string>();
@@ -172,7 +173,7 @@ public sealed class ArchitectureBoundaryTests
 
         Assert.True(
             failures.Count == 0,
-            "EF Core reached a project outside Acta.EntityFrameworkCore, its tests, its how-to, and Acta.Tests:\n"
+            "EF Core reached a project outside Acta.EntityFrameworkCore, its tests, its how-tos, and Acta.Tests:\n"
                 + string.Join("\n", failures)
         );
     }

@@ -10,10 +10,11 @@ using static Acta.Generators.DurableNameTemplate;
 namespace Acta.Generators;
 
 /// <summary>
-/// ACTA0158: a <c>RunStepAsync</c> whose name is the same text on every pass of the loop it sits in, or of the lambda
-/// it sits in when that lambda is handed to an iteration (LINQ, <c>Parallel</c>, <c>ForEach</c>). A step name names
-/// one step of the job, so only one pass's body takes effect. A name with an interpolation hole, or one built at run
-/// time, is left to the run, and so is a step after which its loop never comes round again.
+/// ACTA0158: a <c>RunStepAsync</c> or <c>RunDbStepAsync</c> whose name is the same text on every pass of the loop it
+/// sits in, or of the lambda it sits in when that lambda is handed to an iteration (LINQ, <c>Parallel</c>,
+/// <c>ForEach</c>). A step name names one step of the job, so only one pass's body takes effect. A name with an
+/// interpolation hole, or one built at run time, is left to the run, and so is a step after which its loop never
+/// comes round again.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
@@ -38,7 +39,7 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
     private static void Analyze(OperationAnalysisContext context, INamedTypeSymbol jobContext)
     {
         var invocation = (IInvocationOperation)context.Operation;
-        if (invocation.TargetMethod.Name != "RunStepAsync" || !Repeats(invocation))
+        if (invocation.TargetMethod.Name is not ("RunStepAsync" or "RunDbStepAsync") || !Repeats(invocation))
         {
             return;
         }

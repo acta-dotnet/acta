@@ -867,6 +867,7 @@ Tune them only in these cases:
 
 A downstream system's limit belongs on the job: `[Job(ConcurrencyLimit = N)]` and `RateLimit` count across every worker of the namespace, where a worker's number multiplies with each replica.
 The connection pool bounds a worker too: a doubling the pool cannot serve finishes no more handlers and is taken back, so raise the pool's maximum where a worker should go higher.
+A [database step](./developer-guide.md#database-steps) keeps one connection for as long as its transaction is open, where an ordinary step holds none between its writes, so count one for each executor that can run such a step.
 
 Watch database CPU, lock waits, connection pool pressure, job latency, failure rate, and downstream saturation.
 

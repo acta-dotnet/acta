@@ -55,6 +55,14 @@ public sealed class ShopDatabase : IAsyncDisposable
                 {
                     services.AddDbContextFactory<ShopDb>(o => UseShop(o, provider, connectionString, retry: false).UseActa());
                     services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<ShopDb>>().CreateDbContext());
+                    // The contexts a database step asks for by type, one for each way a step can meet a registration.
+                    services.AddDbContext<AuditDb>(o => UseShop(o, provider, connectionString, retry: false).UseActa());
+                    services.AddDbContextPool<PooledDb>(o => UseShop(o, provider, connectionString, retry: false).UseActa());
+                    services.AddDbContext<RetryingDb>(o => UseShop(o, provider, connectionString, retry: true).UseActa());
+                    services.AddDbContext<PlainDb>(o => UseShop(o, provider, connectionString, retry: false));
+                    services.AddDbContext<ElsewhereDb>(o =>
+                        UseShop(o, provider, Elsewhere(provider, connectionString), retry: false).UseActa()
+                    );
                 },
             }
         );
@@ -88,6 +96,24 @@ public sealed class ShopDatabase : IAsyncDisposable
                     s.ExecutionStrategy(d => new SqliteRetryingStrategy(d));
                 }
             }),
+        };
+
+    /// <summary>The connection string with another database's name in it. Nothing opens it, so no such database exists.</summary>
+    private static string Elsewhere(Provider provider, string connectionString) =>
+        provider switch
+        {
+            Provider.Postgres => new NpgsqlConnectionStringBuilder(connectionString)
+            {
+                Database = "acta-test-ef-elsewhere",
+            }.ConnectionString,
+            Provider.SqlServer => new SqlConnectionStringBuilder(connectionString)
+            {
+                InitialCatalog = "acta-test-ef-elsewhere",
+            }.ConnectionString,
+            _ => new SqliteConnectionStringBuilder(connectionString)
+            {
+                DataSource = new SqliteConnectionStringBuilder(connectionString).DataSource + ".elsewhere",
+            }.ConnectionString,
         };
 
     public async ValueTask DisposeAsync()
@@ -168,7 +194,8 @@ public sealed class ShopDatabase : IAsyncDisposable
 
     /// <summary>
     /// Builds EF Core's model for each configuration the specs save through, opens the connection pools, and runs a staged
-    /// save, a save in the application's transaction, and a handler with steps once, so no spec pays for a first use.
+    /// save, a save in the application's transaction, a handler with steps, and a database step on each context type that
+    /// saves in one, once, so no spec pays for a first use.
     /// </summary>
     private async Task WarmUpAsync()
     {
@@ -202,6 +229,11 @@ public sealed class ShopDatabase : IAsyncDisposable
         await Host.Jobs.GetInputAsync<SendInvoice>(jobs.Items[0].JobRef);
         var charge = await Host.Jobs.EnqueueAsync(EntityFrameworkCoreJobs.ChargeScoped(new ChargeOrder(key)));
         await Host.RunOnceAsync(charge.JobRef);
+        foreach (var mode in new[] { DbStepOrders.Save, DbStepOrders.TwoContexts, DbStepOrders.Pooled, DbStepOrders.Retrying })
+        {
+            var step = await Host.Jobs.EnqueueAsync(EntityFrameworkCoreJobs.DbStepOrder(new DbStepOrder($"{key}-{mode}", mode)));
+            await Host.RunOnceAsync(step.JobRef);
+        }
     }
 
     /// <summary>The reads a spec counts with: a context without Acta, which EF Core builds a model for apart, and the ledger.</summary>

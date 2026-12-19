@@ -12,7 +12,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<JobOutcome> WaitChildAsync(EnqueueJobResponse child)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitChildAsync));
+        ThrowIfRefused(nameof(WaitChildAsync), suspends: true);
         ValidateChild(child, nameof(child));
         return (await WaitChildCoreAsync(child, timeout: null)).Outcome;
     }
@@ -26,7 +26,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<JobOutcome> WaitChildAsync(EnqueueJobResponse child, TimeSpan timeout)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitChildAsync));
+        ThrowIfRefused(nameof(WaitChildAsync), suspends: true);
         ValidateChild(child, nameof(child));
         return (await WaitChildCoreAsync(child, timeout)).Outcome;
     }
@@ -39,7 +39,7 @@ public abstract partial class JobContext
     public async Task<JobOutcome<TResult>> WaitChildAsync<TResult>(ChildJobHandle<TResult> child)
         where TResult : notnull
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitChildAsync));
+        ThrowIfRefused(nameof(WaitChildAsync), suspends: true);
         ValidateChild(child, nameof(child));
         return await SettleChildAsync<TResult>(child, timeout: null);
     }
@@ -51,7 +51,7 @@ public abstract partial class JobContext
     public async Task<JobOutcome<TResult>> WaitChildAsync<TResult>(ChildJobHandle<TResult> child, TimeSpan timeout)
         where TResult : notnull
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitChildAsync));
+        ThrowIfRefused(nameof(WaitChildAsync), suspends: true);
         ValidateChild(child, nameof(child));
         return await SettleChildAsync<TResult>(child, timeout);
     }

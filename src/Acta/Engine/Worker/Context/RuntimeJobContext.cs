@@ -50,6 +50,9 @@ internal sealed partial class RuntimeJobContext(
     /// </summary>
     internal bool AttemptTimedOut => inFlightJob?.TimedOut ?? false;
 
+    /// <summary>The attempt's services, from which a database step's contexts are made; null where no executor built the context.</summary>
+    internal IServiceProvider? AttemptServices { get; init; }
+
     /// <summary>
     /// Whether a write found the job no longer held by this attempt. It never clears, and the executor writes no
     /// completion for a fenced attempt, however its handler ended.

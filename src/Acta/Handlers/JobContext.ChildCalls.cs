@@ -13,7 +13,11 @@ public abstract partial class JobContext
         JobCall<TInput> job,
         Action<JobEnqueueOptionsBuilder>? configure = null
     )
-        where TInput : notnull => EnqueueChildCallAsync(name, job.Contract.Route, job.Input, configure);
+        where TInput : notnull
+    {
+        ThrowIfRefused(nameof(EnqueueChildAsync));
+        return EnqueueChildCallAsync(name, job.Contract.Route, job.Input, configure);
+    }
 
     /// <summary>
     /// <see cref="EnqueueChildAsync{TInput}(string, JobCall{TInput}, Action{JobEnqueueOptionsBuilder})"/> for a
@@ -29,6 +33,7 @@ public abstract partial class JobContext
         where TInput : notnull
         where TResult : notnull
     {
+        ThrowIfRefused(nameof(EnqueueChildAsync));
         var enqueued = await EnqueueChildCallAsync(name, job.Contract.Route, job.Input, configure);
         return new ChildJobHandle<TResult>(enqueued.JobId, enqueued.JobRef, enqueued.Action);
     }
@@ -44,7 +49,7 @@ public abstract partial class JobContext
     )
         where TInput : notnull
     {
-        ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
+        ThrowIfRefused(nameof(CallChildAsync), suspends: true);
         return await SettleChildAsync(await EnqueueChildAsync(name, job, configure), timeout: null);
     }
 
@@ -60,7 +65,7 @@ public abstract partial class JobContext
     )
         where TInput : notnull
     {
-        ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
+        ThrowIfRefused(nameof(CallChildAsync), suspends: true);
         ToWaitTimeoutSeconds(timeout);
         return await SettleChildAsync(await EnqueueChildAsync(name, job, configure), timeout);
     }
@@ -78,7 +83,7 @@ public abstract partial class JobContext
         where TInput : notnull
         where TResult : notnull
     {
-        ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
+        ThrowIfRefused(nameof(CallChildAsync), suspends: true);
         return await SettleChildAsync<TResult>(await EnqueueChildAsync(name, job, configure), timeout: null);
     }
 
@@ -96,7 +101,7 @@ public abstract partial class JobContext
         where TInput : notnull
         where TResult : notnull
     {
-        ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
+        ThrowIfRefused(nameof(CallChildAsync), suspends: true);
         ToWaitTimeoutSeconds(timeout);
         return await SettleChildAsync<TResult>(await EnqueueChildAsync(name, job, configure), timeout);
     }

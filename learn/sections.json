@@ -98,6 +98,8 @@
         "210-step-retry",
         "220-at-most-once-step",
         "225-step-idempotency-key",
+        "227-database-step",
+        "228-database-step-ef-core",
         "201-durable-checkout",
         "208-progress"
       ]
@@ -256,6 +258,8 @@
       "pick": [
         { "howTo": "202-durable-step", "when": "work that finished must not repeat on a retry" },
         { "howTo": "225-step-idempotency-key", "when": "a side effect sent to a provider that deduplicates by an idempotency key" },
+        { "howTo": "227-database-step", "when": "a write to your own tables in the database Acta uses, such as taking from a balance" },
+        { "howTo": "228-database-step-ef-core", "when": "the same write, saved through your DbContext" },
         { "howTo": "220-at-most-once-step", "when": "a side effect where a second attempt is worse than not knowing, such as capturing a payment" },
         { "howTo": "010-idempotency-key", "when": "a repeated request must not create a second job" }
       ]
@@ -437,6 +441,8 @@
     "713-migrate-on-deploy": "migrate migration migrations database schema tables create deploy pipeline ddl production release ci container login permissions",
     "313-webhook-delivery": "webhook deliver delivery http receiver refuse refusal refused donotretry 4xx 5xx permanent retryable outage",
     "226-partner-api-quota": "throttle quota rate limit ratelimit ratename partner api pacing per second meter burst shared",
+    "227-database-step": "rundbstepasync database step transaction atomic exactly once balance stock deduct decrement business data rows same commit rollback dapper ado.net connection",
+    "228-database-step-ef-core": "dbcontext step.db ef core entity framework efcore savechanges transaction atomic exactly once orm",
     "806-testing-sleeps-and-timeouts": "test sleep sleeps timer timeout wait time limit forcetimerdue forcewaittimeoutdue fast clock days skip advance",
     "115-run-schedule-now": "trigger run now schedule manually immediately preview next occurrence fire adhoc demand force upcoming",
     "416-page-on-call": "page oncall acknowledge ack resolve stand down clear incident deduplication dedupe key critical alert pager",

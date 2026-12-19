@@ -74,6 +74,8 @@
     <Project Path="200-durable-execution/223-lane-per-customer/223-lane-per-customer.csproj" />
     <Project Path="200-durable-execution/225-step-idempotency-key/225-step-idempotency-key.csproj" />
     <Project Path="200-durable-execution/226-partner-api-quota/226-partner-api-quota.csproj" />
+    <Project Path="200-durable-execution/227-database-step/227-database-step.csproj" />
+    <Project Path="200-durable-execution/228-database-step-ef-core/228-database-step-ef-core.csproj" />
   </Folder>
   <Folder Name="/300-failure-and-recovery/">
     <Project Path="300-failure-and-recovery/301-fail-job/301-fail-job.csproj" />

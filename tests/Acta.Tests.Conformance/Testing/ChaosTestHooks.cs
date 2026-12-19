@@ -65,6 +65,16 @@ internal sealed class StoreFaultPlan
         }
     }
 
+    private int _stepCommit;
+
+    /// <summary>Lets the next database step's commit land and then loses its answer.</summary>
+    public void LoseStepCommitAnswerOnce() => Interlocked.Exchange(ref _stepCommit, 1);
+
+    /// <summary>Fails the next database step's commit before it reaches the database, so nothing lands.</summary>
+    public void FailStepCommitOnce() => Interlocked.Exchange(ref _stepCommit, 2);
+
+    public int TakeStepCommitFault() => Interlocked.Exchange(ref _stepCommit, 0);
+
     /// <summary>Fails the next database clock read with a provider error.</summary>
     public void ThrowGetUtcNowOnce() => Interlocked.Exchange(ref _throwGetUtcNow, 1);
 
@@ -146,6 +156,23 @@ internal sealed class FaultInjectingSession(IDbSession inner, ISqlDialect dialec
     public string? LedgerName => inner.LedgerName;
 
     public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
+
+    public DbTransaction BeginStepTransaction() => inner.BeginStepTransaction();
+
+    public async Task CommitStepTransactionAsync(DbTransaction transaction)
+    {
+        var fault = plan.TakeStepCommitFault();
+        if (fault == 2)
+        {
+            throw new InjectedProviderError("before the step's commit");
+        }
+
+        await inner.CommitStepTransactionAsync(transaction);
+        if (fault == 1)
+        {
+            throw new InjectedProviderError("after the step's commit");
+        }
+    }
 
     public Task<T> QueryAsync<T>(
         string stem,

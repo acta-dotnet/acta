@@ -60,6 +60,13 @@ internal sealed class EnqueueJobsHandler(
         }
 
         var (prepared, rows) = Prepare(requests, _maxInlinePayloadBytes);
+        if (command.Transaction is not null)
+        {
+            foreach (var row in rows)
+            {
+                DbStepContext.EnqueueInTransaction(row.ParentJobId, wakeup);
+            }
+        }
 
         // The public ref is allocated here, never by the database, unless the caller gives it; the routine writes it onto
         // the inserted row and echoes it back, or returns the existing ref of a deduplicated row.

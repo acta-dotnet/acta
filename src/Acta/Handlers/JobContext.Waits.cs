@@ -13,7 +13,7 @@ public abstract partial class JobContext
     /// <param name="reasonMessage">Operator-readable suspend reason.</param>
     public async Task SleepAsync(string name, TimeSpan delay, string? reasonMessage = null)
     {
-        ThrowIfInAtMostOnceStep(nameof(SleepAsync));
+        ThrowIfRefused(nameof(SleepAsync), suspends: true);
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var seconds = delay <= TimeSpan.Zero ? 0 : DurationSyntax.ToWholeSeconds(delay, nameof(delay));
         await SleepCoreAsync(name, TimeSpan.FromSeconds(seconds), resumeAtUtc: null, reasonMessage, CancellationToken);
@@ -26,7 +26,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task SleepUntilAsync(string name, DateTimeOffset resumeAtUtc, string? reasonMessage = null)
     {
-        ThrowIfInAtMostOnceStep(nameof(SleepUntilAsync));
+        ThrowIfRefused(nameof(SleepUntilAsync), suspends: true);
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         await SleepCoreAsync(name, delay: null, resumeAtUtc.UtcDateTime, reasonMessage, CancellationToken);
     }
@@ -53,7 +53,7 @@ public abstract partial class JobContext
     /// <param name="name">Kebab-case signal name, unique per Job; identifies the signal across replays.</param>
     public async Task WaitSignalAsync(string name)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
+        ThrowIfRefused(nameof(WaitSignalAsync), suspends: true);
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ThrowIfTimedOut(await WaitSignalCoreAsync(name, CancellationToken), name);
     }
@@ -65,7 +65,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<T?> WaitSignalAsync<T>(string name)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
+        ThrowIfRefused(nameof(WaitSignalAsync), suspends: true);
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var outcome = ThrowIfTimedOut(await WaitSignalCoreAsync(name, CancellationToken), name);
         return ReadSignalValue<T>(name, outcome);
@@ -80,7 +80,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<SignalWaitOutcome> WaitSignalAsync(string name, TimeSpan timeout)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
+        ThrowIfRefused(nameof(WaitSignalAsync), suspends: true);
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var seconds = ToWaitTimeoutSeconds(timeout);
         var outcome = await WaitSignalCoreAsync(name, seconds, CancellationToken);
@@ -94,7 +94,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<SignalWaitOutcome<T>> WaitSignalAsync<T>(string name, TimeSpan timeout)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
+        ThrowIfRefused(nameof(WaitSignalAsync), suspends: true);
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var seconds = ToWaitTimeoutSeconds(timeout);
         var outcome = await WaitSignalCoreAsync(name, seconds, CancellationToken);
@@ -113,7 +113,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<SignalWaitOutcome> WaitSignalAsync(string name, DateTimeOffset until)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
+        ThrowIfRefused(nameof(WaitSignalAsync), suspends: true);
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var outcome = await WaitSignalUntilCoreAsync(name, until.UtcDateTime, CancellationToken);
         return outcome.TimedOut ? SignalWaitOutcome.Expired(name) : SignalWaitOutcome.Signalled(name);
@@ -125,7 +125,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<SignalWaitOutcome<T>> WaitSignalAsync<T>(string name, DateTimeOffset until)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitSignalAsync));
+        ThrowIfRefused(nameof(WaitSignalAsync), suspends: true);
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var outcome = await WaitSignalUntilCoreAsync(name, until.UtcDateTime, CancellationToken);
         return outcome.TimedOut

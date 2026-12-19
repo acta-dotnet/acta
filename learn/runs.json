@@ -173,6 +173,19 @@
     "monthly fee: 2 firings, 2 charges under 2 keys"
   ],
   "226-partner-api-quota": ["Twenty calls were spread over more than three seconds: True"],
+  "227-database-step": [
+    "[attempt 1] the body took 3 tubs, 7 left",
+    "[attempt 2] the body took 3 tubs, 7 left",
+    "[attempt 3] the step answered 7 left from its record",
+    "label printed: 3 tubs of pistachio-",
+    "shelf: 7 tubs of 10, label jobs: 1"
+  ],
+  "228-database-step-ef-core": [
+    "[attempt 1] the body saved an order for ada-",
+    "[attempt 2] the body saved an order for ada-",
+    "invoice sent for order #",
+    "two attempts stored: 1 order, 1 invoice job"
+  ],
   "301-fail-job": ["status=Failed, failureCount=0"],
   "302-cancel-job": ["status=Cancelled"],
   "303-pause-job": ["status=Paused", "[v042] migration applied", "status=Succeeded"],

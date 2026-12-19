@@ -21,6 +21,10 @@ internal sealed class InstrumentedSession(IDbSession inner, StoreInjection injec
 
     public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
 
+    public DbTransaction BeginStepTransaction() => inner.BeginStepTransaction();
+
+    public Task CommitStepTransactionAsync(DbTransaction transaction) => inner.CommitStepTransactionAsync(transaction);
+
     public Task<T> QueryAsync<T>(
         string stem,
         Action<DbCommand> bind,

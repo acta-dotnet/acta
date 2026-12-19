@@ -91,6 +91,10 @@ public sealed class AlertProjectionSafeHorizonTests
 
         public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => throw new NotSupportedException();
 
+        public DbTransaction BeginStepTransaction() => throw new NotSupportedException();
+
+        public Task CommitStepTransactionAsync(DbTransaction transaction) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<T>> ExecuteAsync<T>(
             StoreCommand command,
             Action<DbCommand> bind,

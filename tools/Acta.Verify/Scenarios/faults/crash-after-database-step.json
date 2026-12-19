@@ -1,0 +1,11 @@
+{
+  "title": "Crash after a database step commits",
+  "question": "When a worker dies right after a database step committed its row and its record, does the job finish without storing the row again?",
+  "runner": "fault",
+  "work": [
+    {
+      "effect_mode": "database",
+      "boundary": "completion"
+    }
+  ]
+}

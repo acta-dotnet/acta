@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
@@ -206,6 +208,7 @@ internal sealed partial class RuntimeJobContext
             storeResult: false,
             atMostOnce,
             recordStart,
+            db: null,
             ct
         );
 
@@ -215,7 +218,27 @@ internal sealed partial class RuntimeJobContext
         bool atMostOnce,
         bool recordStart,
         CancellationToken ct
-    ) => RunStepImplAsync(name, body, storeResult: true, atMostOnce, recordStart, ct);
+    ) => RunStepImplAsync(name, body, storeResult: true, atMostOnce, recordStart, db: null, ct);
+
+    [DebuggerDisableUserUnhandledExceptions]
+    private protected override async Task<TResult> RunDbStepCoreAsync<TResult>(
+        string name,
+        Func<DbStepContext, Task<TResult>> body,
+        bool storeResult,
+        CancellationToken ct
+    )
+    {
+        var db = new DbStepContext(JobId, executionStore.BeginStepTransaction, AttemptServices);
+        try
+        {
+            return await RunStepImplAsync(name, step => body(db.For(step)), storeResult, atMostOnce: false, recordStart: false, db, ct);
+        }
+        finally
+        {
+            // A transaction that did not commit rolls back here, whatever ended the step.
+            await db.EndAsync();
+        }
+    }
 
     /// <summary>
     /// Durable step orchestration: answer a recorded step, refuse a name already running, else run the body and record
@@ -232,6 +255,7 @@ internal sealed partial class RuntimeJobContext
         bool storeResult,
         bool atMostOnce,
         bool recordStart,
+        DbStepContext? db,
         CancellationToken ct
     )
     {
@@ -301,7 +325,7 @@ internal sealed partial class RuntimeJobContext
             using var span = JobTrace.StartStep(JobRef, JobNamespace, JobName, name);
             try
             {
-                return await InvokeStepAsync(name, body, storeResult, atMostOnce, start, resetCount, ct);
+                return await InvokeStepAsync(name, body, storeResult, atMostOnce, start, resetCount, db, ct);
             }
             catch (Exception ex)
                 when (span is not null
@@ -326,7 +350,8 @@ internal sealed partial class RuntimeJobContext
     /// <summary>
     /// Runs the body of a step and records its success: under <paramref name="start"/>'s version when
     /// <c>start_job_step</c> answered for it, and as the step's one write, under <paramref name="resetCount"/>, when it
-    /// is null. An at-most-once step always has a start.
+    /// is null. An at-most-once step always has a start. A database step whose body opened a transaction records on it
+    /// and commits both.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
     private async Task<TResult> InvokeStepAsync<TResult>(
@@ -336,6 +361,7 @@ internal sealed partial class RuntimeJobContext
         bool atMostOnce,
         StartJobStepResponse? start,
         long resetCount,
+        DbStepContext? db,
         CancellationToken ct
     )
     {
@@ -432,21 +458,21 @@ internal sealed partial class RuntimeJobContext
             ActaLog.ResultOverCap(_log, JobName, JobRef.ToString(), $"step '{name}': {size} bytes, cap {maxInlinePayloadBytes} bytes");
         }
 
-        var success = await RecordJobStepAsync(
-            new RecordJobStepCommand(
-                Fence,
-                name,
-                Succeeded: true,
-                payload.Format.Id,
-                payload.IsNone ? null : payload.Data.ToArray(),
-                FailureMessage: null,
-                start?.Version,
-                resetCount
-            ),
-            // The body has returned, so its effect is a fact: an attempt-level cancel must not lose the record, while
-            // a hard host stop still bounds shutdown. The fence still refuses an attempt that no longer holds the job.
-            HardStopToken
+        var command = new RecordJobStepCommand(
+            Fence,
+            name,
+            Succeeded: true,
+            payload.Format.Id,
+            payload.IsNone ? null : payload.Data.ToArray(),
+            FailureMessage: null,
+            start?.Version,
+            resetCount
         );
+        // The body has returned, so its effect is a fact: an attempt-level cancel must not lose the record, while
+        // a hard host stop still bounds shutdown. The fence still refuses an attempt that no longer holds the job.
+        var success = db?.Opened is { } transaction
+            ? await CommitDbStepAsync(name, command, db, transaction)
+            : await RecordJobStepAsync(command, HardStopToken);
 
         if (success.Outcome == RecordJobStepOutcomeCode.StaleVersion)
         {
@@ -485,6 +511,76 @@ internal sealed partial class RuntimeJobContext
 
     private Task<RecordJobStepResponse> RecordJobStepAsync(RecordJobStepCommand command, CancellationToken ct) =>
         FencedAsync(() => executionStore.RecordJobStepAsync(command, ct));
+
+    /// <summary>
+    /// Writes a database step's record on the transaction its body opened and commits both, then wakes a worker for
+    /// what the body enqueued. A record that wrote nothing, or one the fence refused, leaves the transaction to its
+    /// rollback. What a handed-out context refuses, and a transaction the body ended itself, fail the step for good,
+    /// since a retry would run the same body; what spoiled this run alone fails the attempt; a commit that throws
+    /// leaves the outcome unknown.
+    /// </summary>
+    private async Task<RecordJobStepResponse> CommitDbStepAsync(
+        string name,
+        RecordJobStepCommand command,
+        DbStepContext db,
+        DbTransaction transaction
+    )
+    {
+        if (db.Spoiled is { } spoiled)
+        {
+            RecordStep("failed");
+            throw new InvalidOperationException($"Database step '{name}' did not commit: {spoiled}.");
+        }
+
+        var refusal = db.Refusal()
+            ?? (
+                IsOpen(transaction, db.Connection)
+                    ? null
+                    : "its body committed, rolled back or disposed the step's transaction, which Acta commits with the step's record"
+            );
+        if (refusal is not null)
+        {
+            RecordStep("failed");
+            throw new StepFailedException(name, refusal);
+        }
+
+        var recorded = await FencedAsync(() => executionStore.RecordJobStepAsync(command, transaction, HardStopToken));
+        if (recorded.Outcome == RecordJobStepOutcomeCode.StaleVersion)
+        {
+            return recorded;
+        }
+
+        try
+        {
+            await executionStore.CommitStepTransactionAsync(transaction);
+        }
+        catch (Exception ex)
+        {
+            RecordStep("failed");
+            throw CommitUnknown(name, ex);
+        }
+
+        await db.WakeAsync();
+        return recorded;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="transaction"/> still takes commands on the step's <paramref name="connection"/>: each
+    /// provider's transaction refuses to answer its isolation level once it was committed, rolled back or disposed, and
+    /// Npgsql's, once its connection went back to the pool, answers for the connection of the pool's next user.
+    /// </summary>
+    private static bool IsOpen(DbTransaction transaction, DbConnection connection)
+    {
+        try
+        {
+            _ = transaction.IsolationLevel;
+            return ReferenceEquals(transaction.Connection, connection) && connection.State == ConnectionState.Open;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Records an at-most-once body's failure terminal and answers the exception its call throws.</summary>
     private async Task<StepFailedException> RecordFailureAsync(string name, long version, long resetCount, Exception cause)

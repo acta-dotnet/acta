@@ -385,7 +385,10 @@ internal sealed class WorkerExecutor(
             clock,
             _leaseRunway,
             nonRetryableExceptions
-        );
+        )
+        {
+            AttemptServices = attemptServices,
+        };
         attemptServices.GetRequiredService<JobContextAccessor>().JobContext = jobContext;
         return jobContext;
     }

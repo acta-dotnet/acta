@@ -7,6 +7,14 @@ public abstract partial class JobContext
     /// <summary>The at-most-once step whose body this async flow is running, if any.</summary>
     private readonly AsyncLocal<string?> _atMostOnceStep = new();
 
+    private OutcomeUnknownException? _unknownCommit;
+
+    /// <summary>
+    /// The first commit of a database step that threw in this attempt. Every later call on this context throws
+    /// it again, and the worker fails the attempt of a handler that returned after it.
+    /// </summary>
+    internal OutcomeUnknownException? UnknownCommit => Volatile.Read(ref _unknownCommit);
+
     /// <summary>
     /// Runs <paramref name="body"/> as the durable step <paramref name="name"/> (kebab-case, one step per Job: a call while its
     /// body runs throws <see cref="StepFailedException"/>): its success is recorded, and a replay returns it without running
@@ -18,6 +26,7 @@ public abstract partial class JobContext
     [DebuggerDisableUserUnhandledExceptions]
     public async Task RunStepAsync(string name, Func<StepContext, Task> body, bool atMostOnce = false, bool recordStart = false)
     {
+        ThrowIfRefused(nameof(RunStepAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
         MarkAtMostOnce(name, atMostOnce);
@@ -41,6 +50,7 @@ public abstract partial class JobContext
         bool recordStart = false
     )
     {
+        ThrowIfRefused(nameof(RunStepAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
         MarkAtMostOnce(name, atMostOnce);
@@ -55,6 +65,7 @@ public abstract partial class JobContext
     [DebuggerDisableUserUnhandledExceptions]
     public async Task RunStepAsync(string name, Func<Task> body, bool atMostOnce = false, bool recordStart = false)
     {
+        ThrowIfRefused(nameof(RunStepAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
         MarkAtMostOnce(name, atMostOnce);
@@ -74,11 +85,80 @@ public abstract partial class JobContext
         bool recordStart = false
     )
     {
+        ThrowIfRefused(nameof(RunStepAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(body);
         MarkAtMostOnce(name, atMostOnce);
 
         return await RunStepCoreAsync(name, _ => body(), atMostOnce, recordStart, CancellationToken);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> as the durable step <paramref name="name"/> and commits what it writes on
+    /// <see cref="DbStepContext.Transaction"/> together with the step's record: both are stored or neither is. A body that
+    /// throws rolls everything back and fails the attempt, and a retry runs it again, so an effect outside the transaction
+    /// carries <see cref="DbStepContext.IdempotencyKey"/>. Every call on this context throws inside the body. A commit that
+    /// throws leaves the outcome unknown: it throws <see cref="OutcomeUnknownException"/> and ends the attempt, and the
+    /// next one reads whether the step was stored.
+    /// </summary>
+    [DebuggerDisableUserUnhandledExceptions]
+    public async Task RunDbStepAsync(string name, Func<DbStepContext, Task> body)
+    {
+        ThrowIfRefused(nameof(RunDbStepAsync));
+        name = NameSyntax.CanonicalizeDurable(name, nameof(name));
+        ArgumentNullException.ThrowIfNull(body);
+
+        await RunDbStepCoreAsync(
+            name,
+            [DebuggerDisableUserUnhandledExceptions]
+            async (step) =>
+            {
+                step.Enter();
+                await body(step);
+                return false;
+            },
+            storeResult: false,
+            CancellationToken
+        );
+    }
+
+    /// <summary>
+    /// Result-returning variant of <see cref="RunDbStepAsync(string, Func{DbStepContext, Task})"/>: the result commits
+    /// with the step's record, and a replay returns it as
+    /// <see cref="RunStepAsync{TResult}(string, Func{StepContext, Task{TResult}}, bool, bool)"/> does.
+    /// </summary>
+    [DebuggerDisableUserUnhandledExceptions]
+    public async Task<TResult> RunDbStepAsync<TResult>(string name, Func<DbStepContext, Task<TResult>> body)
+    {
+        ThrowIfRefused(nameof(RunDbStepAsync));
+        name = NameSyntax.CanonicalizeDurable(name, nameof(name));
+        ArgumentNullException.ThrowIfNull(body);
+
+        return await RunDbStepCoreAsync(
+            name,
+            [DebuggerDisableUserUnhandledExceptions]
+            async (step) =>
+            {
+                step.Enter();
+                return await body(step);
+            },
+            storeResult: true,
+            CancellationToken
+        );
+    }
+
+    /// <summary>
+    /// The commit of the database step <paramref name="step"/> threw <paramref name="cause"/>, so nothing in this
+    /// attempt can tell whether the step was stored: the attempt is over, whatever its handler catches.
+    /// </summary>
+    private protected OutcomeUnknownException CommitUnknown(string step, Exception cause)
+    {
+        var unknown = new OutcomeUnknownException(
+            $"The commit of database step '{step}' threw, so this attempt cannot tell whether the step was stored. "
+                + "The next attempt reads its record.",
+            cause
+        );
+        return Interlocked.CompareExchange(ref _unknownCommit, unknown, null) ?? unknown;
     }
 
     /// <summary>
@@ -94,12 +174,28 @@ public abstract partial class JobContext
     }
 
     /// <summary>
-    /// Refuses a call that can suspend the job when it runs inside an at-most-once step body, before the call writes
-    /// anything: the resume would replay the job from the top, where an at-most-once body never runs twice.
+    /// The first statement of every call on this context, before the call writes anything. Refuses the call inside a
+    /// database step's body, whose writes go on the step's transaction alone, and after a database step's commit did not
+    /// answer, which ended the attempt. With <paramref name="suspends"/>, a call that can suspend the job is refused
+    /// inside an at-most-once step's body too: the resume would replay the job from the top, where an at-most-once body
+    /// never runs twice.
     /// </summary>
-    private void ThrowIfInAtMostOnceStep(string call)
+    private void ThrowIfRefused(string call, bool suspends = false)
     {
-        if (_atMostOnceStep.Value is { } step)
+        if (DbStepContext.Running is { } dbStep)
+        {
+            throw new InvalidOperationException(
+                $"{call} inside the database step '{dbStep.Name}' is refused: the body of a database step writes on the "
+                    + "step's transaction only. Call it before or after the step."
+            );
+        }
+
+        if (UnknownCommit is { } unknown)
+        {
+            throw new OutcomeUnknownException(unknown.Message, unknown);
+        }
+
+        if (suspends && _atMostOnceStep.Value is { } step)
         {
             throw AtMostOnceSuspensionRefused(call, step);
         }
@@ -134,6 +230,18 @@ public abstract partial class JobContext
         Func<StepContext, Task<TResult>> body,
         bool atMostOnce,
         bool recordStart,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Subclass sink: database step orchestration. Runs the body, then writes the step's record on the transaction the
+    /// body opened and commits both, or records alone when the body opened none. Returns the (possibly replayed) result,
+    /// stored only with <paramref name="storeResult"/>; a body failure propagates after the rollback.
+    /// </summary>
+    private protected abstract Task<TResult> RunDbStepCoreAsync<TResult>(
+        string name,
+        Func<DbStepContext, Task<TResult>> body,
+        bool storeResult,
         CancellationToken ct
     );
 }

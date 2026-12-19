@@ -153,6 +153,23 @@ internal sealed partial class DbSession : IDbSession, IAsyncDisposable, IDisposa
         return rows.Count > 0 ? rows[^1] : null;
     }
 
+    public DbTransaction BeginStepTransaction()
+    {
+        var connection = _dialect.CreateCallerConnection(_connectionString);
+        try
+        {
+            connection.Open();
+            return connection.BeginTransaction();
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
+    public Task CommitStepTransactionAsync(DbTransaction transaction) => transaction.CommitAsync(CancellationToken.None);
+
     /// <summary>
     /// Caller-transaction execute: joins the supplied transaction rather than owning one. No connection
     /// open/dispose, no BeginOwnedWriteTransaction, no commit/rollback, and no DeadlockRetry - Acta never

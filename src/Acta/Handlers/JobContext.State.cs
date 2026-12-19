@@ -9,6 +9,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task SetProgressAsync<T>(T value)
     {
+        ThrowIfRefused(nameof(SetProgressAsync));
         ArgumentNullException.ThrowIfNull(value);
 
         await SetProgressCoreAsync(value, CancellationToken);
@@ -30,6 +31,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task SetVariableAsync<T>(string name, T value)
     {
+        ThrowIfRefused(nameof(SetVariableAsync));
         name = ValidateUserVariableName(name);
 
         if (value is null)
@@ -46,6 +48,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task SetVariableAsync(string name, JobPayload payload)
     {
+        ThrowIfRefused(nameof(SetVariableAsync));
         name = ValidateUserVariableName(name);
         if (payload.IsNone)
         {
@@ -60,6 +63,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<(bool Found, T? Value)> TryGetVariableAsync<T>(string name)
     {
+        ThrowIfRefused(nameof(TryGetVariableAsync));
         name = ValidateUserVariableName(name);
         return await TryGetVariableCoreAsync<T>(name, CancellationToken);
     }
@@ -69,6 +73,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<T?> GetVariableOrDefaultAsync<T>(string name)
     {
+        ThrowIfRefused(nameof(GetVariableOrDefaultAsync));
         name = ValidateUserVariableName(name);
         var (found, value) = await TryGetVariableCoreAsync<T>(name, CancellationToken);
         return found ? value : default;
@@ -80,6 +85,7 @@ public abstract partial class JobContext
     public async Task<T> GetVariableOrDefaultAsync<T>(string name, T defaultValue)
         where T : notnull
     {
+        ThrowIfRefused(nameof(GetVariableOrDefaultAsync));
         ArgumentNullException.ThrowIfNull(defaultValue);
         name = ValidateUserVariableName(name);
         // One read that reports existence: a value-type T cannot carry "absent" as null, so a stored
@@ -94,6 +100,7 @@ public abstract partial class JobContext
     public async Task<T> GetVariableAsync<T>(string name)
         where T : notnull
     {
+        ThrowIfRefused(nameof(GetVariableAsync));
         name = ValidateUserVariableName(name);
         var (found, value) = await TryGetVariableCoreAsync<T>(name, CancellationToken);
         return found
@@ -111,6 +118,7 @@ public abstract partial class JobContext
     public Task<T> GetOrSetVariableAsync<T>(string name, Func<T> valueFactory)
         where T : notnull
     {
+        ThrowIfRefused(nameof(GetOrSetVariableAsync));
         ArgumentNullException.ThrowIfNull(valueFactory);
         return GetOrSetVariableAsync<T>(name, () => Task.FromResult(valueFactory()));
     }
@@ -121,6 +129,7 @@ public abstract partial class JobContext
     public async Task<T> GetOrSetVariableAsync<T>(string name, Func<Task<T>> valueFactory)
         where T : notnull
     {
+        ThrowIfRefused(nameof(GetOrSetVariableAsync));
         name = ValidateUserVariableName(name);
         ArgumentNullException.ThrowIfNull(valueFactory);
 
@@ -132,6 +141,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<bool> ExistsVariableAsync(string name)
     {
+        ThrowIfRefused(nameof(ExistsVariableAsync));
         name = ValidateUserVariableName(name);
         return await ExistsVariableCoreAsync(name, CancellationToken);
     }
@@ -141,6 +151,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<bool> DeleteVariableAsync(string name)
     {
+        ThrowIfRefused(nameof(DeleteVariableAsync));
         name = ValidateUserVariableName(name);
         return await DeleteVariableCoreAsync(name, CancellationToken);
     }
@@ -189,6 +200,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task ResetStateAsync()
     {
+        ThrowIfRefused(nameof(ResetStateAsync));
         await ResetStateCoreAsync(CancellationToken);
     }
 

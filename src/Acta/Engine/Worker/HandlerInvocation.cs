@@ -45,6 +45,11 @@ internal sealed class HandlerInvocation(
             var requestObject = DeserializeInput(descriptor, job);
             inputDeserialized = true;
             var output = await InvokeHandlerAsync(attemptServices, descriptor, requestObject, jobContext);
+            if (jobContext.UnknownCommit is { } unknown)
+            {
+                // The handler caught it and returned: the attempt still ends as one that cannot tell.
+                throw new OutcomeUnknownException(unknown.Message, unknown);
+            }
             if (jobContext.ThrownControl is { } swallowed)
             {
                 throw new SwallowedControlException(swallowed);

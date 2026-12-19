@@ -96,6 +96,13 @@ internal sealed partial class SqliteDialect : ISqlDialect
         return connection;
     }
 
+    /// <summary>
+    /// Outside the pool, as the writer's connection is: the step's record registers acta_error on it, and a pooled
+    /// connection never carries a custom function.
+    /// </summary>
+    public DbConnection CreateCallerConnection(string connectionString) =>
+        CreateConnection(new SqliteConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
+
     public bool OwnsConnection(DbConnection connection) => connection is SqliteConnection;
 
     /// <summary>

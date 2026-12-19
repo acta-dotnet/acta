@@ -180,7 +180,7 @@ public abstract partial class JobContext
     [DoesNotReturn]
     public Task RescheduleAsync(TimeSpan delay, string? reasonMessage = null)
     {
-        ThrowIfInAtMostOnceStep(nameof(RescheduleAsync));
+        ThrowIfRefused(nameof(RescheduleAsync), suspends: true);
         CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new RescheduleJobException(delay, reasonMessage));
     }
@@ -193,7 +193,7 @@ public abstract partial class JobContext
     [DoesNotReturn]
     public Task RescheduleUntilAsync(DateTimeOffset resumeAtUtc, string? reasonMessage = null)
     {
-        ThrowIfInAtMostOnceStep(nameof(RescheduleUntilAsync));
+        ThrowIfRefused(nameof(RescheduleUntilAsync), suspends: true);
         CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new RescheduleJobException(resumeAtUtc, reasonMessage));
     }
@@ -207,6 +207,7 @@ public abstract partial class JobContext
     [DoesNotReturn]
     public Task FailAsync(string? reasonMessage = null)
     {
+        ThrowIfRefused(nameof(FailAsync));
         CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new HandlerFailException(reasonMessage));
     }
@@ -221,6 +222,7 @@ public abstract partial class JobContext
     [DoesNotReturn]
     public Task CancelAsync(string? reasonMessage = null)
     {
+        ThrowIfRefused(nameof(CancelAsync));
         CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new HandlerCancelException(reasonMessage));
     }
@@ -235,7 +237,7 @@ public abstract partial class JobContext
     [DoesNotReturn]
     public Task PauseAsync(string? reasonMessage = null)
     {
-        ThrowIfInAtMostOnceStep(nameof(PauseAsync));
+        ThrowIfRefused(nameof(PauseAsync), suspends: true);
         CancellationToken.ThrowIfCancellationRequested();
         throw Thrown(new HandlerPauseException(reasonMessage));
     }
@@ -256,6 +258,7 @@ public abstract partial class JobContext
         string? deduplicationKey = null
     )
     {
+        ThrowIfRefused(nameof(AlertAsync));
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         if (severityCode == AlertSeverity.Unspecified || !Enum.IsDefined(severityCode))
@@ -309,8 +312,11 @@ public abstract partial class JobContext
     /// <see cref="AlertAsync"/> on the key opens a new incident, so raise and resolve each in a step. Throws
     /// <see cref="ArgumentException"/> for a key starting with <c>sys.</c> or <c>auto:</c>, which Acta's own alerts hold.
     /// </summary>
-    public async Task<bool> ResolveAlertAsync(string deduplicationKey, string? reasonMessage = null) =>
-        await ResolveAlertCoreAsync(RequireOrdinaryKey(deduplicationKey), reasonMessage, CancellationToken);
+    public async Task<bool> ResolveAlertAsync(string deduplicationKey, string? reasonMessage = null)
+    {
+        ThrowIfRefused(nameof(ResolveAlertAsync));
+        return await ResolveAlertCoreAsync(RequireOrdinaryKey(deduplicationKey), reasonMessage, CancellationToken);
+    }
 
     /// <summary><see cref="ResolveAlertAsync"/> for a key Acta's own job holds, which the public method refuses.</summary>
     internal async Task<bool> ResolveAlertConditionAsync(string deduplicationKey, string? reasonMessage = null) =>
@@ -344,6 +350,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task NoteAsync(string message)
     {
+        ThrowIfRefused(nameof(NoteAsync));
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         await WriteNoteCoreAsync<object>(message, null, CancellationToken);
     }
@@ -358,6 +365,7 @@ public abstract partial class JobContext
     public async Task NoteAsync<T>(string message, T detail)
         where T : notnull
     {
+        ThrowIfRefused(nameof(NoteAsync));
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         ArgumentNullException.ThrowIfNull(detail);
         await WriteNoteCoreAsync(message, detail, CancellationToken);
@@ -366,7 +374,11 @@ public abstract partial class JobContext
     /// <summary>Refuses a token passed to a note, which would otherwise be taken for the note's detail.</summary>
     [Obsolete("A ctx call takes no token: drop the last argument.", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public Task NoteAsync(string message, CancellationToken ct) => NoteAsync(message);
+    public Task NoteAsync(string message, CancellationToken ct)
+    {
+        ThrowIfRefused(nameof(NoteAsync));
+        return NoteAsync(message);
+    }
 
     /// <summary>
     /// Subclass sink: append the note as a <c>job.note-recorded</c> event. Generic so the subclass serializes

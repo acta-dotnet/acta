@@ -59,6 +59,12 @@ internal sealed partial class PostgresDialect : ISqlDialect
         );
 
     /// <summary>
+    /// Without <see cref="ApplyConnectionDefaults"/>, so the session state a body leaves is reset when the connection
+    /// closes, and in a pool the string's own text names, so none of it reaches a command of Acta's.
+    /// </summary>
+    public DbConnection CreateCallerConnection(string connectionString) => new NpgsqlConnection(connectionString);
+
+    /// <summary>
     /// Acta's connection-string defaults, each kept when the string sets it: <c>Max Auto Prepare=64</c>, so hot
     /// routines skip parse and describe (pass <c>Max Auto Prepare=0</c> behind a pooler without prepared statements),
     /// <c>No Reset On Close=true</c>, because Acta leaves no session state on its connections and the reset can

@@ -55,6 +55,13 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   A screen that shows a parent with its children read each child's timeline in a request of its own and merged them.
   It is one level, paged and totalled as a job's own timeline is, and it adds no index: every page reads all the events of the job and its children before it takes the newest, so its cost grows with their number.
   One job's own timeline is planned as before.
+- A database step stores a write to the application's own tables together with the step's record: `await ctx.RunDbStepAsync("deduct-balance", async step => { await step.Connection.ExecuteAsync(sql, args, step.Transaction); });`.
+  The first read of `step.Transaction` or `step.Connection` opens a connection to the ledger's database and begins a transaction, and when the body returns Acta writes the step's record on it and commits.
+  A crash leaves the write and the record, or neither, where an ordinary step's own database write needed a unique key or a table of applied keys to be safe to repeat.
+  A job enqueued on `step.Transaction` exists only if the step commits.
+  With `Acta.EntityFrameworkCore`, `step.Db<ShopDb>()` hands the body a context on that transaction, and the body's `SaveChangesAsync` writes its entities and its staged jobs there.
+  No `ctx` call works inside the body, and a commit that fails ends the attempt with `OutcomeUnknownException` so the next one reads the record ([database steps](./developer-guide.md#database-steps)).
+  It changes no table and no routine.
 - A step can store its start, so a screen shows it while it runs: `await ctx.RunStepAsync("charge-card", () => gateway.ChargeAsync(order), recordStart: true)`.
   An ordinary step is stored once, when it succeeds, so `ListStepsAsync` showed it only then, and a progress screen kept a variable beside each step.
   A step with `recordStart: true` lists as `pending` from the moment its body begins and `succeeded` once it is recorded, and the dashboard draws it as started under its execution.

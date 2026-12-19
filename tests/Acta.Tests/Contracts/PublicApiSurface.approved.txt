@@ -55,6 +55,8 @@ static class Acta.EntityFrameworkCore.ActaDbContextExtensions
 static class Acta.EntityFrameworkCore.ActaDbContextOptionsBuilderExtensions
     static TBuilder UseActa<TBuilder>(this TBuilder options) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
     static TBuilder UseActaOutbox<TBuilder>(this TBuilder options, System.Action<Acta.EntityFrameworkCore.IActaOutboxBuilder>? configure = null) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
+static class Acta.EntityFrameworkCore.DbStepContextExtensions
+    static TContext Db<TContext>(this Acta.DbStepContext step) where TContext : Microsoft.EntityFrameworkCore.DbContext
 interface Acta.EntityFrameworkCore.IActaOutboxBuilder
     System.String? Schema { get;set; }
     System.String? Table { get;set; }
@@ -475,6 +477,12 @@ enum Acta.DbProvider : System.Byte
     SqlServer = 1
     Sqlite = 3
     Unspecified = 0
+sealed class Acta.DbStepContext
+    System.Data.Common.DbConnection Connection { get; }
+    System.Data.Common.DbTransaction Transaction { get; }
+    System.String IdempotencyKey { get; }
+    System.String IdempotencyKeyFor(System.String discriminator)
+    System.String Name { get; }
 enum Acta.DeadlineBehavior : System.Byte
     Advisory = 20
     Strict = 10
@@ -1369,6 +1377,7 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task RescheduleAsync(System.TimeSpan delay, System.String? reasonMessage = null)
     System.Threading.Tasks.Task RescheduleUntilAsync(System.DateTimeOffset resumeAtUtc, System.String? reasonMessage = null)
     System.Threading.Tasks.Task ResetStateAsync()
+    System.Threading.Tasks.Task RunDbStepAsync(System.String name, System.Func<Acta.DbStepContext, System.Threading.Tasks.Task> body)
     System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false, System.Boolean recordStart = false)
     System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false, System.Boolean recordStart = false)
     System.Threading.Tasks.Task RunWithLockAsync(System.String key, System.Func<Acta.LockContext, System.Threading.Tasks.Task> action, System.Nullable<System.TimeSpan> timeout = null)
@@ -1418,6 +1427,7 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<T?> WaitSignalAsync<T>(System.String name)
     System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.ChildJobHandle<TResult> child) where TResult : notnull
     System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.JobLookup child) where TResult : notnull
+    System.Threading.Tasks.Task<TResult> RunDbStepAsync<TResult>(System.String name, System.Func<Acta.DbStepContext, System.Threading.Tasks.Task<TResult>> body)
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false, System.Boolean recordStart = false)
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false, System.Boolean recordStart = false)
     System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<Acta.LockContext, System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)

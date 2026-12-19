@@ -45,6 +45,7 @@ They are one model on one set of tables, not a product each:
 |---|---|---|
 | Work that survives a crash, a deploy, or a restart | a job is a row before the enqueue returns, and a lost attempt is reclaimed and tried again, within the job's retry budget | The one rule everything follows from |
 | A workflow whose finished steps must not repeat | `ctx.RunStepAsync` records each step's result under the step's name, and a re-entry answers from the record | Steps |
+| A write to the application's own tables that is stored with its step or not at all | `ctx.RunDbStepAsync` commits what its body writes on `step.Transaction` together with the step's record | Steps |
 | A payment or an email that a retry must not send twice | no engine gives exactly-once outside its own database, so Acta gives two guards: a `step.IdempotencyKey` that stays the same across retries, for the provider to deduplicate on or be searched by; and `atMostOnce: true`, which never repeats one and reports an interrupted call to reconcile | Steps |
 | A wait for an approval, a webhook, or a date, for minutes or for days | `ctx.WaitSignalAsync` and `ctx.SleepAsync`: the job waits as a row and holds no worker | Waiting for an outside event |
 | Fan-out over a list, then a join | `ctx.MapAsync` for a child per item, `ctx.EnqueueChildAsync` and `ctx.WaitChildrenAsync` for different jobs at once; the parent holds no worker while it waits | Child jobs and fan-out |
@@ -330,6 +331,29 @@ A step retries through its job: a body that throws fails the attempt, the job's 
 A wait inside a step body works: the resume runs the body up to the wait, which returns what it has, and charges nothing.
 A step with a result returns a value: a body that returns null is recorded with no result, and a replay answers null without running it again; a result past `Advanced.MaxInlinePayloadBytes` is stored with a warning, up to 16 MiB; a step with nothing to return takes a body that returns no value.
 
+A write to the ledger's own database takes a database step, which needs no key: `await ctx.RunDbStepAsync("deduct-balance", async step => { await step.Connection.ExecuteAsync(sql, args, step.Transaction); });`.
+Acta writes the step's record on `step.Transaction` and commits, so the body's writes and the record are stored together or not at all, and a recorded database step replays its result without running its body.
+
+- The first read of `step.Transaction` or `step.Connection` opens a connection to the ledger's database and begins the transaction; a body that reads neither records as an ordinary step.
+  Pass `step.Transaction` with every command.
+- No `ctx` call works inside the body: each throws `InvalidOperationException` before it writes.
+  Wait, set a variable, note, lock and start a child before or after the step; `ctx`'s properties stay readable.
+- Never commit, roll back or dispose the transaction: the step then fails with `StepFailedException`, which ends the job.
+- `jobs.EnqueueAsync(step.Transaction, new SendInvoice(id), ct: ct)` inside the body enqueues a job that exists only if the step commits.
+  A child of the running job is enqueued after the step with `ctx.EnqueueChildAsync`; on the step's transaction it is refused.
+- An outside call goes before the first read of `step.Transaction` and carries `step.IdempotencyKey`: the transaction covers the ledger's database alone, and the body can run again.
+- Keep the part after the first read short: the transaction holds its locks until the commit, and on SQLite it holds the one write lock, so every other write waits.
+- A commit that throws leaves the outcome unknown: `RunDbStepAsync` throws `OutcomeUnknownException`, the attempt ends whatever the handler catches, and the next attempt reads the record.
+  Do not catch it to go on.
+- It takes no `atMostOnce` and no `recordStart`.
+- With `Acta.EntityFrameworkCore` the step hands out the context: `var db = step.Db<ShopDb>(); db.Orders.Add(order); db.Enqueue(order, o => new SendInvoice(o.Id)); await db.SaveChangesAsync(ct);`.
+  - `ShopDb` is registered with `.UseActa()` and its connection string names the ledger's server and database exactly as the ledger's own string does; a context for another database is refused.
+  - The body saves with `SaveChangesAsync()` before it returns: unsaved changes or staged jobs fail the step with `StepFailedException`, and `SaveChangesAsync(false)` is refused.
+  - Never catch a failed save and go on: the step commits nothing and the attempt fails all the same.
+    Let the exception leave the body.
+  - Never save the handler's injected context inside the body, and never put the step's context in a `using`: the step disposes it.
+  - A second `step.Db<ShopDb>()` returns the same context, another type shares the transaction, and a retry strategy on the registration is off for the step's context.
+
 Every exception Acta has no reason to call final is retried, an `ArgumentException` or a validation error included.
 Declare the types that can never succeed once, in `AddActa`: `j.DoNotRetry<ArgumentException>();`.
 That type and every type derived from it then fails a job at once, with no retry and no failure charged (reason `non-retryable-exception`); a permanent job's firing fails and the job returns to Idle.
@@ -407,6 +431,7 @@ Never return the refusal as the step's result and fail after it: the step would 
 | computing a value fixed once (a quote, a snapshot) in a bare line | `await ctx.GetOrSetVariableAsync("quote", () => ...)` after the step that produced it, with a factory that returns a value: null stores nothing | the first stored value stays; a bare line recomputes on every re-entry |
 | `Task.Delay` or `Thread.Sleep` | `await ctx.SleepAsync("cool-down", delay)` | delays hold a worker; durable sleep frees it and survives deploys |
 | calling an API directly in the body | `await ctx.RunStepAsync("charge", step => ...)` | a step records its outcome, so a retry does not repeat recorded work |
+| a table of applied keys beside a step's write to the ledger's own database | `await ctx.RunDbStepAsync("deduct-balance", step => ...)`, every command on `step.Transaction` | the write and the step's record commit together, so a crash leaves both or neither |
 | `catch { }` around the body | let it throw, or `await ctx.FailAsync(reason)` | swallowing turns a retryable failure into a silent success |
 | `catch (Exception)` or a third-party delegate wrapper around a wait, sleep or ctx call | `catch (Exception ex) when (ex is not JobControlException)`, `when (ctx.EndsJob(ex))` to compensate, and keep parking verbs outside third-party wrappers | the call ends the attempt by throwing a `JobControlException` (a `finally` still runs); a handler that swallows it and returns fails at once, and `ACTA0151` warns at build time |
 | polling a flag in a loop | `var r = await ctx.WaitSignalAsync("approved", timeout)` | polling burns a worker; a signal parks the job, and the timeout keeps it from parking forever |

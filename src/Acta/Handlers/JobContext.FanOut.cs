@@ -15,7 +15,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<ChildrenWaitOutcome> WaitChildrenAsync(IReadOnlyList<EnqueueJobResponse> children)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitChildrenAsync));
+        ThrowIfRefused(nameof(WaitChildrenAsync), suspends: true);
         ValidateChildren(children);
         var waits = await WaitChildGroupAsync(children, timeout: null);
         return ChildrenWaitOutcome.From([.. waits.Select(wait => wait.Outcome)]);
@@ -31,7 +31,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<ChildrenWaitOutcome> WaitChildrenAsync(IReadOnlyList<EnqueueJobResponse> children, TimeSpan timeout)
     {
-        ThrowIfInAtMostOnceStep(nameof(WaitChildrenAsync));
+        ThrowIfRefused(nameof(WaitChildrenAsync), suspends: true);
         ValidateChildren(children);
         ToWaitTimeoutSeconds(timeout);
         if (children.Count == 0)
@@ -73,7 +73,11 @@ public abstract partial class JobContext
         Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TKey : notnull
-        where TInput : notnull => MapOutcomesAsync(groupName, items, itemKey, child, timeout: null, configure);
+        where TInput : notnull
+    {
+        ThrowIfRefused(nameof(MapAsync), suspends: true);
+        return MapOutcomesAsync(groupName, items, itemKey, child, timeout: null, configure);
+    }
 
     /// <summary>
     /// Bounded twin of
@@ -92,7 +96,11 @@ public abstract partial class JobContext
         Action<JobEnqueueOptionsBuilder>? configure = null
     )
         where TKey : notnull
-        where TInput : notnull => MapOutcomesAsync(groupName, items, itemKey, child, timeout, configure);
+        where TInput : notnull
+    {
+        ThrowIfRefused(nameof(MapAsync), suspends: true);
+        return MapOutcomesAsync(groupName, items, itemKey, child, timeout, configure);
+    }
 
     /// <summary>
     /// The map of generated calls of a job with a result: each item's outcome carries the child's typed result, read with
@@ -107,7 +115,11 @@ public abstract partial class JobContext
     )
         where TKey : notnull
         where TInput : notnull
-        where TResult : notnull => MapResultsAsync(groupName, items, itemKey, child, timeout: null, configure);
+        where TResult : notnull
+    {
+        ThrowIfRefused(nameof(MapAsync), suspends: true);
+        return MapResultsAsync(groupName, items, itemKey, child, timeout: null, configure);
+    }
 
     /// <summary>The bounded typed map; a child that timed out carries no result.</summary>
     public Task<MapOutcome<TKey, TResult>> MapAsync<TItem, TKey, TInput, TResult>(
@@ -120,7 +132,11 @@ public abstract partial class JobContext
     )
         where TKey : notnull
         where TInput : notnull
-        where TResult : notnull => MapResultsAsync(groupName, items, itemKey, child, timeout, configure);
+        where TResult : notnull
+    {
+        ThrowIfRefused(nameof(MapAsync), suspends: true);
+        return MapResultsAsync(groupName, items, itemKey, child, timeout, configure);
+    }
 
     private async Task<MapOutcome<TKey>> MapOutcomesAsync<TItem, TKey, TInput>(
         string groupName,
@@ -182,7 +198,6 @@ public abstract partial class JobContext
         where TKey : notnull
         where TInput : notnull
     {
-        ThrowIfInAtMostOnceStep(nameof(MapAsync));
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(itemKey);
         ArgumentNullException.ThrowIfNull(child);

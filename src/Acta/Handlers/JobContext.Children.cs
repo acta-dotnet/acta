@@ -19,6 +19,7 @@ public abstract partial class JobContext
     )
         where TInput : notnull
     {
+        ThrowIfRefused(nameof(EnqueueChildAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         ArgumentNullException.ThrowIfNull(input);
 
@@ -41,6 +42,7 @@ public abstract partial class JobContext
         Action<JobEnqueueOptionsBuilder>? configure = null
     )
     {
+        ThrowIfRefused(nameof(EnqueueChildAsync));
         name = NameSyntax.CanonicalizeDurable(name, nameof(name));
         var options = BuildChildOptions(name, configure);
         var request = new EnqueueJobRequest(
@@ -69,13 +71,16 @@ public abstract partial class JobContext
     /// stored none; <see cref="TryGetChildResultAsync{TResult}(JobLookup)"/> reads one that may not exist, and states the rest.
     /// </summary>
     public async Task<TResult> GetChildResultAsync<TResult>(JobLookup child)
-        where TResult : notnull =>
-        await TryGetChildResultAsync<TResult>(child) is (true, var value)
+        where TResult : notnull
+    {
+        ThrowIfRefused(nameof(GetChildResultAsync));
+        return await TryGetChildResultAsync<TResult>(child) is (true, var value)
             ? value!
             : throw new InvalidOperationException(
                 $"Child {child.Named()} has no result: it has not succeeded, it stored none, or retention purged it. "
                     + "TryGetChildResultAsync reads a result that may not exist."
             );
+    }
 
     /// <summary>
     /// Reads a child's stored result, deserialized to <typeparamref name="TResult"/>, and whether it has one:
@@ -86,6 +91,7 @@ public abstract partial class JobContext
     /// </summary>
     public async Task<(bool Found, TResult? Value)> TryGetChildResultAsync<TResult>(JobLookup child)
     {
+        ThrowIfRefused(nameof(TryGetChildResultAsync));
         if (child.Kind == JobLookupKind.IdempotencyKey)
         {
             throw new ArgumentException(
@@ -104,6 +110,7 @@ public abstract partial class JobContext
     public Task<TResult> GetChildResultAsync<TResult>(ChildJobHandle<TResult> child)
         where TResult : notnull
     {
+        ThrowIfRefused(nameof(GetChildResultAsync));
         ArgumentNullException.ThrowIfNull(child);
         return GetChildResultAsync<TResult>((JobLookup)child);
     }
@@ -115,6 +122,7 @@ public abstract partial class JobContext
     public Task<(bool Found, TResult? Value)> TryGetChildResultAsync<TResult>(ChildJobHandle<TResult> child)
         where TResult : notnull
     {
+        ThrowIfRefused(nameof(TryGetChildResultAsync));
         ArgumentNullException.ThrowIfNull(child);
         return TryGetChildResultAsync<TResult>((JobLookup)child);
     }
@@ -129,7 +137,7 @@ public abstract partial class JobContext
     public async Task<JobOutcome> CallChildAsync<TInput>(string name, TInput input, Action<JobEnqueueOptionsBuilder>? configure = null)
         where TInput : notnull
     {
-        ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
+        ThrowIfRefused(nameof(CallChildAsync), suspends: true);
         return await SettleChildAsync(await EnqueueChildAsync(name, input, configure), timeout: null);
     }
 
@@ -150,7 +158,7 @@ public abstract partial class JobContext
     {
         // Checked before the child is started, not when the wait reaches it: a rejected call must not
         // leave an enqueued child behind that nothing is going to wait for.
-        ThrowIfInAtMostOnceStep(nameof(CallChildAsync));
+        ThrowIfRefused(nameof(CallChildAsync), suspends: true);
         ToWaitTimeoutSeconds(timeout);
         var child = await EnqueueChildAsync(name, input, configure);
         // One child needs no group deadline checkpoint: the latch's own stored expiration already is the one

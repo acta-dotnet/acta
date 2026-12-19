@@ -204,6 +204,17 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
         return await body(Step(name, atMostOnce));
     }
 
+    private protected override async Task<TResult> RunDbStepCoreAsync<TResult>(
+        string name,
+        Func<DbStepContext, Task<TResult>> body,
+        bool storeResult,
+        CancellationToken ct
+    )
+    {
+        Steps.Add((name, false));
+        return await body(new DbStepContext(JobId, static () => throw new NotSupportedException()).For(Step(name, atMostOnce: false)));
+    }
+
     /// <summary>
     /// The step as this execution first runs it on a job that never reset, so its key follows the runtime's protocol: only
     /// an at-most-once step has a start, in this execution.

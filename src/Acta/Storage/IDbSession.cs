@@ -24,6 +24,18 @@ internal interface IDbSession
 
     Task<DbConnection> OpenConnectionAsync(CancellationToken ct);
 
+    /// <summary>
+    /// Begins the transaction of a database step on a connection of the step's own
+    /// (<see cref="ISqlDialect.CreateCallerConnection"/>), opened on the calling thread: the first read of a property
+    /// cannot await. The step disposes the transaction, then its <see cref="DbTransaction.Connection"/>.
+    /// </summary>
+    DbTransaction BeginStepTransaction();
+
+    /// <summary>
+    /// Commits a database step's transaction. Never cancelled: a commit its client abandons midway can still land.
+    /// </summary>
+    Task CommitStepTransactionAsync(DbTransaction transaction);
+
     /// <summary>Runs a read command loaded by SQL stem with no write transaction.</summary>
     Task<T> QueryAsync<T>(string stem, Action<DbCommand> bind, Func<DbDataReader, CancellationToken, Task<T>> read, CancellationToken ct);
 

@@ -19,6 +19,7 @@ public abstract partial class JobContext
     /// <exception cref="LockAcquisitionTimeoutException">The lock was not acquired within the budget.</exception>
     public Task RunWithLockAsync(string key, Func<Task> action, TimeSpan? timeout = null)
     {
+        ThrowIfRefused(nameof(RunWithLockAsync));
         ArgumentNullException.ThrowIfNull(action);
         return RunWithLockAsync(key, _ => action(), timeout);
     }
@@ -29,6 +30,7 @@ public abstract partial class JobContext
     /// </summary>
     public Task RunWithLockAsync(string key, Func<LockContext, Task> action, TimeSpan? timeout = null)
     {
+        ThrowIfRefused(nameof(RunWithLockAsync));
         ArgumentNullException.ThrowIfNull(action);
         return RunWithLockAsync(
             key,
@@ -48,6 +50,7 @@ public abstract partial class JobContext
     /// </summary>
     public Task<TResult> RunWithLockAsync<TResult>(string key, Func<Task<TResult>> action, TimeSpan? timeout = null)
     {
+        ThrowIfRefused(nameof(RunWithLockAsync));
         ArgumentNullException.ThrowIfNull(action);
         return RunWithLockAsync<TResult>(key, _ => action(), timeout);
     }
@@ -59,6 +62,7 @@ public abstract partial class JobContext
     [DebuggerDisableUserUnhandledExceptions]
     public async Task<TResult> RunWithLockAsync<TResult>(string key, Func<LockContext, Task<TResult>> action, TimeSpan? timeout = null)
     {
+        ThrowIfRefused(nameof(RunWithLockAsync));
         ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentNullException.ThrowIfNull(action);
 

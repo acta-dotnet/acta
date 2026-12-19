@@ -27,6 +27,7 @@ public sealed class DurableNameAnalyzerTests
     [InlineData("await ctx.RunStepAsync(\"\", step => Task.CompletedTask);")]
     [InlineData("await ctx.RunStepAsync($\"_{n}\", step => Task.CompletedTask);")]
     [InlineData("await ctx.RunStepAsync($\"{n}_\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunDbStepAsync($\"deduct/{id}\", step => Task.CompletedTask);")]
     public async Task A_name_that_can_never_be_valid_is_reported(string body) => Assert.Single(await AnalyzeAsync(body));
 
     [Theory]
@@ -52,6 +53,7 @@ public sealed class DurableNameAnalyzerTests
     [InlineData("await ctx.RunStepAsync($\"{n}\", step => Task.CompletedTask);")]
     [InlineData("await ctx.RunStepAsync($\"batch.n{n}\", step => Task.CompletedTask);")]
     [InlineData("await ctx.RunStepAsync($\"shard.{n:x}\", step => Task.CompletedTask);")]
+    [InlineData("await ctx.RunDbStepAsync($\"deduct-{id}\", step => Task.CompletedTask);")]
     public async Task A_name_some_value_could_make_valid_is_quiet(string body) => Assert.Empty(await AnalyzeAsync(body));
 
     [Fact]

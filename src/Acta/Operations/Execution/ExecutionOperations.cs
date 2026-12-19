@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace Acta;
 
 /// <summary>
@@ -83,6 +85,19 @@ internal sealed class ExecutionOperations(
     /// </summary>
     public Task<RecordJobStepResponse> RecordJobStepAsync(RecordJobStepCommand command, CancellationToken ct) =>
         recordJobStep.HandleAsync(command, ct);
+
+    /// <summary>
+    /// <see cref="RecordJobStepAsync(RecordJobStepCommand, CancellationToken)"/> on a database step's
+    /// <paramref name="transaction"/>, which commits the record with what the step's body wrote.
+    /// </summary>
+    public Task<RecordJobStepResponse> RecordJobStepAsync(RecordJobStepCommand command, DbTransaction transaction, CancellationToken ct) =>
+        recordJobStep.HandleAsync(command, transaction, ct);
+
+    /// <inheritdoc cref="IDbSession.BeginStepTransaction"/>
+    public DbTransaction BeginStepTransaction() => recordJobStep.BeginStepTransaction();
+
+    /// <inheritdoc cref="IDbSession.CommitStepTransactionAsync"/>
+    public Task CommitStepTransactionAsync(DbTransaction transaction) => recordJobStep.CommitStepTransactionAsync(transaction);
 
     /// <summary>
     /// The one generic CRUD call over a <c>checkpoints</c> row, dispatched by

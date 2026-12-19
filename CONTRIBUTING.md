@@ -991,7 +991,7 @@ Definitions the boxes rest on: a worker is one process runtime registered for on
 | `LogVocabularyTests` | src logs only through `ActaLog` and `ActaAspNetCoreLog`, whose `[LoggerMessage]` methods take only the log-field vocabulary at its declared types |
 | `FileNameTests` | every file in `src/Acta` named for its first top-level type, a partial type's other files `Type.Part.cs` |
 | `PublicApiContractTests` | the public types and members of every shipped assembly match `PublicApiSurface.approved.txt` |
-| `ArchitectureBoundaryTests` | `Acta.AspNetCore` references only `Acta`, and `Acta.Dashboard` only `Acta.AspNetCore`; EF Core reaches only `Acta.EntityFrameworkCore`, its tests, its how-to, and `Acta.Tests`, through any project's whole reference closure; no horizontal catch-all folders (`Services`, `Repositories`, `Managers`, `Helpers`, `Utils`, `Common`) in `Acta` or `Acta.AspNetCore` |
+| `ArchitectureBoundaryTests` | `Acta.AspNetCore` references only `Acta`, and `Acta.Dashboard` only `Acta.AspNetCore`; EF Core reaches only `Acta.EntityFrameworkCore`, its tests, its how-tos, and `Acta.Tests`, through any project's whole reference closure; no horizontal catch-all folders (`Services`, `Repositories`, `Managers`, `Helpers`, `Utils`, `Common`) in `Acta` or `Acta.AspNetCore` |
 | `TypeSealingTests` | every concrete leaf class or record across all shipped assemblies and generators is `sealed` |
 | `CancellationTokenConventionTests` | every non-override public method accepting a `CancellationToken` names it `ct` and places it last |
 | `JsonContextOrderingTests` | every `JsonSerializerContext` across `src/` and `tools/` sorts `[JsonSerializable]` alphabetically with zero duplicates |

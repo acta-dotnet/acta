@@ -27,6 +27,7 @@ public sealed class RepeatedStepNameAnalyzerTests
     [InlineData(
         "foreach (var item in items) { await ctx.RunStepAsync($\"order-{item}\", async step => await ctx.RunStepAsync(\"charge\", inner => Task.CompletedTask)); }"
     )]
+    [InlineData("foreach (var item in items) { await ctx.RunDbStepAsync(\"save\", step => Task.CompletedTask); }")]
     public async Task A_fixed_name_that_runs_on_every_pass_is_reported(string body) => Assert.Single(await AnalyzeAsync(body));
 
     [Theory]
@@ -41,6 +42,7 @@ public sealed class RepeatedStepNameAnalyzerTests
     [InlineData("await Task.Run(() => ctx.RunStepAsync(\"send\", step => Task.CompletedTask));")]
     [InlineData("foreach (var item in items) { await ctx.SetVariableAsync(\"last\", item); }")]
     [InlineData("foreach (var item in items) { async Task Once() => await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); n++; }")]
+    [InlineData("foreach (var item in items) { await ctx.RunDbStepAsync($\"save-{item}\", step => Task.CompletedTask); }")]
     public async Task A_name_per_pass_or_a_step_that_runs_once_is_quiet(string body) => Assert.Empty(await AnalyzeAsync(body));
 
     // The step that ends a loop of waits runs once: every path on from it returns, throws or breaks out of the loop.

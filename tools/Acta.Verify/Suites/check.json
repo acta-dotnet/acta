@@ -62,6 +62,8 @@
     "cross-node-stamps",
     "crash-after-checkpoint",
     "crash-after-effect",
+    "crash-in-database-step",
+    "crash-after-database-step",
     "at-most-once",
     "parent-dies-during-fan-out",
     "last-child-join-race",

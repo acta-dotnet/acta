@@ -12,6 +12,8 @@ internal static class FaultCaseRunner
             is "chaos"
                 or "crash-after-checkpoint"
                 or "crash-after-effect"
+                or "crash-in-database-step"
+                or "crash-after-database-step"
                 or "at-most-once"
                 or "parent-dies-during-fan-out"
                 or "kill-busy-worker"
@@ -62,6 +64,10 @@ internal static class FaultCaseRunner
         using var effects = new EffectService(bundle.Resolve($"repro/state/{tag}/effects.db"));
         await effects.StartAsync(ct);
         var input = scenario.Work[0].ToInput("root", 0, plan.Seed);
+        if (input.EffectMode == "database")
+        {
+            await DomainEffects.CreateAsync(state, ct);
+        }
         var sideInputs = scenario.Id is "kill-busy-worker" or "kill-all-workers" or "database-crash" or "rolling-restart"
             ? Enumerable.Range(0, 32).Select(i => new WorkInput($"side-{i}", WorkMs: 1000)).ToArray()
             : [];
@@ -302,7 +308,19 @@ internal static class FaultCaseRunner
             var actual = await RecoveryReadAsync(() => reader.OutcomesAsync(ct));
             checks.AddRange(OutcomeCheck.Reconcile(expected, actual));
             var sink = await effects.CountsAsync(ct);
-            if (input.EffectMode is not null)
+            if (input.EffectMode == "database")
+            {
+                var stored = await RecoveryReadAsync(() => DomainEffects.CountAsync(state, input.Key, ct));
+                checks.Add(
+                    new(
+                        "database-effect-once",
+                        input.Key,
+                        stored == 1,
+                        $"The step's own table holds {stored} row(s) for the job: the write commits with the step's record or not at all."
+                    )
+                );
+            }
+            else if (input.EffectMode is not null)
             {
                 checks.Add(
                     new(

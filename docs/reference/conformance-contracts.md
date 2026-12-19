@@ -3315,6 +3315,26 @@
   - Restarting a job whose step failed runs the step body again
   - Re-entering a failed step throws StepFailedException without invoking the body
 
+### RunDbStepAsync commits the body's writes with the step's record
+- **Contract:** A database step's writes on its transaction are stored with its record or not at all, and a context call in its body is refused.
+- **Guarantees:**
+  - The body's write and the step's record are stored together, and the step returns the body's result
+  - A body that throws leaves no row, no enqueued job and no record, and the retry stores all three under the same key
+  - A recorded database step replays its stored result without running its body
+  - A body that never reads the step's transaction records as an ordinary step
+  - A call on the job's context inside the body is refused before it writes, and the body's write rolls back
+  - A body that commits, rolls back or disposes the step's transaction fails the step for good
+  - An enqueue on the step's transaction that names the running job as its parent is refused
+  - A stop that cancels the body before the commit rolls its write back
+  - A result that cannot be stored rolls the body's write back and fails the step for good
+  - A job enqueued on the step's transaction wakes a worker once the step has committed, and not before
+  - A commit whose answer is lost ends the attempt, and the next attempt replays the step the commit stored
+  - A commit that fails before it lands stores nothing, and the retry runs the body again
+  - A handler that catches the lost answer cannot go on: its context refuses, and the attempt still ends
+  - On the last allowed attempt a lost answer fails the job, and what the commit stored stays with its record
+  - Two attempts inside one step store it once: the attempt that lost its job stores nothing
+  - A lease that lapsed while the body held the transaction loses nothing while the attempt still holds its job
+
 ### A step row names the executions that recorded and, at most once, started it
 - **Contract:** An ordinary step's row names only the execution that recorded it, an at-most-once step's row the one that started it and, once ended, the one that ended it.
 - **Guarantees:**

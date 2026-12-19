@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using Acta;
+using Microsoft.Data.Sqlite;
 
 [assembly: JobNamespace("verify")]
 
@@ -40,7 +41,7 @@ public sealed record WorkInput(
     string? Control = null
 );
 
-public sealed class WorkHandler(EffectClient effects)
+public sealed class WorkHandler(EffectClient effects, SqlProviderOptions store)
 {
     [Job("resilient-work", MaxAttempts = 100, Backoff = "1s..1s")]
     public Task<string> RunResilient(WorkInput input, JobContext ctx, CancellationToken ct) => Run(input, ctx, ct);
@@ -98,7 +99,32 @@ public sealed class WorkHandler(EffectClient effects)
             await Task.Delay(input.WorkMs, ct);
         }
         long sum = 0;
-        if (input.EffectMode is not null)
+        if (input.EffectMode == "database")
+        {
+            // The effect is a row in the ledger's own database, written on the step's transaction. A worker killed at
+            // the barrier leaves it uncommitted, so however often the body runs, the table holds the row once.
+            await ctx.RunDbStepAsync("effect", async step =>
+            {
+                await using var insert = step.Connection.CreateCommand();
+                insert.Transaction = step.Transaction;
+                insert.CommandText =
+                    $"INSERT INTO {DomainEffects.Table(step.Connection is SqliteConnection, store.Schema)}(business_key) VALUES(@key)";
+                var key = insert.CreateParameter();
+                key.ParameterName = "@key";
+                key.Value = input.Key;
+                insert.Parameters.Add(key);
+                await insert.ExecuteNonQueryAsync(ct);
+                if (input.Boundary == "effect" && ctx.ExecutionNumber == 1)
+                {
+                    await effects.CallAsync("barrier", input.Key, "effect", false, 0, ct);
+                }
+            });
+            if (input.Boundary == "completion" && ctx.ExecutionNumber == 1)
+            {
+                await effects.CallAsync("barrier", input.Key, "completion", false, 0, ct);
+            }
+        }
+        else if (input.EffectMode is not null)
         {
             await ctx.RunStepAsync(
                 "effect",

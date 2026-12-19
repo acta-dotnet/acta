@@ -198,6 +198,34 @@ public sealed class RuntimeJobContextCancellationTests
     }
 
     [Fact]
+    public async Task A_database_step_the_preload_left_out_for_size_replays_through_its_start_and_runs_no_body()
+    {
+        // The stored result is over the preload's byte budget, so the preload knows the step and carries no result.
+        var db = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "GetJobStepState" => new[] { Succeeded("save", result: new byte[RuntimeJobContext.MaxPreloadedStepBytes + 1]) },
+                "StartJobStep" => new StartJobStepResponse(
+                    StartJobStepOutcomeCode.ReplaySuccess,
+                    Version: 1,
+                    ResultFormatId: 0,
+                    Result: null,
+                    FailureMessage: null,
+                    StartedExecutionNumber: 1
+                ),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var ctx = Context(db, CancellationToken.None, executionNumber: 2);
+
+        // The stub session begins no transaction, and the body would throw: the replay reaches neither.
+        await ctx.RunDbStepAsync("save", _ => throw new InvalidOperationException("must replay"));
+
+        Assert.Contains(db.Calls, call => call.Stem == "StartJobStep");
+        Assert.DoesNotContain(db.Calls, call => call.Stem == "RecordJobStep");
+    }
+
+    [Fact]
     public async Task ResetStateAsync_prevents_in_flight_preload_from_repopulating_stale_steps()
     {
         var preloadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

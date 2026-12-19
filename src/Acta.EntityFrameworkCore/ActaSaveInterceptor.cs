@@ -105,6 +105,7 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
 
     public InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
+        RefuseOutsideStep(eventData.Context);
         if (Get(eventData.Context) is not { Jobs.Count: > 0 } pending)
         {
             return result;
@@ -123,6 +124,7 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
         CancellationToken cancellationToken = default
     )
     {
+        RefuseOutsideStep(eventData.Context);
         if (eventData.Context is not { } db || Get(db) is not { Jobs.Count: > 0 } pending)
         {
             return ValueTask.FromResult(result);
@@ -142,6 +144,22 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
             db.Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
         }
         return ValueTask.FromResult(result);
+    }
+
+    /// <summary>
+    /// Refuses a save inside a database step's body on a context the step did not hand out: it would commit outside the
+    /// step's transaction. A context that stages outbox rows writes to another database and is not watched.
+    /// </summary>
+    private void RefuseOutsideStep(DbContext? db)
+    {
+        if (outbox is null && db is not null && DbStepContext.Running is { } step && !step.Handed.ContainsValue(db))
+        {
+            var name = db.GetType().Name;
+            throw new InvalidOperationException(
+                $"This {name} was not handed out by the database step '{step.Name}', so its save would commit outside the "
+                    + $"step's transaction. Save through step.Db<{name}>() inside the body."
+            );
+        }
     }
 
     /// <summary>
@@ -351,6 +369,9 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
             pending.Saving = false;
         }
     }
+
+    /// <summary>The jobs staged on the context that no save has written.</summary>
+    public static int StagedCount(DbContext db) => Get(db)?.Jobs.Count ?? 0;
 
     /// <summary>The staged jobs of the context's current use: a pooled context is one instance across rentals, each with its own lease.</summary>
     private static Pending? Get(DbContext? db) =>
