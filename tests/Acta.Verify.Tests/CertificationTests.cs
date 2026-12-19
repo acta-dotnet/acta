@@ -50,6 +50,66 @@ public sealed class CertificationTests
     }
 
     [Fact]
+    public void Job_state_names_a_job_and_a_state_row_that_are_not_a_pair_or_name_two_namespaces()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        // Only the columns the check reads. Job 101's state row says namespace 2; job 102's agrees with its job; job 103 has no
+        // state row; state row 104 has no job.
+        Execute(
+            db,
+            """
+            CREATE TABLE jobs (job_id INTEGER, namespace_id INTEGER);
+            CREATE TABLE jobs_state (job_id INTEGER, namespace_id INTEGER);
+            INSERT INTO jobs VALUES (101, 1), (102, 1), (103, 1);
+            INSERT INTO jobs_state VALUES (101, 2), (102, 1), (104, 1);
+            """
+        );
+
+        Assert.Equal([101L, 103L, 104L], Named(db, "job-state", "job_id"));
+    }
+
+    [Fact]
+    public void Schedule_state_names_a_schedule_and_a_state_row_that_are_not_a_pair_or_name_two_namespaces()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        // Only the columns the check reads. Schedule 11's state row says namespace 2; schedule 12's agrees with its schedule;
+        // schedule 13 has no state row; state row 14 has no schedule.
+        Execute(
+            db,
+            """
+            CREATE TABLE schedules (schedule_id INTEGER, namespace_id INTEGER);
+            CREATE TABLE schedules_state (schedule_id INTEGER, namespace_id INTEGER);
+            INSERT INTO schedules VALUES (11, 1), (12, 1), (13, 1);
+            INSERT INTO schedules_state VALUES (11, 2), (12, 1), (14, 1);
+            """
+        );
+
+        Assert.Equal([11L, 13L, 14L], Named(db, "schedule-state", "schedule_id"));
+    }
+
+    [Fact]
+    public void Definition_namespace_names_a_job_whose_definition_is_another_namespaces_or_missing()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        // Only the columns the check reads. Job 101 runs namespace 2's definition; job 102 one of its own namespace; job 103
+        // a definition that is not there.
+        Execute(
+            db,
+            """
+            CREATE TABLE jobs (job_id INTEGER, namespace_id INTEGER, definition_id INTEGER);
+            CREATE TABLE definitions (definition_id INTEGER, namespace_id INTEGER);
+            INSERT INTO definitions VALUES (1, 1), (2, 2);
+            INSERT INTO jobs VALUES (101, 1, 2), (102, 1, 1), (103, 1, 3);
+            """
+        );
+
+        Assert.Equal([101L, 103L], Named(db, "definition-namespace", "job_id"));
+    }
+
+    [Fact]
     public void No_stranded_work_exempts_a_system_job_only_when_no_worker_beat_past_its_reclaim_window()
     {
         using var db = new SqliteConnection("Data Source=:memory:");
@@ -442,6 +502,22 @@ public sealed class CertificationTests
         }
 
         return instants;
+    }
+
+    /// <summary>The <paramref name="column"/> of every row the check named <paramref name="name"/> returns, ascending.</summary>
+    private static List<long> Named(SqliteConnection db, string name, string column)
+    {
+        using var command = db.CreateCommand();
+        command.CommandText = Check(name);
+        using var reader = command.ExecuteReader();
+        List<long> ids = [];
+        while (reader.Read())
+        {
+            ids.Add(reader.GetInt64(reader.GetOrdinal(column)));
+        }
+
+        ids.Sort();
+        return ids;
     }
 
     private static List<long> StrandedJobs(SqliteConnection db, TimeSpan window)

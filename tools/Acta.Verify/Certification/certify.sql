@@ -462,3 +462,43 @@ LEFT   JOIN {s}events e ON e.entity_code = 4 /* EntityKind.Job */ AND e.entity_i
 WHERE  r.job_status_code IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */)
   AND  j.event_recording_code = 20 /* EventRecording.Audit */
   AND  e.entity_id IS NULL;
+
+-- ---------------------------------------------------------------------------------------------
+-- 22. a job and its state row come as a pair and name one namespace   [any time]
+-- ---------------------------------------------------------------------------------------------
+-- The routines write the two in one transaction and retention deletes them in one. A job without a state row is never
+-- claimed, and a state row without a job has nothing to run. `jobs_state.namespace_id` is a copy of the job's, and the
+-- claim reads the copy alone, so a state row under another namespace would be claimed there. Check 3 names the attempts
+-- such a row ran; this names the row itself, before any attempt.
+SELECT 'job-state' AS check_name, j.job_id, j.namespace_id AS job_ns, r.namespace_id AS state_ns
+FROM   {s}jobs j
+LEFT   JOIN {s}jobs_state r ON r.job_id = j.job_id
+WHERE  r.job_id IS NULL OR r.namespace_id <> j.namespace_id
+UNION  ALL
+SELECT 'job-state', r.job_id, NULL, r.namespace_id
+FROM   {s}jobs_state r
+WHERE  NOT EXISTS (SELECT 1 FROM {s}jobs j WHERE j.job_id = r.job_id);
+
+-- ---------------------------------------------------------------------------------------------
+-- 23. a schedule and its state row come as a pair and name one namespace   [any time]
+-- ---------------------------------------------------------------------------------------------
+-- Check 22 for a schedule: `schedules_state.namespace_id` is a copy of the schedule's.
+SELECT 'schedule-state' AS check_name, s.schedule_id, s.namespace_id AS schedule_ns, st.namespace_id AS state_ns
+FROM   {s}schedules s
+LEFT   JOIN {s}schedules_state st ON st.schedule_id = s.schedule_id
+WHERE  st.schedule_id IS NULL OR st.namespace_id <> s.namespace_id
+UNION  ALL
+SELECT 'schedule-state', st.schedule_id, NULL, st.namespace_id
+FROM   {s}schedules_state st
+WHERE  NOT EXISTS (SELECT 1 FROM {s}schedules s WHERE s.schedule_id = st.schedule_id);
+
+-- ---------------------------------------------------------------------------------------------
+-- 24. a job runs a definition of its own namespace       [any time]
+-- ---------------------------------------------------------------------------------------------
+-- A definition belongs to one namespace, and no key holds a job's `definition_id` to it. An enqueue looks the
+-- definition up inside the job's namespace and a schedule's firing carries the schedule's own pair, so a job under
+-- another namespace's definition would run by that namespace's policy.
+SELECT 'definition-namespace' AS check_name, j.job_id, j.namespace_id AS job_ns, d.namespace_id AS definition_ns
+FROM   {s}jobs j
+LEFT   JOIN {s}definitions d ON d.definition_id = j.definition_id
+WHERE  d.definition_id IS NULL OR d.namespace_id <> j.namespace_id;
