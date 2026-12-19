@@ -340,8 +340,7 @@ internal sealed class WorkerExecutor(
                     )?.TenantName,
                 _log,
                 job.JobRef,
-                ct,
-                metrics
+                ct
             )
             : null;
 
@@ -400,8 +399,7 @@ internal sealed class WorkerExecutor(
                 async token => await _execution.GetScheduleFiringAsync(new ExecutionFence(job.JobId, job.ExecutionNumber, workerId), token),
                 _log,
                 job.JobRef,
-                ct,
-                metrics
+                ct
             )
             : null;
 

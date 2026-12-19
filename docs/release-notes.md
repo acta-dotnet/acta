@@ -160,6 +160,8 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   A worker named the drain a stop waits for only after its first claim had returned, and on SQLite, where a claim finishes without leaving its thread, the first handler could be running by then.
   A stop in that gap found nothing to wait for and cancelled the handler; the row stayed Executing, and recovery ran the job again after its lease.
   The drain is now named before the worker claims.
+- `acta.completions.unsettled` counts completion writes alone.
+  An attempt whose start repeated a failed read, of its tenant's name or of its schedule's firing, was counted there too, so the instrument rose with no completion waiting.
 
 ## 1.0.0-rc.17
 
