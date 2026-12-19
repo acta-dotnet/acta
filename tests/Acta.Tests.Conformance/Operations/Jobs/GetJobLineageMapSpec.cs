@@ -112,7 +112,7 @@ public sealed class GetJobLineageMapSpec : ActaRuntimeTestBase<ConformanceFixtur
         {
             await using var link = connection.CreateCommand();
             link.CommandText =
-                $"UPDATE {Db.Qualify("jobs")} SET parent_job_id = CASE job_id {parents} END WHERE job_id IN ({string.Join(", ", chain.Skip(1))})";
+                $"UPDATE {Db.Qualify("jobs")} SET parent_job_id = CASE job_id {parents} END, lineage_root_job_id = {chain[0]} WHERE job_id IN ({string.Join(", ", chain.Skip(1))})";
             Assert.Equal(chain.Count - 1, await link.ExecuteNonQueryAsync(ct));
             await using var insert = connection.CreateCommand();
             insert.CommandText =

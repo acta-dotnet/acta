@@ -105,7 +105,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         await using (var family = conn.CreateCommand())
         {
             family.CommandText = $"""
-                UPDATE {schema}.jobs SET parent_job_id = @parent WHERE job_id = @child;
+                UPDATE {schema}.jobs SET parent_job_id = @parent, lineage_root_job_id = @parent WHERE job_id = @child;
 
                 INSERT INTO {schema}.events (
                     namespace_id, worker_id, created_at_utc, entity_code, entity_id,

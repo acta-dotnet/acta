@@ -134,12 +134,15 @@ CREATE TABLE IF NOT EXISTS {{schema}}.definitions (
     , CONSTRAINT ck_definitions_priority_band_override CHECK (job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100))
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts BETWEEN 1 AND 32767)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767)
-    , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds > 0)
-    , CONSTRAINT ck_definitions_execution_timeout_override CHECK (execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override > 0)
+    , CONSTRAINT ck_definitions_concurrency_limit CHECK (concurrency_limit IS NULL OR concurrency_limit BETWEEN 1 AND 1024)
+    , CONSTRAINT ck_definitions_concurrency_limit_override CHECK (concurrency_limit_override IS NULL OR concurrency_limit_override BETWEEN 1 AND 1024)
+    , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds BETWEEN 1 AND 2147483)
+    , CONSTRAINT ck_definitions_execution_timeout_override CHECK (execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override BETWEEN 1 AND 2147483)
     , CONSTRAINT ck_definitions_deadline CHECK (deadline_seconds >= 0)
     , CONSTRAINT ck_definitions_deadline_override CHECK (deadline_seconds_override IS NULL OR deadline_seconds_override >= 0)
     , CONSTRAINT ck_definitions_retention CHECK (retention_seconds >= 0)
     , CONSTRAINT ck_definitions_retention_override CHECK (retention_seconds_override IS NULL OR retention_seconds_override >= 0)
+    , CONSTRAINT ck_definitions_default_input_pair CHECK ((default_input_format_id = 0 AND default_input IS NULL) OR (default_input_format_id <> 0 AND default_input IS NOT NULL))
     , CONSTRAINT ck_definitions_definition_status_code_byte CHECK (definition_status_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_definitions_input_format_id_byte CHECK (input_format_id BETWEEN 0 AND 255)
     , CONSTRAINT ck_definitions_result_format_id_byte CHECK (result_format_id BETWEEN 0 AND 255)
@@ -220,6 +223,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs (
     event_recording_code integer NOT NULL,
     created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL
     , CONSTRAINT ck_jobs_input_pair CHECK ((input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL))
+    , CONSTRAINT ck_jobs_lineage_pair CHECK ((parent_job_id IS NULL AND lineage_root_job_id IS NULL) OR (parent_job_id IS NOT NULL AND lineage_root_job_id IS NOT NULL))
     , CONSTRAINT ck_jobs_occurrence_schedule CHECK ((job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL))
     , CONSTRAINT ck_jobs_job_kind_code_byte CHECK (job_kind_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_jobs_input_format_id_byte CHECK (input_format_id BETWEEN 0 AND 255)
@@ -342,7 +346,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.calendars (
     calendar_name text NOT NULL,
     version integer NOT NULL,
     calendar_role_code integer NOT NULL,
-    definition_format_id integer DEFAULT 0 NOT NULL,
+    definition_format_id integer NOT NULL,
     definition blob NOT NULL,
     content_hash text NOT NULL,
     calendar_status_code integer NOT NULL,
@@ -905,5 +909,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261219102250_init', {{content_hash}})
+VALUES ('M20261219145326_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

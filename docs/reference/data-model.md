@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **19 entities**, **271 columns**, **45 indexes**, **48 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **19 entities**, **271 columns**, **45 indexes**, **52 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -98,7 +98,7 @@ One immutable content version of a namespace's named catalog calendar. The rows 
 | `calendar_name`<a id="column-acta-calendars--calendar-name"></a> | `AsciiString` | 128 | no | · | case-exact | The family's name, dotted kebab-case, unique within the namespace; a schedule binds the family by it. |
 | `version`<a id="column-acta-calendars--version"></a> | `Int32` | · | no | · | · | The version within the family, from 1; a draft takes the family's latest version plus one. |
 | `calendar_role_code`<a id="column-acta-calendars--calendar-role-code"></a> | `Byte` | · | no | · | [`CalendarRole`](./code-families.md#code-family-calendarrole) (`calendar-role`) | Whether the calendar supplies occurrences or availability windows; the same on every row of a family. |
-| `definition_format_id`<a id="column-acta-calendars--definition-format-id"></a> | `Byte` | · | no | `0` | [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) | The payload format of `Definition`: JSON (1). |
+| `definition_format_id`<a id="column-acta-calendars--definition-format-id"></a> | `Byte` | · | no | · | [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) | The payload format of `Definition`: JSON (1). |
 | `definition`<a id="column-acta-calendars--definition"></a> | `BinaryPayload` | max | no | · | · | The declarative definition in its canonical form, UTF-8 JSON without insignificant whitespace. |
 | `content_hash`<a id="column-acta-calendars--content-hash"></a> | `AsciiString` | 64 | no | · | · | SHA-256 hex of `Definition`, so two versions with the same content compare equal. |
 | `calendar_status_code`<a id="column-acta-calendars--calendar-status-code"></a> | `Byte` | · | no | · | [`CalendarStatus`](./code-families.md#code-family-calendarstatus) (`calendar-status`) | Draft, Published (the family's current version), Superseded, or Archived. |
@@ -258,12 +258,15 @@ The live job policy: one row per definition, the single source of truth for ever
 | `ck_definitions_priority_band_override` | `job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100)` |
 | `ck_definitions_max_attempts` | `max_attempts BETWEEN 1 AND 32767` |
 | `ck_definitions_max_attempts_override` | `max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767` |
-| `ck_definitions_execution_timeout` | `execution_timeout_seconds > 0` |
-| `ck_definitions_execution_timeout_override` | `execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override > 0` |
+| `ck_definitions_concurrency_limit` | `concurrency_limit IS NULL OR concurrency_limit BETWEEN 1 AND 1024` |
+| `ck_definitions_concurrency_limit_override` | `concurrency_limit_override IS NULL OR concurrency_limit_override BETWEEN 1 AND 1024` |
+| `ck_definitions_execution_timeout` | `execution_timeout_seconds BETWEEN 1 AND 2147483` |
+| `ck_definitions_execution_timeout_override` | `execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override BETWEEN 1 AND 2147483` |
 | `ck_definitions_deadline` | `deadline_seconds >= 0` |
 | `ck_definitions_deadline_override` | `deadline_seconds_override IS NULL OR deadline_seconds_override >= 0` |
 | `ck_definitions_retention` | `retention_seconds >= 0` |
 | `ck_definitions_retention_override` | `retention_seconds_override IS NULL OR retention_seconds_override >= 0` |
+| `ck_definitions_default_input_pair` | `(default_input_format_id = 0 AND default_input IS NULL) OR (default_input_format_id <> 0 AND default_input IS NOT NULL)` |
 
 ---
 
@@ -376,6 +379,7 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 | Name | SQL expression |
 |---|---|
 | `ck_jobs_input_pair` | `(input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL)` |
+| `ck_jobs_lineage_pair` | `(parent_job_id IS NULL AND lineage_root_job_id IS NULL) OR (parent_job_id IS NOT NULL AND lineage_root_job_id IS NOT NULL)` |
 | `ck_jobs_occurrence_schedule` | `(job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL)` |
 
 ---

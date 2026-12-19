@@ -146,12 +146,15 @@ CREATE TABLE {{schema}}.definitions (
     , CONSTRAINT ck_definitions_priority_band_override CHECK (job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100))
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts BETWEEN 1 AND 32767)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767)
-    , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds > 0)
-    , CONSTRAINT ck_definitions_execution_timeout_override CHECK (execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override > 0)
+    , CONSTRAINT ck_definitions_concurrency_limit CHECK (concurrency_limit IS NULL OR concurrency_limit BETWEEN 1 AND 1024)
+    , CONSTRAINT ck_definitions_concurrency_limit_override CHECK (concurrency_limit_override IS NULL OR concurrency_limit_override BETWEEN 1 AND 1024)
+    , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds BETWEEN 1 AND 2147483)
+    , CONSTRAINT ck_definitions_execution_timeout_override CHECK (execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override BETWEEN 1 AND 2147483)
     , CONSTRAINT ck_definitions_deadline CHECK (deadline_seconds >= 0)
     , CONSTRAINT ck_definitions_deadline_override CHECK (deadline_seconds_override IS NULL OR deadline_seconds_override >= 0)
     , CONSTRAINT ck_definitions_retention CHECK (retention_seconds >= 0)
     , CONSTRAINT ck_definitions_retention_override CHECK (retention_seconds_override IS NULL OR retention_seconds_override >= 0)
+    , CONSTRAINT ck_definitions_default_input_pair CHECK ((default_input_format_id = 0 AND default_input IS NULL) OR (default_input_format_id <> 0 AND default_input IS NOT NULL))
 );
 CREATE UNIQUE INDEX ux_definitions_namespace_name ON {{schema}}.definitions (namespace_id, definition_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
@@ -228,6 +231,7 @@ CREATE TABLE {{schema}}.jobs (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_jobs PRIMARY KEY (job_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF)
     , CONSTRAINT ck_jobs_input_pair CHECK ((input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL))
+    , CONSTRAINT ck_jobs_lineage_pair CHECK ((parent_job_id IS NULL AND lineage_root_job_id IS NULL) OR (parent_job_id IS NOT NULL AND lineage_root_job_id IS NOT NULL))
     , CONSTRAINT ck_jobs_occurrence_schedule CHECK ((job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL))
 );
 ALTER TABLE {{schema}}.jobs SET (LOCK_ESCALATION = DISABLE);
@@ -379,7 +383,7 @@ CREATE TABLE {{schema}}.calendars (
     calendar_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     version int NOT NULL,
     calendar_role_code tinyint NOT NULL,
-    definition_format_id tinyint DEFAULT 0 NOT NULL,
+    definition_format_id tinyint NOT NULL,
     definition varbinary(max) NOT NULL,
     content_hash varchar(64) NOT NULL,
     calendar_status_code tinyint NOT NULL,
@@ -5748,7 +5752,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261219102250_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261219145326_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261219102250_init', {{content_hash}});
+VALUES ('M20261219145326_init', {{content_hash}});
 GO

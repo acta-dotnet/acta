@@ -36,6 +36,11 @@ namespace Acta;
     Usage = "read_api"
 )]
 [DbCheck(Name = "ck_jobs_input_pair", Sql = "(input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL)")]
+// A child names its parent and its tree's root; a root names neither.
+[DbCheck(
+    Name = "ck_jobs_lineage_pair",
+    Sql = "(parent_job_id IS NULL AND lineage_root_job_id IS NULL) OR (parent_job_id IS NOT NULL AND lineage_root_job_id IS NOT NULL)"
+)]
 [DbCheck(
     Name = "ck_jobs_occurrence_schedule",
     Sql = "(job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL)"

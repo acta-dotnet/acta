@@ -157,7 +157,7 @@
         },
         {
           "Name": "definition_format_id",
-          "Signature": "Byte|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False"
+          "Signature": "Byte|0|0|0|False|None||coded=False|codeKind=|caseExact=False"
         },
         {
           "Name": "definition",
@@ -564,6 +564,14 @@
       ],
       "Checks": [
         {
+          "Name": "ck_definitions_concurrency_limit",
+          "Sql": "concurrency_limit IS NULL OR concurrency_limit BETWEEN 1 AND 1024"
+        },
+        {
+          "Name": "ck_definitions_concurrency_limit_override",
+          "Sql": "concurrency_limit_override IS NULL OR concurrency_limit_override BETWEEN 1 AND 1024"
+        },
+        {
           "Name": "ck_definitions_deadline",
           "Sql": "deadline_seconds \u003E= 0"
         },
@@ -572,12 +580,16 @@
           "Sql": "deadline_seconds_override IS NULL OR deadline_seconds_override \u003E= 0"
         },
         {
+          "Name": "ck_definitions_default_input_pair",
+          "Sql": "(default_input_format_id = 0 AND default_input IS NULL) OR (default_input_format_id \u003C\u003E 0 AND default_input IS NOT NULL)"
+        },
+        {
           "Name": "ck_definitions_execution_timeout",
-          "Sql": "execution_timeout_seconds \u003E 0"
+          "Sql": "execution_timeout_seconds BETWEEN 1 AND 2147483"
         },
         {
           "Name": "ck_definitions_execution_timeout_override",
-          "Sql": "execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override \u003E 0"
+          "Sql": "execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override BETWEEN 1 AND 2147483"
         },
         {
           "Name": "ck_definitions_max_attempts",
@@ -846,6 +858,10 @@
         {
           "Name": "ck_jobs_input_pair",
           "Sql": "(input_format_id = 0 AND input IS NULL) OR (input_format_id \u003C\u003E 0 AND input IS NOT NULL)"
+        },
+        {
+          "Name": "ck_jobs_lineage_pair",
+          "Sql": "(parent_job_id IS NULL AND lineage_root_job_id IS NULL) OR (parent_job_id IS NOT NULL AND lineage_root_job_id IS NOT NULL)"
         },
         {
           "Name": "ck_jobs_occurrence_schedule",

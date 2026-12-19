@@ -339,7 +339,9 @@ public sealed class PurgeExpiredJobsRootSpec : ActaStorageTestBase<ConformanceFi
 
         var selfLoop = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - Hour, ct);
         var selfLeaf = await SeedAsync(TestNamespaceId, definition, JobStatus.Succeeded, now - (2 * Hour), ct, selfLoop);
-        await Db.From<JobEntity>().Where(j => j.Id == selfLoop.Id).UpdateOnlyAsync(() => new JobEntity { ParentJobId = selfLoop.Id }, ct);
+        await Db.From<JobEntity>()
+            .Where(j => j.Id == selfLoop.Id)
+            .UpdateOnlyAsync(() => new JobEntity { ParentJobId = selfLoop.Id, LineageRootJobId = selfLoop.Id }, ct);
 
         await DrainAsync(TestNamespaceId, ct);
         Assert.Equal(new[] { first.Id, second.Id, leaf.Id, selfLoop.Id }.Order(), await JobsOfAsync(TestNamespaceId, ct));

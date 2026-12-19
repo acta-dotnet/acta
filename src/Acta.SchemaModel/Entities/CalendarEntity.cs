@@ -49,7 +49,7 @@ internal sealed class CalendarEntity : IEntity<int>
     public CalendarRole Role { get; init; }
 
     /// <summary>The payload format of <see cref="Definition"/>: JSON (1).</summary>
-    [DbColumn("definition_format_id", DbKind.Byte, Default = DbDefault.Zero)]
+    [DbColumn("definition_format_id", DbKind.Byte)]
     public byte DefinitionFormatId { get; init; }
 
     /// <summary>The declarative definition in its canonical form, UTF-8 JSON without insignificant whitespace.</summary>

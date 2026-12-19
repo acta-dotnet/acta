@@ -67,7 +67,7 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
                     (@ns, 1, TIMESTAMPTZ '2026-01-01T00:00:00Z', 7, 1, 47),
                     (@ns, 1, TIMESTAMPTZ '2026-01-01T00:10:00Z', 7, 1, 48);
 
-                UPDATE {schema}.jobs SET parent_job_id = @parent WHERE job_id IN (@child1, @child2);
+                UPDATE {schema}.jobs SET parent_job_id = @parent, lineage_root_job_id = @parent WHERE job_id IN (@child1, @child2);
 
                 INSERT INTO {schema}.events (
                     namespace_id, worker_id, created_at_utc, entity_code, entity_id, event_code, lineage_root_job_id

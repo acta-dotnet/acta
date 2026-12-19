@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261219102250_init has no upgrade path: provision a new one.
+-- init migration other than M20261219145326_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261219102250_init')
+    WHERE name NOT IN ('M20261219145326_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261219102250_init =====
+-- ===== BEGIN M20261219145326_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -217,12 +217,15 @@ CREATE TABLE acta.definitions (
     , CONSTRAINT ck_definitions_priority_band_override CHECK (job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100))
     , CONSTRAINT ck_definitions_max_attempts CHECK (max_attempts BETWEEN 1 AND 32767)
     , CONSTRAINT ck_definitions_max_attempts_override CHECK (max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767)
-    , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds > 0)
-    , CONSTRAINT ck_definitions_execution_timeout_override CHECK (execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override > 0)
+    , CONSTRAINT ck_definitions_concurrency_limit CHECK (concurrency_limit IS NULL OR concurrency_limit BETWEEN 1 AND 1024)
+    , CONSTRAINT ck_definitions_concurrency_limit_override CHECK (concurrency_limit_override IS NULL OR concurrency_limit_override BETWEEN 1 AND 1024)
+    , CONSTRAINT ck_definitions_execution_timeout CHECK (execution_timeout_seconds BETWEEN 1 AND 2147483)
+    , CONSTRAINT ck_definitions_execution_timeout_override CHECK (execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override BETWEEN 1 AND 2147483)
     , CONSTRAINT ck_definitions_deadline CHECK (deadline_seconds >= 0)
     , CONSTRAINT ck_definitions_deadline_override CHECK (deadline_seconds_override IS NULL OR deadline_seconds_override >= 0)
     , CONSTRAINT ck_definitions_retention CHECK (retention_seconds >= 0)
     , CONSTRAINT ck_definitions_retention_override CHECK (retention_seconds_override IS NULL OR retention_seconds_override >= 0)
+    , CONSTRAINT ck_definitions_default_input_pair CHECK ((default_input_format_id = 0 AND default_input IS NULL) OR (default_input_format_id <> 0 AND default_input IS NOT NULL))
 );
 CREATE UNIQUE INDEX ux_definitions_namespace_name ON acta.definitions (namespace_id, definition_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
@@ -299,6 +302,7 @@ CREATE TABLE acta.jobs (
     created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_jobs PRIMARY KEY (job_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF)
     , CONSTRAINT ck_jobs_input_pair CHECK ((input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL))
+    , CONSTRAINT ck_jobs_lineage_pair CHECK ((parent_job_id IS NULL AND lineage_root_job_id IS NULL) OR (parent_job_id IS NOT NULL AND lineage_root_job_id IS NOT NULL))
     , CONSTRAINT ck_jobs_occurrence_schedule CHECK ((job_kind_code = 30 AND schedule_id IS NOT NULL) OR (job_kind_code <> 30 AND schedule_id IS NULL))
 );
 ALTER TABLE acta.jobs SET (LOCK_ESCALATION = DISABLE);
@@ -450,7 +454,7 @@ CREATE TABLE acta.calendars (
     calendar_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     version int NOT NULL,
     calendar_role_code tinyint NOT NULL,
-    definition_format_id tinyint DEFAULT 0 NOT NULL,
+    definition_format_id tinyint NOT NULL,
     definition varbinary(max) NOT NULL,
     content_hash varchar(64) NOT NULL,
     calendar_status_code tinyint NOT NULL,
@@ -5819,11 +5823,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261219102250_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261219145326_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261219102250_init', NULL);
+VALUES ('M20261219145326_init', NULL);
 GO
--- ===== END M20261219102250_init =====
+-- ===== END M20261219145326_init =====
 GO
 COMMIT TRANSACTION;
 GO

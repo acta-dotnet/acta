@@ -3156,6 +3156,12 @@
   - A recurring slot's schedule and cursor rows agree with its job on namespace_id and definition_id
   - ck_locks_slot refuses a slot on a lock, and ck_locks_next_start a meter without a start state
 
+### The schema refuses a row that breaks a rule every writer keeps
+- **Contract:** The baseline refuses a definition limit out of its range, half a default input, and a job's parent without its lineage root.
+- **Guarantees:**
+  - A concurrency limit is held to 1 through 1024, an execution timeout to its ceiling, and a default input to its format
+  - A job names its parent and its lineage root together or not at all
+
 ### The runner records the hash of each migration file it applies
 - **Contract:** Each history row the migration runner writes holds the lowercase hex SHA-256 of the migration file as shipped, its line endings made LF.
 - **Guarantees:**

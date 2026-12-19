@@ -20,15 +20,26 @@ namespace Acta;
 // A job's failure count stops at 32767, so a larger limit would never be reached.
 [DbCheck(Name = "ck_definitions_max_attempts", Sql = "max_attempts BETWEEN 1 AND 32767")]
 [DbCheck(Name = "ck_definitions_max_attempts_override", Sql = "max_attempts_override IS NULL OR max_attempts_override BETWEEN 1 AND 32767")]
-[DbCheck(Name = "ck_definitions_execution_timeout", Sql = "execution_timeout_seconds > 0")]
+// The ceilings of a concurrency limit and of an execution timeout are JobDefinitionRegistration's
+// MaxConcurrencyLimit and MaxExecutionTimeoutSeconds, which say why.
+[DbCheck(Name = "ck_definitions_concurrency_limit", Sql = "concurrency_limit IS NULL OR concurrency_limit BETWEEN 1 AND 1024")]
+[DbCheck(
+    Name = "ck_definitions_concurrency_limit_override",
+    Sql = "concurrency_limit_override IS NULL OR concurrency_limit_override BETWEEN 1 AND 1024"
+)]
+[DbCheck(Name = "ck_definitions_execution_timeout", Sql = "execution_timeout_seconds BETWEEN 1 AND 2147483")]
 [DbCheck(
     Name = "ck_definitions_execution_timeout_override",
-    Sql = "execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override > 0"
+    Sql = "execution_timeout_seconds_override IS NULL OR execution_timeout_seconds_override BETWEEN 1 AND 2147483"
 )]
 [DbCheck(Name = "ck_definitions_deadline", Sql = "deadline_seconds >= 0")]
 [DbCheck(Name = "ck_definitions_deadline_override", Sql = "deadline_seconds_override IS NULL OR deadline_seconds_override >= 0")]
 [DbCheck(Name = "ck_definitions_retention", Sql = "retention_seconds >= 0")]
 [DbCheck(Name = "ck_definitions_retention_override", Sql = "retention_seconds_override IS NULL OR retention_seconds_override >= 0")]
+[DbCheck(
+    Name = "ck_definitions_default_input_pair",
+    Sql = "(default_input_format_id = 0 AND default_input IS NULL) OR (default_input_format_id <> 0 AND default_input IS NOT NULL)"
+)]
 internal sealed class DefinitionEntity : IEntity<int>
 {
     // ---------- FRONT: identity + control (stable, read first) ----------
