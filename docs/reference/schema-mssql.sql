@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261218213229_init has no upgrade path: provision a new one.
+-- init migration other than M20261219085728_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261218213229_init')
+    WHERE name NOT IN ('M20261219085728_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261218213229_init =====
+-- ===== BEGIN M20261219085728_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -261,17 +261,16 @@ CREATE TABLE acta.events (
     actor nvarchar(128) NULL,
     details_format_id tinyint DEFAULT 0 NOT NULL,
     details varbinary(max) NULL
-    , CONSTRAINT pk_events PRIMARY KEY (worker_id, namespace_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
+    , CONSTRAINT pk_events PRIMARY KEY (namespace_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
     , CONSTRAINT ck_events_job_lineage CHECK (entity_code <> 4 OR lineage_root_job_id IS NOT NULL)
-) WITH (DATA_COMPRESSION = ROW);
+);
 ALTER TABLE acta.events SET (LOCK_ESCALATION = DISABLE);
-CREATE INDEX ix_events_alertable_failures ON acta.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code IN (9, 10, 13) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_alertable_successes ON acta.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code = 11 AND execution_number > 1 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_namespace_timeline ON acta.events (namespace_id, event_code, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_entity_timeline ON acta.events (entity_code, entity_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_namespace_created ON acta.events (namespace_id, created_at_utc DESC, event_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
-CREATE INDEX ix_events_duration ON acta.events (namespace_id, definition_id, created_at_utc) INCLUDE (event_code, duration_ms, wait_ms) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, DATA_COMPRESSION = ROW);
+CREATE INDEX ix_events_alertable_failures ON acta.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code IN (9, 10, 13) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_events_alertable_successes ON acta.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code = 11 AND execution_number > 1 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_events_namespace_timeline ON acta.events (namespace_id, event_code, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_events_entity_timeline ON acta.events (entity_code, entity_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_events_duration ON acta.events (namespace_id, definition_id, created_at_utc) INCLUDE (event_code, duration_ms, wait_ms) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -304,8 +303,8 @@ CREATE TABLE acta.jobs (
 );
 ALTER TABLE acta.jobs SET (LOCK_ESCALATION = DISABLE);
 CREATE INDEX ix_jobs_parent ON acta.jobs (parent_job_id) WHERE parent_job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
-CREATE INDEX ix_jobs_namespace_created ON acta.jobs (namespace_id, created_at_utc DESC, job_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
-CREATE INDEX ix_jobs_correlation_key ON acta.jobs (correlation_key, created_at_utc DESC, job_id DESC) WHERE correlation_key IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_jobs_namespace_created ON acta.jobs (namespace_id, created_at_utc, job_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE INDEX ix_jobs_correlation_key ON acta.jobs (correlation_key, created_at_utc, job_id) WHERE correlation_key IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE UNIQUE INDEX ux_jobs_ref ON acta.jobs (job_ref) WITH (FILLFACTOR = 80, OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE UNIQUE INDEX ux_jobs_idempotency_key_root ON acta.jobs (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE UNIQUE INDEX ux_jobs_idempotency_key_child ON acta.jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
@@ -1136,6 +1135,8 @@ BEGIN
                 SET @excluded_count = @@ROWCOUNT;
             END;
 
+        /* SQL Server takes no claim lock: READPAST passes the rows another claim holds, and a turn only made its
+           sessions queue. */
         DECLARE @candidates TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
         DECLARE
             @band_realtime TINYINT = 100 /* JobPriority.Realtime */,
@@ -1505,33 +1506,46 @@ BEGIN
                         OR d.execution_number > 1
                         OR d.prior_failure_count > 0
                 )
-                    INSERT INTO acta.events (
-                        event_code, created_at_utc, namespace_id,
-                        entity_code, entity_id,
-                        definition_id, tenant_id, lineage_root_job_id,
-                        worker_id, execution_number, duration_ms, wait_ms,
-                        event_message, details_format_id, details
-                    )
-                    SELECT
-                        c.event_code, @now, d.namespace_id,
-                        4 /* EntityKind.Job */, d.job_id,
-                        c.definition_id, c.tenant_id, d.job_id,
-                        @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
-                        c.event_message,
-                        CASE WHEN c.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
-                        CAST('{"reason":"' + c.reason + '"' + ISNULL(c.reason_facts, '') + '}' AS VARBINARY(MAX))
-                    FROM @done d
-                    INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
-                    WHERE
-                        c.event_recording_code = 20 /* EventRecording.Audit */
-                        OR (
-                            c.event_recording_code = 10 /* EventRecording.Failures */
-                            AND (
-                                c.event_code = 13 /* EventCode.JobFailed */
-                                OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
-                            )
+                    BEGIN
+                        -- SQL Server takes the namespace's event append lock for this insert alone: its sessions would queue on
+                        -- the last page of each events index, a row at a time (docs/sql-internals.md, "Event append lock").
+                        DECLARE @append_lock NVARCHAR(255) =
+                            N'acta.events.' + CAST((SELECT TOP (1) d.namespace_id FROM @done d) AS NVARCHAR(12));
+                        DECLARE @append_lock_result INT;
+                        EXEC @append_lock_result = sp_getapplock @append_lock, 'Exclusive', 'Transaction', -1;
+                        IF @append_lock_result < 0
+                            THROW 51205, 'ACTA:EVENT_APPEND_LOCK:The namespace event append lock was not granted (deadlock victim or cancelled).', 1;
+
+                        INSERT INTO acta.events (
+                            event_code, created_at_utc, namespace_id,
+                            entity_code, entity_id,
+                            definition_id, tenant_id, lineage_root_job_id,
+                            worker_id, execution_number, duration_ms, wait_ms,
+                            event_message, details_format_id, details
                         )
-                        OR (c.alerts_enabled = 1 AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1);
+                        SELECT
+                            c.event_code, @now, d.namespace_id,
+                            4 /* EntityKind.Job */, d.job_id,
+                            c.definition_id, c.tenant_id, d.job_id,
+                            @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
+                            c.event_message,
+                            CASE WHEN c.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
+                            CAST('{"reason":"' + c.reason + '"' + ISNULL(c.reason_facts, '') + '}' AS VARBINARY(MAX))
+                        FROM @done d
+                        INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                        WHERE
+                            c.event_recording_code = 20 /* EventRecording.Audit */
+                            OR (
+                                c.event_recording_code = 10 /* EventRecording.Failures */
+                                AND (
+                                    c.event_code = 13 /* EventCode.JobFailed */
+                                    OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
+                                )
+                            )
+                            OR (c.alerts_enabled = 1 AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1);
+
+                        EXEC sp_releaseapplock @append_lock, 'Transaction';
+                    END
             END
         ELSE
             BEGIN
@@ -5783,11 +5797,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261218213229_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261219085728_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261218213229_init', NULL);
+VALUES ('M20261219085728_init', NULL);
 GO
--- ===== END M20261218213229_init =====
+-- ===== END M20261219085728_init =====
 GO
 COMMIT TRANSACTION;
 GO

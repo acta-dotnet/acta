@@ -236,7 +236,6 @@ public sealed class BaselineInstallSpec : IntegrationSpec<ConformanceFixture>
         IReadOnlyList<string> effectivePk = Fixture.DialectToken switch
         {
             "sqlite" when entity.Columns.FirstOrDefault(c => c.IsIdentity) is { } id => [id.Name],
-            "mssql" when entity.PrimaryKey.SqlServerColumns is { Count: > 0 } mssqlCols => mssqlCols,
             _ => entity.PrimaryKey.Columns,
         };
         return !DbPrimaryKeySpec.LeadsWith(effectivePk, ix.Columns);

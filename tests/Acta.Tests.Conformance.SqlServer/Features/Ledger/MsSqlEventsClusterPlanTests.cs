@@ -10,9 +10,9 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Ledger;
 
 /// <summary>
 /// Live SQL Server verification that <c>events</c> clusters by
-/// <c>pk_events (worker_id, namespace_id, created_at_utc, event_id)</c> with <c>ROW</c> compression, <c>OPTIMIZE_FOR_SEQUENTIAL_KEY = ON</c>, and <c>LOCK_ESCALATION = DISABLE</c>, keeps
-/// ROW-compressed <c>ix_events_namespace_created</c> for namespace timelines and retention staging, and executes both
-/// <c>ListEvents</c> and <c>PurgeExpiredEvents</c> via direct seeks with zero scans on <c>events</c>.
+/// <c>pk_events (namespace_id, created_at_utc, event_id)</c>, uncompressed, with <c>OPTIMIZE_FOR_SEQUENTIAL_KEY = ON</c> and
+/// <c>LOCK_ESCALATION = DISABLE</c>, carries no <c>ix_events_namespace_created</c>, and executes both <c>ListEvents</c> and
+/// <c>PurgeExpiredEvents</c> via direct seeks with zero scans on <c>events</c>.
 /// </summary>
 public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerConformanceFixture>
 {
@@ -20,7 +20,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
 
     protected override bool OwnSchema => true;
 
-    [Fact(DisplayName = "events clusters by worker_id and ListEvents and PurgeExpiredEvents seek without scanning events")]
+    [Fact(DisplayName = "events clusters by namespace and time and ListEvents and PurgeExpiredEvents seek without scanning events")]
     public async Task Events_cluster_and_plans_seek_without_scans()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -32,7 +32,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         await conn.OpenAsync(ct);
         var schema = Schema.SchemaName;
 
-        // 1. Verify live physical metadata on events: clustered key, NCI key/direction, sequential key, ROW compression, lock escalation.
+        // 1. Verify live physical metadata on events: clustered key, sequential key, no compression, lock escalation.
         await AssertPhysicalMetadataAsync(conn, schema, ct);
 
         // The schema outlives a run, so the table is emptied first. The namespace read holds one event in fifty of a table
@@ -73,29 +73,28 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
             await seed.ExecuteNonQueryAsync(ct);
         }
 
-        // 2. ListEvents (namespace timeline DESC) must seek ix_events_namespace_created with zero scans on events.
+        // 2. ListEvents (namespace timeline DESC) must seek pk_events with zero scans on events.
         var listSql =
             ProviderSqlResources.Catalog("mssql", schema).Load("ListEvents").ReplaceLineEndings("\n").Split("OPTION (RECOMPILE);\n")[0]
             + "OPTION (RECOMPILE);";
 
         var listPlans = await CaptureListEventsPlansAsync(conn, listSql, TestNamespace, workerId: null, ct);
         AssertNoEventsScan(listPlans);
-        AssertHasEventsSeek(listPlans, "[ix_events_namespace_created]");
+        AssertHasEventsSeek(listPlans, "[pk_events]");
 
-        // 3. ListEvents (worker-filtered timeline) must seek pk_events or ix_events_namespace_created with zero scans on events.
+        // 3. ListEvents (worker-filtered timeline) must seek pk_events with zero scans on events.
         var workerPlans = await CaptureListEventsPlansAsync(conn, listSql, TestNamespace, workerId: 1, ct);
         AssertNoEventsScan(workerPlans);
-        Assert.True(
-            HasEventsSeek(workerPlans, "[pk_events]") || HasEventsSeek(workerPlans, "[ix_events_namespace_created]"),
-            $"Expected worker-filtered ListEvents to seek pk_events or ix_events_namespace_created:\n{FormatPlans(workerPlans)}"
-        );
+        AssertHasEventsSeek(workerPlans, "[pk_events]");
 
-        // 4. PurgeExpiredEvents must seek ix_events_namespace_created for staging and pk_events for DELETE with zero scans on events.
+        // 4. PurgeExpiredEvents must seek pk_events for staging and for DELETE with zero scans on events.
         var purgeSql = ProviderSqlResources.Catalog("mssql", schema).Load("PurgeExpiredEvents");
         var purgePlans = await CapturePurgeEventsPlansAsync(conn, purgeSql, TestNamespaceId, ct);
         AssertNoEventsScan(purgePlans);
-        AssertHasEventsSeek(purgePlans, "[ix_events_namespace_created]");
-        AssertHasEventsSeek(purgePlans, "[pk_events]");
+        Assert.True(
+            EventsSeeks(purgePlans, "[pk_events]") >= 2,
+            $"Expected pk_events to serve both the staging read and the DELETE in PurgeExpiredEvents:\n{FormatPlans(purgePlans)}"
+        );
 
         // 5. One job's timeline, alone and with its direct children, seeks ix_events_entity_timeline with zero scans on events.
         //    Its rows are seeded here, after the reads above, whose plans stand on the first seed's statistics. The
@@ -170,10 +169,8 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         }
 
         var pkCols = await ReadIndexKeyColumnsAsync(conn, schema, "pk_events", ct);
-        Assert.Equal([("worker_id", false), ("namespace_id", false), ("created_at_utc", false), ("event_id", false)], pkCols);
-
-        var nsCreatedCols = await ReadIndexKeyColumnsAsync(conn, schema, "ix_events_namespace_created", ct);
-        Assert.Equal([("namespace_id", false), ("created_at_utc", true), ("event_id", true)], nsCreatedCols);
+        Assert.Equal([("namespace_id", false), ("created_at_utc", false), ("event_id", false)], pkCols);
+        Assert.Empty(await ReadIndexKeyColumnsAsync(conn, schema, "ix_events_namespace_created", ct));
 
         await using (var cmd = conn.CreateCommand())
         {
@@ -183,7 +180,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
                 JOIN sys.partitions p
                     ON p.object_id = i.object_id AND p.index_id = i.index_id AND p.partition_number = 1
                 WHERE i.object_id = OBJECT_ID(N'{schema}.events')
-                    AND i.name IN (N'pk_events', N'ix_events_namespace_created');
+                    AND i.name = N'pk_events';
                 """;
             var rows = new Dictionary<string, (string Type, bool SeqKey, string Compression)>(StringComparer.Ordinal);
             await using var reader = await cmd.ExecuteReaderAsync(ct);
@@ -192,8 +189,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
                 rows[reader.GetString(0)] = (reader.GetString(1), reader.GetBoolean(2), reader.GetString(3));
             }
 
-            Assert.Equal(("CLUSTERED", true, "ROW"), rows["pk_events"]);
-            Assert.Equal(("NONCLUSTERED", true, "ROW"), rows["ix_events_namespace_created"]);
+            Assert.Equal(("CLUSTERED", true, "NONE"), rows["pk_events"]);
         }
     }
 
@@ -318,9 +314,11 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
                     .Any(o => (string?)o.Attribute("Table") == "[events]")
             );
 
-    private static bool HasEventsSeek(IEnumerable<XDocument> plans, string indexName) =>
+    private static bool HasEventsSeek(IEnumerable<XDocument> plans, string indexName) => EventsSeeks(plans, indexName) > 0;
+
+    private static int EventsSeeks(IEnumerable<XDocument> plans, string indexName) =>
         EventsOperators(plans)
-            .Any(op =>
+            .Count(op =>
                 ((string?)op.Attribute("PhysicalOp") ?? "").Contains("Seek", StringComparison.Ordinal)
                 && op.Elements(Showplan + "IndexScan").Elements(Showplan + "Object").Any(o => (string?)o.Attribute("Index") == indexName)
             );

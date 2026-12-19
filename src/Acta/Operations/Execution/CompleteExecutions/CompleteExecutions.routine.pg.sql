@@ -114,6 +114,7 @@ BEGIN
         ),
         -- The attempt's own event under the recording gates and the alert overlay, as in the full path below; a plain
         -- landing is never a recurring fire, so the overlay's success test is the attempt number alone.
+        -- PostgreSQL appends a namespace's events from many sessions at once and takes no event append lock.
         finished AS (
             INSERT INTO {{schema}}.events (
                 event_code, created_at_utc, namespace_id,

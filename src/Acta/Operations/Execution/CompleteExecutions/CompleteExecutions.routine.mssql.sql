@@ -90,33 +90,46 @@ BEGIN
                         OR d.execution_number > 1
                         OR d.prior_failure_count > 0
                 )
-                    INSERT INTO {{schema}}.events (
-                        event_code, created_at_utc, namespace_id,
-                        entity_code, entity_id,
-                        definition_id, tenant_id, lineage_root_job_id,
-                        worker_id, execution_number, duration_ms, wait_ms,
-                        event_message, details_format_id, details
-                    )
-                    SELECT
-                        c.event_code, @now, d.namespace_id,
-                        4 /* EntityKind.Job */, d.job_id,
-                        c.definition_id, c.tenant_id, d.job_id,
-                        @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
-                        c.event_message,
-                        CASE WHEN c.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
-                        CAST('{"reason":"' + c.reason + '"' + ISNULL(c.reason_facts, '') + '}' AS VARBINARY(MAX))
-                    FROM @done d
-                    INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
-                    WHERE
-                        c.event_recording_code = 20 /* EventRecording.Audit */
-                        OR (
-                            c.event_recording_code = 10 /* EventRecording.Failures */
-                            AND (
-                                c.event_code = 13 /* EventCode.JobFailed */
-                                OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
-                            )
+                    BEGIN
+                        -- SQL Server takes the namespace's event append lock for this insert alone: its sessions would queue on
+                        -- the last page of each events index, a row at a time (docs/sql-internals.md, "Event append lock").
+                        DECLARE @append_lock NVARCHAR(255) =
+                            N'{{schema}}.events.' + CAST((SELECT TOP (1) d.namespace_id FROM @done d) AS NVARCHAR(12));
+                        DECLARE @append_lock_result INT;
+                        EXEC @append_lock_result = sp_getapplock @append_lock, 'Exclusive', 'Transaction', -1;
+                        IF @append_lock_result < 0
+                            THROW 51205, 'ACTA:EVENT_APPEND_LOCK:The namespace event append lock was not granted (deadlock victim or cancelled).', 1;
+
+                        INSERT INTO {{schema}}.events (
+                            event_code, created_at_utc, namespace_id,
+                            entity_code, entity_id,
+                            definition_id, tenant_id, lineage_root_job_id,
+                            worker_id, execution_number, duration_ms, wait_ms,
+                            event_message, details_format_id, details
                         )
-                        OR (c.alerts_enabled = 1 AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1);
+                        SELECT
+                            c.event_code, @now, d.namespace_id,
+                            4 /* EntityKind.Job */, d.job_id,
+                            c.definition_id, c.tenant_id, d.job_id,
+                            @p_leased_by_worker_id, d.execution_number, c.duration_ms, c.wait_ms,
+                            c.event_message,
+                            CASE WHEN c.reason IS NULL THEN 0 /* JobPayloadFormat.None */ ELSE 1 /* JobPayloadFormat.Json */ END,
+                            CAST('{"reason":"' + c.reason + '"' + ISNULL(c.reason_facts, '') + '}' AS VARBINARY(MAX))
+                        FROM @done d
+                        INNER JOIN @p_batch c ON c.job_id = d.job_id AND c.execution_number = d.execution_number
+                        WHERE
+                            c.event_recording_code = 20 /* EventRecording.Audit */
+                            OR (
+                                c.event_recording_code = 10 /* EventRecording.Failures */
+                                AND (
+                                    c.event_code = 13 /* EventCode.JobFailed */
+                                    OR (c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.prior_failure_count > 0)
+                                )
+                            )
+                            OR (c.alerts_enabled = 1 AND c.event_code = 11 /* EventCode.JobExecutionSucceeded */ AND d.execution_number > 1);
+
+                        EXEC sp_releaseapplock @append_lock, 'Transaction';
+                    END
             END
         ELSE
             BEGIN

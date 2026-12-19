@@ -28,7 +28,6 @@ public class SchemaGeneratorDiagnosticTests
             {
                 public string Name { get; } = name;
                 public string? View { get; init; }
-                public bool PageCompression { get; init; }
             }
 
             [AttributeUsage(AttributeTargets.Property)]

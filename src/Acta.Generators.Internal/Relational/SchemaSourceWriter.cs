@@ -118,14 +118,6 @@ internal static class SchemaSourceWriter
         sb.AppendLine("            {");
         sb.AppendLine($"                ClrType = typeof({e.EntityFqn}),");
         sb.AppendLine($"                TableName = \"{e.TableName}\",");
-        if (e.PageCompression)
-        {
-            sb.AppendLine("                PageCompression = true,");
-        }
-        if (e.RowCompression)
-        {
-            sb.AppendLine("                RowCompression = true,");
-        }
         if (e.DisableLockEscalation)
         {
             sb.AppendLine("                DisableLockEscalation = true,");
@@ -157,18 +149,9 @@ internal static class SchemaSourceWriter
         sb.Append(
             $"                PrimaryKey = new DbPrimaryKeySpec(\"{e.PrimaryKeyName}\", new string[] {{ {QuotedList(e.PrimaryKeyColumns)} }}, {Bool(e.PrimaryKeyManual)})"
         );
-        var pkInits = new List<string>();
-        if (e.PrimaryKeySqlServerColumns.Length > 0)
-        {
-            pkInits.Add("SqlServerColumns = new string[] { " + QuotedList(e.PrimaryKeySqlServerColumns) + " }");
-        }
         if (e.PrimaryKeyIdentity is not null)
         {
-            pkInits.Add("Identity = " + StringLiteral(e.PrimaryKeyIdentity));
-        }
-        if (pkInits.Count > 0)
-        {
-            sb.Append(" { ").Append(string.Join(", ", pkInits)).Append(" }");
+            sb.Append(" { Identity = ").Append(StringLiteral(e.PrimaryKeyIdentity)).Append(" }");
         }
         sb.AppendLine(",");
         // Indexes

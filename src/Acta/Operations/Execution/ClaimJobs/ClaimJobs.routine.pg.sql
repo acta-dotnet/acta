@@ -5,7 +5,8 @@ CREATE OR REPLACE FUNCTION {{schema}}.claim_jobs(
     p_lease_ttl_seconds INT4,
     p_excluded_definition_ids INT4[] DEFAULT '{}',
     p_claim_from_utc TIMESTAMPTZ DEFAULT NULL,
-    p_claim_from_priority SMALLINT DEFAULT NULL
+    p_claim_from_priority SMALLINT DEFAULT NULL,
+    p_claim_lock_key INT4 DEFAULT NULL
 )
 RETURNS TABLE (
     job_id BIGINT,
@@ -28,8 +29,23 @@ RETURNS TABLE (
     db_now TIMESTAMPTZ,
     next_ready_at_utc TIMESTAMPTZ
 )
-LANGUAGE sql
+LANGUAGE plpgsql
 AS $$
+DECLARE
+    v_locked_count BIGINT;
+    v_now TIMESTAMPTZ;
+BEGIN
+    /* PostgreSQL lets one session at a time claim in a namespace (docs/sql-internals.md, "Claim lock"): sessions that
+       scan the claim index together each pass over the rows the others have just locked. CockroachDB and YugabyteDB
+       take no claim lock. */
+    IF current_setting('crdb_version', true) IS NULL AND current_setting('server_version') NOT LIKE '%-YB-%' THEN
+        SELECT count(locked_rows.locked) INTO v_locked_count
+        FROM (SELECT pg_advisory_xact_lock(p_claim_lock_key, p_namespace_id) AS locked) locked_rows;
+    END IF;
+    -- The claim's instant is read once the lock is held, so a claim that waited claims what came due meanwhile.
+    v_now := clock_timestamp();
+
+    RETURN QUERY
     WITH candidates AS (
         -- Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission
         -- is executor-owned (lock store) after the start CAS, and the one jobs lookup is the exclusion below.
@@ -54,7 +70,7 @@ AS $$
             -- AND-terms. Ready always carries its due instant (ck_jobs_state_ready_due); a Suspended NULL never comes due.
             AND r.job_status_code IN (10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */)
             AND r.next_run_at_utc IS NOT NULL
-            AND r.next_run_at_utc <= now()
+            AND r.next_run_at_utc <= v_now
             -- The worker's watermark starts each band's scan past the dead entries earlier claims left at its head
             -- (docs/sql-internals.md, "Claim watermark"); NULL scans from the head.
             AND r.next_run_at_utc >= COALESCE(p_claim_from_utc, '-infinity'::TIMESTAMPTZ)
@@ -82,10 +98,10 @@ AS $$
             job_status_code = 50 /* JobStatus.Executing */,
             execution_number = r.execution_number + 1,
             leased_by_worker_id = p_leased_by_worker_id,
-            lease_expires_at_utc = now() + (p_lease_ttl_seconds * INTERVAL '1 second'),
+            lease_expires_at_utc = v_now + (p_lease_ttl_seconds * INTERVAL '1 second'),
             result_format_id = 0 /* JobPayloadFormat.None */,
             result = NULL,
-            modified_at_utc = now(),
+            modified_at_utc = v_now,
             version = r.version + 1
         FROM candidates c
         JOIN {{schema}}.jobs j ON j.job_id = c.job_id
@@ -110,7 +126,7 @@ AS $$
             j.created_at_utc
     ),
     clock AS (
-        SELECT now() AS db_now
+        SELECT v_now AS db_now
     )
     SELECT
         u.job_id,
@@ -131,7 +147,7 @@ AS $$
         u.failure_count,
         u.created_at_utc,
         -- The claim instant, where the wait the execution records ends.
-        now() AS db_now,
+        v_now AS db_now,
         NULL::TIMESTAMPTZ AS next_ready_at_utc
     FROM updated u
     UNION ALL
@@ -180,4 +196,5 @@ AS $$
             ) head)
     FROM clock c
     WHERE NOT EXISTS (SELECT 1 FROM updated);
+END;
 $$;

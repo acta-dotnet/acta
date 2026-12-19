@@ -125,7 +125,7 @@ internal static class SqlSchemaEmitter
         {
             sb.AppendLine(
                 CultureInfo.InvariantCulture,
-                $"    , CONSTRAINT {e.PrimaryKey.Name} PRIMARY KEY ({string.Join(", ", dialect.PrimaryKeyColumns(e.PrimaryKey))}){dialect.PrimaryKeyTrailingOptions(e.DisablePageLocks)}"
+                $"    , CONSTRAINT {e.PrimaryKey.Name} PRIMARY KEY ({string.Join(", ", e.PrimaryKey.Columns)}){dialect.PrimaryKeyTrailingOptions(e.DisablePageLocks)}"
             );
         }
 

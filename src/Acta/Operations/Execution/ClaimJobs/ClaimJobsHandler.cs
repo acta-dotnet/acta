@@ -22,6 +22,10 @@ internal sealed class ClaimJobsHandler(IDbSession session)
                 session.Dialect.BindExcludedDefinitionIds(cmd, options.ExcludedDefinitionIds);
                 cmd.Add(session.Dialect, ActaSchema.Sql.ClaimFromUtc, options.ClaimFromUtc);
                 cmd.Add(session.Dialect, ActaSchema.Sql.ClaimFromPriority, (byte?)options.ClaimFromPriority);
+                if (session.Dialect.Provider == DbProvider.Postgres)
+                {
+                    cmd.Add(session.Dialect, ActaSchema.Sql.ClaimLockKey, AdvisoryLockKey.Claims(session.Schema));
+                }
             },
             DbProjectionResolver.Resolve<ClaimJobsRow>(session.LedgerName),
             ct

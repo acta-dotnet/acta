@@ -81,7 +81,7 @@ public sealed class PgClaimPlanTests : ClaimSkewTestBase
             Assert.DoesNotContain(candidates, n => Text(n, "Node Type") == "Sort");
             var scan = Assert.Single(candidates, n => Text(n, "Index Name") == "ix_jobs_state_claim_ready");
             Assert.Contains("job_priority_code = ANY", Text(scan, "Index Cond"), StringComparison.Ordinal);
-            Assert.Contains("next_run_at_utc <= now()", Text(scan, "Index Cond"), StringComparison.Ordinal);
+            Assert.Contains("next_run_at_utc <= $", Text(scan, "Index Cond"), StringComparison.Ordinal);
             Assert.Equal((double)DueRows, scan.GetProperty("Actual Rows").GetDouble());
         }
 

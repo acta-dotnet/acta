@@ -10,8 +10,6 @@ internal sealed class EntityModel(DbEntitySpec spec, XmlDocSource docs)
 
     public Type ClrType => _spec.ClrType;
     public string TableName => _spec.TableName;
-    public bool PageCompression => _spec.PageCompression;
-    public bool RowCompression => _spec.RowCompression;
     public bool DisableLockEscalation => _spec.DisableLockEscalation;
     public bool DisablePageLocks => _spec.DisablePageLocks;
     public int FillFactor => _spec.FillFactor;

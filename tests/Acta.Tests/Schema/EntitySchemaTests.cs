@@ -264,16 +264,13 @@ public class EntitySchemaTests
     [Fact]
     public void JobEvent_Key_Is_NamespaceCreatedThenGlobalIdentity()
     {
-        // PostgreSQL keys events by (namespace_id, created_at_utc, event_id), SQL Server clusters by
-        // (worker_id, namespace_id, created_at_utc, event_id) for disjoint per-worker insert tails, and both include
-        // created_at_utc for declarative time-range partitioning. event_id keeps the one global identity, worker_id
-        // stays a default-0 column, and ix_events_namespace_created is omitted only where the PK already leads with its
-        // columns (PG).
+        // The servers key events by (namespace_id, created_at_utc, event_id), which carries created_at_utc for
+        // declarative time-range partitioning. event_id keeps the one global identity, worker_id stays a default-0
+        // column, and ix_events_namespace_created is omitted where the PK already leads with its columns.
         var s = ActaEntitySchema.For<EventEntity>();
 
         Assert.Equal("pk_events", s.PrimaryKey.Name);
         Assert.Equal(["namespace_id", "created_at_utc", "event_id"], s.PrimaryKey.Columns);
-        Assert.Equal(["worker_id", "namespace_id", "created_at_utc", "event_id"], s.PrimaryKey.SqlServerColumns);
         Assert.Equal("event_id", s.PrimaryKey.Identity);
         Assert.True(s.Column("event_id").IsIdentity);
         Assert.True(s.Column("namespace_id").IsPrimaryKey);

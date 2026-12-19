@@ -8,8 +8,6 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
 {
     public override string ProviderToolName => "mssql";
 
-    public override IReadOnlyList<string> PrimaryKeyColumns(DbPrimaryKeySpec pk) => pk.SqlServerColumns ?? pk.Columns;
-
     public override string? SessionOptions => "SET QUOTED_IDENTIFIER ON;\nSET ANSI_NULLS ON;\nGO";
 
     public override string CreateSchemaStatement =>
@@ -102,13 +100,6 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
         $"IF OBJECT_ID(N'{SchemaPlaceholder}.{name}', N'SO') IS NULL\n"
         + $"    CREATE SEQUENCE {SchemaPlaceholder}.{name} AS bigint START WITH 1 MINVALUE 1;";
 
-    // ROW compression suits insert-hot append tables (events) without page-dictionary compression
-    // stalls; PAGE compression suits cold tables. Both are per-table opt-ins on [DbTable].
-    public override string TableTrailingOptions(EntityModel e) =>
-        e.PageCompression ? " WITH (DATA_COMPRESSION = PAGE)"
-        : e.RowCompression ? " WITH (DATA_COMPRESSION = ROW)"
-        : "";
-
     // SQL Server's CREATE INDEX has no IF NOT EXISTS; the baseline guards indexes with their table's block.
     public override string GuardIndexCreate(string tableName, string indexName, string createIndex) =>
         $"IF INDEXPROPERTY(OBJECT_ID(N'{SchemaPlaceholder}.{tableName}'), N'{indexName}', 'IndexID') IS NULL\n    {createIndex}";
@@ -138,16 +129,12 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
         With(SequentialKey, disablePageLocks ? "ALLOW_PAGE_LOCKS = OFF" : null);
 
     // A locking read takes page locks when it scans many rows, and READPAST passes row locks only, so on a table whose
-    // newest pages every writer changes such a read queues behind the writers and they behind it. Nonclustered indexes
-    // inherit the table's ROW/PAGE compression so append-heavy tables (events) stay compact across every index too.
+    // newest pages every writer changes such a read queues behind the writers and they behind it.
     public override string IndexTrailingOptions(EntityModel e, DbIndexSpec idx) =>
         With(
             idx.SqlServerFillFactor > 0 ? $"FILLFACTOR = {idx.SqlServerFillFactor}" : null,
             SequentialKey,
-            e.DisablePageLocks ? "ALLOW_PAGE_LOCKS = OFF" : null,
-            e.PageCompression ? "DATA_COMPRESSION = PAGE"
-                : e.RowCompression ? "DATA_COMPRESSION = ROW"
-                : null
+            e.DisablePageLocks ? "ALLOW_PAGE_LOCKS = OFF" : null
         );
 
     private static string With(params string?[] options) =>

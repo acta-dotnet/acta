@@ -118,17 +118,16 @@ internal static class AlertTestOps
     {
         var aged = await HorizonOfThisMomentAsync(services, ct);
         var db = services.GetRequiredService<IDbSession>();
-        // The update moves each row by both PostgreSQL's (namespace_id, created_at_utc, event_id) and SQL Server's
-        // (worker_id, created_at_utc, event_id) pk_events columns: an update that scans under U locks deadlocks on
-        // SQL Server with other parallel facts' event inserts.
+        // The update moves each row by its whole pk_events key: an update that scans under U locks deadlocks on SQL Server
+        // with other parallel facts' event inserts.
         var rows = await db.From<EventEntity>().Where(e => e.NamespaceId == namespaceId && e.CreatedAtUtc > aged).ToListAsync(ct);
-        foreach (var group in rows.GroupBy(e => (e.WorkerId, e.CreatedAtUtc)))
+        foreach (var group in rows.GroupBy(e => e.CreatedAtUtc))
         {
-            var (workerId, stamp) = group.Key;
+            var stamp = group.Key;
             foreach (var chunk in group.Select(e => e.Id).Chunk(500).Select(c => c.ToList()))
             {
                 await db.From<EventEntity>()
-                    .Where(e => e.NamespaceId == namespaceId && e.WorkerId == workerId && e.CreatedAtUtc == stamp && chunk.Contains(e.Id))
+                    .Where(e => e.NamespaceId == namespaceId && e.CreatedAtUtc == stamp && chunk.Contains(e.Id))
                     .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = aged }, ct);
             }
         }

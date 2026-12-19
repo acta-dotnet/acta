@@ -29,7 +29,7 @@ A key left in a settings file is ignored.
 It let a worker claim jobs ahead of its free executors, so a crash could charge a job an attempt that never ran; it was off by default, and a worker that never set it behaves as before.
 To give a worker more work at once, raise `MaxConcurrentExecutors`.
 
-**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `locks` gained the sequence `locks_fence_seq`, the table `sequences` is new, `jobs.correlation_key` is longer and tables gained checks, and all of it ships in the baseline, so the baseline is re-cut.
+**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `claim_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `locks` gained the sequence `locks_fence_seq`, the table `sequences` is new, `events` has another key on SQL Server, `jobs.correlation_key` is longer and tables gained checks, and all of it ships in the baseline, so the baseline is re-cut.
 A database stamped by rc.17 is refused at startup with the drop-and-provision message.
 An outbox table a release candidate created keeps its shorter `correlation_key`: drop it and create it again.
 
@@ -73,6 +73,11 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   It costs one more database write per step.
   A failed or lost attempt leaves it `pending`, and the retry runs the body again under the same key.
   Its key is made from the execution that started it, as an at-most-once step's is, so a deploy that adds the switch gives a job that had already tried the step a new key for its next try.
+- Several workers on one namespace finish a backlog of plain jobs sooner on PostgreSQL and SQL Server.
+  On PostgreSQL their claims take turns, where each read past the rows the others had just locked.
+  On SQL Server a batch of finished jobs writes its events in one turn, where the sessions queued for the same page once per event ([event append lock](./sql-internals.md#event-append-lock)).
+  There `events` is now keyed `(namespace_id, created_at_utc, event_id)`, as on PostgreSQL, and is stored without row compression.
+  A hand-written SQL Server query that filters `events` by `worker_id` needs its `namespace_id` as well to seek.
 
 ### Fixes
 

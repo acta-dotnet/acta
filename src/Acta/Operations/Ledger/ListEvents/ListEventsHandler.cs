@@ -73,8 +73,8 @@ internal sealed class ListEventsHandler(GetJobIdHandler getJobId, GetWorkerHandl
 
         // Every non-zero worker_id event belongs to that worker's immutable namespace, and every worker lifecycle
         // event (WorkerStarted, WorkerStopped, WorkerDied) carries subject (EntityKind.Worker, worker_id). Binding
-        // those implied predicates lets PostgreSQL, SQL Server, and SQLite seek ix_events_entity_timeline,
-        // pk_events, or ix_events_namespace_created directly instead of scanning events across all namespaces.
+        // those implied predicates lets every provider seek ix_events_entity_timeline or the namespace's own range
+        // directly instead of scanning events across all namespaces.
         var sqlNamespace = jobNamespace ?? resolvedWorker?.JobNamespace;
         var sqlEntity = query.Entity;
         var sqlEntityId = query.EntityId;

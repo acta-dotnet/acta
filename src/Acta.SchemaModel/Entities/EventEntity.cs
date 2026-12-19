@@ -7,19 +7,13 @@ namespace Acta;
 /// <c>JobsOptions.Retention</c> against <see cref="CreatedAtUtc"/>; no foreign key binds the subject, because
 /// events outlive it, so the operations that write them keep them consistent.
 /// </summary>
-[DbTable("events", RowCompression = true, DisableLockEscalation = true)]
-// PostgreSQL keys events by (namespace_id, created_at_utc, event_id) so per-namespace timelines (ListEvents) and
-// retention sweeps (PurgeExpiredEvents) seek pk_events directly without ix_events_namespace_created. SQL Server
-// clusters by (worker_id, namespace_id, created_at_utc, event_id) so concurrent workers append to disjoint clustered
-// leaf pages (and worker_id = 0 operator/control rows partition by namespace too) and keeps ROW-compressed
-// ix_events_namespace_created for namespace timelines and purges; both server PKs include created_at_utc for
-// declarative time-range partitioning. SQLite keeps event_id as its AUTOINCREMENT rowid key.
-[DbPrimaryKey(
-    Name = "pk_events",
-    Columns = ["namespace_id", "created_at_utc", "event_id"],
-    SqlServerColumns = ["worker_id", "namespace_id", "created_at_utc", "event_id"],
-    Identity = "event_id"
-)]
+[DbTable("events", DisableLockEscalation = true)]
+// The servers key events by (namespace_id, created_at_utc, event_id), so per-namespace timelines (ListEvents) and
+// retention sweeps (PurgeExpiredEvents) seek pk_events directly without ix_events_namespace_created, and the key
+// carries created_at_utc for declarative time-range partitioning. A namespace's sessions all append at one end of
+// it, so SQL Server's plain completion takes turns there (docs/sql-internals.md, "Event append lock"). SQLite keeps
+// event_id as its AUTOINCREMENT rowid key.
+[DbPrimaryKey(Name = "pk_events", Columns = ["namespace_id", "created_at_utc", "event_id"], Identity = "event_id")]
 // The events the alert projector reads: failures, and the successes past a first attempt, so the success most attempts
 // end in enters no index, having no failure to resolve. SQL Server takes no OR in a filtered index
 // (DbIndexAttribute.Filter), so there the set splits in two halves that ListAlertableEvents merges in cursor order.
@@ -50,7 +44,6 @@ namespace Acta;
 [DbIndex(
     Name = "ix_events_namespace_created",
     Columns = ["namespace_id", "created_at_utc", "event_id"],
-    Descending = ["created_at_utc", "event_id"],
     OmitWhenPrimaryKeyLeads = true,
     Usage = "dashboard_grid"
 )]

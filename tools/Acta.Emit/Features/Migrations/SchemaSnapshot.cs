@@ -21,7 +21,6 @@ internal sealed record SchemaSnapshot(
             .Entities.Select(e => new EntitySnapshot(
                 e.TableName,
                 $"{e.PrimaryKey.Name}({string.Join(",", e.PrimaryKey.Columns)})|manual={e.PrimaryKey.Manual}"
-                    + (e.PrimaryKey.SqlServerColumns is { Count: > 0 } mssqlCols ? $"|mssqlCols={string.Join(",", mssqlCols)}" : "")
                     + (e.PrimaryKey.Identity is { } identity ? $"|identity={identity}" : ""),
                 e.Columns.Select(c => new ColumnSnapshot(c.Name, ColumnSignature(c))).ToList(),
                 e.Indexes.Select(i => new IndexSnapshot(i.Name, IndexSignature(i))).OrderBy(i => i.Name, StringComparer.Ordinal).ToList(),

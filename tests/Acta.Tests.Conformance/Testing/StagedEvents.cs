@@ -23,9 +23,8 @@ internal static class StagedEvents
             return id;
         }
 
-        // Look up the server-stamped CreatedAtUtc and WorkerId inside the row's own namespace, then update by both
-        // PostgreSQL's (namespace_id, created_at_utc, event_id) and SQL Server's (worker_id, created_at_utc, event_id)
-        // pk_events columns so SQL Server never scans other parallel tests' rows under U locks.
+        // Look up the server-stamped CreatedAtUtc inside the row's own namespace, then update by the whole pk_events key,
+        // so SQL Server never scans other parallel tests' rows under U locks.
         var inserted = Assert.Single(
             await db.From<EventEntity>().Where(e => e.NamespaceId == row.NamespaceId && e.Id == id).ToListAsync(ct)
         );
@@ -35,12 +34,7 @@ internal static class StagedEvents
             Assert.Equal(
                 1,
                 await db.From<EventEntity>()
-                    .Where(e =>
-                        e.NamespaceId == row.NamespaceId
-                        && e.WorkerId == inserted.WorkerId
-                        && e.CreatedAtUtc == inserted.CreatedAtUtc
-                        && e.Id == id
-                    )
+                    .Where(e => e.NamespaceId == row.NamespaceId && e.CreatedAtUtc == inserted.CreatedAtUtc && e.Id == id)
                     .UpdateOnlyAsync(
                         () =>
                             new EventEntity
@@ -59,12 +53,7 @@ internal static class StagedEvents
             Assert.Equal(
                 1,
                 await db.From<EventEntity>()
-                    .Where(e =>
-                        e.NamespaceId == row.NamespaceId
-                        && e.WorkerId == inserted.WorkerId
-                        && e.CreatedAtUtc == inserted.CreatedAtUtc
-                        && e.Id == id
-                    )
+                    .Where(e => e.NamespaceId == row.NamespaceId && e.CreatedAtUtc == inserted.CreatedAtUtc && e.Id == id)
                     .UpdateOnlyAsync(() => new EventEntity { DetailsFormatId = formatId, Details = details }, ct)
             );
         }
@@ -73,12 +62,7 @@ internal static class StagedEvents
             Assert.Equal(
                 1,
                 await db.From<EventEntity>()
-                    .Where(e =>
-                        e.NamespaceId == row.NamespaceId
-                        && e.WorkerId == inserted.WorkerId
-                        && e.CreatedAtUtc == inserted.CreatedAtUtc
-                        && e.Id == id
-                    )
+                    .Where(e => e.NamespaceId == row.NamespaceId && e.CreatedAtUtc == inserted.CreatedAtUtc && e.Id == id)
                     .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = onlyStamp }, ct)
             );
         }
@@ -95,12 +79,7 @@ internal static class StagedEvents
         Assert.Equal(
             1,
             await db.From<EventEntity>()
-                .Where(e =>
-                    e.NamespaceId == namespaceId
-                    && e.WorkerId == current.WorkerId
-                    && e.CreatedAtUtc == current.CreatedAtUtc
-                    && e.Id == eventId
-                )
+                .Where(e => e.NamespaceId == namespaceId && e.CreatedAtUtc == current.CreatedAtUtc && e.Id == eventId)
                 .UpdateOnlyAsync(() => new EventEntity { CreatedAtUtc = stampUtc }, ct)
         );
     }
@@ -121,7 +100,7 @@ internal static class StagedEvents
             db,
             written,
             stampsUtc,
-            [.. written.Select(e => (e.NamespaceId, e.WorkerId, e.CreatedAtUtc, e.Id)).OrderByDescending(k => k.Id)],
+            [.. written.Select(e => (e.NamespaceId, e.CreatedAtUtc, e.Id)).OrderByDescending(k => k.Id)],
             ct
         );
 
@@ -134,26 +113,19 @@ internal static class StagedEvents
         IReadOnlyList<EventEntity> written,
         IReadOnlyList<DateTime> stampsUtc,
         CancellationToken ct
-    ) =>
-        PlaceAsync(
-            db,
-            written,
-            stampsUtc,
-            [.. written.Select(e => (e.NamespaceId, e.WorkerId, e.CreatedAtUtc, e.Id)).OrderBy(k => k.Id)],
-            ct
-        );
+    ) => PlaceAsync(db, written, stampsUtc, [.. written.Select(e => (e.NamespaceId, e.CreatedAtUtc, e.Id)).OrderBy(k => k.Id)], ct);
 
     private static async Task PlaceAsync(
         IDbSession db,
         IReadOnlyList<EventEntity> written,
         IReadOnlyList<DateTime> stampsUtc,
-        IReadOnlyList<(int NamespaceId, int WorkerId, DateTime CreatedAtUtc, long Id)> keys,
+        IReadOnlyList<(int NamespaceId, DateTime CreatedAtUtc, long Id)> keys,
         CancellationToken ct
     )
     {
         for (var i = 0; i < written.Count; i++)
         {
-            var (namespaceId, workerId, createdAtUtc, id) = keys[i];
+            var (namespaceId, createdAtUtc, id) = keys[i];
             var (code, execution, message, actor, formatId, details) = (
                 written[i].EventCode,
                 written[i].ExecutionNumber,
@@ -167,7 +139,7 @@ internal static class StagedEvents
             Assert.Equal(
                 1,
                 await db.From<EventEntity>()
-                    .Where(e => e.NamespaceId == namespaceId && e.WorkerId == workerId && e.CreatedAtUtc == createdAtUtc && e.Id == id)
+                    .Where(e => e.NamespaceId == namespaceId && e.CreatedAtUtc == createdAtUtc && e.Id == id)
                     .UpdateOnlyAsync(
                         () =>
                             new EventEntity

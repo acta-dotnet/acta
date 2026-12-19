@@ -629,7 +629,7 @@
     },
     {
       "Table": "events",
-      "PrimaryKey": "pk_events(namespace_id,created_at_utc,event_id)|manual=False|mssqlCols=worker_id,namespace_id,created_at_utc,event_id|identity=event_id",
+      "PrimaryKey": "pk_events(namespace_id,created_at_utc,event_id)|manual=False|identity=event_id",
       "Columns": [
         {
           "Name": "event_id",
@@ -723,7 +723,7 @@
         },
         {
           "Name": "ix_events_namespace_created",
-          "Signature": "I|cols=namespace_id,created_at_utc,event_id|inc=|desc=created_at_utc,event_id|filter=|omitWhenPkLeads=True"
+          "Signature": "I|cols=namespace_id,created_at_utc,event_id|inc=|desc=|filter=|omitWhenPkLeads=True"
         },
         {
           "Name": "ix_events_namespace_timeline",
@@ -815,11 +815,11 @@
       "Indexes": [
         {
           "Name": "ix_jobs_correlation_key",
-          "Signature": "I|cols=correlation_key,created_at_utc,job_id|inc=|desc=created_at_utc,job_id|filter=correlation_key IS NOT NULL"
+          "Signature": "I|cols=correlation_key,created_at_utc,job_id|inc=|desc=|filter=correlation_key IS NOT NULL"
         },
         {
           "Name": "ix_jobs_namespace_created",
-          "Signature": "I|cols=namespace_id,created_at_utc,job_id|inc=|desc=created_at_utc,job_id|filter="
+          "Signature": "I|cols=namespace_id,created_at_utc,job_id|inc=|desc=|filter="
         },
         {
           "Name": "ix_jobs_parent",
@@ -1697,8 +1697,8 @@
       "arm_or_consume_job_sleep_timer": "e32634aea892f60b24e4db2c6edc2196f001114afbf8160578c591ff4e3dcc43",
       "calendars_view": "314ec8c4c397e5b8b2defb2610497a973ab803501f8599f005ad0a8fee837878",
       "checkpoints_view": "e53b422039940fc968e8ca0906ed305b3d9e0181839823ec4d34e5eb9e69b672",
-      "claim_jobs": "459f8c01446c6c4fa08bc487d2d9c5443edc65302ea11292cb317fce96330e2d",
-      "complete_executions": "9c8a0dc473aa80d7f04da2df8d27f5084efe78123bda43f408439ddfb8b04702",
+      "claim_jobs": "57c3c1aafc6370e4d13f2066d519e7685af1b15f3e52050ebc55694ee3a2430a",
+      "complete_executions": "81a7c42bbcd7fea138bf2d3dd2c4e861bededa463ae54fd650f077aaabdd0103",
       "definitions_view": "dacd3c68cf15d40203239a870dd2963562ed8d8acdc71187f701b11092c0ed90",
       "deployments_view": "96fc0284fb1f47ce344419e633b8f89ade24ded7c4a118d0a514015548affa63",
       "enqueue_job": "4a5de56cc086b56dcbca683cb9b8080435b2fbea791411d17d68b72d243cf464",
@@ -1723,8 +1723,8 @@
       "arm_or_consume_job_sleep_timer": "21867f54cb396d14192f09bc4129382ac83af48013e2bb680bc1ce0a892feb90",
       "calendars_view": "c6dbb838866de6f7a2ae171f5bb6456c62e3ef2d44f00eb49277ed59aa783531",
       "checkpoints_view": "5ec9b3f8a3f8ee690c4c2365718a8498b26cef187c18af2d1ab1ff5593b0c1a0",
-      "claim_jobs": "b8910052b163238d5f14321a7610b2d5f9691c7e853f372b104e49504a483c48",
-      "complete_executions": "2797cc44e75a9aa0a685a35e838da3af6ab85ca4d1c9e997f813a354d4ff51b5",
+      "claim_jobs": "33714170c4ed6a51b0a1d26aa2402c790eb912bab05570da14ddc4a0d9f929da",
+      "complete_executions": "b12a1c17d3c840f89f9ce1aa0b354d21ac9876e730069625490ffbec00a5702d",
       "definitions_view": "01bb8b9f8ed451856c598233dcea91aa9ee9a283cce1e2f17c923638632a41aa",
       "deployments_view": "6c8ab23e15969f1ec2d9116019d27f88d713c0b218d13ddd68390e04d74c513a",
       "enqueue_job": "23609780ea05c423aa4d8e6e7f5ba4436bb16f4119624870f09be2b4ee24bc16",

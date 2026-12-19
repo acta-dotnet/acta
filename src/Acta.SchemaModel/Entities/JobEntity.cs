@@ -26,16 +26,12 @@ namespace Acta;
 // One permanent slot per scheduled definition: registration inserts through it and finds the slot by it.
 [DbUniqueIndex(Name = "ux_jobs_slot", Columns = ["definition_id"], Filter = "job_kind_code = 20", Usage = "uniqueness")]
 [DbIndex(Name = "ix_jobs_parent", Columns = ["parent_job_id"], Filter = "parent_job_id IS NOT NULL", Usage = "child_fanout")]
-[DbIndex(
-    Name = "ix_jobs_namespace_created",
-    Columns = ["namespace_id", "created_at_utc", "job_id"],
-    Descending = ["created_at_utc", "job_id"],
-    Usage = "dashboard_grid"
-)]
+// The lists read these two newest first, backwards: the keys rise with the clock, so an enqueue appends at the end of
+// an ascending index, where a descending one would take every insert on its first page.
+[DbIndex(Name = "ix_jobs_namespace_created", Columns = ["namespace_id", "created_at_utc", "job_id"], Usage = "dashboard_grid")]
 [DbIndex(
     Name = "ix_jobs_correlation_key",
     Columns = ["correlation_key", "created_at_utc", "job_id"],
-    Descending = ["created_at_utc", "job_id"],
     Filter = "correlation_key IS NOT NULL",
     Usage = "read_api"
 )]

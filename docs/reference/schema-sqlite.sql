@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261218213229_init has no upgrade path: provision a new one.
+-- init migration other than M20261219085728_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,11 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261218213229_init')
+    WHERE name NOT IN ('M20261219085728_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261218213229_init =====
+-- ===== BEGIN M20261219085728_init =====
 CREATE TABLE IF NOT EXISTS main.acta_alerts (
     alert_id integer PRIMARY KEY AUTOINCREMENT,
     alert_ref text NOT NULL,
@@ -275,7 +275,7 @@ CREATE TABLE IF NOT EXISTS main.acta_events (
 CREATE INDEX IF NOT EXISTS main.acta_ix_events_alertable ON acta_events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1));
 CREATE INDEX IF NOT EXISTS main.acta_ix_events_namespace_timeline ON acta_events (namespace_id, event_code, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS main.acta_ix_events_entity_timeline ON acta_events (entity_code, entity_id, created_at_utc, event_id);
-CREATE INDEX IF NOT EXISTS main.acta_ix_events_namespace_created ON acta_events (namespace_id, created_at_utc DESC, event_id DESC);
+CREATE INDEX IF NOT EXISTS main.acta_ix_events_namespace_created ON acta_events (namespace_id, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS main.acta_ix_events_duration ON acta_events (namespace_id, definition_id, created_at_utc) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL;
 
 -- jobs
@@ -303,8 +303,8 @@ CREATE TABLE IF NOT EXISTS main.acta_jobs (
     , CONSTRAINT ck_jobs_event_recording_code_byte CHECK (event_recording_code BETWEEN 0 AND 255)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_parent ON acta_jobs (parent_job_id) WHERE parent_job_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_namespace_created ON acta_jobs (namespace_id, created_at_utc DESC, job_id DESC);
-CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_correlation_key ON acta_jobs (correlation_key, created_at_utc DESC, job_id DESC) WHERE correlation_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_namespace_created ON acta_jobs (namespace_id, created_at_utc, job_id);
+CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_correlation_key ON acta_jobs (correlation_key, created_at_utc, job_id) WHERE correlation_key IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_jobs_ref ON acta_jobs (job_ref);
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_jobs_idempotency_key_root ON acta_jobs (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_jobs_idempotency_key_child ON acta_jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL;
@@ -982,10 +982,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261218213229_init', NULL)
+VALUES ('M20261219085728_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261218213229_init =====
+-- ===== END M20261219085728_init =====
 
 COMMIT;
 

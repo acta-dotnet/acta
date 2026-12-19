@@ -11,6 +11,8 @@ internal static partial class ActaSchema
 
         public static readonly DbValueSpec<int> ClaimLimit = new("p_claim_limit", DbKind.Int32);
 
+        public static readonly DbValueSpec<int> ClaimLockKey = new("p_claim_lock_key", DbKind.Int32);
+
         public static readonly DbValueSpec<DateTime?> ClaimFromUtc = new("p_claim_from_utc", DbKind.UtcInstant);
 
         public static readonly DbValueSpec<byte?> ClaimFromPriority = new("p_claim_from_priority", DbKind.Byte);

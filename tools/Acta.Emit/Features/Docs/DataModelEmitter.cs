@@ -90,10 +90,10 @@ internal static class DataModelEmitter
         }
 
         var pkCols = string.Join(", ", e.PrimaryKey.Columns.Select(c => $"`{c}`"));
-        var pk = e.PrimaryKey.SqlServerColumns is { Count: > 0 } mssqlCols
-            ? $"`{e.PrimaryKey.Name}` ({pkCols}; SQL Server: {string.Join(", ", mssqlCols.Select(c => $"`{c}`"))})"
-            : $"`{e.PrimaryKey.Name}` ({pkCols})";
-        sb.AppendLine(CultureInfo.InvariantCulture, $"**CLR type** `{e.ClrType.FullName}` · **Primary key** {pk}");
+        sb.AppendLine(
+            CultureInfo.InvariantCulture,
+            $"**CLR type** `{e.ClrType.FullName}` · **Primary key** `{e.PrimaryKey.Name}` ({pkCols})"
+        );
         sb.AppendLine();
         if (e.Sequence is { } sequence)
         {
@@ -260,19 +260,6 @@ internal static class DataModelEmitter
         if (c.EnumTypeName is not null)
         {
             return $"{Anchors.LinkCodeFamilyToCodeFamilies(c.EnumTypeName)} (`{c.CodeKind}`)";
-        }
-        if (e.PrimaryKey.SqlServerColumns is { Count: > 0 } mssqlCols)
-        {
-            var inDefault = c.IsPrimaryKey;
-            var inSqlServer = mssqlCols.Contains(c.Name, StringComparer.Ordinal);
-            if (inDefault && !inSqlServer)
-            {
-                return c.CaseExact ? "PK (PostgreSQL), case-exact" : "PK (PostgreSQL)";
-            }
-            if (!inDefault && inSqlServer)
-            {
-                return c.CaseExact ? "PK (SQL Server), case-exact" : "PK (SQL Server)";
-            }
         }
         if (c.IsPrimaryKey)
         {

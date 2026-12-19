@@ -123,8 +123,6 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
     public override string? RenderSequence(string name) =>
         $"CREATE SEQUENCE IF NOT EXISTS {SchemaPlaceholder}.{name};\n" + $"GRANT USAGE ON SEQUENCE {SchemaPlaceholder}.{name} TO PUBLIC;";
 
-    public override string TableTrailingOptions(EntityModel e) => "";
-
     public override string PrimaryKeyTrailingOptions(bool disablePageLocks) => "";
 
     public override void EmitProviderColumnChecks(StringBuilder sb, EntityModel e)

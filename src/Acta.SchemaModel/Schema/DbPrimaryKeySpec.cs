@@ -19,12 +19,6 @@ internal sealed class DbPrimaryKeySpec
     }
 
     /// <summary>
-    /// Optional SQL Server override for <see cref="Columns"/> when SQL Server uses a different clustered key order;
-    /// null uses <see cref="Columns"/> on every provider.
-    /// </summary>
-    public IReadOnlyList<string>? SqlServerColumns { get; init; }
-
-    /// <summary>
     /// The composite key's provider-allocated column from <see cref="DbPrimaryKeyAttribute.Identity"/>; null when the
     /// key declares none.
     /// </summary>

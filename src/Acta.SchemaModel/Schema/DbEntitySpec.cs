@@ -14,18 +14,6 @@ internal sealed class DbEntitySpec
     public required string TableName { get; init; }
 
     /// <summary>
-    /// <c>true</c> when <see cref="DbTableAttribute.PageCompression"/> opts this table into SQL
-    /// Server <c>DATA_COMPRESSION = PAGE</c>; no-op on providers without table compression.
-    /// </summary>
-    public bool PageCompression { get; init; }
-
-    /// <summary>
-    /// <c>true</c> when <see cref="DbTableAttribute.RowCompression"/> opts this table into SQL
-    /// Server <c>DATA_COMPRESSION = ROW</c>; no-op on providers without table compression.
-    /// </summary>
-    public bool RowCompression { get; init; }
-
-    /// <summary>
     /// <c>true</c> when <see cref="DbTableAttribute.DisableLockEscalation"/> opts this table out of SQL Server lock
     /// escalation; no-op on providers that do not escalate.
     /// </summary>

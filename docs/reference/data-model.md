@@ -287,7 +287,7 @@ One app version that has deployed its jobs in a namespace, one row per `(Namespa
 
 The append-only event history: what happened to an entity, named by `EventCode` and the `EntityKind`/`EntityId` subject pair, with a human `EventMessage` and a small encoded `Details` payload for the facts the code does not imply. Rows age out by `JobsOptions.Retention` against `CreatedAtUtc`; no foreign key binds the subject, because events outlive it, so the operations that write them keep them consistent.
 
-**CLR type** `Acta.EventEntity` · **Primary key** `pk_events` (`namespace_id`, `created_at_utc`, `event_id`; SQL Server: `worker_id`, `namespace_id`, `created_at_utc`, `event_id`)
+**CLR type** `Acta.EventEntity` · **Primary key** `pk_events` (`namespace_id`, `created_at_utc`, `event_id`)
 
 **Columns**
 
@@ -295,7 +295,7 @@ The append-only event history: what happened to an entity, named by `EventCode` 
 |---|---|---|---|---|---|---|
 | `event_id`<a id="column-acta-events--event-id"></a> | `Int64` | · | no | `Identity`, `CACHE 100` on PostgreSQL | PK | Event row identifier, allocated independently of the history retention keeps. It promises identity only: the id is unique, not dense, and not in the order events were written in across sessions. |
 | `namespace_id`<a id="column-acta-events--namespace-id"></a> | `Int32` | · | no | · | PK | Namespace this event belongs to, and the subject itself on namespace events; per-namespace timeline queries seek without joining. Tenant events belong to the sys namespace. |
-| `worker_id`<a id="column-acta-events--worker-id"></a> | `Int32` | · | no | `0` | PK (SQL Server) | Worker the event names: the one that wrote an attempt's completion or a note, the stale holder of a reclaimed lease, and the subject itself on worker events, also when another worker's sweep wrote them. No FK. 0 when no worker acted: worker ids start at 1, and the default lets those writes leave the column out. |
+| `worker_id`<a id="column-acta-events--worker-id"></a> | `Int32` | · | no | `0` | · | Worker the event names: the one that wrote an attempt's completion or a note, the stale holder of a reclaimed lease, and the subject itself on worker events, also when another worker's sweep wrote them. No FK. 0 when no worker acted: worker ids start at 1, and the default lets those writes leave the column out. |
 | `created_at_utc`<a id="column-acta-events--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | PK | When the event was written; rendered server-side via `UtcNow` in the same transaction as the state mutation. It is not a commit instant and does not order commits: PostgreSQL's `now()` is transaction start and SQL Server's `SYSUTCDATETIME()` is statement time, so a long transaction commits after its own stamp. |
 | `entity_code`<a id="column-acta-events--entity-code"></a> | `Byte` | · | no | · | [`EntityKind`](./code-families.md#code-family-entitykind) (`entity`) | Kind of the subject the event is about; with `EntityId` it names one row of any table. |
 | `entity_id`<a id="column-acta-events--entity-id"></a> | `Int64` | · | no | · | · | The subject's numeric identity. It stays a unique address after the subject row is gone, because identity ids are never reused. |
@@ -320,7 +320,7 @@ The append-only event history: what happened to an entity, named by `EventCode` 
 | `ix_events_alertable_successes` (SQL Server) | `namespace_id`, `created_at_utc`, `execution_number`, `event_id` | not unique | `entity_code = 4 AND event_code = 11 AND execution_number > 1` | `alert_raise` |
 | `ix_events_namespace_timeline` | `namespace_id`, `event_code`, `created_at_utc`, `event_id` | not unique | none | `read_api` |
 | `ix_events_entity_timeline` | `entity_code`, `entity_id`, `created_at_utc`, `event_id` | not unique | none | `read_api` |
-| `ix_events_namespace_created` (SQL Server, SQLite) | `namespace_id`, `created_at_utc` DESC, `event_id` DESC | not unique | none | `dashboard_grid` |
+| `ix_events_namespace_created` (SQLite) | `namespace_id`, `created_at_utc`, `event_id` | not unique | none | `dashboard_grid` |
 | `ix_events_duration` | `namespace_id`, `definition_id`, `created_at_utc` INCLUDE (`event_code`, `duration_ms`, `wait_ms`) | not unique | `event_code IN (9, 11, 13) AND duration_ms IS NOT NULL` | `dashboard` |
 
 **Check constraints**
@@ -364,8 +364,8 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 | Name | Columns | Uniqueness | Filter | Usage |
 |---|---|---|---|---|
 | `ix_jobs_parent` | `parent_job_id` | not unique | `parent_job_id IS NOT NULL` | `child_fanout` |
-| `ix_jobs_namespace_created` | `namespace_id`, `created_at_utc` DESC, `job_id` DESC | not unique | none | `dashboard_grid` |
-| `ix_jobs_correlation_key` | `correlation_key`, `created_at_utc` DESC, `job_id` DESC | not unique | `correlation_key IS NOT NULL` | `read_api` |
+| `ix_jobs_namespace_created` | `namespace_id`, `created_at_utc`, `job_id` | not unique | none | `dashboard_grid` |
+| `ix_jobs_correlation_key` | `correlation_key`, `created_at_utc`, `job_id` | not unique | `correlation_key IS NOT NULL` | `read_api` |
 | `ux_jobs_ref` | `job_ref` | unique | none | `uniqueness` |
 | `ux_jobs_idempotency_key_root` | `namespace_id`, `idempotency_key` | unique | `idempotency_key IS NOT NULL AND parent_job_id IS NULL` | `uniqueness` |
 | `ux_jobs_idempotency_key_child` | `parent_job_id`, `idempotency_key` | unique | `idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL` | `uniqueness` |

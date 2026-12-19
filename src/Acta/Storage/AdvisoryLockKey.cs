@@ -25,6 +25,9 @@ internal static class AdvisoryLockKey
     /// <summary>The first key of every schedule lock in <paramref name="schema"/>; the namespace id is the second.</summary>
     public static int Schedules(string schema) => Of(schema + ".schedules");
 
+    /// <summary>The first key of every claim lock in <paramref name="schema"/>; the namespace id is the second.</summary>
+    public static int Claims(string schema) => Of(schema + ".claims");
+
     /// <summary>
     /// <paramref name="sql"/> with <c>{{schedules_lock_key}}</c> and <c>{{calendars_lock_key}}</c> written as the numbers of
     /// <paramref name="schema"/>, cast to INT4: the two-key lock takes two INT4, and CockroachDB reads a bare literal as 64 bits.

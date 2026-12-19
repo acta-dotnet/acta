@@ -6,15 +6,13 @@ BEGIN TRY
     IF @entry_trancount = 0
         BEGIN TRANSACTION;
 
-    -- The clustered key is (worker_id, namespace_id, created_at_utc, event_id), and a forced seek on
-    -- ix_events_namespace_created compiles only against DATETIME2(3).
+    -- A forced seek on pk_events compiles only against DATETIME2(3).
     DECLARE @cutoff_utc DATETIME2(3) = @p_cutoff_utc;
     DECLARE @after_utc DATETIME2(3) = @p_after_created_utc;
     DECLARE @event_del TABLE (
-        worker_id INT NOT NULL,
         created_at_utc DATETIME2(3) NOT NULL,
         event_id BIGINT NOT NULL,
-        PRIMARY KEY (worker_id, created_at_utc, event_id)
+        PRIMARY KEY (created_at_utc, event_id)
     );
     DECLARE @protected_jobs TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
     IF @p_protected_job_ids IS NOT NULL
@@ -23,12 +21,11 @@ BEGIN TRY
         FROM OPENJSON(@p_protected_job_ids) WITH (job_id BIGINT '$.job_id') p;
 
     /* A batch reads on from the position its pass gives, so no batch reads the index entries an earlier one deleted. */
-    /* It reads through ix_events_namespace_created and collects (worker_id, created_at_utc, event_id) within
-       @p_namespace_id, so each delete seeks pk_events (worker_id, namespace_id, created_at_utc, event_id) directly
-       in clustered key order. */
-    INSERT INTO @event_del (worker_id, created_at_utc, event_id)
-    SELECT TOP (@p_batch_size) e.worker_id, e.created_at_utc, e.event_id
-    FROM {{schema}}.events e WITH (ROWLOCK, UPDLOCK, READPAST, FORCESEEK (ix_events_namespace_created (namespace_id, created_at_utc)))
+    /* The position is in pk_events order (namespace_id, created_at_utc, event_id), so each delete seeks pk_events
+       directly. */
+    INSERT INTO @event_del (created_at_utc, event_id)
+    SELECT TOP (@p_batch_size) e.created_at_utc, e.event_id
+    FROM {{schema}}.events e WITH (ROWLOCK, UPDLOCK, READPAST, FORCESEEK (pk_events (namespace_id, created_at_utc)))
     WHERE
         e.namespace_id = @p_namespace_id
         AND e.created_at_utc < @cutoff_utc
@@ -41,10 +38,9 @@ BEGIN TRY
         )
     ORDER BY e.created_at_utc, e.event_id;
     DELETE e
-    FROM {{schema}}.events e WITH (ROWLOCK, FORCESEEK (pk_events (worker_id, namespace_id, created_at_utc, event_id)))
+    FROM {{schema}}.events e WITH (ROWLOCK, FORCESEEK (pk_events (namespace_id, created_at_utc, event_id)))
     INNER JOIN @event_del d
-        ON e.worker_id = d.worker_id
-        AND e.namespace_id = @p_namespace_id
+        ON e.namespace_id = @p_namespace_id
         AND e.created_at_utc = d.created_at_utc
         AND e.event_id = d.event_id;
 

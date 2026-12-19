@@ -126,11 +126,13 @@ A path takes what it needs from this list top to bottom, and a path that holds a
 1. The ledger lock and the `ledgers` row ("Ledger lock").
 2. The namespace name, the schedule locks, then the calendar name ("Schedule lock").
    A lock that covers many rows comes before any of the rows: a path that held a row and waited for the wide lock would deadlock with the wide lock's holder as soon as that holder wanted the row.
-3. `lanes` rows ("Lane lock order").
-4. On SQL Server, the named locks of signals and child latches ("Step, checkpoint and rate locks").
-5. `jobs_state` rows, and a job's `jobs` row after its state row ("Job lock order").
-6. The rows that belong to a job, each after that job's row: its checkpoints and steps ("Execution fence"), its alerts ("Alert lock order").
-7. `schedules_state` rows, then `schedules` rows ("Schedule lock").
+3. On PostgreSQL, the claim lock ("Claim lock").
+4. `lanes` rows ("Lane lock order").
+5. On SQL Server, the named locks of signals and child latches ("Step, checkpoint and rate locks").
+6. `jobs_state` rows, and a job's `jobs` row after its state row ("Job lock order").
+7. The rows that belong to a job, each after that job's row: its checkpoints and steps ("Execution fence"), its alerts ("Alert lock order").
+8. `schedules_state` rows, then `schedules` rows ("Schedule lock").
+9. On SQL Server, the event append lock, held for one insert ("Event append lock").
 
 Two paths may take one pair of rows in both orders only when each already holds the same earlier lock, which lets one of them in at a time: a firing's checkpoint and its schedule's state row are taken either way, always under the job's `jobs_state` row.
 Where a path cannot keep the order, its section gives the reason the pair is safe, or names the deadlock that is left.
@@ -291,7 +293,7 @@ Statistics compiled while a table was small price a scan below a seek per row, a
 - The same routines look up each job's namespace and definition through `ux_namespaces_name` and `ux_definitions_namespace_name`.
   They run in the caller's transaction, and at repeatable read or serializable every row a read touches stays share-locked until the caller commits, so a lookup that scanned `namespaces` held every namespace's row and deadlocked with deploys writing theirs.
 - A map's replay reads its children as `enqueue_jobs` probes, a join's inner side under the list it passes: `ListChildJobsByName` names both columns of `ux_jobs_idempotency_key_child`.
-- The job delete's candidate read seeks `ix_jobs_state_retention` from its cursor and its lock seeks `jobs_state` and `jobs` by key, and the event delete's read seeks `pk_events` on PostgreSQL (`(namespace_id, created_at_utc, event_id)`) and `ix_events_namespace_created` on SQL Server and SQLite from its pass's position (deleting on SQL Server through its worker-clustered `pk_events (worker_id, namespace_id, created_at_utc, event_id)` so concurrent workers write disjoint clustered tails).
+- The job delete's candidate read seeks `ix_jobs_state_retention` from its cursor and its lock seeks `jobs_state` and `jobs` by key, and the event delete's read seeks `pk_events` on SQL Server and PostgreSQL (`(namespace_id, created_at_utc, event_id)`) and `ix_events_namespace_created` on SQLite from its pass's position, and deletes each event by its key.
 - The outbox claim, its lease recovery and lane check, the relay's finalizes, the backlog count, and the operator's quarantine reads, requeue, and discard seek without naming an index, because the producer owns that table's DDL.
   A scan of the producer's table would also wait on every row a producer transaction still holds uncommitted.
 - A completion's and a registration's updates of `schedules` and `schedules_state` seek by key.
@@ -317,7 +319,7 @@ The worker id is never NULL and `ck_jobs_state_inflight_leased` gives every Exec
 
 On native PostgreSQL, `claim_jobs` and `complete_executions` also carry two settings, which hold only while they run: `plan_cache_mode = force_generic_plan` and `enable_seqscan = off`.
 Under the default mode the plan cache kept choosing custom plans for `claim_jobs`, so it planned its statements afresh on every call; a generic plan is built once a session instead.
-`claim_jobs` is a SQL function, and those joined the plan cache in PostgreSQL 18: on 16 and 17 it plans every call whatever the mode.
+Both are PL/pgSQL functions, whose statements every PostgreSQL version keeps in the plan cache; a SQL function's joined it in PostgreSQL 18.
 Statistics taken while a table was small choose a sequential scan, which a generic plan keeps for the session, so the second setting prices scans out.
 
 A generic plan is built on a session's first call and kept until autoanalyze next changes a table's statistics, and on a new database that first call finds the tables empty.
@@ -435,6 +437,22 @@ Keying on the object id makes two relays that name the table differently share t
   A producer statement that locks a page or the table itself, such as a `TABLOCK` or `PAGLOCK` bulk load, still does.
 
 PostgreSQL's lane check reads committed rows without locks, and SQLite runs one writer, so neither takes the lock.
+
+### Event append lock
+
+`pk_events` is `(namespace_id, created_at_utc, event_id)`, so every session that writes a namespace's events appends at the same end of it, and the namespace's secondary event indexes that rise with the clock grow the same way.
+On SQL Server the sessions queue for the latch of that last page once per row, so many workers that land batches together wait on each other for most of the insert.
+
+So the plain path of `complete_executions` takes `sp_getapplock`, exclusive and owned by the transaction, on `{schema}.events.{namespace_id}` around its one insert into `events`, and a session writes its whole batch in one turn.
+
+- `sp_releaseapplock` ends the turn right after the insert, before the commit, so no session waits out another's log write.
+- It is the last lock a completion takes, and its holder asks for no other lock before it lets go, so it closes no circle.
+- A batch that records no event takes none.
+- It protects no row, so a writer may go without it and waits on the page latch as any insert does.
+  Every other writer does, the full path of a completion included.
+- A refusal raises 51205, retried as a deadlock is.
+
+PostgreSQL appends from many sessions at once and SQLite runs one writer, so neither takes the lock.
 
 ### Execution fence
 
@@ -557,6 +575,24 @@ The margin keeps a commit up to 10 ms late within reach.
 A wider one would only spare a later commit that wait, while each claim behind a full one walks again the entries that the claims before it removed within the margin.
 A claim from the head walks every entry the claims before it removed, so a worker draining a backlog with nothing out of its watermark's reach claims from the head about once a second, while rows that do fall out of reach keep their wait at 150 ms.
 SQLite frees a removed entry at once, so there the watermark only keeps the claim alike.
+
+### Claim lock
+
+Sessions that claim in one namespace together start their scans at the same rows, and each passes over every row the others have just locked, so a claim reads more rows for the same batch with each worker added.
+On PostgreSQL they take turns: `claim_jobs` first takes `pg_advisory_xact_lock(<number of '{schema}.claims'>, namespace_id)` and holds it until its transaction ends ([PostgreSQL lock keys](#postgresql-lock-keys)).
+
+- The claim reads its instant once the lock is held, with `clock_timestamp()`.
+  `now()` is the transaction's start, before the wait: a claim that waited would miss what came due meanwhile and lease its jobs from a moment already past.
+- It is the first lock a claim takes, and nothing but a claim takes it, so a claim that waits for it holds nothing.
+- A claim by job id, as a test host makes, takes none.
+- A call without a key, its last argument, takes none.
+
+The other servers take no claim lock.
+
+- SQL Server's `READPAST` passes the rows another claim holds, and a turn only made its sessions queue.
+- CockroachDB answers a whole routine call from the snapshot the call began with ("A read after a lock"), so a claim that waited its turn would look for rows the claim before it has taken.
+- On YugabyteDB the turn is unmeasured, so its claims run as they did without it.
+- SQLite runs one writer at a time.
 
 ### Alert lock order
 
@@ -713,7 +749,7 @@ A PostgreSQL advisory lock takes numbers, and Acta computes each one from its ke
 
 - A key the schema decides, `{schema}.schedules` or `{schema}.calendars`, is written into a statement where `{{schema}}` is rendered, as `CAST(<n> AS INT4)`: the two-key lock takes two INT4, and a bare literal is 64 bits on CockroachDB.
 - A key that arrives as a value, a calendar name or an installer key, is bound as its number.
-- `complete_executions` and `reclaim_stuck_jobs` take the schedules key as their last argument, not as a number in their body, so a published script relocated to another schema installs routines that lock what their callers lock.
+- `complete_executions` and `reclaim_stuck_jobs` take the schedules key as their last argument, and `claim_jobs` the claims key, `{schema}.claims`, not as a number in their body, so a published script relocated to another schema installs routines that lock what their callers lock.
 
 ### Job and event ids
 

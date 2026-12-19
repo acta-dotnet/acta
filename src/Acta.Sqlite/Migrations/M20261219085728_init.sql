@@ -198,7 +198,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.events (
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_alertable ON {{schema}}_events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number > 1));
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_namespace_timeline ON {{schema}}_events (namespace_id, event_code, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_entity_timeline ON {{schema}}_events (entity_code, entity_id, created_at_utc, event_id);
-CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_namespace_created ON {{schema}}_events (namespace_id, created_at_utc DESC, event_id DESC);
+CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_namespace_created ON {{schema}}_events (namespace_id, created_at_utc, event_id);
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_events_duration ON {{schema}}_events (namespace_id, definition_id, created_at_utc) WHERE event_code IN (9, 11, 13) AND duration_ms IS NOT NULL;
 
 -- jobs
@@ -226,8 +226,8 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs (
     , CONSTRAINT ck_jobs_event_recording_code_byte CHECK (event_recording_code BETWEEN 0 AND 255)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_parent ON {{schema}}_jobs (parent_job_id) WHERE parent_job_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_namespace_created ON {{schema}}_jobs (namespace_id, created_at_utc DESC, job_id DESC);
-CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_correlation_key ON {{schema}}_jobs (correlation_key, created_at_utc DESC, job_id DESC) WHERE correlation_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_namespace_created ON {{schema}}_jobs (namespace_id, created_at_utc, job_id);
+CREATE INDEX IF NOT EXISTS {{schema}}.ix_jobs_correlation_key ON {{schema}}_jobs (correlation_key, created_at_utc, job_id) WHERE correlation_key IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_jobs_ref ON {{schema}}_jobs (job_ref);
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_jobs_idempotency_key_root ON {{schema}}_jobs (namespace_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS {{schema}}.ux_jobs_idempotency_key_child ON {{schema}}_jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL;
@@ -905,5 +905,5 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261218213229_init', {{content_hash}})
+VALUES ('M20261219085728_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

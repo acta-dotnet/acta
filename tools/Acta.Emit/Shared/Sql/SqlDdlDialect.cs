@@ -27,12 +27,9 @@ internal abstract class SqlDdlDialect
     /// </summary>
     public virtual bool InlineIntegerPrimaryKey => false;
 
-    /// <summary>Primary-key columns emitted by this dialect for <paramref name="pk"/>.</summary>
-    public virtual IReadOnlyList<string> PrimaryKeyColumns(DbPrimaryKeySpec pk) => pk.Columns;
-
     /// <summary>Effective primary-key columns on this dialect, accounting for inline rowid identity keys.</summary>
     public IReadOnlyList<string> EffectivePrimaryKeyColumns(EntityModel e) =>
-        InlineIntegerPrimaryKey && e.Columns.FirstOrDefault(c => c.IsIdentity) is { } id ? [id.Name] : PrimaryKeyColumns(e.PrimaryKey);
+        InlineIntegerPrimaryKey && e.Columns.FirstOrDefault(c => c.IsIdentity) is { } id ? [id.Name] : e.PrimaryKey.Columns;
 
     /// <summary>Whether this dialect emits <paramref name="idx"/> on <paramref name="e"/>.</summary>
     public bool IncludesIndex(EntityModel e, DbIndexSpec idx) =>
@@ -107,11 +104,8 @@ internal abstract class SqlDdlDialect
     /// </summary>
     public virtual string? RenderSequence(string name) => null;
 
-    /// <summary>
-    /// Trailing <c>WITH (...)</c> clause for the table's <c>CREATE TABLE</c>, driven by the entity's
-    /// storage flags (e.g. <see cref="DbTableAttribute.PageCompression"/>). Empty when none apply.
-    /// </summary>
-    public abstract string TableTrailingOptions(EntityModel e);
+    /// <summary>What follows the closing parenthesis of the table's <c>CREATE TABLE</c>; empty when nothing does.</summary>
+    public virtual string TableTrailingOptions(EntityModel e) => "";
 
     /// <summary>
     /// The statement setting a table's lock escalation to match <see cref="DbTableAttribute.DisableLockEscalation"/>, run

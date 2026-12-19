@@ -16,18 +16,6 @@ internal sealed class DbTableAttribute(string name) : Attribute
     public string Name { get; } = name;
 
     /// <summary>
-    /// Opts this table into SQL Server <c>DATA_COMPRESSION = PAGE</c> (large/cold tables only);
-    /// no-op on providers without table-level compression.
-    /// </summary>
-    public bool PageCompression { get; init; }
-
-    /// <summary>
-    /// Opts this table into SQL Server <c>DATA_COMPRESSION = ROW</c> (append-heavy tables that want
-    /// compact storage without page-dictionary compression stalls); no-op on providers without it.
-    /// </summary>
-    public bool RowCompression { get; init; }
-
-    /// <summary>
     /// Opts this table out of SQL Server lock escalation, for a table one statement writes a thousand rows of while
     /// other sessions read it under locks; no-op on providers that do not escalate.
     /// </summary>

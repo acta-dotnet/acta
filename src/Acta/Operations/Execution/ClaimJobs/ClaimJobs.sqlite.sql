@@ -16,6 +16,7 @@ CREATE TEMP TABLE IF NOT EXISTS _claimed (job_id INTEGER PRIMARY KEY);
 
 DELETE FROM temp._claimed WHERE 1 = 1;
 
+-- SQLite runs one writer at a time and takes no claim lock.
 -- Pure claim-index scan on ix_jobs_state_claim_ready via the denormalized namespace; concurrency-key admission
 -- is executor-owned (lock store) after the start CAS, and the one jobs lookup is the exclusion below.
 INSERT INTO temp._claimed (job_id)

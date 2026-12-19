@@ -41,6 +41,8 @@ BEGIN
                 SET @excluded_count = @@ROWCOUNT;
             END;
 
+        /* SQL Server takes no claim lock: READPAST passes the rows another claim holds, and a turn only made its
+           sessions queue. */
         DECLARE @candidates TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
         DECLARE
             @band_realtime TINYINT = 100 /* JobPriority.Realtime */,
