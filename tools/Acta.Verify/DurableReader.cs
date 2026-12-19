@@ -153,7 +153,10 @@ internal sealed class DurableReader(OwnedProvider provider)
         List<string> predicates = ["d.definition_name NOT LIKE 'sys.%'"];
         if (after is { } cursor)
         {
-            predicates.Add($"j.job_id > {Add(command, "@after", cursor)}");
+            // The bound is stated for both tables: joined on the key alone, PostgreSQL may merge the two and scan
+            // jobs_state from its first row for every page.
+            var bound = Add(command, "@after", cursor);
+            predicates.Add($"j.job_id > {bound} AND r.job_id > {bound}");
         }
         if (rootsOnly)
         {
