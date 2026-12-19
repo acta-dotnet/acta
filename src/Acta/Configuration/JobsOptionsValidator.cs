@@ -87,11 +87,6 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
         );
         Fail(
             failures,
-            adv.PrefetchSlots < 0,
-            "JobsOptions.Advanced.PrefetchSlots must be >= 0: set 0 to disable speculative prefetch beyond free executors."
-        );
-        Fail(
-            failures,
             options.AlertDeliveryMaxRetries < 1,
             "JobsOptions.AlertDeliveryMaxRetries must be >= 1: at least one delivery attempt must be allowed."
         );
@@ -175,11 +170,6 @@ internal sealed class JobsOptionsValidator : IValidateOptions<JobsOptions>
             failures,
             adv.MaxInlinePayloadBytes > 256 * 1024 * 1024,
             "JobsOptions.Advanced.MaxInlinePayloadBytes must be <= 256 MB: larger payloads belong behind a blob reference."
-        );
-        Fail(
-            failures,
-            adv.PrefetchSlots > 64,
-            "JobsOptions.Advanced.PrefetchSlots must be <= 64: higher prefetch increases unstarted attempts exposed on crash."
         );
 
         // The heartbeat cap is the lease-day ceiling seen from the derived side; the message names

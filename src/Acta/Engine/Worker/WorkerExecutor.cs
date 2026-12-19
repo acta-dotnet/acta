@@ -105,7 +105,7 @@ internal sealed class WorkerExecutor(
     /// completes the channel and it is empty, and hands each completion to the finalizers before returning the
     /// entry's permit. A fault is logged per entry, so one bad job never ends the loop.
     /// </summary>
-    public async Task RunLoopAsync(CancellationToken hostCt, CancellationToken drainCt = default)
+    public async Task RunLoopAsync(CancellationToken hostCt)
     {
         try
         {
@@ -113,11 +113,7 @@ internal sealed class WorkerExecutor(
             {
                 try
                 {
-                    var shouldFinalize =
-                        entry.IsPrefetched && drainCt.IsCancellationRequested
-                            ? Finalizing(entry, HandBack("Worker draining; prefetched claim returned to Ready.", delaySeconds: 0))
-                            : await ExecuteAsync(entry, hostCt);
-                    if (shouldFinalize)
+                    if (await ExecuteAsync(entry, hostCt))
                     {
                         try
                         {
@@ -427,8 +423,7 @@ internal sealed class WorkerExecutor(
     /// A claim this worker will not run goes back to Ready budget-neutral, through the finalizer, which writes it as a
     /// hand-back because the entry carries no descriptor.
     /// </summary>
-    internal static ExecutionCompletion HandBack(string reasonMessage, int? delaySeconds = null) =>
-        new(CompletionKind.Rescheduled) { ReasonMessage = reasonMessage, RescheduleDelaySeconds = delaySeconds };
+    private static ExecutionCompletion HandBack(string reasonMessage) => new(CompletionKind.Rescheduled) { ReasonMessage = reasonMessage };
 
     private static bool Finalizing(InFlightJob entry, ExecutionCompletion completion)
     {

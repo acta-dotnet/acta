@@ -43,16 +43,9 @@ internal sealed class InFlightJob : IDisposable
     private long _leaseDeadline = long.MaxValue;
     private long _timeoutDeadline = long.MaxValue;
 
-    public InFlightJob(
-        ClaimedJob claim,
-        TimeSpan? leaseRunway,
-        CancellationToken hostCt,
-        bool holdsPermit = false,
-        bool isPrefetched = false
-    )
+    public InFlightJob(ClaimedJob claim, TimeSpan? leaseRunway, CancellationToken hostCt, bool holdsPermit = false)
     {
         Claim = claim;
-        IsPrefetched = isPrefetched;
         ClaimedAtTimestamp = Stopwatch.GetTimestamp();
         HostToken = hostCt;
         _permit = holdsPermit ? 1 : 0;
@@ -79,12 +72,7 @@ internal sealed class InFlightJob : IDisposable
 
     public ClaimedJob Claim { get; }
 
-    /// <summary>Whether this claim was prefetched ahead of busy executors and should hand back unrun on drain.</summary>
-    public bool IsPrefetched { get; }
-
-    public bool HoldsPermit => Volatile.Read(ref _permit) == 1;
-
-    /// <summary>Monotonic <see cref="Stopwatch"/> timestamp when this entry was claimed, for prefetch dwell enforcement.</summary>
+    /// <summary>Monotonic <see cref="Stopwatch"/> timestamp when this entry was claimed.</summary>
     public long ClaimedAtTimestamp { get; }
 
     public (long JobId, long ExecutionNumber) Key => (Claim.JobId, Claim.ExecutionNumber);

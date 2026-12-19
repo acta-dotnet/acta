@@ -189,10 +189,7 @@ internal sealed class WorkerRuntime
     private async Task RunPipelineAsync(CancellationTokenSource stop, CancellationToken drainCt)
     {
         var ct = stop.Token;
-        var executors = Enumerable
-            .Range(0, _executorCount)
-            .Select(_ => StopOnFaultAsync(_executor.RunLoopAsync(ct, drainCt), stop))
-            .ToArray();
+        var executors = Enumerable.Range(0, _executorCount).Select(_ => StopOnFaultAsync(_executor.RunLoopAsync(ct), stop)).ToArray();
         // One finalizer: while it writes a batch, everything the executors hand over queues behind it and is the
         // next batch, so the write falling behind is what forms the batches.
         var finalizer = StopOnFaultAsync(_finalizer.RunLoopAsync(ct), stop);

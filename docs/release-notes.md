@@ -24,6 +24,11 @@ A row that kept an rc.17 token holds a far larger number than any count and woul
 The count never depends on a clock: a later holder of a lock always gets a larger number, also after a clock is set back, between two nodes of a cluster, and within one millisecond on SQLite.
 The property, the sample in the guide and the `WHERE fence <= @fence` check are unchanged.
 
+**Delete `PrefetchSlots` from your options**: `JobsOptions.Advanced.PrefetchSlots` is gone, and code that sets it no longer compiles.
+A key left in a settings file is ignored.
+It let a worker claim jobs ahead of its free executors, so a crash could charge a job an attempt that never ran; it was off by default, and a worker that never set it behaves as before.
+To give a worker more work at once, raise `MaxConcurrentExecutors`.
+
 **Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `locks` gained the sequence `locks_fence_seq`, the table `sequences` is new, `jobs.correlation_key` is longer and tables gained checks, and all of it ships in the baseline, so the baseline is re-cut.
 A database stamped by rc.17 is refused at startup with the drop-and-provision message.
 An outbox table a release candidate created keeps its shorter `correlation_key`: drop it and create it again.

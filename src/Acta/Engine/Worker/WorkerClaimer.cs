@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
 namespace Acta;
@@ -19,15 +18,10 @@ internal sealed class WorkerClaimer(
     InFlightJobRegistry registry,
     IWorkerWakeup wakeup,
     ILogger log,
-    ActaMetrics? metrics = null,
-    TimeSpan? prefetchHandBackDwell = null
+    ActaMetrics? metrics = null
 )
 {
     private readonly TimeSpan _leaseRunway = InFlightJob.LeaseRunway(options);
-    private readonly TimeSpan _prefetchHandBackDwell = ClampHandBackDwell(
-        prefetchHandBackDwell ?? DefaultPrefetchHandBackDwell,
-        InFlightJob.LeaseRunway(options)
-    );
     private readonly ActaLog.NonThrowingLogger _log = new(log);
 
     // The executors in use: a claim takes up to this many rows, less the ones in flight. A worker starts at its
@@ -61,8 +55,6 @@ internal sealed class WorkerClaimer(
     private static readonly TimeSpan WatermarkMargin = TimeSpan.FromMilliseconds(10);
     private static readonly TimeSpan MinHeadClaimInterval = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan MaxHeadClaimInterval = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan DefaultPrefetchHandBackDwell = TimeSpan.FromSeconds(2);
-    private static readonly long FastHandlerThresholdTicks = Stopwatch.Frequency * 50 / 1000;
 
     /// <summary>The executors in use now.</summary>
     internal int Executors => _executors;
@@ -80,10 +72,6 @@ internal sealed class WorkerClaimer(
             var ns = context.WorkerRegistration.NamespaceName;
             var nsChannel = WorkerWakeupChannel.WorkerNamespace(ns);
             var (namespaceId, workerId) = context.Worker;
-            var maxPrefetch = registry.MaxPrefetch;
-            var prefetchArmed = 0;
-            var targetPrefetch = 0;
-            var prefetchCooldownUntil = 0L;
             (DateTime FromUtc, JobPriority Band)? claimFrom = null;
             var headClaimedAt = Stopwatch.GetTimestamp();
             var headClaimInterval = MinHeadClaimInterval;
@@ -97,51 +85,13 @@ internal sealed class WorkerClaimer(
             }
             while (!stop.IsCancellationRequested)
             {
-                if (registry.Claimed.Reader.Count > 0)
-                {
-                    var handedBack = false;
-                    (targetPrefetch, prefetchArmed, handedBack) = await SweepStalePrefetchAsync(
-                        _prefetchHandBackDwell,
-                        targetPrefetch,
-                        prefetchArmed,
-                        hostCt
-                    );
-                    if (handedBack)
-                    {
-                        var cooldownTicks = (long)(_prefetchHandBackDwell.TotalSeconds * Stopwatch.Frequency) * 2;
-                        prefetchCooldownUntil = Math.Max(prefetchCooldownUntil, Stopwatch.GetTimestamp() + cooldownTicks);
-                    }
-                }
-
-                while (prefetchArmed > targetPrefetch && registry.Permits.Wait(0, CancellationToken.None))
-                {
-                    prefetchArmed--;
-                }
-
                 var permits = 0;
-                var asked = 0;
                 var failed = false;
                 var fromWatermark = false;
                 ClaimJobsResponse? result = null;
                 try
                 {
-                    if (prefetchArmed > 0 || registry.Claimed.Reader.Count > 0)
-                    {
-                        if (!await registry.Permits.WaitAsync(_prefetchHandBackDwell, stop.Token))
-                        {
-                            targetPrefetch = 0;
-                            continue;
-                        }
-                    }
-                    else
-                    {
-                        await registry.Permits.WaitAsync(stop.Token);
-                    }
-                    if (prefetchArmed > targetPrefetch)
-                    {
-                        prefetchArmed--;
-                        continue;
-                    }
+                    await registry.Permits.WaitAsync(stop.Token);
                     if (_surplusPermits > 0)
                     {
                         _surplusPermits--;
@@ -151,28 +101,12 @@ internal sealed class WorkerClaimer(
                     permits = TakeFreePermits(1);
                     if (permits < _executors && registry.Claimed.Reader.Count > 0)
                     {
-                        // Buffered claims are already ready for waking executors; coalesce co-completing
-                        // permits into a fuller claim batch instead of firing tiny fragmented RPCs.
+                        // Executors are still picking up the last claim's jobs: let them run first, so the permits that
+                        // come back together make one claim instead of several small ones.
                         await Task.Yield();
                         permits = TakeFreePermits(permits);
-                        var minBatch = Math.Min(_executors, prefetchArmed / 2);
-                        var stalled = false;
-                        while (permits < minBatch && registry.Claimed.Reader.Count > 0)
-                        {
-                            if (!await registry.Permits.WaitAsync(_prefetchHandBackDwell, stop.Token))
-                            {
-                                targetPrefetch = 0;
-                                stalled = true;
-                                break;
-                            }
-                            permits = TakeFreePermits(permits + 1);
-                        }
-                        if (stalled)
-                        {
-                            continue;
-                        }
                     }
-                    asked = permits;
+                    var asked = permits;
 
                     var claimedAt = Stopwatch.GetTimestamp();
                     var dropped = claimFrom;
@@ -202,11 +136,9 @@ internal sealed class WorkerClaimer(
                     var claimEnd = Stopwatch.GetTimestamp();
                     var runway = _leaseRunway - Stopwatch.GetElapsedTime(claimedAt, claimEnd);
                     var count = result.Jobs.Count;
-                    var baselineSlotsFree = Math.Max(0, _executors - registry.CountHoldingPermit());
                     for (var i = 0; i < count; i++)
                     {
-                        var isPrefetched = i >= baselineSlotsFree;
-                        var entry = new InFlightJob(result.Jobs[i], runway, hostCt, holdsPermit: true, isPrefetched: isPrefetched);
+                        var entry = new InFlightJob(result.Jobs[i], runway, hostCt, holdsPermit: true);
                         registry.TryAdd(entry);
                         permits--;
                         registry.Claimed.Writer.TryWrite(entry);
@@ -217,35 +149,16 @@ internal sealed class WorkerClaimer(
                         metrics?.RecordClaim(ns, "claimed", count);
                     }
 
-                    var fullClaim = count == asked && asked > 0 && !drainCt.IsCancellationRequested;
-                    AdjustExecutors(fullClaim, claimEnd);
-                    var handlerEma = registry.HandlerEmaTicks;
-                    var fastHandlers = handlerEma >= 0 && handlerEma <= FastHandlerThresholdTicks;
-                    // Prefetch keeps the Claimed channel primed so fast executors do not stall across claim round trips.
-                    // It arms only on a worker using every executor it may: below that, full claims raise the executors.
-                    var prefetches = fullClaim && fastHandlers && _executors == options.MaxConcurrentExecutors;
-                    targetPrefetch = prefetches && claimEnd >= prefetchCooldownUntil ? maxPrefetch : 0;
-                    if (targetPrefetch > prefetchArmed)
-                    {
-                        registry.Permits.Release(targetPrefetch - prefetchArmed);
-                        prefetchArmed = targetPrefetch;
-                    }
+                    AdjustExecutors(fullClaim: count == asked && !drainCt.IsCancellationRequested, claimEnd);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !stop.IsCancellationRequested)
                 {
-                    targetPrefetch = 0;
                     failed = true;
                     // A failed claim backs off longer than the anti-spin floor, which is for deadline races.
                     ActaLog.ClaimIterationFailed(_log, ex, (long)options.Advanced.FailedPollBackoff.TotalMilliseconds);
                 }
                 finally
                 {
-                    if (prefetchArmed > targetPrefetch && permits > 0)
-                    {
-                        var absorb = Math.Min(permits, prefetchArmed - targetPrefetch);
-                        permits -= absorb;
-                        prefetchArmed -= absorb;
-                    }
                     if (permits > 0)
                     {
                         registry.Permits.Release(permits);
@@ -277,35 +190,12 @@ internal sealed class WorkerClaimer(
                     {
                         continue;
                     }
-                    while (prefetchArmed > 0 && registry.Permits.Wait(0, CancellationToken.None))
-                    {
-                        prefetchArmed--;
-                    }
-                    if (registry.Claimed.Reader.Count > 0)
-                    {
-                        var handedBack = false;
-                        (targetPrefetch, prefetchArmed, handedBack) = await SweepStalePrefetchAsync(
-                            _prefetchHandBackDwell,
-                            targetPrefetch,
-                            prefetchArmed,
-                            hostCt
-                        );
-                        if (handedBack)
-                        {
-                            var cooldownTicks = (long)(_prefetchHandBackDwell.TotalSeconds * Stopwatch.Frequency) * 2;
-                            prefetchCooldownUntil = Math.Max(prefetchCooldownUntil, Stopwatch.GetTimestamp() + cooldownTicks);
-                        }
-                    }
                     var sleep = ComputeSleep(
                         result.Horizon,
                         options.Advanced.SafetyPollInterval,
                         options.MinPollFloor,
                         options.ClaimIdleJitterMax
                     );
-                    if (registry.Claimed.Reader.Count > 0 && sleep > _prefetchHandBackDwell)
-                    {
-                        sleep = _prefetchHandBackDwell;
-                    }
                     var wait = await wakeup.WaitAsync(nsChannel, sleep, stop.Token);
                     metrics?.RecordWakeupWait(ns, WorkerWakeupPublisher.WaitResultTag(wait));
                 }
@@ -383,103 +273,6 @@ internal sealed class WorkerClaimer(
             registry.Permits.Release(-_surplusPermits);
             _surplusPermits = 0;
         }
-    }
-
-    /// <summary>
-    /// Hands back buffered <c>IsPrefetched</c> entries whose unstarted dwell exceeds <paramref name="handBackWindow"/>
-    /// so slow bursts never strand prefetched rows in memory ahead of idle sibling workers.
-    /// </summary>
-    private async ValueTask<(int TargetPrefetch, int PrefetchArmed, bool HandedBack)> SweepStalePrefetchAsync(
-        TimeSpan handBackWindow,
-        int targetPrefetch,
-        int prefetchArmed,
-        CancellationToken hostCt
-    )
-    {
-        var now = Stopwatch.GetTimestamp();
-        List<InFlightJob>? stale = null;
-        DrainStalePrefetch(registry.Claimed, handBackWindow, now, ref stale);
-        if (stale is null)
-        {
-            return (targetPrefetch, prefetchArmed, false);
-        }
-
-        targetPrefetch = 0;
-        for (var i = 0; i < stale.Count; i++)
-        {
-            var entry = stale[i];
-            entry.Completion = WorkerExecutor.HandBack("Prefetch dwell exceeded; returned to Ready.", delaySeconds: 0);
-            entry.State = InFlightJobState.Finalizing;
-            try
-            {
-                await registry.Completed.Writer.WriteAsync(entry, hostCt);
-            }
-            catch (OperationCanceledException) when (hostCt.IsCancellationRequested)
-            {
-                for (var j = i; j < stale.Count; j++)
-                {
-                    registry.Remove(stale[j]);
-                }
-                throw;
-            }
-
-            if (registry.TakePermit(entry))
-            {
-                if (prefetchArmed > targetPrefetch)
-                {
-                    prefetchArmed--;
-                }
-                else
-                {
-                    registry.Permits.Release();
-                }
-            }
-        }
-
-        return (targetPrefetch, prefetchArmed, true);
-    }
-
-    private static void DrainStalePrefetch(Channel<InFlightJob> channel, TimeSpan handBackWindow, long now, ref List<InFlightJob>? stale)
-    {
-        while (TryTakeMatching(channel, item => IsStalePrefetch(item, handBackWindow, now), out var entry))
-        {
-            (stale ??= []).Add(entry);
-        }
-    }
-
-    // Generic over T so the channel hand-off stays decoupled from InFlightJob's registry-managed disposal.
-    private static bool TryTakeMatching<T>(
-        Channel<T> channel,
-        Func<T, bool> predicate,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? matched
-    )
-        where T : class
-    {
-        var reader = channel.Reader;
-        if (reader.TryPeek(out var peeked) && predicate(peeked) && reader.TryRead(out var entry))
-        {
-            if (predicate(entry))
-            {
-                matched = entry;
-                return true;
-            }
-
-            // An executor consumed the stale head concurrently; preserve this non-stale entry.
-            var restored = channel.Writer.TryWrite(entry);
-            Debug.Assert(restored, "Claimed channel capacity covers all live permits.");
-        }
-
-        matched = null;
-        return false;
-    }
-
-    private static bool IsStalePrefetch(InFlightJob entry, TimeSpan handBackWindow, long now) =>
-        entry.IsPrefetched && Stopwatch.GetElapsedTime(entry.ClaimedAtTimestamp, now) >= handBackWindow;
-
-    private static TimeSpan ClampHandBackDwell(TimeSpan dwell, TimeSpan leaseRunway)
-    {
-        var cap = leaseRunway / 2;
-        return cap > TimeSpan.FromMilliseconds(100) && dwell > cap ? cap : dwell;
     }
 
     /// <summary>Takes every permit immediately available up to <see cref="_executors"/> without yielding.</summary>

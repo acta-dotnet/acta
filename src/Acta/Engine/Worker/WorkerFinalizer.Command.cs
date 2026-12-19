@@ -66,7 +66,7 @@ internal sealed partial class WorkerFinalizer
         )
         {
             RescheduleEventCode = EventCode.JobRescheduled,
-            RescheduleDelaySeconds = completion.RescheduleDelaySeconds ?? _handBackDelaySeconds,
+            RescheduleDelaySeconds = _handBackDelaySeconds,
         };
 
     // The handler-status shape, so the job's lane hands on and its parent's latch is raised; a slot lands through its

@@ -12,25 +12,19 @@ internal sealed class InFlightJobRegistry
 {
     private readonly ConcurrentDictionary<(long JobId, long ExecutionNumber), InFlightJob> _entries = new();
     private int _count;
-    private int _holdingPermit;
     private long _handlerEmaTicks = -1;
     private long _handlersFinished;
 
     public InFlightJobRegistry(JobsOptions options)
     {
         var executors = options.MaxConcurrentExecutors;
-        MaxPrefetch = Math.Clamp(options.Advanced.PrefetchSlots, 0, Math.Min(executors, 64));
-        var totalPermits = executors + MaxPrefetch;
-        Permits = new SemaphoreSlim(options.EffectiveMinConcurrentExecutors, totalPermits);
-        Claimed = Channel.CreateBounded<InFlightJob>(new BoundedChannelOptions(totalPermits) { SingleWriter = true, SingleReader = false });
+        Permits = new SemaphoreSlim(options.EffectiveMinConcurrentExecutors, executors);
+        Claimed = Channel.CreateBounded<InFlightJob>(new BoundedChannelOptions(executors) { SingleWriter = true, SingleReader = false });
         // Room for a full batch and the executors behind it, so a batch can grow while the finalizers write.
         Completed = Channel.CreateBounded<InFlightJob>(
             new BoundedChannelOptions(WorkerFinalizer.MaxBatch + executors) { SingleWriter = false, SingleReader = true }
         );
     }
-
-    /// <summary>Maximum prefetched claims allowed above <see cref="JobsOptions.MaxConcurrentExecutors"/> while backlog is full.</summary>
-    public int MaxPrefetch { get; }
 
     /// <summary>
     /// Exponential moving average of observed handler execution time in <see cref="System.Diagnostics.Stopwatch"/> ticks,
@@ -72,10 +66,6 @@ internal sealed class InFlightJobRegistry
         if (_entries.TryAdd(entry.Key, entry))
         {
             Interlocked.Increment(ref _count);
-            if (entry.HoldsPermit)
-            {
-                Interlocked.Increment(ref _holdingPermit);
-            }
             return true;
         }
         return false;
@@ -98,33 +88,15 @@ internal sealed class InFlightJobRegistry
     /// <summary>Returns <paramref name="entry"/>'s permit if it holds one, while the entry stays held.</summary>
     public void ReleasePermit(InFlightJob entry)
     {
-        if (TakePermit(entry))
+        if (entry.ReleasePermit())
         {
             Permits.Release();
         }
     }
 
-    /// <summary>
-    /// Takes <paramref name="entry"/>'s permit off it without returning it to <see cref="Permits"/>: true when it held
-    /// one, which the caller then returns or retires.
-    /// </summary>
-    public bool TakePermit(InFlightJob entry)
-    {
-        if (!entry.ReleasePermit())
-        {
-            return false;
-        }
-
-        Interlocked.Decrement(ref _holdingPermit);
-        return true;
-    }
-
     public InFlightJob[] Snapshot() => [.. _entries.Values];
 
     public int Count() => Volatile.Read(ref _count);
-
-    /// <summary>The entries an executor runs or will run: one whose write is still under way has given its permit back.</summary>
-    public int CountHoldingPermit() => Volatile.Read(ref _holdingPermit);
 
     public int Count(InFlightJobState state) => _entries.Values.Count(entry => entry.State == state);
 }

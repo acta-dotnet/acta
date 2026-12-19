@@ -254,14 +254,6 @@ public sealed class JobsAdvancedOptions
     public int MaxInlinePayloadBytes { get; set; } = 1024 * 1024;
 
     /// <summary>
-    /// Extra jobs the claimer may claim ahead of <see cref="JobsOptions.MaxConcurrentExecutors"/> while claims come
-    /// back full and handlers are fast (&lt;= 50 ms EMA), in <c>0..64</c>. Default <c>0</c>: never claims past free
-    /// executors, so a crash or hard stop never charges unstarted rows an attempt (protecting <c>MaxAttempts = 1</c>
-    /// jobs). Non-zero opt-in trades that crash-attempt risk for higher single-worker throughput.
-    /// </summary>
-    public int PrefetchSlots { get; set; }
-
-    /// <summary>
     /// The lease derives at 4x the heartbeat (three missable beats of margin); the dead-worker
     /// window at 7x - three more beats before a worker is tombstoned, because retiring one that
     /// might still recover is the expensive mistake. Named constants so the relationship is

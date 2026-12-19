@@ -256,21 +256,6 @@ public sealed class JobsOptionsValidatorTests
     }
 
     [Fact]
-    public void PrefetchSlots_outside_zero_to_64_fails()
-    {
-        var negative = Validate(o => o.Advanced.PrefetchSlots = -1);
-        Assert.True(negative.Failed);
-        Assert.Contains("PrefetchSlots", negative.FailureMessage);
-
-        var tooHigh = Validate(o => o.Advanced.PrefetchSlots = 65);
-        Assert.True(tooHigh.Failed);
-        Assert.Contains("PrefetchSlots", tooHigh.FailureMessage);
-
-        Assert.True(Validate(o => o.Advanced.PrefetchSlots = 0).Succeeded);
-        Assert.True(Validate(o => o.Advanced.PrefetchSlots = 64).Succeeded);
-    }
-
-    [Fact]
     public void Multiple_violations_are_all_reported()
     {
         var result = Validate(o =>
@@ -345,7 +330,6 @@ public sealed class JobsOptionsValidatorTests
                     ["Advanced:RunSystemJobs"] = "false",
                     ["Advanced:AllowClockSkew"] = "true",
                     ["Advanced:MaxInlinePayloadBytes"] = "2097152",
-                    ["Advanced:PrefetchSlots"] = "8",
                 }
             )
             .Build();
@@ -361,7 +345,6 @@ public sealed class JobsOptionsValidatorTests
         Assert.False(options.Advanced.RunSystemJobs);
         Assert.True(options.Advanced.AllowClockSkew);
         Assert.Equal(2_097_152, options.Advanced.MaxInlinePayloadBytes);
-        Assert.Equal(8, options.Advanced.PrefetchSlots);
         Assert.True(Validator.Validate(name: null, options).Succeeded);
     }
 }

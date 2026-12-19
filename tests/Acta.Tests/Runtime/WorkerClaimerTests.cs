@@ -120,32 +120,7 @@ public sealed class WorkerClaimerTests
     }
 
     [Fact]
-    public async Task A_full_claim_arms_prefetch_and_a_short_claim_disarms_it()
-    {
-        using var cts = new CancellationTokenSource();
-        var calls = 0;
-        var store = new ClaimStore(_ =>
-        {
-            var n = Interlocked.Increment(ref calls);
-            if (n == 1)
-            {
-                return [ClaimRow(1), ClaimRow(2)];
-            }
-            cts.Cancel();
-            return [];
-        });
-        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 2, prefetchSlots: 2);
-        registry.RecordHandlerDuration(Stopwatch.Frequency / 2000);
-
-        await claimer.RunAsync(cts.Token, cts.Token).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-
-        Assert.Equal([2, 2], store.Limits);
-        Assert.Equal(2, registry.Claimed.Reader.Count);
-        Assert.Equal(0, registry.Permits.CurrentCount);
-    }
-
-    [Fact]
-    public async Task Default_prefetch_zero_never_claims_beyond_free_executors_even_for_fast_handlers()
+    public async Task A_claim_waits_for_a_free_executor_however_fast_the_handlers_are()
     {
         var ct = TestContext.Current.CancellationToken;
         using var cts = new CancellationTokenSource();
@@ -163,7 +138,6 @@ public sealed class WorkerClaimerTests
             return [ClaimRow(3)];
         });
 
-        // Default JobsOptions has PrefetchSlots = 0: even fast handlers must never over-claim past free executors.
         var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 2);
         registry.RecordHandlerDuration(Stopwatch.Frequency / 2000);
 
@@ -173,12 +147,9 @@ public sealed class WorkerClaimerTests
 
         await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
         Assert.Equal(1, store.Calls);
-        Assert.Equal(0, registry.MaxPrefetch);
         Assert.Equal(0, registry.Permits.CurrentCount);
-        Assert.False(job1.IsPrefetched);
-        Assert.False(job2.IsPrefetched);
 
-        // Only after an executor frees a baseline permit does the claimer issue the next claim (for 1 slot).
+        // One executor comes free, and the next claim asks for one row.
         registry.Remove(job1);
         await secondClaim.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
         await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
@@ -192,312 +163,7 @@ public sealed class WorkerClaimerTests
     }
 
     [Fact]
-    public async Task PrefetchSlots_caps_prefetch_and_sweeps_stale_rows_during_empty_claim_sleep()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var cts = new CancellationTokenSource();
-        var emptyClaimReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var calls = 0;
-        var store = new ClaimStore(_ =>
-        {
-            var n = Interlocked.Increment(ref calls);
-            if (n == 1)
-            {
-                return [ClaimRow(1), ClaimRow(2)];
-            }
-            if (n == 2)
-            {
-                return [ClaimRow(3)];
-            }
-            emptyClaimReached.TrySetResult();
-            return [];
-        });
-
-        // Cap prefetch at 1 below executors=2, and use a 10m safety poll: when an empty claim runs while prefetched
-        // job 3 is still buffered, the idle sleep must clamp to the dwell window and hand job 3 back instead of sleeping 10m.
-        var (claimer, registry) = Claimer(
-            store,
-            new RecordingLogger(),
-            TimeSpan.FromMinutes(10),
-            executors: 2,
-            prefetchSlots: 1,
-            prefetchHandBackDwell: TimeSpan.FromMilliseconds(120)
-        );
-        registry.RecordHandlerDuration(Stopwatch.Frequency / 2000);
-
-        var run = claimer.RunAsync(cts.Token, cts.Token);
-        var busy1 = await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
-        var busy2 = await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        // Wait until the 1-slot prefetch (job 3) is buffered, then free/reclaim once so claim #3 returns empty while job 3 sits buffered.
-        await WaitUntil(() => store.Calls >= 2 && registry.Claimed.Reader.Count == 1, TimeSpan.FromSeconds(10));
-        Assert.Equal([2, 1], store.Limits);
-
-        // Free one baseline slot -> claim #3 asks for 1 and returns empty -> claimer enters empty-claim sleep while job 3 stays buffered.
-        registry.Remove(busy1);
-        await emptyClaimReached.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        var handedBack = await registry.Completed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), ct);
-        cts.Cancel();
-        await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        Assert.Equal(3L, handedBack.Claim.JobId);
-        Assert.True(handedBack.IsPrefetched);
-        Assert.Equal(CompletionKind.Rescheduled, handedBack.Completion?.Outcome);
-        registry.Remove(busy2);
-        registry.Remove(handedBack);
-    }
-
-    [Fact]
-    public async Task A_slow_or_unobserved_handler_suppresses_prefetch_without_handback_thrash()
-    {
-        var ct = TestContext.Current.CancellationToken;
-
-        // Before any fast handler has completed (HandlerEmaTicks == -1), a full claim must not arm speculative prefetch.
-        using (var cts = new CancellationTokenSource())
-        {
-            var store = new ClaimStore(_ =>
-            {
-                cts.Cancel();
-                return [ClaimRow(1), ClaimRow(2)];
-            });
-            var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 2, prefetchSlots: 2);
-
-            await claimer.RunAsync(cts.Token, cts.Token).WaitAsync(TimeSpan.FromSeconds(30), ct);
-
-            Assert.Equal([2], store.Limits);
-            Assert.Equal(2, registry.Claimed.Reader.Count);
-            Assert.Equal(0, registry.Permits.CurrentCount);
-        }
-
-        // Once slow handlers (>50ms) are observed, repeated full claims stay bounded to baseline executors with zero hand-backs.
-        using (var cts = new CancellationTokenSource())
-        {
-            var calls = 0;
-            var secondClaimed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var store = new ClaimStore(_ =>
-            {
-                var n = Interlocked.Increment(ref calls);
-                if (n == 1)
-                {
-                    return [ClaimRow(10), ClaimRow(11)];
-                }
-                secondClaimed.TrySetResult();
-                cts.Cancel();
-                return [ClaimRow(12)];
-            });
-            var (claimer, registry) = Claimer(
-                store,
-                new RecordingLogger(),
-                TimeSpan.FromMinutes(10),
-                executors: 2,
-                prefetchSlots: 2,
-                prefetchHandBackDwell: TimeSpan.FromMilliseconds(100)
-            );
-            registry.RecordHandlerDuration(Stopwatch.Frequency * 3);
-
-            var run = claimer.RunAsync(cts.Token, cts.Token);
-            var job10 = await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
-            var job11 = await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
-            Assert.Equal(1, store.Calls);
-            Assert.Equal(0, registry.Permits.CurrentCount);
-
-            // Completing one slow job must claim only that 1 baseline slot, never arming prefetch.
-            registry.Remove(job10);
-            await secondClaimed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-            await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-            Assert.Equal([2, 1], store.Limits);
-            Assert.Equal(0, registry.Completed.Reader.Count);
-            Assert.Equal(0, registry.Permits.CurrentCount);
-            registry.Remove(job11);
-            while (registry.Claimed.Reader.TryRead(out var remaining))
-            {
-                registry.Remove(remaining);
-            }
-        }
-    }
-
-    [Fact]
-    public async Task Stale_prefetched_claims_are_handed_back_when_executors_stay_saturated()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var cts = new CancellationTokenSource();
-        var calls = 0;
-        var secondClaimReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new ClaimStore(_ =>
-        {
-            var n = Interlocked.Increment(ref calls);
-            if (n == 1)
-            {
-                return [ClaimRow(1), ClaimRow(2)];
-            }
-            if (n == 2)
-            {
-                secondClaimReturned.TrySetResult();
-                return [ClaimRow(3), ClaimRow(4)];
-            }
-            return [];
-        });
-        var (claimer, registry) = Claimer(
-            store,
-            new RecordingLogger(),
-            TimeSpan.FromMinutes(10),
-            executors: 2,
-            prefetchSlots: 2,
-            prefetchHandBackDwell: TimeSpan.FromMilliseconds(150)
-        );
-        registry.RecordHandlerDuration(Stopwatch.Frequency / 2000);
-
-        var run = claimer.RunAsync(cts.Token, cts.Token);
-        await secondClaimReturned.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        // Simulate both baseline executors picking up jobs 1 and 2 and staying busy while prefetched jobs 3 and 4 sit buffered.
-        var busy1 = await registry.Claimed.Reader.ReadAsync(ct);
-        var busy2 = await registry.Claimed.Reader.ReadAsync(ct);
-        Assert.False(busy1.IsPrefetched);
-        Assert.False(busy2.IsPrefetched);
-
-        // Once the hand-back dwell elapses with no executor freeing, the claimer sweeps the prefetched rows back to Ready.
-        var handedBack1 = await registry.Completed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
-        var handedBack2 = await registry.Completed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        cts.Cancel();
-        await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        Assert.Equal([3L, 4L], new[] { handedBack1.Claim.JobId, handedBack2.Claim.JobId }.Order().ToArray());
-        Assert.All(new[] { handedBack1, handedBack2 }, entry =>
-        {
-            Assert.True(entry.IsPrefetched);
-            Assert.Null(entry.Descriptor);
-            Assert.Equal(InFlightJobState.Finalizing, entry.State);
-            Assert.Equal(CompletionKind.Rescheduled, entry.Completion?.Outcome);
-            Assert.Equal(0, entry.Completion?.RescheduleDelaySeconds);
-            Assert.Equal("Prefetch dwell exceeded; returned to Ready.", entry.Completion?.ReasonMessage);
-        });
-        Assert.Equal(0, registry.Claimed.Reader.Count);
-        Assert.Equal(0, registry.Permits.CurrentCount);
-        Assert.Equal(2, store.Calls);
-
-        // A claim handed back gave its permit up, so only the two busy ones still count against the executors.
-        Assert.Equal(2, registry.CountHoldingPermit());
-        registry.Remove(busy1);
-        registry.Remove(busy2);
-        registry.Remove(handedBack1);
-        registry.Remove(handedBack2);
-        Assert.Equal(0, registry.CountHoldingPermit());
-    }
-
-    [Fact]
-    public async Task Brief_saturation_keeps_buffered_prefetch_intact_before_handback_dwell()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var cts = new CancellationTokenSource();
-        var calls = 0;
-        var secondClaimReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new ClaimStore(_ =>
-        {
-            var n = Interlocked.Increment(ref calls);
-            if (n == 1)
-            {
-                return [ClaimRow(1), ClaimRow(2)];
-            }
-            if (n == 2)
-            {
-                secondClaimReturned.TrySetResult();
-                return [ClaimRow(3), ClaimRow(4)];
-            }
-            return [];
-        });
-        // Default 2s hand-back threshold: a 200ms saturation burst must NOT hand back prefetched rows or bump execution_number.
-        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 2, prefetchSlots: 2);
-        registry.RecordHandlerDuration(Stopwatch.Frequency / 2000);
-
-        var run = claimer.RunAsync(cts.Token, cts.Token);
-        await secondClaimReturned.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        var busy1 = await registry.Claimed.Reader.ReadAsync(ct);
-        var busy2 = await registry.Claimed.Reader.ReadAsync(ct);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), ct);
-
-        cts.Cancel();
-        await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        Assert.Equal(0, registry.Completed.Reader.Count);
-        Assert.Equal(2, registry.Claimed.Reader.Count);
-        Assert.Equal(2, store.Calls);
-        registry.Remove(busy1);
-        registry.Remove(busy2);
-        while (registry.Claimed.Reader.TryRead(out var remaining))
-        {
-            registry.Remove(remaining);
-        }
-    }
-
-    [Fact]
-    public async Task Buffered_prefetch_coalesces_permits_before_issuing_next_claim()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var cts = new CancellationTokenSource();
-        var calls = 0;
-        var secondClaimReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thirdClaimStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new ClaimStore(_ =>
-        {
-            var n = Interlocked.Increment(ref calls);
-            if (n == 1)
-            {
-                return Enumerable.Range(1, 8).Select(id => ClaimRow(id)).ToArray();
-            }
-            if (n == 2)
-            {
-                secondClaimReturned.TrySetResult();
-                return Enumerable.Range(9, 8).Select(id => ClaimRow(id)).ToArray();
-            }
-            thirdClaimStarted.TrySetResult();
-            cts.Cancel();
-            return [];
-        });
-        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 8, prefetchSlots: 8);
-        registry.RecordHandlerDuration(Stopwatch.Frequency / 5000);
-
-        var run = claimer.RunAsync(cts.Token, cts.Token);
-        await secondClaimReturned.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        // Consume the 8 baseline jobs while keeping all 8 prefetched jobs buffered in Claimed.
-        var baseline = new InFlightJob[8];
-        for (var i = 0; i < baseline.Length; i++)
-        {
-            baseline[i] = await registry.Claimed.Reader.ReadAsync(ct);
-        }
-        Assert.Equal(8, registry.Claimed.Reader.Count);
-
-        // Releasing fewer than prefetchArmed/2 (4) permits while buffered claims remain must coalesce rather than fire tiny claims.
-        for (var i = 0; i < 3; i++)
-        {
-            registry.Remove(baseline[i]);
-        }
-        await Task.Delay(TimeSpan.FromMilliseconds(30), ct);
-        Assert.Equal(2, store.Calls);
-
-        // Releasing the 4th permit hits minBatch = 4 and immediately fires one coalesced claim of size 4.
-        registry.Remove(baseline[3]);
-        await thirdClaimStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-        await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        Assert.Equal([8, 8, 4], store.Limits);
-        for (var i = 4; i < baseline.Length; i++)
-        {
-            registry.Remove(baseline[i]);
-        }
-        while (registry.Claimed.Reader.TryRead(out var remaining))
-        {
-            registry.Remove(remaining);
-        }
-    }
-
-    [Fact]
-    public async Task A_job_claimed_for_an_executor_whose_last_write_is_under_way_is_not_prefetched()
+    public async Task An_executor_whose_last_write_is_under_way_takes_the_next_claim()
     {
         var ct = TestContext.Current.CancellationToken;
         using var cts = new CancellationTokenSource();
@@ -522,11 +188,9 @@ public sealed class WorkerClaimerTests
         registry.ReleasePermit(await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct));
         registry.ReleasePermit(await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct));
 
-        var third = await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
-        var fourth = await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
         Assert.Equal(4, registry.Count());
-        Assert.False(third.IsPrefetched);
-        Assert.False(fourth.IsPrefetched);
 
         await cts.CancelAsync();
         await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
@@ -825,43 +489,6 @@ public sealed class WorkerClaimerTests
         Assert.Equal(2, claimer.Executors);
     }
 
-    [Fact]
-    public async Task A_worker_below_its_most_executors_does_not_prefetch()
-    {
-        // Below its most, full claims raise the executors; a row claimed ahead would start at once on a spare one.
-        var ct = TestContext.Current.CancellationToken;
-        using var cts = new CancellationTokenSource();
-        var calls = 0;
-        var store = new ClaimStore(_ =>
-        {
-            if (Interlocked.Increment(ref calls) == 1)
-            {
-                return [ClaimRow(1), ClaimRow(2)];
-            }
-            cts.Cancel();
-            return [];
-        });
-        var (claimer, registry) = Claimer(
-            store,
-            new RecordingLogger(),
-            TimeSpan.FromMinutes(10),
-            executors: 8,
-            prefetchSlots: 2,
-            initialExecutors: 2
-        );
-        registry.RecordHandlerDuration(Stopwatch.Frequency / 2000);
-
-        var run = claimer.RunAsync(cts.Token, cts.Token);
-        registry.Remove(await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(30), ct));
-        await run.WaitAsync(TimeSpan.FromSeconds(30), ct);
-
-        Assert.Equal([2, 1], store.Limits);
-        while (registry.Claimed.Reader.TryRead(out var remaining))
-        {
-            registry.Remove(remaining);
-        }
-    }
-
     private static ClaimStore Idle() => new(_ => []);
 
     /// <summary>
@@ -1007,8 +634,6 @@ public sealed class WorkerClaimerTests
         RecordingLogger log,
         TimeSpan safetyPoll,
         int executors = Executors,
-        int prefetchSlots = 0,
-        TimeSpan? prefetchHandBackDwell = null,
         IWorkerWakeup? wakeup = null,
         int? initialExecutors = null
     )
@@ -1023,24 +648,12 @@ public sealed class WorkerClaimerTests
             Advanced =
             {
                 SafetyPollInterval = safetyPoll,
-                PrefetchSlots = prefetchSlots,
                 // No second-long pause after a failed claim: these tests run on the real clock.
                 MinFailedPollBackoff = TimeSpan.Zero,
             },
         };
         var registry = new InFlightJobRegistry(options);
-        return (
-            new WorkerClaimer(
-                store.Execution(),
-                options,
-                context,
-                registry,
-                wakeup ?? new IdleWakeup(),
-                log,
-                prefetchHandBackDwell: prefetchHandBackDwell
-            ),
-            registry
-        );
+        return (new WorkerClaimer(store.Execution(), options, context, registry, wakeup ?? new IdleWakeup(), log), registry);
     }
 
     private static async Task WaitUntil(Func<bool> condition, TimeSpan timeout)
