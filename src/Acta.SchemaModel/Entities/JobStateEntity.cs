@@ -64,10 +64,16 @@ namespace Acta;
 // A namespace's failed jobs: the overview's count and its Failed list read only failed rows, never the namespace's
 // history. A row enters only when a job fails terminally, so the success path never writes it.
 [DbIndex(Name = "ix_jobs_state_failed", Columns = ["namespace_id", "job_id"], Filter = "job_status_code = 200", Usage = "dashboard")]
-// Every member of a lane, finished or not: retention asks whether any jobs_state row still references a lane
-// before deleting it, and the fk_jobs_state_lanes check on that delete seeks it too. lane_id never
-// changes, so only a laned insert or purge writes it.
-[DbIndex(Name = "ix_jobs_state_lane_member", Columns = ["lane_id"], Filter = "lane_id IS NOT NULL", Usage = "maintenance")]
+// Every member of a lane, finished or not, each at a position of its own: an enqueue takes the position from the
+// lane's counter under the lane's row lock, and the index refuses a second member at one. Retention asks through it
+// whether any jobs_state row still references a lane before deleting it, and the fk_jobs_state_lanes check on that
+// delete seeks it too. Neither column changes, so only a laned insert or purge writes it.
+[DbUniqueIndex(
+    Name = "ux_jobs_state_lane_position",
+    Columns = ["lane_id", "lane_position"],
+    Filter = "lane_id IS NOT NULL",
+    Usage = "uniqueness"
+)]
 // Only a laned Job can wait behind its lane.
 [DbCheck(Name = "ck_jobs_state_blocked_lane", Sql = "job_status_code <> 15 OR lane_id IS NOT NULL")]
 [DbCheck(

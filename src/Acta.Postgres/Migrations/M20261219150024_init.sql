@@ -293,7 +293,7 @@ CREATE INDEX IF NOT EXISTS ix_jobs_state_retention ON {{schema}}.jobs_state (nam
 CREATE INDEX IF NOT EXISTS ix_jobs_state_worker_inflight ON {{schema}}.jobs_state (leased_by_worker_id, job_id) WHERE leased_by_worker_id IS NOT NULL AND job_status_code = 50;
 CREATE INDEX IF NOT EXISTS ix_jobs_state_lane ON {{schema}}.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50);
 CREATE INDEX IF NOT EXISTS ix_jobs_state_failed ON {{schema}}.jobs_state (namespace_id, job_id) WHERE job_status_code = 200;
-CREATE INDEX IF NOT EXISTS ix_jobs_state_lane_member ON {{schema}}.jobs_state (lane_id) WHERE lane_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_jobs_state_lane_position ON {{schema}}.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL;
 
 -- ledgers
 CREATE TABLE IF NOT EXISTS {{schema}}.ledgers (
@@ -5437,5 +5437,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261219145326_init', {{content_hash}})
+VALUES ('M20261219150024_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

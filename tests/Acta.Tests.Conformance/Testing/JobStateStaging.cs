@@ -44,8 +44,10 @@ internal static class JobStateStaging
     public static async Task SwapLanePositionsAsync(IDbSession db, long a, long b, CancellationToken ct)
     {
         var (atA, atB) = (await LanePositionAsync(db, a, ct), await LanePositionAsync(db, b, ct));
-        await db.From<JobStateEntity>().Where(r => r.Id == a).UpdateOnlyAsync(() => new JobStateEntity { LanePosition = atB }, ct);
+        // By way of a position no member has: ux_jobs_state_lane_position refuses two members at one, even between statements.
+        await db.From<JobStateEntity>().Where(r => r.Id == a).UpdateOnlyAsync(() => new JobStateEntity { LanePosition = -atA }, ct);
         await db.From<JobStateEntity>().Where(r => r.Id == b).UpdateOnlyAsync(() => new JobStateEntity { LanePosition = atA }, ct);
+        await db.From<JobStateEntity>().Where(r => r.Id == a).UpdateOnlyAsync(() => new JobStateEntity { LanePosition = atB }, ct);
     }
 
     /// <summary>Records <paramref name="jobId"/> at <paramref name="recording"/>, the level its definition snapshots at enqueue.</summary>

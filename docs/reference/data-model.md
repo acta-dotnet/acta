@@ -420,7 +420,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 | `ix_jobs_state_worker_inflight` | `leased_by_worker_id`, `job_id` | not unique | `leased_by_worker_id IS NOT NULL AND job_status_code = 50` | `heartbeat` |
 | `ix_jobs_state_lane` | `lane_id`, `lane_position` | not unique | `lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50)` | `lane` |
 | `ix_jobs_state_failed` | `namespace_id`, `job_id` | not unique | `job_status_code = 200` | `dashboard` |
-| `ix_jobs_state_lane_member` | `lane_id` | not unique | `lane_id IS NOT NULL` | `maintenance` |
+| `ux_jobs_state_lane_position` | `lane_id`, `lane_position` | unique | `lane_id IS NOT NULL` | `uniqueness` |
 
 **Check constraints**
 

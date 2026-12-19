@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261219145326_init has no upgrade path: provision a new one.
+-- init migration other than M20261219150024_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261219145326_init')
+    WHERE name NOT IN ('M20261219150024_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,7 +68,7 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261219145326_init =====
+-- ===== BEGIN M20261219150024_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
@@ -373,7 +373,7 @@ CREATE INDEX ix_jobs_state_retention ON acta.jobs_state (namespace_id, retention
 CREATE INDEX ix_jobs_state_worker_inflight ON acta.jobs_state (leased_by_worker_id, job_id) WHERE leased_by_worker_id IS NOT NULL AND job_status_code = 50 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_lane ON acta.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_failed ON acta.jobs_state (namespace_id, job_id) WHERE job_status_code = 200 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
-CREATE INDEX ix_jobs_state_lane_member ON acta.jobs_state (lane_id) WHERE lane_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE UNIQUE INDEX ux_jobs_state_lane_position ON acta.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 END
 GO
 
@@ -5823,11 +5823,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261219145326_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261219150024_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261219145326_init', NULL);
+VALUES ('M20261219150024_init', NULL);
 GO
--- ===== END M20261219145326_init =====
+-- ===== END M20261219150024_init =====
 GO
 COMMIT TRANSACTION;
 GO

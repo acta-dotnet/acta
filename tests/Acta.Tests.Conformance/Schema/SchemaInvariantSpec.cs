@@ -14,7 +14,7 @@ namespace Acta.Tests.Conformance.Schema;
     "schema.invariants",
     "The schema refuses a row that breaks a rule every writer keeps",
     Area = "Schema",
-    Contract = "The baseline refuses a definition limit out of its range, half a default input, and a job's parent without its lineage root."
+    Contract = "The baseline refuses a definition limit out of its range, half a default input, a parent without its lineage root, and two lane members at one position."
 )]
 [Deploys("add-numbers")]
 public sealed class SchemaInvariantSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<SchemaInvariantSpec>>
@@ -83,5 +83,19 @@ public sealed class SchemaInvariantSpec : ActaRuntimeTestBase<ConformanceFixture
         await Assert.ThrowsAnyAsync<DbException>(() => job.UpdateOnlyAsync(() => new JobEntity { ParentJobId = parent }, ct));
         await Assert.ThrowsAnyAsync<DbException>(() => job.UpdateOnlyAsync(() => new JobEntity { LineageRootJobId = parent }, ct));
         Assert.Equal(1, await job.UpdateOnlyAsync(() => new JobEntity { ParentJobId = parent, LineageRootJobId = parent }, ct));
+    }
+
+    [Fact(DisplayName = "ux_jobs_state_lane_position refuses a second member of a lane at one position")]
+    public async Task Jobs_state_index_holds_one_member_of_a_lane_to_a_position()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var request = new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1)), Lane: Unique("lane"));
+        var first = (await Jobs.EnqueueAsync(request, ct)).JobId;
+        var second = (await Jobs.EnqueueAsync(request, ct)).JobId;
+        var taken = (await Db.From<JobStateEntity>().Where(r => r.Id == first).SingleOrDefaultAsync(ct))!.LanePosition;
+        var member = Db.From<JobStateEntity>().Where(r => r.Id == second);
+
+        await Assert.ThrowsAnyAsync<DbException>(() => member.UpdateOnlyAsync(() => new JobStateEntity { LanePosition = taken }, ct));
+        Assert.Equal(1, await member.UpdateOnlyAsync(() => new JobStateEntity { LanePosition = taken + 100 }, ct));
     }
 }

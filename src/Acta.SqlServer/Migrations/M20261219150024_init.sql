@@ -302,7 +302,7 @@ CREATE INDEX ix_jobs_state_retention ON {{schema}}.jobs_state (namespace_id, ret
 CREATE INDEX ix_jobs_state_worker_inflight ON {{schema}}.jobs_state (leased_by_worker_id, job_id) WHERE leased_by_worker_id IS NOT NULL AND job_status_code = 50 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_lane ON {{schema}}.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 CREATE INDEX ix_jobs_state_failed ON {{schema}}.jobs_state (namespace_id, job_id) WHERE job_status_code = 200 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
-CREATE INDEX ix_jobs_state_lane_member ON {{schema}}.jobs_state (lane_id) WHERE lane_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
+CREATE UNIQUE INDEX ux_jobs_state_lane_position ON {{schema}}.jobs_state (lane_id, lane_position) WHERE lane_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF);
 END
 GO
 
@@ -5752,7 +5752,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261219145326_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261219150024_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261219145326_init', {{content_hash}});
+VALUES ('M20261219150024_init', {{content_hash}});
 GO
