@@ -1669,6 +1669,7 @@
   - A lane whose head is Paused or Suspended is held, not stranded, and the pass leaves it
   - A pass in another namespace leaves this namespace's stranded lane alone
   - One pass repairs at most a hundred stranded lanes of the thousand it visits
+  - A pass starts among its own namespace's lanes, however far another namespace's lane ids reach
 
 ### A call that waited on a lane reads what its holder committed
 - **Contract:** An enqueue or completion that waited on a lane decides Ready, Blocked, and promotion on the lane's members as the lane's holder committed them.

@@ -2,18 +2,18 @@ DROP TABLE IF EXISTS temp._repair_start;
 DROP TABLE IF EXISTS temp._repair_window;
 DROP TABLE IF EXISTS temp._repair_lanes;
 
-/* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
-   repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
-   Blocked. Every lane is visited eventually. */
+/* A pass visits at most 1,000 of the namespace's lanes from a random id between its lowest and highest lane id,
+   with wrap, seeks each head, and repairs at most 100 stranded ones in visiting order; a stranded lane's first
+   unfinished member by position is Blocked. Every lane is visited eventually. */
 /* On SQLite the immediate transaction is the lanes' mutex, and stands for the schedule lock and the row locks
    the servers take. */
 CREATE TEMP TABLE _repair_start AS
 SELECT b.lo + ABS(RANDOM()) % (b.hi - b.lo + 1) AS start_id
 FROM (
-    -- SQLite seeks one end of the key only for a lone MIN or MAX; one aggregate holding both scans every lane.
+    -- SQLite seeks one end of the namespace's lanes only for a lone MIN or MAX; one aggregate holding both reads them all.
     SELECT
-        (SELECT MIN(lane_id) FROM {{schema}}.lanes) AS lo,
-        (SELECT MAX(lane_id) FROM {{schema}}.lanes) AS hi
+        (SELECT MIN(l.lane_id) FROM {{schema}}.lanes l WHERE l.namespace_id = @p_namespace_id) AS lo,
+        (SELECT MAX(l.lane_id) FROM {{schema}}.lanes l WHERE l.namespace_id = @p_namespace_id) AS hi
 ) b;
 
 -- Both windows read ix_lanes_namespace forward, this namespace's lanes alone in id order: from the scalar start,

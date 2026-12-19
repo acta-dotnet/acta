@@ -133,6 +133,37 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(100, ready);
     }
 
+    [Fact(DisplayName = "A pass starts among its own namespace's lanes, however far another namespace's lane ids reach")]
+    public async Task A_pass_starts_among_its_own_namespaces_lanes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // One lane more than a pass visits. The stranded one is enqueued last, so its id is the namespace's highest.
+        await Jobs.EnqueueJobsAsync([.. Enumerable.Range(0, 1000).Select(i => Step($"own-{i}", "head"))], ct);
+        var head = await StepAsync("stranded", "head", ct);
+        var follower = await StepAsync("stranded", "follower", ct);
+        await SetStatusAsync(head, JobStatus.Succeeded, ct);
+        // Another namespace's lane, far below in id. A start drawn over every namespace's ids would fall below this
+        // namespace's lanes, and the walk from there reads its first thousand and never the last.
+        var far = await new ActaTestSeeder(Db).SeedJobNamespaceAsync(Unique("far"), "test", ct);
+        var insert = "INSERT INTO {schema}.lanes (lane_id, namespace_id, lane_name) VALUES (@p_lane_id, @p_namespace_id, 'far')";
+        await Db.ExecuteRawAsync(
+            Db.Provider == DbProvider.SqlServer
+                ? $"SET IDENTITY_INSERT {{schema}}.lanes ON; {insert}; SET IDENTITY_INSERT {{schema}}.lanes OFF;"
+                : insert,
+            ct,
+            ("@p_lane_id", -1_000_000_000_000 - head.JobId),
+            ("@p_namespace_id", far)
+        );
+
+        // A pass misses the last lane only when its start is the first lane's own id, one draw in a thousand and one.
+        for (var pass = 0; pass < 3 && await StatusAsync(follower, ct) == JobStatus.Blocked; pass++)
+        {
+            await PassAsync(ct);
+        }
+
+        Assert.Equal(JobStatus.Ready, await StatusAsync(follower, ct));
+    }
+
     private Task PassAsync(CancellationToken ct) =>
         Services
             .GetRequiredService<RecoveryPass>()

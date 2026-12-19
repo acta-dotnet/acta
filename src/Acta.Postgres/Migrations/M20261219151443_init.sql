@@ -3826,11 +3826,13 @@ BEGIN
     FROM (SELECT pg_advisory_xact_lock_shared(p_schedule_lock_key, p_namespace_id) AS locked) locked_rows;
     v_now := clock_timestamp();
 
-    /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
-       repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
-       Blocked. Every lane is visited eventually. */
+    /* A pass visits at most 1,000 of the namespace's lanes from a random id between its lowest and highest lane id,
+       with wrap, seeks each head, and repairs at most 100 stranded ones in visiting order; a stranded lane's first
+       unfinished member by position is Blocked. Every lane is visited eventually. */
     /* PostgreSQL seeks each head through ix_jobs_state_lane. */
-    SELECT min(l.lane_id), max(l.lane_id) INTO v_min_lane, v_max_lane FROM {{schema}}.lanes l;
+    SELECT min(l.lane_id), max(l.lane_id) INTO v_min_lane, v_max_lane
+    FROM {{schema}}.lanes l
+    WHERE l.namespace_id = p_namespace_id;
     IF v_max_lane IS NOT NULL THEN
         v_start_lane := v_min_lane + floor(random() * (v_max_lane - v_min_lane + 1)::FLOAT8)::BIGINT;
         v_window := ARRAY(
@@ -5437,5 +5439,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261219150024_init', {{content_hash}})
+VALUES ('M20261219151443_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

@@ -12,7 +12,8 @@ namespace Acta.Tests.Conformance.Sqlite.Features.Execution;
 /// The query plans of ReclaimStuckJobs, from the provider's own embedded script. The read of the stuck in-flight rows
 /// searches ix_jobs_state_worker_inflight rather than scanning jobs_state, in the index's own order with no sort: SQLite
 /// uses a partial index only for a query that states the index's filter, so the read restates it. The lane repair's two
-/// windows search ix_lanes_namespace, so the walk reads its own namespace's lanes and no other's.
+/// windows search ix_lanes_namespace, so the walk reads its own namespace's lanes and no other's, and the two ends its
+/// start is drawn between are read from the same index.
 /// </summary>
 public sealed class SqliteReclaimPlanTests : ClaimSkewTestBase
 {
@@ -60,6 +61,23 @@ public sealed class SqliteReclaimPlanTests : ClaimSkewTestBase
             );
             Assert.False(plan.Any(row => row.Contains("TEMP B-TREE", StringComparison.Ordinal)), text);
         });
+    }
+
+    [Fact(DisplayName = "ReclaimStuckJobs draws the lane repair's start between the ends of its own namespace's lanes")]
+    public async Task Reclaim_draws_its_start_between_the_ends_of_its_own_namespaces_lanes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (ns, _) = await ClaimantAsync(ct);
+
+        var plan = (await PlansAsync(ns, ct, "CREATE TEMP TABLE _repair_start")).Single();
+
+        // One search for the lowest id and one for the highest.
+        var index = $"INDEX {SqliteIntegrationSchema.InFile("ix_lanes_namespace")} (namespace_id=?)";
+        Assert.True(
+            plan.Count(row => row.StartsWith("SEARCH l USING", StringComparison.Ordinal) && row.Contains(index, StringComparison.Ordinal))
+                == 2,
+            "Lane start plan:\n" + string.Join("\n", plan)
+        );
     }
 
     /// <summary>

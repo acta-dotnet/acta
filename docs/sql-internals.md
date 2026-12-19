@@ -673,8 +673,9 @@ The lane lock is what serializes a lane: enqueue takes the job's position and de
   A row or a lane another transaction holds is left for the next pass and holds up none behind it, since the walk has already passed it.
 - `reclaim_stuck_jobs` also repairs stranded lanes, whose first unfinished member by position is Blocked while no member runs.
   Each pass visits at most 1,000 of its namespace's lanes, starting at a random lane id and wrapping, seeks each one's head through `ix_jobs_state_lane`, and repairs at most 100 of the stranded lanes it finds, in visiting order, so a pass is stateless and every lane is visited eventually.
-  The start is drawn between the table's lowest and highest lane id, one seek at each end of the key.
-  The walk from it has `ix_lanes_namespace` to read, a namespace's lanes in id order: through it the walk reads its own namespace's lanes and no other's, however many the table holds.
+  The start is drawn between the namespace's own lowest and highest lane id, one seek at each end of its lanes in `ix_lanes_namespace`, a namespace's lanes in id order.
+  A start drawn over the whole table's ids would fall outside a namespace that holds few of them nearly every time, and the wrap would begin at that namespace's first lane on every pass.
+  The walk reads the same index: its own namespace's lanes and no other's, however many the table holds.
   A plan test holds SQLite's statement to that index; PostgreSQL and SQL Server take no hint and choose it by cost.
   Repair is a safety net for hand edits, so the cap trades a large backlog's drain time for a pass that stays short.
   The walk reads without locks.

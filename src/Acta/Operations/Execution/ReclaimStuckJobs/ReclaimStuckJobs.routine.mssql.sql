@@ -40,9 +40,9 @@ BEGIN
                 schedule_id INT NULL
             );
 
-        /* A pass visits at most 1,000 of the namespace's lanes from a random lane id with wrap, seeks each head, and
-           repairs at most 100 stranded ones in visiting order; a stranded lane's first unfinished member by position is
-           Blocked. Every lane is visited eventually. */
+        /* A pass visits at most 1,000 of the namespace's lanes from a random id between its lowest and highest lane id,
+           with wrap, seeks each head, and repairs at most 100 stranded ones in visiting order; a stranded lane's first
+           unfinished member by position is Blocked. Every lane is visited eventually. */
         /* SQL Server seeks each head through ix_jobs_state_lane, named because a small jobs_state table tempts a scan
            (docs/sql-internals.md, "Lane lock order"). */
         DECLARE @window TABLE (ord INT IDENTITY (1, 1) PRIMARY KEY, lane_id BIGINT NOT NULL);
@@ -50,8 +50,16 @@ BEGIN
         DECLARE @repaired TABLE (job_id BIGINT NOT NULL PRIMARY KEY);
         DECLARE @min_lane BIGINT, @max_lane BIGINT, @start_lane BIGINT, @window_count INT;
         -- The walk skips a lane or member another transaction holds: the repair re-reads each lane under its lock.
-        SET @min_lane = (SELECT MIN(l.lane_id) FROM {{schema}}.lanes l WITH (READCOMMITTEDLOCK, READPAST));
-        SET @max_lane = (SELECT MAX(l.lane_id) FROM {{schema}}.lanes l WITH (READCOMMITTEDLOCK, READPAST));
+        SET @min_lane = (
+            SELECT MIN(l.lane_id)
+            FROM {{schema}}.lanes l WITH (READCOMMITTEDLOCK, READPAST)
+            WHERE l.namespace_id = @p_namespace_id
+        );
+        SET @max_lane = (
+            SELECT MAX(l.lane_id)
+            FROM {{schema}}.lanes l WITH (READCOMMITTEDLOCK, READPAST)
+            WHERE l.namespace_id = @p_namespace_id
+        );
         IF @max_lane IS NOT NULL
             BEGIN
                 SET @start_lane = @min_lane + CAST(FLOOR(RAND(CHECKSUM(NEWID())) * (@max_lane - @min_lane + 1)) AS BIGINT);

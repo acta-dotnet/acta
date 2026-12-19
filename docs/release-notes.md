@@ -99,6 +99,11 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   It read that from the expired wait alone, so every later attempt that died in the code after the wait was free too, and such a job never reached `MaxAttempts`.
   Only the attempt that expired the wait is free now.
   A change to `reclaim_stuck_jobs`, part of the baseline re-cut.
+- The recovery pass's lane repair no longer visits the same first 1,000 lanes of a namespace on nearly every pass.
+  The pass drew its random start from the lane ids of every namespace, so in a namespace that held a small part of them the start fell outside nearly every time and the walk began at its first lane again.
+  The start is now drawn between the namespace's own lowest and highest lane id.
+  It mattered only to a namespace with more than 1,000 lanes, and only for a lane stranded by a hand edit.
+  A change to `reclaim_stuck_jobs`, part of the baseline re-cut.
 - PostgreSQL: a restart of a child no longer races the raise of the first latch on it.
   An operator's cancel of a child raises the child's outcome on its parent after the cancel commits.
   A parent that had not waited on the child yet has no latch row, so a restart of the child in that instant had nothing to wait for, and the raise then stored `Cancelled` for a child that was running again.
