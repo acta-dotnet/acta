@@ -1520,7 +1520,8 @@ Never enforced, by design:
 - Audit rows (`events`): audit outlives its subjects.
   Queries against them must use the event's own columns, never an inner join to a possibly-purged row.
 - Ephemeral/operational references (`locks.job_id`, `jobs_state.leased_by_worker_id`): reaped by their own lifecycles.
-- Lineage self-references (`jobs.parent_job_id`, `jobs.lineage_root_job_id`): retention deletes parents in retention order and dangling lineage refs are tolerated everywhere; a RESTRICT self-FK would fail routine retention.
+- Lineage self-references (`jobs.parent_job_id`, `jobs.lineage_root_job_id`): enqueue checks the parent, and retention deletes a job only once it has no children left, so a parent outlives them.
+  The two columns carry no key, and a dangling one, left by a row removed by hand, is tolerated everywhere.
 
 Every unenforced reference must be write-time validated by its operations and covered by conformance tests.
 New hot-path tables must justify any FK in review.
