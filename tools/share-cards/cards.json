@@ -251,8 +251,8 @@
         "You run the script."
       ],
       "subject": "No runtime DDL: migrations ship as plain SQL",
-      "say": "In production, the application never alters your database. Migrations ship as plain SQL scripts for your deploy step, and workers run with DML permissions only.",
-      "sub": "Workers need only DML on the acta schema. Migrations ship as plain SQL.",
+      "say": "In production, the application never alters your database. Migrations ship as plain SQL scripts for your deploy step, and the workers' login needs no DDL permission.",
+      "sub": "Workers need no DDL on the acta schema. Migrations ship as plain SQL.",
       "shows": "A permissions list with CREATE, ALTER and DROP struck out and SELECT, INSERT, UPDATE, DELETE and EXECUTE checked."
     },
     {
@@ -636,8 +636,8 @@
         "Your AI agent is",
         "a while loop."
       ],
-      "say": "Your AI agent is a while loop around a model. Save each answer as a step, and a crash does not make you pay for it twice.",
-      "sub": "Save each answer as a step, and a crash does not buy it twice.",
+      "say": "Your AI agent is a while loop around a model. Save each answer as a step, and after a crash a saved answer is read back, not bought again.",
+      "sub": "Save each answer as a step: after a crash it is read back, not bought again.",
       "shows": "A small robot inside an arrow that goes round in a circle."
     },
     {

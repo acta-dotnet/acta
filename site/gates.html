@@ -125,7 +125,7 @@
         </div>
         <div>
           <b>Chaos-tested before each release</b>
-          <p>The project's release run kills a worker every five seconds while laned jobs run, then checks from the database's own events that in every lane each member's first recorded start comes after the member before it finished for the last time, and that every lane drained. A start is the first note a handler writes, so the check cannot see a handler that began early and had not written one yet. The same run checks that three rate meters, at 10, 50 and 100 a second, started no more work in any one-second or ten-second window than their published budget allows. <a class="golink" href="/benchmark">Release validation record</a></p>
+          <p>The project's release run kills a worker every five seconds while laned jobs run, then checks from the database's own events that in every lane no member's first recorded start is stamped earlier than the last finish of the member before it, and that every lane drained. A start is the first note a handler writes, so the check cannot see a handler that began early and had not written one yet, and two events stamped at the same instant pass. The same run checks that three rate meters, at 10, 50 and 100 a second, started no more work in any one-second or ten-second window than the rate allows, counting one second's worth of burst and one second for a start to be recorded. <a class="golink" href="/benchmark">Release validation record</a></p>
         </div>
       </div>
     </section>
