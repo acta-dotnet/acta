@@ -1,5 +1,4 @@
 using System.Data;
-using System.Globalization;
 using System.Xml.Linq;
 using Acta.Tests.Conformance.Operations.Execution;
 using Acta.Tests.Conformance.SqlServer.Testing;
@@ -16,7 +15,7 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Execution;
 /// </summary>
 public sealed class SqlServerClaimPlanTests : ClaimSkewTestBase
 {
-    private static readonly XNamespace Showplan = "http://schemas.microsoft.com/sqlserver/2004/07/showplan";
+    private static readonly XNamespace Showplan = ShowplanXml.Namespace;
 
     [Fact(
         DisplayName = "claim_jobs seeks ix_jobs_state_claim_ready per priority band and reads only the due rows, and its horizon reads each band's head"
@@ -46,7 +45,7 @@ public sealed class SqlServerClaimPlanTests : ClaimSkewTestBase
         Assert.NotEmpty(seeks);
         // Each band's seek ends at its first row not yet due, so the rows read are the due rows, not the
         // parked or delayed rows ahead of them.
-        Assert.InRange(seeks.Sum(s => Counter(s, "ActualRowsRead")), DueRows, DueRows + Bands);
+        Assert.InRange(seeks.Sum(s => ShowplanXml.Counter(s, "ActualRowsRead")), DueRows, DueRows + Bands);
         Assert.All(seeks, s =>
             Assert.Contains(s.Descendants(Showplan + "SeekPredicates").Descendants(Showplan + "ColumnReference"), c =>
                 (string?)c.Attribute("Column") is "job_priority_code" or "[job_priority_code]"
@@ -55,7 +54,7 @@ public sealed class SqlServerClaimPlanTests : ClaimSkewTestBase
 
         var heads = ClaimIndexOperators(horizonPlans, "next_ready_at_utc");
         Assert.NotEmpty(heads);
-        Assert.Equal(Bands, heads.Sum(s => Counter(s, "ActualExecutions")));
+        Assert.Equal(Bands, heads.Sum(s => ShowplanXml.Counter(s, "ActualExecutions")));
     }
 
     private async Task<(int Claimed, List<XDocument> Plans)> ClaimAsync(
@@ -106,9 +105,4 @@ public sealed class SqlServerClaimPlanTests : ClaimSkewTestBase
                         .Any(o => (string?)o.Attribute("Index") == "[ix_jobs_state_claim_ready]")
                 ),
         ];
-
-    private static int Counter(XElement op, string counter) =>
-        op.Elements(Showplan + "RunTimeInformation")
-            .Elements(Showplan + "RunTimeCountersPerThread")
-            .Sum(t => int.Parse((string?)t.Attribute(counter) ?? "0", CultureInfo.InvariantCulture));
 }

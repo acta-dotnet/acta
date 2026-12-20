@@ -16,7 +16,7 @@ namespace Acta.Tests.Conformance.SqlServer.Features.Ledger;
 /// </summary>
 public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerConformanceFixture>
 {
-    private static readonly XNamespace Showplan = "http://schemas.microsoft.com/sqlserver/2004/07/showplan";
+    private static readonly XNamespace Showplan = ShowplanXml.Namespace;
 
     protected override bool OwnSchema => true;
 
@@ -255,7 +255,7 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         cmd.Parameters.Add("@p_cursor_created_at_utc", SqlDbType.DateTime2, 3).Value = DBNull.Value;
         cmd.Parameters.Add("@p_cursor_id", SqlDbType.BigInt).Value = DBNull.Value;
 
-        var plans = await ReadPlansAsync(cmd, ct);
+        var plans = await ShowplanXml.ReadPlansAsync(cmd, ct);
         await tx.RollbackAsync(ct);
         return plans;
     }
@@ -281,26 +281,8 @@ public sealed class MsSqlEventsClusterPlanTests : ActaStorageTestBase<SqlServerC
         cmd.Parameters.Add("@p_protected_job_ids", SqlDbType.NVarChar, -1).Value = DBNull.Value;
         cmd.Parameters.Add("@p_batch_size", SqlDbType.Int).Value = 2000;
 
-        var plans = await ReadPlansAsync(cmd, ct);
+        var plans = await ShowplanXml.ReadPlansAsync(cmd, ct);
         await tx.RollbackAsync(ct);
-        return plans;
-    }
-
-    private static async Task<List<XDocument>> ReadPlansAsync(SqlCommand cmd, CancellationToken ct)
-    {
-        var plans = new List<XDocument>();
-        await using var reader = await cmd.ExecuteReaderAsync(ct);
-        do
-        {
-            var isShowplan = reader.FieldCount == 1 && reader.GetName(0).Contains("Showplan", StringComparison.Ordinal);
-            while (await reader.ReadAsync(ct))
-            {
-                if (isShowplan)
-                {
-                    plans.Add(XDocument.Parse(reader.GetString(0)));
-                }
-            }
-        } while (await reader.NextResultAsync(ct));
         return plans;
     }
 

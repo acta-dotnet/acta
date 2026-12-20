@@ -1475,6 +1475,7 @@
   - A cancelled parent's Pending latch is not reported, and a recovery pass leaves it as the cancel did
   - A Pending latch naming a job that is not the parent's child is not reported, and a recovery pass leaves the parent waiting
   - A Pending latch whose child row is gone is reported with no child status
+  - A Pending latch whose child's row another transaction holds is never reported as gone
   - A latch the child set when it landed is not reported
 
 ### A failed one-shot retries to Ready until MaxAttempts then Fails

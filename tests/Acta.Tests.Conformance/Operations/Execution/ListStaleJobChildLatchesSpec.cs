@@ -21,6 +21,9 @@ namespace Acta.Tests.Conformance.Operations.Execution;
 [Deploys("add-numbers", "job-child-echo", "job-parent-one")]
 public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ListStaleJobChildLatchesSpec>>
 {
+    // A fact here holds a row until the read waits on it, which a neighbour's read would wait on too.
+    protected override bool OwnSchema => true;
+
     private int NamespaceId => Runtime.RegisteredNamespaceIds[TestNamespace];
 
     private ExecutionOperations Execution => Services.GetRequiredService<ExecutionOperations>();
@@ -102,6 +105,35 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
 
         var stale = Assert.Single((await StaleAsync(ct)).Latches, l => l.ParentJobId == parent);
         Assert.Equal(new ListStaleJobChildLatchesItem(parent, childRef, null), stale);
+    }
+
+    [Fact(DisplayName = "A Pending latch whose child's row another transaction holds is never reported as gone")]
+    public async Task Latch_whose_child_row_is_held_is_not_reported_as_gone()
+    {
+        Assert.SkipWhen(Db.Provider == DbProvider.Sqlite, "SQLite runs one writer at a time, so no other transaction holds a row.");
+        var ct = TestContext.Current.CancellationToken;
+        var (parent, child, childRef) = await ParentWaitingOnChildAsync(ct);
+        await LandUnraisedAsync(child, ct);
+
+        await using var connection = await Db.OpenConnectionAsync(ct);
+        await using var holder = await connection.BeginTransactionAsync(ct);
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.Transaction = holder;
+            cmd.CommandText = $"UPDATE {Db.Qualify("jobs")} SET parent_job_id = parent_job_id WHERE job_id = {child}";
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync(ct));
+        }
+
+        var read = StaleAsync(ct);
+        if (Db.Provider == DbProvider.SqlServer && IntegrationConfig.SqlServerRcsiOff)
+        {
+            // Without row versions the read waits for the child's row; everywhere else it answers from the committed one.
+            await LockWaitProbe.WaitAsync(Db, "sys.child.", LockWait.Row, read, holder, ct);
+            await holder.RollbackAsync(ct);
+        }
+
+        var stale = Assert.Single((await read.WaitAsync(SpecWaits.Gate, ct)).Latches, l => l.ParentJobId == parent);
+        Assert.Equal(new ListStaleJobChildLatchesItem(parent, childRef, JobStatus.Failed), stale);
     }
 
     [Fact(DisplayName = "A latch the child set when it landed is not reported")]
