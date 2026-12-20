@@ -4253,6 +4253,27 @@ test('a control in flight from the status panel holds the Actions menu too', asy
   await expect(page.locator('.detail-action-content').getByRole('button', { name: 'Cancel job' })).toBeEnabled();
 });
 
+test('a job paused from the Actions menu closes the menu over the Resume that takes its place', async ({ page }) => {
+  await mockDashboard(page, { controls: true });
+  const row: Record<string, unknown> = { ...job, status: 'ready', failureCount: 0 };
+  await routeJobDetail(page, row);
+  await page.route(`**/api/v1/jobs/${jobRef}/pause`, (route) => {
+    row.status = 'paused';
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ action: 'applied', status: 'paused' }) });
+  });
+  await page.goto(`/#/jobs/${jobRef}?ns=billing`);
+
+  // The job page keeps its confirmation inside the menu, where the tenant and namespace pages keep theirs outside it.
+  await page.locator('.detail-actions > summary').click();
+  await page.locator('.detail-action-content').getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Pause job' }).click();
+
+  const status = page.getByRole('region', { name: 'Job status' });
+  await expect(status.getByRole('button', { name: 'Resume' })).toBeVisible();
+  await expect(page.locator('.detail-actions')).not.toHaveAttribute('open');
+  await expect(status).toBeFocused();
+});
+
 test("a failed job's Actions menu leaves out the job actions section when its one control sits beside the state", async ({ page }) => {
   await mockDashboard(page, { controls: true });
   await page.goto(`/#/jobs/${jobRef}?ns=billing`);
@@ -4816,6 +4837,10 @@ for (const editor of adminEditors) {
       await page.getByRole('button', { name: `Suspend ${editor.entity}` }).click();
       await page.getByRole('dialog').getByRole('button', { name: `Suspend ${editor.entity}` }).click();
       await expect(page.getByText(`${editor.entity === 'tenant' ? 'Tenant' : 'Namespace'} suspended.`)).toBeVisible();
+      // The menu's Suspend is gone and Resume stands beside the state: the menu closes over it, and focus is on the state.
+      await expect(page.locator('.detail-actions')).not.toHaveAttribute('open');
+      await expect(page.getByRole('region', { name: 'Current availability' })).toBeFocused();
+      await expect(page.getByRole('button', { name: `Resume ${editor.entity}` })).toBeVisible();
 
       await page.getByText('Edit details').click();
       await page.getByLabel('Description').fill('Edited after the suspend.');

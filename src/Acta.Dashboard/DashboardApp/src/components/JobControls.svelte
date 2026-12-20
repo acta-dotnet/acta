@@ -116,7 +116,7 @@
     },
     reprioritize: {
       title: 'Change job priority?',
-      body: 'Applies to the next claim only; an in-flight attempt (if any) is unaffected.',
+      body: 'Changes priority for future claims. An attempt already running is unaffected.',
       label: 'Change priority',
       danger: false,
       requireReason: false,

@@ -203,6 +203,9 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   On a host that runs no relay for the namespace it cannot list them: it offers a requeue of every row, which says so, and no discard.
   `POST /outbox/{jobNamespace}/requeue` without `jobRefs` and `/discard` with `"all": true` still take every row quarantined when the relay applies them, and their descriptions now say so.
   They also say what the audit event keeps: the reason, the count of rows and at most ten of their refs, where the documentation promised every ref.
+- Dashboard: the Actions menu closes when the action you confirmed leaves it.
+  After a suspend or a pause the menu stayed open over the Resume button that had taken the action's place beside the state.
+  It now closes, and focus moves to the state.
 
 ## 1.0.0-rc.17
 
