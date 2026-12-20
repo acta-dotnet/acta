@@ -440,7 +440,7 @@ public sealed class SignalTimeoutSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
     // Moves the wait past its deadline the way real time would: the checkpoint's stored expiration and the
     // job's cached claim instant both go into the past, and nothing else is touched.
-    private static async Task ExpireWaitAsync(IDbSession db, long jobId, string name, CancellationToken ct)
+    internal static async Task ExpireWaitAsync(IDbSession db, long jobId, string name, CancellationToken ct)
     {
         var past = DateTime.UtcNow.AddMinutes(-1);
         await db.ExecuteRawAsync(

@@ -2488,6 +2488,7 @@
   - Expired events are deleted and recent events are kept
   - The automatic sweep also deletes the sys namespace's expired tenant events and keeps its recent ones
   - A pass over more events than several batches deletes them all, each batch reading on from the last
+  - The event of the timed-out wait that ended a job stays until the job is restarted, so the restart reopens the wait
 
 ### The job delete races landings and restarts without a deadlock
 - **Contract:** Deleting expired jobs while other jobs land past their retention and finished jobs restart never deadlocks, and the delete deletes as it goes.

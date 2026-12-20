@@ -1,4 +1,5 @@
 using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Scenarios;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using TestJobs;
@@ -11,7 +12,8 @@ namespace Acta.Tests.Conformance.Operations.Maintenance;
 /// retention window go, the sys namespace's tenant events included, and a pass reads each index entry once, every
 /// batch reading on from where the one before it stopped. The window is driven to deterministic boundaries by passing
 /// one wide enough to exclude everything (large positive), a cutoff in the future (negative), or a window rows are aged
-/// past, so no real-time wait is needed.
+/// past, so no real-time wait is needed. One event stays past the window: that of the timed-out wait that ended a job,
+/// while the job stays as it ended, because a restart reads in it which wait to reopen.
 /// </summary>
 [ConformanceSpec(
     "purge-expired-events.sweeps",
@@ -19,7 +21,7 @@ namespace Acta.Tests.Conformance.Operations.Maintenance;
     Area = "Retention",
     Contract = "Purge deletes events past the retention window, the sys namespace's included, and each batch of a pass reads on from where the one before it stopped."
 )]
-[Deploys("add-numbers")]
+[Deploys("add-numbers", "job-wait-signal-timeout")]
 public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<PurgeExpiredEventsSpec>>
 {
     // A window that makes the dated deletes a no-op for the rows produced in these tests: a huge positive
@@ -163,5 +165,39 @@ public sealed class PurgeExpiredEventsSpec : ActaRuntimeTestBase<ConformanceFixt
         DateTime[] instants = [entries[9].CreatedAtUtc, entries[19].CreatedAtUtc, entries[24].CreatedAtUtc, entries[24].CreatedAtUtc];
         Assert.Equal(instants, answers.Select(a => a.LastCreatedUtc));
         Assert.Empty(await Db.From<EventEntity>().Where(e => e.NamespaceId == ns).ToListAsync(ct));
+    }
+
+    [Fact(
+        DisplayName = "The event of the timed-out wait that ended a job stays until the job is restarted, so the restart reopens the wait"
+    )]
+    public async Task The_event_of_the_timed_out_wait_that_ended_a_job_stays_until_a_restart()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-wait-signal-timeout", JobPayload.None), ct);
+        Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(enqueued, ct));
+        await SignalTimeoutSpec.ExpireWaitAsync(Db, enqueued.JobId, "go", ct);
+        Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
+
+        // A negative window puts the cutoff in the future, so every event of the job is past it; the job is not.
+        Task PurgeUntilEventsLeftAsync(int left) =>
+            RetentionTestOps.PurgeUntilAsync(
+                Services,
+                ns,
+                -1,
+                1000,
+                50,
+                async () => (await AlertCaptureOps.JobEventsAsync(Db, enqueued.JobId, ct)).Count == left,
+                ct
+            );
+        await PurgeUntilEventsLeftAsync(1);
+        Assert.Equal(EventCode.JobFailed, Assert.Single(await AlertCaptureOps.JobEventsAsync(Db, enqueued.JobId, ct)).EventCode);
+
+        Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, ct: ct)).Action);
+        Assert.DoesNotContain(await ReadSignalsAsync(enqueued.JobId, ct), s => s.CheckpointName == "go");
+
+        // The restarted job is no longer as that event left it, so the event goes with the rest.
+        await PurgeUntilEventsLeftAsync(0);
+        Assert.Empty(await AlertCaptureOps.JobEventsAsync(Db, enqueued.JobId, ct));
     }
 }

@@ -172,6 +172,9 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
 - A schedule parked by its tenant's suspension comes back due when it is moved to an active tenant, whatever it was waiting for.
   The move restored only a schedule that waited for its next occurrence.
   One that an operator had just resumed, that waited for capacity or for its job, or that was failing kept no next evaluation: it showed as active and never fired again.
+- Retention keeps the event of the timed-out wait that ended a job for as long as the job stays as it ended.
+  A restart reads in that event which wait to open again, so a job restarted after `Retention` had passed kept its expired wait and met the same timeout at once.
+  The event goes with the rest once the job is restarted or deleted.
 
 ## 1.0.0-rc.17
 

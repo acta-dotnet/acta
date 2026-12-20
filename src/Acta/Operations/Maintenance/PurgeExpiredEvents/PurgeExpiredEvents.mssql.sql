@@ -36,6 +36,22 @@ BEGIN TRY
             OR e.entity_code <> 4 /* EntityKind.Job */
             OR NOT EXISTS (SELECT 1 FROM @protected_jobs p WHERE p.job_id = e.entity_id)
         )
+        /* The event of a timed-out wait that ended a job stays while the job stays as it ended: a restart reads in it
+           which wait to reopen. Its details are searched as bytes and never decoded, so a row whose details are not text
+           cannot fail the pass. */
+        AND NOT (
+            e.entity_code = 4 /* EntityKind.Job */
+            AND e.event_code IN (13 /* EventCode.JobFailed */, 8 /* EventCode.JobCancelled */)
+            AND ISNULL(CASE WHEN e.details_format_id = 1 /* JobPayloadFormat.Json */ THEN CHARINDEX(CAST('"wait-timed-out"' AS VARBINARY(16)), e.details) END, 0) > 0
+            AND EXISTS (
+                SELECT 1
+                FROM {{schema}}.jobs_state r WITH (FORCESEEK)
+                WHERE
+                    r.job_id = e.entity_id
+                    AND r.execution_number = e.execution_number
+                    AND r.job_status_code IN (200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
+            )
+        )
     ORDER BY e.created_at_utc, e.event_id;
     DELETE e
     FROM {{schema}}.events e WITH (ROWLOCK, FORCESEEK (pk_events (namespace_id, created_at_utc, event_id)))
