@@ -33,7 +33,7 @@
 
 -- ===== refuse a file an earlier candidate provisioned without the prefix =====
 CREATE TEMP TABLE IF NOT EXISTS candidate_guard (
-    earlier INTEGER CONSTRAINT earlier_acta_candidate_file_delete_it_and_start_from_a_new_one CHECK (earlier = 0)
+    earlier INTEGER CONSTRAINT earlier_acta_candidate_drop_its_tables_or_use_a_new_file CHECK (earlier = 0)
 );
 INSERT INTO candidate_guard
 SELECT

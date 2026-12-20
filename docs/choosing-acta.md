@@ -84,7 +84,7 @@ Ask these in order and stop at the first yes.
 - The application runs on .NET Framework, or on a .NET older than 10.
   Acta's packages target .NET 10 ([supported versions](./compatibility-and-support.md)).
 - You need a frozen data model today.
-  Acta is a release candidate: its schema freezes at 1.0.0 ([what that allows](./compatibility-and-support.md#freeze-policy)), and until then any candidate may re-cut it, and a database from an earlier candidate is then dropped and provisioned again.
+  Acta is a release candidate: its schema freezes at 1.0.0 ([what that allows](./compatibility-and-support.md#freeze-policy)), and until then any candidate may re-cut it, and the storage an earlier candidate provisioned is then drained and provisioned again.
 
 ## What Acta adds over a scheduler
 

@@ -52,7 +52,7 @@ public sealed class SqliteEarlierCandidateTests : IDisposable
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => SqliteMigrations.ApplyAsync(ConnectionString, ct: ct));
 
-        Assert.Contains("delete the file and start from a new one", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("drop the tables and views that candidate created", refused.Message, StringComparison.Ordinal);
         Assert.Equal(0, await CountPrefixedAsync(ct));
         Assert.Equal("delete", await ScalarAsync("PRAGMA journal_mode;", ct));
     }
@@ -67,7 +67,7 @@ public sealed class SqliteEarlierCandidateTests : IDisposable
             SqliteSchemaMigrator.PreflightAsync(ConnectionString, "acta", ct)
         );
 
-        Assert.Contains("delete the file and start from a new one", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("drop the tables and views that candidate created", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class SqliteEarlierCandidateTests : IDisposable
 
         var refused = await Assert.ThrowsAsync<SqliteException>(() => ExecuteAsync(PublishedScript(), ct));
 
-        Assert.Contains("earlier_acta_candidate_file_delete_it", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("earlier_acta_candidate_drop_its_tables", refused.Message, StringComparison.Ordinal);
         Assert.Equal(0, await CountPrefixedAsync(ct));
         Assert.Equal("delete", await ScalarAsync("PRAGMA journal_mode;", ct));
     }

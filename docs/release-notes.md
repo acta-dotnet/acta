@@ -31,16 +31,45 @@ To give a worker more work at once, raise `MaxConcurrentExecutors`.
 
 **Reprovision Acta's storage in any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `claim_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `locks` gained the sequence `locks_fence_seq`, the table `sequences` is new, `events` has another key on SQL Server, `jobs.correlation_key` is longer, the index `ix_jobs_state_lane_member` is the unique `ux_jobs_state_lane_position`, the index `ix_schedules_tenant` leads with `tenant_id`, tables gained checks, `jobs_state`, `alerts`, `schedules` and `schedules_state` gained foreign keys, SQL Server's column defaults gained names, and all of it ships in the baseline, so the baseline is re-cut.
 A database stamped by a release candidate is refused at startup, and nothing translates its rows: its jobs, schedules and history do not carry over.
-Only what Acta created is dropped, never the database and never a table of your application:
+Only what this Acta installation created is dropped: never the database, never a SQLite file that holds anything else, never a table of your application, and never whatever happens to match a name prefix.
+The work is drained while the release candidate still runs, so the order matters:
 
-1. Stop every process that enqueues and every worker of the release candidate.
-2. Back the database up.
-3. Let the jobs that matter finish, or write down the ones that have not so you can enqueue them again, and let each producer's outbox table drain.
-4. Drop Acta's schema with everything in it, `acta` unless `Schema` names another, on PostgreSQL and SQL Server; on SQLite drop the tables and views whose names start with `acta_`.
-5. Provision it again with `jobs migrate`, then start the 1.0.0 processes.
-
-On PostgreSQL and SQL Server an outbox table a release candidate created keeps its shorter `correlation_key`: once it has drained, drop it and create it again.
-SQLite's column holds a key of any length and stays as it is.
+1. Write down what the installation owns, and back up the ledger's database and each producer's database.
+   On PostgreSQL and SQL Server the ledger is the schema `Schema` names, `acta` unless you set another.
+   On SQLite it is the tables and views [`schema-sqlite.sql`](./reference/schema-sqlite.sql) creates, with your `Schema` in place of `acta`.
+   A candidate before rc.15 named them without the prefix; its own `schema-sqlite.sql`, at its tag, lists them.
+   A producer's outbox table is not part of the ledger: it is `acta_outbox` in the producer's default schema unless `Table` and `Schema` say otherwise.
+   Where the producer's database is the ledger's own, the outbox stays out of the drop: on SQLite its default name starts with the default prefix.
+   Note everything in that schema, or under that prefix, that Acta did not create.
+   Note also what was made while the candidate ran, since a deploy brings back only what your code declares: tenants, published calendars, dynamic schedules, definition overrides and retirements, suspensions and pauses, and the namespace details an operator set.
+2. Stop new work at its source, and keep the release candidate's workers and relays running.
+   Close the requests that enqueue, stop the producers that stage outbox rows, and pause your own schedules.
+   Leave the `sys.` schedules running and suspend no namespace: `sys.outbox` is the relay.
+   Where a process also runs workers, keep it running and close only its inbound traffic.
+   A job runs only while a worker of its namespace runs, and an outbox row moves only while a worker with that source's relay runs, so let the jobs that matter finish and every outbox drain.
+   Requeue or discard the rows an outbox quarantined, having kept the payloads you still need ([Quarantined outbox rows](./operator-guide.md#quarantined-outbox-rows)).
+   Write down each job that will not finish, the waiting and the delayed ones too, with the key your business knows it by, so you can enqueue it again.
+   Where an attempt may have stopped mid-effect, find out what the effect did before you plan to run it again.
+3. Once no job is executing ([In-flight jobs and owners](./operator-guide.md#in-flight-jobs-and-owners)) and no outbox row is pending or claimed, stop the remaining release-candidate processes and keep them from starting again.
+   The check comes before the stop: only a running worker takes back an attempt whose worker died.
+   Then take the backup you would restore from.
+   A release candidate and 1.0.0 never write to the same ledger.
+4. Drop what step 1 found to be Acta's, and nothing else.
+   On SQLite drop the tables and views of step 1 by name; a file that holds nothing but the ledger can be set aside for a new one.
+   On PostgreSQL and SQL Server a ledger schema that holds nothing of yours, and that nothing of yours depends on, goes whole.
+   On PostgreSQL `DROP SCHEMA ... CASCADE` takes a view or a foreign key of yours that depends on the ledger with it, and SQL Server drops a schema only once its objects are gone.
+   The grants made on a dropped schema go with it, so make them again ([Migration ownership](./operator-guide.md#migration-ownership)): on SQL Server once `jobs migrate` has created the schema, and on PostgreSQL create the schema yourself first where the deploy login may not.
+   A schema that holds more, as it does when `Schema` names a schema of your application, stays: drop the objects Acta's script creates there by name ([`schema-pg.sql`](./reference/schema-pg.sql), [`schema-mssql.sql`](./reference/schema-mssql.sql)) and leave the rest.
+   The scripts name every table, view, routine, sequence and type rc.17 created; rc.15 and rc.16 also created the routine `complete_job_step`, and an older candidate's own script, at its tag, names what it created.
+   On PostgreSQL and SQL Server drop each drained outbox table a release candidate created, and create it again with `{Provider}Migrations.ApplyOutboxAsync` or the script `CreateOutboxScript` returns: `correlation_key` is longer, and on SQL Server a table from rc.16 or earlier also differs in its key and time columns.
+   On SQLite an outbox table from rc.15 or later stays as it is, and one from an earlier candidate is created again.
+5. Provision, and bring the work back.
+   Set every `fence` column back to 0, as the entry above says: a ledger provisioned again counts from 1.
+   Run `jobs migrate` and read the jobs it deployed.
+   Where a schedule your code declares names a calendar, the deploy fails until that calendar is published: apply the schema alone with `{Provider}Migrations.ApplyAsync` or the provider's script, publish the calendars, then run `jobs deploy`.
+   Register the tenants before anything names them, then make again the rest of what step 1 noted.
+   Start the 1.0.0 workers and relays, then let new work in, a little at a time.
+   Enqueue what step 2 wrote down, and follow one job, one schedule and one relayed outbox row to their end.
 
 **Read `llms.txt` from the site or from a package**: the repository holds one copy, `site/llms.txt`, served at useacta.net/llms.txt and packed into every package as before.
 The copy at the repository root is gone, so a link to it there no longer resolves.
@@ -196,7 +225,8 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   Its address, `#/tenants/new`, was the registration form's; the form is now at `#/register-tenant`.
 - Dashboard: a save of a tenant's or a namespace's details after your own suspend or resume no longer overwrites what another administrator saved in between.
   The page took the version the suspend or resume answered, which counts the other administrator's write too, so the save passed the version check; it now takes that version only where it is its own write alone, and the save meets the version conflict.
-- The message that refuses a release candidate's database at startup says to drop what Acta created, its schema or on SQLite its tables and views, where it said to drop the database.
+- The message that refuses a release candidate's database at startup says to let that candidate finish its work, then drop what Acta created and nothing else, and names these notes for the steps; it said to drop the database.
+  The message SQLite gives for a file of a candidate before rc.15 says to drop that candidate's tables or use a new file, where it said to delete the file.
 - Dashboard: the outbox Discard and Requeue act on the rows their dialog counted.
   The dialog showed the count from the relay's last tick and sent a command for every quarantined row, so the relay could delete or requeue rows that were quarantined after the operator looked.
   The panel now reads the quarantined rows as its dialog opens and names exactly those, a thousand at a time.

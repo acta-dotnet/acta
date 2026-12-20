@@ -842,7 +842,7 @@ Embedded query changes require no migration.
 A routine whose signature changes carries its own cleanup, because `CREATE OR REPLACE` neither replaces across arities nor changes a return type.
 A retired arity is dropped after the create; a changed return type must be dropped before it.
 The routine layer therefore reinstalls onto a database from the previous release.
-Reprovisioning is required only where a table definition moved, which last happened before 1.0 for the SQL Server Unicode actor and cannot happen again under the frozen baseline ([freeze policy](./compatibility-and-support.md#freeze-policy)).
+Reprovisioning is required only where a table definition moved, which happened only before 1.0.0 and cannot happen again under the frozen baseline ([freeze policy](./compatibility-and-support.md#freeze-policy)).
 From 1.0 onward, an inline operation may be promoted to a routine deliberately.
 A routine may become inline SQL in a 1.x release if the old routine stays installed for one more release, so workers of the previous version keep running during a rolling deploy, and it is dropped in the release after.
 

@@ -179,7 +179,7 @@
               <li>The application runs on .NET Framework, or on a .NET older than 10. Acta's packages target <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">.NET 10</a>.</li>
               <li>You want local variables to survive a crash without naming what to keep. Acta runs the handler again from the top and skips the finished steps.</li>
               <li>A duplicate external side effect cannot be made idempotent, guarded, or reconciled.</li>
-              <li>You need a frozen data model today. Acta is a release candidate: its schema freezes at 1.0.0, and until then any candidate may re-cut it, and a database from an earlier candidate is then dropped and provisioned again.</li>
+              <li>You need a frozen data model today. Acta is a release candidate: its schema freezes at 1.0.0, and until then any candidate may re-cut it, and the storage an earlier candidate provisioned is then drained and provisioned again.</li>
             </ul>
           </dd>
         </div>

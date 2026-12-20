@@ -86,14 +86,15 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
 
     /// <summary>
     /// The file holds the unprefixed tables of a release candidate that named them without the schema, and none of this
-    /// build's. Nothing translates one into the other, so the way out is a new file.
+    /// build's. Nothing translates one into the other, so the way out is to drop them or to use a new file.
     /// </summary>
     internal static InvalidOperationException EarlierCandidate(string schema) =>
         new(
             "This database file holds the unprefixed tables an Acta release candidate before 1.0.0-rc.15 provisioned "
                 + $"(migrations, jobs, namespaces, checkpoints and the rest), and no history under the prefix '{schema}_' this "
-                + "build of Acta names its tables with. Nothing translates one into the other: delete the file and start from a "
-                + $"new one, then provision it: {SchemaMigrations.HowToApply(DialectToken)}."
+                + "build of Acta names its tables with. Nothing translates one into the other: drop the tables and views that "
+                + "candidate created and keep your application's, or use a new file; then provision it: "
+                + $"{SchemaMigrations.HowToApply(DialectToken)}."
         );
 
     /// <summary>
