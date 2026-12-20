@@ -1827,10 +1827,10 @@
   - An id-scoped list returns only its quarantined ids, the null form returns every one, and no row moves
 
 ### Discard parks on the relay slot and the next pass deletes the rows
-- **Contract:** Discard names its rows or all, parks once per pending command on its own inbox, and the next relay pass deletes those quarantined rows and records their ids.
+- **Contract:** Discard names its rows or all, parks once per pending command on its own inbox, and the next relay pass deletes those rows and records their count.
 - **Guarantees:**
   - A second discard is rejected while the first is pending, and a requeue still parks beside it
-  - The relay pass deletes only the named rows, records the operator and the ids, and frees the inbox
+  - The relay pass deletes only the named rows, records the operator and a sample of the refs, and frees the inbox
   - A discard with all deletes every quarantined row
   - A discard without ids or all, with an empty id list, or with both throws and parks nothing
 
@@ -1902,6 +1902,8 @@
   - A stale command no pass has planned is replaced by a newer one
   - A parked value that holds no command is consumed unapplied and leaves its trail
   - A pass that read the command before another pass planned it never touches the source
+  - A command that names its rows changes those alone, through a crash and its replay, whatever is quarantined around it
+  - A discard of named rows deletes the ones still quarantined, where another row took the place of one that left
 
 ### A stale relay pass never consumes a command parked after the one it read
 - **Contract:** A pass that read a command another pass already consumed leaves a command parked since then in place, and the next pass applies that command once.

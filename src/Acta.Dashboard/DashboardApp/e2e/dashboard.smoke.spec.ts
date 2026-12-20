@@ -70,6 +70,9 @@ const jobAddress = `${jobRef}@${ledger}`;
 
 const paged = <T>(items: T[]) => ({ items, nextCursor: null, hasMore: false, pageSize: 50, totalCount: items.length });
 
+// The rows an outbox source holds quarantined where a test needs some and does not care which.
+const quarantinedRows = ['job_019f9b3509487d1b911f2020158384c1', 'job_019f9b3509487d1b911f2020158384c2', 'job_019f9b3509487d1b911f2020158384c3'];
+
 const job = {
   jobRef,
   lineageRootJobRef: null,
@@ -298,8 +301,9 @@ async function mockDashboard(
     onRestart?: () => void;
     onPublish?: (body: unknown) => void;
     onEnqueue?: (body: unknown) => void;
-    // Set, the Overview lists one outbox source with quarantined rows, and its discard reports the body it sent.
-    onDiscard?: (body: unknown) => void;
+    // Set, the Overview lists one outbox source that holds these quarantined rows: its list reads them, and a requeue
+    // or a discard takes rows out of them as the relay would, the named ones or every one quarantined at that moment.
+    quarantined?: string[];
     // The rows the Workers list and a worker's page read; none unless a test names them.
     workers?: unknown[];
     // The rows the Alerts list and an alert's page read; none unless a test names them.
@@ -467,13 +471,15 @@ async function mockDashboard(
         jobRef,
         lastTickAtUtc: new Date(Date.now() - 42_000).toISOString(),
         backlog: 0,
-        quarantineTotal: 3,
+        quarantineTotal: options.quarantined?.length ?? 0,
         isLocal: true
       };
-      return json(paged(options.onDiscard ? [source] : []));
+      return json(paged(options.quarantined ? [source] : []));
     }
-    if (path === 'outbox/billing/discard' && request.method() === 'POST') {
-      options.onDiscard?.(request.postDataJSON());
+    if (path === 'outbox/billing/quarantined') return json(paged((options.quarantined ?? []).map((ref) => ({ jobRef: ref }))));
+    if (options.quarantined && /^outbox\/billing\/(requeue|discard)$/.test(path) && request.method() === 'POST') {
+      const taken = (request.postDataJSON() as { jobRefs?: string[] }).jobRefs ?? [...options.quarantined];
+      options.quarantined.splice(0, options.quarantined.length, ...options.quarantined.filter((ref) => !taken.includes(ref)));
       return json({ action: 'accepted', pendingSinceUtc: null }, 202);
     }
     if (path === 'alerts') return json(paged(options.alerts ?? []));
@@ -1180,7 +1186,7 @@ test('on a phone the closed drawer is out of the keyboard\'s way, the open one k
 });
 
 test('a page longer than the window scrolls inside its pane, and the window stays still', async ({ page }) => {
-  await mockDashboard(page, { controls: true, onDiscard: () => {}, alerts: [alertRow], schedules: [scheduleRow(30_000)] });
+  await mockDashboard(page, { controls: true, quarantined: [...quarantinedRows], alerts: [alertRow], schedules: [scheduleRow(30_000)] });
   for (const [width, height] of [[1280, 600], [390, 600]]) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
@@ -1875,9 +1881,10 @@ test('a refused control reads the caller\'s permissions again', async ({ page })
   await expect.poll(() => capabilityReads).toBeGreaterThan(before);
 });
 
-test('the outbox panel keeps its actions inside the panel, and a discard says all', async ({ page }) => {
-  const discards: unknown[] = [];
-  await mockDashboard(page, { controls: true, onDiscard: (body) => discards.push(body) });
+test('the outbox panel keeps its actions inside the panel, and a discard deletes the rows its dialog listed', async ({ page }) => {
+  const [reviewedA, reviewedB, arrived] = quarantinedRows;
+  const quarantined = [reviewedA, reviewedB];
+  await mockDashboard(page, { controls: true, quarantined });
   await page.goto('/');
 
   const panel = page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Outbox relays' }) });
@@ -1894,12 +1901,14 @@ test('the outbox panel keeps its actions inside the panel, and a discard says al
 
   await discard.click();
   const dialog = page.getByRole('dialog');
+  // A third row is quarantined while the dialog is open: the relay applies the command to a quarantine of three.
+  quarantined.push(arrived);
   await dialog.getByLabel(/Reason \(optional/).fill('The producer is retired.');
   await dialog.getByLabel(/to confirm/).fill('billing');
-  await dialog.getByRole('button', { name: 'Discard all' }).click();
+  await dialog.getByRole('button', { name: 'Discard 2 quarantined rows' }).click();
 
   await expect(page.getByText('Outbox discard accepted; the next relay pass applies it.')).toBeVisible();
-  expect(discards).toEqual([{ all: true, reasonMessage: 'The producer is retired.' }]);
+  expect(quarantined).toEqual([arrived]);
 });
 
 test('calendar catalog: list to a draft version, the week bars and the forecast diff', async ({ page }) => {
@@ -2076,7 +2085,7 @@ test('a caller holding read and control acts on jobs, but cannot clone or enqueu
 });
 
 test('a caller holding read and control requeues quarantined outbox rows, but cannot discard them', async ({ page }) => {
-  await mockDashboard(page, { controls: true, permissions: ['acta.read', 'acta.control'], onDiscard: () => {} });
+  await mockDashboard(page, { controls: true, permissions: ['acta.read', 'acta.control'], quarantined: [...quarantinedRows] });
   await page.goto('/');
 
   await expect(page.getByRole('button', { name: 'Requeue' })).toBeVisible();
@@ -4361,7 +4370,7 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
     await expect(page.getByRole('option', { name: /^us/ })).toContainText('Unreachable');
   }],
   ['overview', 'the overview with an outbox relay', async (page) => {
-    await mockDashboard(page, { controls: true, onDiscard: () => {} });
+    await mockDashboard(page, { controls: true, quarantined: [...quarantinedRows] });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Outbox relays' })).toBeVisible();
   }],

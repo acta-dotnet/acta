@@ -1450,7 +1450,10 @@ If a producer staged an `acta_outbox` row and no Acta job appeared, check the re
 - A row the relay could not deliver is quarantined in place (`outbox_status_code = 90`) and excluded from claims.
   The pass still succeeds, and one critical alert for the namespace (deduplication key `sys.outbox.quarantine`, kind `Condition`) stays open while the source holds quarantined rows and is delivered again every `AlertReminderInterval`: acknowledge it rather than resolve it, since a pass that finds rows and no open alert opens it again, and the first pass that finds none resolves it.
   Requeue or discard it through `IJobs.Outbox`, `POST /outbox/{jobNamespace}/requeue` or `/discard`, or the dashboard's outbox panel; the [quarantine SQL recipes](#quarantined-outbox-rows) are the unaudited fallback.
-  A requeue without `jobRefs` takes every quarantined row of the namespace.
+  A command that names its rows in `jobRefs` changes those rows and no other.
+  A requeue without `jobRefs`, or a discard with `"all": true`, takes every row quarantined when the relay pass applies it, which can be more rows than when it was sent.
+  The pass writes one event on the relay job, `outbox.requeued` or `outbox.discarded`, with the reason, the count of rows it changed, and at most ten of their refs; list the rows first when the full set matters, since a discarded row is gone.
+  The dashboard's outbox panel reads the quarantined rows as its dialog opens and names exactly those, a thousand at a time; on a host that runs no relay for the namespace it cannot list them, so it offers a requeue of every row and no discard.
   A discard names its rows in `jobRefs` or sends `"all": true`, exactly one, and answers 400 for neither or both, so leaving the refs out never deletes every row; `IOutbox.DiscardAsync` takes the same choice, `jobRefs` or `all: true`, and throws `ArgumentException` otherwise.
   Recoverable rejections (for example an unknown route) quarantine after the failure threshold; malformed or oversize rows quarantine at once, and so does a row whose `job_ref` already names a different job.
   A pass applies parked requeues before parked discards, so a discard parked beside a requeue of the same row finds it pending again and deletes nothing; its event says `0 row(s)`.

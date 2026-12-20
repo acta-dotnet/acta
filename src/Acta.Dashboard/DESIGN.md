@@ -202,6 +202,10 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
 - The menu leaves out only the action the state panel actually shows.
   When the panel holds something else, such as a failed child or a signal sender, the menu keeps every control.
 - Keep a confirmation's own clicks and Escape inside it, so the menu that opened it stays open and focus returns to the opener.
+- A command on many rows acts on the rows its confirmation counted, never on a count copied from the page.
+  The outbox panel reads a source's quarantined rows as its dialog opens, states how many it read, and sends their refs, so a row quarantined afterwards is in no command.
+  A quarantine of more than a thousand rows is discarded a thousand at a time, and requeued whole behind a dialog that says the count can grow.
+  A source the host runs no relay for cannot be listed: its row offers a requeue of every row and no discard, and the panel says why.
 - Use named disclosures for activity, stored data, tags, policy editing, metadata, and technical details.
 - Tags are a disclosure of their own on every entity page, just before the technical details, with the tag count as its hint.
   Operators label and find work by them, so they never hide among identifiers.

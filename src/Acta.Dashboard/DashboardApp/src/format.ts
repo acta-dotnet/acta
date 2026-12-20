@@ -282,6 +282,11 @@ export const displayFormatter: DisplayFormatter = Object.freeze({
   typeName: formatTypeName
 });
 
+// A count with its noun, plural unless it is one: "1 failed job", "1,204 failed jobs".
+export function plural(count: number, noun: string): string {
+  return displayFormatter.number(count) + ' ' + noun + (count === 1 ? '' : 's');
+}
+
 export function parseUtcDateTimeInput(value: string): UtcDateTimeInputResult {
   const input = value.trim();
   if (!input) return { ok: false, error: 'Enter a UTC date and time.' };

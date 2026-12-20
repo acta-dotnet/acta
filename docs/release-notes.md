@@ -197,6 +197,12 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
 - Dashboard: a save of a tenant's or a namespace's details after your own suspend or resume no longer overwrites what another administrator saved in between.
   The page took the version the suspend or resume answered, which counts the other administrator's write too, so the save passed the version check; it now takes that version only where it is its own write alone, and the save meets the version conflict.
 - The message that refuses a release candidate's database at startup says to drop what Acta created, its schema or on SQLite its tables and views, where it said to drop the database.
+- Dashboard: the outbox Discard and Requeue act on the rows their dialog counted.
+  The dialog showed the count from the relay's last tick and sent a command for every quarantined row, so the relay could delete or requeue rows that were quarantined after the operator looked.
+  The panel now reads the quarantined rows as its dialog opens and names exactly those, a thousand at a time.
+  On a host that runs no relay for the namespace it cannot list them: it offers a requeue of every row, which says so, and no discard.
+  `POST /outbox/{jobNamespace}/requeue` without `jobRefs` and `/discard` with `"all": true` still take every row quarantined when the relay applies them, and their descriptions now say so.
+  They also say what the audit event keeps: the reason, the count of rows and at most ten of their refs, where the documentation promised every ref.
 
 ## 1.0.0-rc.17
 

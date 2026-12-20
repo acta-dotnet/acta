@@ -1,5 +1,5 @@
 import { SCHEDULE_LAG_ENVELOPE_SECONDS } from '../components/scheduleControlState.ts';
-import { displayFormatter } from '../format.ts';
+import { displayFormatter, plural } from '../format.ts';
 import { routes } from '../routes.ts';
 
 // How far back the overview compares a value with itself, the least history it speaks from, and the least move it
@@ -69,7 +69,6 @@ export function buildVerdict(o: OverviewCounts | null, outboxLines: OutboxLine[]
   if (!o) {
     return null;
   }
-  const plural = (n: number, word: string) => displayFormatter.number(n) + ' ' + word + (n === 1 ? '' : 's');
   // executorCapacity separates the two diagnoses the old proxy had to guess between: no capacity at
   // all is a deployment problem, while executors sitting idle beside a due backlog is the worse one -
   // workers are up and not claiming.

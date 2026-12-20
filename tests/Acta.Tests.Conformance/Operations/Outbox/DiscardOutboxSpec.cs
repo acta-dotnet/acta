@@ -10,7 +10,7 @@ namespace Acta.Tests.Conformance.Operations.Outbox;
     "outbox-operator.discard",
     "Discard parks on the relay slot and the next pass deletes the rows",
     Area = "Outbox",
-    Contract = "Discard names its rows or all, parks once per pending command on its own inbox, and the next relay pass deletes those quarantined rows and records their ids."
+    Contract = "Discard names its rows or all, parks once per pending command on its own inbox, and the next relay pass deletes those rows and records their count."
 )]
 public sealed class DiscardOutboxSpec : OutboxRelayHostBase
 {
@@ -39,7 +39,7 @@ public sealed class DiscardOutboxSpec : OutboxRelayHostBase
         );
     }
 
-    [Fact(DisplayName = "The relay pass deletes only the named rows, records the operator and the ids, and frees the inbox")]
+    [Fact(DisplayName = "The relay pass deletes only the named rows, records the operator and a sample of the refs, and frees the inbox")]
     public async Task Pass_deletes_the_named_rows_and_records_them()
     {
         var ct = TestContext.Current.CancellationToken;

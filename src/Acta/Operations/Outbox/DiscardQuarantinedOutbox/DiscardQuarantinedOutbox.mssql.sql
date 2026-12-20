@@ -1,6 +1,6 @@
-/* Operator discard: the Quarantined row is deleted outright; the returned ids become ledger event
-   evidence via the applying tick, so proof outlives the row. Only status 90 qualifies (an in-flight
-   claimed row can never be deleted); a NULL id set discards every quarantined row. */
+/* Operator discard: the Quarantined row is deleted outright, and the returned ids give the applying tick's
+   event its count and its sample of refs. Only status 90 qualifies (an in-flight claimed row can never be
+   deleted); a NULL id set discards every quarantined row. */
 -- Seeks by key, so a producer's uncommitted rows never hold it up (docs/sql-internals.md, "Locking reads seek").
 DELETE o
 OUTPUT DELETED.job_ref

@@ -10,7 +10,8 @@ namespace Acta.Tests.Conformance.Engine.Outbox;
 /// An operator command's plan, stored in its own row before the source changes, bounds every later pass over it. A
 /// pass that replays the command after a crash between its source change and its evidence records one event naming
 /// the planned rows and changes no row quarantined since, and a pass that read the command before another planned it
-/// stops before the source.
+/// stops before the source. A command that names its rows is bounded by them from its park: no row quarantined after
+/// the operator read the list is in its plan.
 /// </summary>
 [ConformanceSpec(
     "outbox-signal.replay",
@@ -158,6 +159,84 @@ public sealed class OutboxRelaySignalReplaySpec : OutboxRelayIntegrationBase
 
         Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, later.JobRef)).StatusCode);
         Assert.Single(await SlotEventsAsync(slotJobId, ct));
+    }
+
+    [Theory(
+        DisplayName = "A command that names its rows changes those alone, through a crash and its replay, whatever is quarantined around it"
+    )]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Named_rows_alone_change_whatever_else_is_quarantined(bool discard)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var signals = Services.GetRequiredService<OutboxOperations>();
+        var a = await QuarantineAsync("named-a");
+        var b = await QuarantineAsync("named-b");
+        var slotJobId = await SeedSlotJobAsync(ct);
+        // One row is quarantined after the operator read the list and before the command parks, one between the park and
+        // the pass that applies it, and one after that pass crashed.
+        var beforePark = await QuarantineAsync("before-park");
+        var verb = discard ? OutboxSignalNames.Discard : OutboxSignalNames.Requeue;
+        Assert.Equal(1, await ParkAsync(slotJobId, verb, "reviewed", [a.JobRef, b.JobRef], ct));
+        var afterPark = await QuarantineAsync("after-park");
+
+        // The crashing pass plans and changes the source, then dies before the statement that records and consumes.
+        var crashing = ActivatorUtilities.CreateInstance<OutboxOperations>(
+            Services,
+            new ConsumeOutboxSignalHandler(
+                new HookedSession(Services.GetRequiredService<IDbSession>(), _ => throw new InvalidOperationException("crashed"))
+            )
+        );
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new OutboxSignalApplier(SourceStore, crashing).ApplyAsync(slotJobId, ct));
+        var afterCrash = await QuarantineAsync("after-crash");
+
+        Assert.Equal(discard ? (0, 2) : (2, 0), await new OutboxSignalApplier(SourceStore, signals).ApplyAsync(slotJobId, ct));
+
+        foreach (var named in (OutboxSeed[])[a, b])
+        {
+            var row = await Fixture.ReadOutboxRowAsync(SourceTable, named.JobRef);
+            Assert.Equal(!discard, row.Exists);
+            Assert.True(discard || row.StatusCode == (byte)OutboxStatus.Pending);
+        }
+
+        foreach (var other in (OutboxSeed[])[beforePark, afterPark, afterCrash])
+        {
+            Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, other.JobRef)).StatusCode);
+        }
+
+        var evidence = Assert.Single(await SlotEventsAsync(slotJobId, ct));
+        Assert.StartsWith("reviewed - 2 row(s): [", evidence.EventMessage, StringComparison.Ordinal);
+        Assert.Contains(new JobRef(a.JobRef).ToString(), evidence.EventMessage, StringComparison.Ordinal);
+        Assert.Contains(new JobRef(b.JobRef).ToString(), evidence.EventMessage, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "A discard of named rows deletes the ones still quarantined, where another row took the place of one that left")]
+    public async Task Named_discard_follows_its_rows_not_their_count()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var signals = Services.GetRequiredService<OutboxOperations>();
+        var left = await QuarantineAsync("left");
+        var stayed = await QuarantineAsync("stayed");
+        var slotJobId = await SeedSlotJobAsync(ct);
+        Assert.Equal(1, await ParkAsync(slotJobId, OutboxSignalNames.Discard, "reviewed", [left.JobRef, stayed.JobRef], ct));
+        // One named row leaves the quarantine, by a requeue the pass applies first, and another row enters it: the source
+        // counts two quarantined rows, as it did when the operator read them.
+        Assert.Equal(1, await ParkAsync(slotJobId, OutboxSignalNames.Requeue, "", [left.JobRef], ct));
+        var entered = await QuarantineAsync("entered");
+
+        Assert.Equal((1, 1), await new OutboxSignalApplier(SourceStore, signals).ApplyAsync(slotJobId, ct));
+
+        Assert.Equal((byte)OutboxStatus.Pending, (await Fixture.ReadOutboxRowAsync(SourceTable, left.JobRef)).StatusCode);
+        Assert.False((await Fixture.ReadOutboxRowAsync(SourceTable, stayed.JobRef)).Exists);
+        Assert.Equal((byte)OutboxStatus.Quarantined, (await Fixture.ReadOutboxRowAsync(SourceTable, entered.JobRef)).StatusCode);
+        Assert.Contains(await SlotEventsAsync(slotJobId, ct), e => e.EventMessage == $"reviewed - 1 row(s): [{new JobRef(stayed.JobRef)}]");
+    }
+
+    private async Task<OutboxSeed> QuarantineAsync(string name)
+    {
+        var row = EchoRow(Unique(name), status: 90, failureCount: 5);
+        await Fixture.SeedOutboxRowAsync(SourceTable, row);
+        return row;
     }
 
     private async Task<IReadOnlyList<EventEntity>> SlotEventsAsync(long slotJobId, CancellationToken ct) =>

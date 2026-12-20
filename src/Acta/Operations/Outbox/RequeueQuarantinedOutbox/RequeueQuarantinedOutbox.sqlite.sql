@@ -1,6 +1,6 @@
 /* Operator requeue: back to Pending, due now, failure budget reset, failure_message kept as evidence. The
-   status filter is the whole guard (quarantined rows are never claimed, so no token CAS applies); a NULL
-   id set requeues every quarantined row. The returned ids are the applying tick's event evidence. */
+   status filter is the whole guard (quarantined rows are never claimed, so no token CAS applies); a NULL id
+   set requeues every quarantined row. The returned ids give the tick's event its count and sample of refs. */
 UPDATE {{table_ref}}
 SET
     outbox_status_code = 10 /* OutboxStatus.Pending */,

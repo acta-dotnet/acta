@@ -188,10 +188,16 @@ public enum EventCode : byte
     /// the evidence trail for actions whose subject rows live (or lived) in the producer's
     /// database, outside the ledger's reach.
     /// </summary>
-    [Code("outbox.discarded", "An operator deleted quarantined outbox rows; the message carries the reason and the deleted row ids.")]
+    [Code(
+        "outbox.discarded",
+        "An operator deleted quarantined outbox rows; the message carries the reason, the count of rows and at most ten of their refs."
+    )]
     OutboxDiscarded = 31,
 
-    [Code("outbox.requeued", "An operator returned quarantined outbox rows to delivery; the message carries the reason and the row ids.")]
+    [Code(
+        "outbox.requeued",
+        "An operator returned quarantined outbox rows to delivery; the message carries the reason, the count of rows and at most ten of their refs."
+    )]
     OutboxRequeued = 32,
 
     /// <summary>

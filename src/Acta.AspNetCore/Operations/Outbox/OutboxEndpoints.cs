@@ -61,7 +61,7 @@ internal static class OutboxEndpoints
         controls.MapCommand(
             "/outbox/{jobNamespace}/discard",
             new("discardOutbox", ActaPermissions.Admin),
-            "Delete quarantined outbox rows, keeping the ids as audit evidence",
+            "Delete quarantined outbox rows; the next relay pass applies it",
             options,
             ActaApiJsonContext.Relaxed.DiscardOutboxRequest,
             ActaApiResponseJsonContext.Relaxed.DiscardOutboxResponse,

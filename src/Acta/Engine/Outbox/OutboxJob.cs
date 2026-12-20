@@ -104,7 +104,7 @@ internal sealed class OutboxJob(
 /// Applies a <c>sys.outbox</c> slot's parked operator commands to its source, requeue then discard. Per command: store
 /// the Quarantined rows it targets as its plan in its own row, apply it to those rows at the source, then consume it
 /// with its evidence event in one ledger statement. A pass that finds the command planned replays the plan, which skips
-/// rows already moved (both verbs match Quarantined rows only), and its event names the planned rows. A pass whose read
+/// rows already moved (both verbs match Quarantined rows only), and its event counts the planned rows. A pass whose read
 /// no longer matches the stored command stops before the source when it would plan, and records nothing when it would
 /// consume.
 /// </summary>
