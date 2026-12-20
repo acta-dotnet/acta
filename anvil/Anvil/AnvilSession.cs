@@ -52,7 +52,7 @@ public sealed record RunIdentity(string RunId, string Schema, string Namespace)
     }
 
     // The run id carries the random suffix so two runs started in the same wall-clock second (parallel
-    // agents, a quick restart) cannot collide within the shared dashboard schema and intermix their
+    // AI assistants, a quick restart) cannot collide within the shared dashboard schema and intermix their
     // jobs/workers/events. The fixed-width timestamp leads, so name-ascending order stays chronological -
     // the newest run sorts last in the dashboard scope dropdown. The namespace has no suffix, so two runs
     // in the same second do collide there (accepted: local tool).

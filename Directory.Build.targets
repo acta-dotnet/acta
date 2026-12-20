@@ -4,10 +4,10 @@
     <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- The durability contract as do-this-not-that pairs, for a coding agent that has Acta in front
+  <!-- The durability contract as do-this-not-that pairs, for an AI assistant that has Acta in front
        of it but only Hangfire/Quartz idioms in its weights. Those idioms compile here and are wrong
        here, and the compiler cannot say so; shipping the text where the package is read can. The
-       packed copy opens with the package version and the commit it was built from, so an agent
+       packed copy opens with the package version and the commit it was built from, so an assistant
        reading it inside a package knows which Acta it describes. -->
   <PropertyGroup>
     <_LlmsTxt>$(MSBuildThisFileDirectory)site/llms.txt</_LlmsTxt>
@@ -224,7 +224,7 @@
   </Target>
 
   <!-- A package's XML documentation describes only what its consumer can call: the public and
-       protected members of its public types. An agent reading the packed file would otherwise learn
+       protected members of its public types. An assistant reading the packed file would otherwise learn
        internal APIs it cannot reach. The build output keeps every member, for the project references
        in this repository and for Acta.Emit, which reads internal summaries. -->
   <PropertyGroup>

@@ -6,7 +6,7 @@
   <title>Features · everything Acta does, explained · Acta</title>
   <meta name="description" content="Every Acta feature on one page, in plain words, with the API behind it and the page that goes deeper: jobs and enqueue, durable steps and waits, retries and crash recovery, lanes and limits, schedules and calendars, the dashboard, API, CLI, and control verbs, the engineering behind them, and the tutorials, how-tos, articles, and guides for learning Acta." />
   <link rel="canonical" href="https://useacta.net/features" />
-  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for AI assistants" />
   <meta name="theme-color" content="#ffffff" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Acta for .NET" />
@@ -241,7 +241,7 @@
             <li><a href="#articles">Articles and long-form guides</a></li>
             <li><a href="#explainers">Interactive explainers</a></li>
             <li><a href="#hosting-and-choosing">Hosting layouts and choosing guides</a></li>
-            <li><a href="#coding-agents">Documentation for coding agents</a></li>
+            <li><a href="#coding-agents">Documentation for AI assistants</a></li>
           </ul>
         </div>
 </nav>
@@ -381,17 +381,17 @@
 
       <h2 class="ref-group" id="learning">Learning Acta</h2>
       <dl class="ref">
-        <div class="ref-row" id="quickstart"><dt>Five-minute quickstart</dt><dd><p>Get a real ASP.NET Core app running with one durable job, embedded SQLite (or PostgreSQL or SQL Server), and the dashboard in five minutes. Follow the steps by hand or copy a ready-made prompt for your coding agent, with no Docker or database server to install first.</p><span class="api"><a href="/start">get started</a> · <a href="/learn/026-first-job">shipping app end to end</a> · <a href="https://github.com/acta-dotnet/acta/blob/main/docs/first-job.md">first-job guide</a></span></dd></div>
+        <div class="ref-row" id="quickstart"><dt>Five-minute quickstart</dt><dd><p>Get a real ASP.NET Core app running with one durable job, embedded SQLite (or PostgreSQL or SQL Server), and the dashboard in five minutes. Follow the steps by hand or copy a ready-made prompt for your AI assistant, with no Docker or database server to install first.</p><span class="api"><a href="/start">get started</a> · <a href="/learn/026-first-job">shipping app end to end</a> · <a href="https://github.com/acta-dotnet/acta/blob/main/docs/first-job.md">first-job guide</a></span></dd></div>
         <div class="ref-row" id="tutorials"><dt>Step-by-step tutorials</dt><dd><p>Guided builds where you write a small app from scratch, kill a worker mid-run, and watch Acta pick up where it stopped. Three full walkthroughs take 30 to 60 minutes: a crash-safe report service, a triple-double pipeline, and an AI agent that survives crashes without refunding twice.</p><span class="api"><a href="/learn#tutorials">all tutorials</a> · <a href="/learn/first-project">first project</a> · <a href="/learn/triple-double">triple-double</a> · <a href="/learn/ai-agent">crash-safe AI agent</a></span></dd></div>
         <div class="ref-row" id="how-tos"><dt>Runnable how-tos, checked every release</dt><dd><p>Over a hundred small, single-task C# programs in the repository, grouped by topic and searchable by plain question (&ldquo;How do I&hellip;?&rdquo;), with a decision guide when two patterns look alike. Each page lifts its code straight from the runnable program and shows the exact output it must print; Acta Verify executes them before each release so examples do not drift from the API.</p><span class="api"><a href="/learn#how-tos">short tour &amp; how-tos</a> · <a href="/learn#sections">browse by topic</a> · <a href="https://github.com/acta-dotnet/acta/tree/main/learn">learn/ on GitHub</a></span></dd></div>
         <div class="ref-row" id="engineering-labs"><dt>Engineering labs</dt><dd><p>Sixteen deeper runnable proofs whose READMEs sit beside the code and walk through the design choice, the alternatives, the database rows that prove the guarantee, and what happens when a worker dies at the worst moment. A curated seven-lab tour covers the whole execution model in about 45 minutes.</p><span class="api"><a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">engineering labs</a> · <a href="/learn#how-tos">the 7-step tour</a></span></dd></div>
         <div class="ref-row" id="articles"><dt>Articles and long-form guides</dt><dd><p>Narrative walkthroughs that connect the pieces from a single welcome email to durable workflows, schedules, and multi-region deployments, paired with the full developer, scheduling, operator, and SQL internals guides in the repository.</p><span class="api"><a href="/articles/what-you-can-do-with-acta">what you can do with Acta</a> · <a href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md">developer guide</a> · <a href="https://github.com/acta-dotnet/acta/blob/main/docs/scheduling.md">scheduling</a> · <a href="https://github.com/acta-dotnet/acta/blob/main/docs/operator-guide.md">operator guide</a></span></dd></div>
         <div class="ref-row" id="explainers"><dt>Interactive explainers</dt><dd><p>Visual, clickable pages that show how Acta works before you read a line of source: the ten-question overview, how one worker claims and finalizes a job, how a fleet shares work and recovers from a killed worker, and how lanes, concurrency limits, and rate limits gate execution.</p><span class="api"><a href="/how-it-works">how Acta works</a> · <a href="/engine">inside one worker</a> · <a href="/fleet">workers and recovery</a> · <a href="/gates">order and limits</a></span></dd></div>
         <div class="ref-row" id="hosting-and-choosing"><dt>Hosting layouts and choosing guides</dt><dd><p>Concrete deployment shapes from one embedded SQLite process to a PostgreSQL database per region, alongside an honest guide to when Acta is the right fit and when a message broker, cron, or another workflow engine serves better.</p><span class="api"><a href="/hosting">hosting layouts</a> · <a href="/choosing">choosing Acta</a></span></dd></div>
-        <div class="ref-row" id="coding-agents"><dt>Documentation for coding agents</dt><dd><p>A maintained <code>llms.txt</code> and plain Markdown mirrors for every how-to and tutorial, written so a coding agent can read the exact 1.0 API, rules, and runnable examples instead of guessing from outdated patterns.</p><span class="api"><b>llms.txt</b> · <a href="/llms.txt">llms.txt</a> · <a href="/learn/index.md">learn/index.md</a> · <a href="/start">agent prompts</a></span></dd></div>
+        <div class="ref-row" id="coding-agents"><dt>Documentation for AI assistants</dt><dd><p>A maintained <code>llms.txt</code> and plain Markdown mirrors for every how-to and tutorial, written so an assistant can read the exact 1.0 API, rules, and runnable examples instead of guessing from outdated patterns.</p><span class="api"><b>llms.txt</b> · <a href="/llms.txt">llms.txt</a> · <a href="/learn/index.md">learn/index.md</a> · <a href="/start">prompts for AI assistants</a></span></dd></div>
       </dl>
 
-      <p class="also">Also: <a href="/learn">learn Acta</a> <a href="/how-it-works">how Acta works</a> <a href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md">the developer guide</a> <a href="https://github.com/acta-dotnet/acta/blob/main/docs/operator-guide.md">the operator guide</a> <a href="/llms.txt">llms.txt, for your agent</a></p>
+      <p class="also">Also: <a href="/learn">learn Acta</a> <a href="/how-it-works">how Acta works</a> <a href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md">the developer guide</a> <a href="https://github.com/acta-dotnet/acta/blob/main/docs/operator-guide.md">the operator guide</a> <a href="/llms.txt">llms.txt, for your AI assistant</a></p>
     </section>
   </main>
   <footer class="site-footer">
@@ -419,7 +419,7 @@
           <a href="/learn#how-tos">How-tos</a>
           <a href="/hosting">Hosting</a>
           <a href="/choosing">Choosing Acta</a>
-          <a href="/llms.txt">llms.txt for coding agents</a>
+          <a href="/llms.txt">llms.txt for AI assistants</a>
         </nav>
         <nav aria-label="Build">
           <p class="footer-head">Build</p>

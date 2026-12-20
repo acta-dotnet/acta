@@ -114,7 +114,7 @@ internal sealed partial class LearnPages
               <meta name="twitter:card" content="summary_large_image" />
               <meta name="twitter:creator" content="@markovoncina" />{structured}
               <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-              <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
+              <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for AI assistants" />
               <link rel="alternate" type="text/markdown" href="{md}" title="This page as Markdown" />
               {_preloads}
               <link rel="stylesheet" href="/assets/site.css" />

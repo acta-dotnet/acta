@@ -1,7 +1,7 @@
 # Acta Verify on AWS
 
 One CloudFormation template that rents a PostgreSQL database and a box in AWS for a few hours, so Verify and the conformance suite run against RDS for PostgreSQL.
-A run is driven from a terminal with the AWS CLI, by a person, a script or an AI agent, through a sign-in that can start and stop this one stack and nothing else.
+A run is driven from a terminal with the AWS CLI, by a person, a script or an AI assistant, through a sign-in that can start and stop this one stack and nothing else.
 No AWS access key is created, on your machine or anywhere else: the CLI signs in through the browser and its session ends by itself.
 Running Verify locally needs none of this; [the Verify README](../README.md) covers that, and its "A PostgreSQL server of your own" group says what differs on a server Verify did not start.
 
@@ -73,7 +73,7 @@ The user may do five things:
 - run commands on that stack's box;
 - read what the stack made and its logs, and what `leftovers.sh` lists.
 
-A mistake in a script or by an agent, or a session in the wrong hands, therefore cannot rent anything but the approved stack, change what that stack is, change anything else in the account, or give itself more rights.
+A mistake in a script or by an assistant, or a session in the wrong hands, therefore cannot rent anything but the approved stack, change what that stack is, change anything else in the account, or give itself more rights.
 Beyond the stack it reads names and states, and the results of commands sent through Systems Manager.
 
 To remove the limited sign-in, empty the template bucket and delete the stack `acta-verify-access`.
@@ -101,7 +101,7 @@ To remove the limited sign-in, empty the template bucket and delete the stack `a
   Drive the run from CloudShell, the terminal in the console, instead: it needs no installed CLI and leaves no credential on a machine.
   It works with the rights of whoever is signed in, so a person pastes the commands and nobody else is given the session; the stack is still built through the limited role.
   Skip "Sign in and out", and bring files in and out with CloudShell's "Actions" menu.
-  The other way on such an account, when a script or an agent must drive the run from a machine of yours, is an access key for `acta-verify-operator`, created for one run, stored with `aws configure --profile acta-verify`, and deleted in the console and from that profile as soon as the run is over.
+  The other way on such an account, when a script or an assistant must drive the run from a machine of yours, is an access key for `acta-verify-operator`, created for one run, stored with `aws configure --profile acta-verify`, and deleted in the console and from that profile as soon as the run is over.
 - These are the only steps in the console.
   The templates work in any region, the limited sign-in in the region it was created in.
 - An account on AWS's Free plan refuses the default sizes, and the stack then fails with "This instance size isn't available with free plan accounts".

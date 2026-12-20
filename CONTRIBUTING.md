@@ -599,6 +599,10 @@ A constraint or index name is used once in the schema, because SQL Server scopes
   A job's `suspended` status keeps the word for a second meaning: the job is on a durable wait for a signal or for child jobs.
 - **A scheduled definition's one reusable job row is a permanent job** (`JobKind.Permanent`), by that name in everything a user reads: docs, the site, code descriptions, the dashboard, public XML docs, and messages. "slot" never names it there; SQL, internal identifiers, and body comments may keep the word.
   A counted lock's holds are lock slots, or concurrency slots where a `ConcurrencyLimit` sizes them, never a bare "slot"; a `checkpoints` row is a checkpoint, a `steps` row is a step, and executor capacity is counted in executors.
+- **An assistant helps a developer write and run code; an agent is software a developer builds with Acta.**
+  A heading, a title, a link and a page's first mention say "AI assistant", and the prose after them says "assistant".
+  "Coding agent", "AI agent" and a bare "AI" never name the assistant.
+  A worker executes jobs, and a workflow coordinates durable execution.
 - **`resolve` closes an alert.**
   `ResolveAlert` ends an incident, and no operation outside Alerts starts with `Resolve`; finding a row by its handle is a `Get`.
 - **An execution completes; the finalizer writes the completion.**
@@ -1097,7 +1101,7 @@ dotnet run -c Release --project tools/Acta.Verify -- release --db all --output a
 - Keep the released packages with the release's evidence: the next release runs this release's worker, built from those packages, against a database its own migrations brought forward, before it ships.
 - Create the GitHub release from the tag (`gh release create v<version> --verify-tag`, adding `--prerelease` only for a pre-release), titled with the bare version and carrying the notes' summary, upgrade paragraph, highlights, evidence, and a link to the notes at the tag.
 - Clear the NuGet HTTP cache (`dotnet nuget locals http-cache --clear`), bump the Acta versions in `demos/Directory.Packages.props`, build both demos, and run one end to end: the demos consume the published packages.
-- Run the front page's primary prompt once, in an empty directory with a coding agent that sees only the prompt and the published site and packages, and keep the record in the release's evidence folder: client and model, date, the job ref before and after the restart, every hint given, and pass or fail.
+- Run the front page's primary prompt once, in an empty directory with an AI assistant that sees only the prompt and the published site and packages, and keep the record in the release's evidence folder: client and model, date, the job ref before and after the restart, every hint given, and pass or fail.
   A hint makes it a fail; fix the cause, then run again.
 - Once the packages resolve from nuget.org, pack the site with `dotnet run --project tools/Acta.Emit -- site`, which writes the how-to pages and `artifacts/site.zip`, and serve the `site` folder.
   The bundle is what a new deployment of the site is given, never the folder, whose how-to pages are only as new as the last run.

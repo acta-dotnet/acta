@@ -12,7 +12,7 @@ Keep your database.
 
 [![CI](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml) [![NuGet](https://img.shields.io/nuget/vpre/Acta.svg?label=nuget)](https://www.nuget.org/packages/Acta) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE) [![Website](https://img.shields.io/badge/website-useacta.net-2fd6a8.svg)](https://useacta.net/)
 
-[Get started](https://useacta.net/start) | [Learn](https://useacta.net/learn) | [Features](https://useacta.net/features) | [Documentation](./docs/README.md) | [For AI agents](https://useacta.net/llms.txt)
+[Get started](https://useacta.net/start) | [Learn](https://useacta.net/learn) | [Features](https://useacta.net/features) | [Documentation](./docs/README.md) | [For AI assistants](https://useacta.net/llms.txt)
 
 </div>
 
@@ -53,7 +53,7 @@ Put each outside effect in a step of its own, because a line outside a step runs
 ## Start here
 
 Read [What you can do with Acta](https://useacta.net/articles/what-you-can-do-with-acta) first, then build something.
-Working with a coding agent?
+Working with an AI assistant?
 Give it [useacta.net/llms.txt](https://useacta.net/llms.txt), which says when Acta fits a project and how to add it correctly.
 
 <table>
@@ -235,7 +235,7 @@ Yes, AI writes the code.
 Every decision is mine: the architecture, the data model, the API, the UX and the releases.
 Every non-trivial change starts with a plan, and I grill it until the edge cases hold.
 Only then is code written.
-An AI implements it from a written brief, in small slices.
+An AI assistant implements it from a written brief, in small slices.
 Then a model from a different family reviews it and tries to break it, because two models from the same family agree too easily.
 The tools change.
 The direction and the final call to ship stay mine.

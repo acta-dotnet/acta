@@ -125,14 +125,14 @@
     {
       "slug": "agent-read-docs",
       "group": "team",
-      "title": "Your agent read the docs",
+      "title": "Your AI assistant read the docs",
       "lines": [
-        "Skip the docs.",
-        "Your agent read them."
+        "Your AI assistant",
+        "read the docs."
       ],
-      "sub": "Paste one prompt. Your coding agent reads useacta.net and builds the first durable job.",
+      "sub": "Paste one prompt. Your assistant reads useacta.net and builds the first durable job.",
       "site": "useacta.net/start",
-      "say": "Skip the docs: your coding agent read them. Copy one prompt from useacta.net/start, and the agent adds Acta to the app with a worker, one job and the dashboard.",
+      "say": "Skip the docs: your AI assistant read them. Copy one prompt from useacta.net/start, and the assistant adds Acta to the app with a worker, one job and the dashboard.",
       "shows": "A prompt box reading Use useacta.net to add Acta here. Create a worker, one job, and the dashboard. An arrow points down to a first job marked Succeeded in green."
     },
     {

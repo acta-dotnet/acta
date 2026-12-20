@@ -19,7 +19,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:creator" content="@markovoncina" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for AI assistants" />
   <link rel="preload" href="/assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin />
   <link rel="preload" href="/assets/fonts/inter-700.woff" as="font" type="font/woff" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -97,6 +97,14 @@
       <img class="head-picture" src="/assets/pictures/what-you-can-do-with-acta.svg" alt="" />
     </header>
     <article class="article">
+    <p>I designed the data model for <strong>Acta</strong> so I could answer those questions with a query, even while the system is chewing through a ridiculous amount of work.</p>
+
+    <p>This is the third time I’ve built something along the lines of Acta. I spent a lot of time getting that model right. It’s the heart of the engine, and I’m proud of how it turned out.</p>
+
+    <p>Acta is a small, open source library for durable execution in .NET. It runs inside your application and keeps its records in PostgreSQL, SQL Server or SQLite. You can run it on a laptop or across several regions.</p>
+
+    <p>I’ll start with a welcome email and work my way up to killing a worker right after charging a customer’s card.</p>
+
     <nav class="contents" aria-labelledby="contents-title">
       <h2 id="contents-title">In this article</h2>
       <ul>
@@ -112,10 +120,6 @@
       </ul>
     </nav>
     <div class="essay">
-
-<p>This is the third time I’ve built something along the lines of <strong>Acta</strong>. One thing I’ve come to care about is how the data model looks to the person trying to fix a problem. I want to be able to answer those questions with a query, even while the system is chewing through a ridiculous amount of work.</p>
-
-<p>Acta is a small, open source library for durable execution in .NET. It runs inside your application and keeps its records in PostgreSQL, SQL Server or SQLite. You can run it on a laptop or across several regions. I’ll start with a welcome email and work my way up to killing a worker right after charging a customer’s card.</p>
 
 <h2 id="jobs">Everything is a job</h2>
 
@@ -410,7 +414,11 @@ j.<span class="f">AddLedger</span>(<span class="s">"ai"</span>, l =&gt; l.<span 
 
 <h3>Where’s my job?</h3>
 
-<p>Back to my original question. In SSMS or DataGrip I’d open <code>acta.jobs_view</code> and check the status, failure count and next run. On SQL Server and PostgreSQL I can even enqueue work from the same query window with <code>acta.enqueue_job</code>. On SQLite the view is <code>acta_jobs_view</code> and I enqueue through the app.</p>
+<p>Back to my original question. In SSMS or DataGrip I’d open <code>acta.jobs_view</code> and check the status, failure count and next run. On SQLite the view is <code>acta_jobs_view</code>.</p>
+
+<p>I know some of you don’t like the idea of treating a database as a contract. I do. I want the query you write today to keep working for a long, long time. That’s why <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md#freeze-policy">Acta’s data model is frozen from 1.0</a>. In 1.x I can add a column, but I can’t rename one you’re already using.</p>
+
+<p>If you like to live on the edge, you can even <a href="/features#enqueue-from-sql">enqueue a job from that same query window</a>. On SQL Server and PostgreSQL, call <code>acta.enqueue_job</code>. You can give the job a priority, put it in a lane or tell it to start in an hour. On SQLite I enqueue through the app.</p>
 
 <p>Eventually your startup succeeds, compliance arrives and nobody lets you run SQL in production anymore. You still get the dashboard. Turn on controls and permissions and you can inspect a stuck job, trigger a new one or restart a failure without losing its finished steps.</p>
 
@@ -431,7 +439,7 @@ j.<span class="f">AddLedger</span>(<span class="s">"ai"</span>, l =&gt; l.<span 
 
 <p>Everywhere. It’s a Lego piece. Use it standalone to replace a loop in “hello world”, retrofit it into a ten-year-old monolith that already has a database, or run it across a fleet of workers on one database.</p>
 
-<p>It also works next to what you already run. A message from your broker can start a durable workflow, and an Orleans actor can hand off work that outlives it. Use a plain timer for a disposable cache, or Temporal if one workflow spans three languages. The rest of the time, you probably don’t need another cluster to babysit.</p>
+<p>It also works next to what you already run. A message from your broker can start a durable workflow. Use a plain timer for a disposable cache, or Temporal if one workflow spans three languages. The rest of the time, you probably don’t need another cluster to babysit.</p>
 
 <p>C# is the language I like most, so I wanted to write durable systems in it as plain methods. Acta is free for everyone, with every feature included.</p>
 
@@ -472,7 +480,7 @@ j.<span class="f">AddLedger</span>(<span class="s">"ai"</span>, l =&gt; l.<span 
           <a href="/learn#how-tos">How-tos</a>
           <a href="/hosting">Hosting</a>
           <a href="/choosing">Choosing Acta</a>
-          <a href="/llms.txt">llms.txt for coding agents</a>
+          <a href="/llms.txt">llms.txt for AI assistants</a>
         </nav>
         <nav aria-label="Build">
           <p class="footer-head">Build</p>

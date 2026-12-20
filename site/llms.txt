@@ -1,4 +1,4 @@
-# Acta for coding agents
+# Acta for AI assistants
 
 > Acta is a free, open-source (Apache-2.0) durable execution library for .NET. Workflows and jobs are plain C#
 > handlers, and their steps, waits, retries, schedules, and history are rows in the application's own PostgreSQL,
@@ -13,7 +13,7 @@ An upgrade made on purpose applies the "What a consumer must change" items of ev
 Acta is a durable job and workflow engine for .NET backed by the application's own SQL database (PostgreSQL, SQL Server, or embedded SQLite).
 One handler can record steps and variables, start child jobs and fan out with Map and WaitChildren, and wait for signals and timers without holding a worker; lanes keep per-entity order, and concurrency and rate limits hold across every worker.
 Jobs, schedules, steps, waits, and alerts are ordinary rows.
-This file is the contract an agent needs to add Acta to a project correctly; the runnable proof lives in the repository's `learn/` directory (compiled, one project per how-to) and the complete demo apps under `demos/`.
+This file is the contract an assistant needs to add Acta to a project correctly; the runnable proof lives in the repository's `learn/` directory (compiled, one project per how-to) and the complete demo apps under `demos/`.
 Start at useacta.net or github.com/acta-dotnet/acta.
 
 ## Decide whether Acta fits the project

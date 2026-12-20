@@ -72,7 +72,7 @@ transaction and the watermark in Acta's, one after the other, so an attempt that
 two is run again and replays one batch; the upsert keeps only a newer change per order, so the
 replay changes nothing. Written the other way round, watermark first, a death between the two would
 skip a batch. A sync that writes back to the external system needs that system's idempotency key,
-as the agent guide's webhook sample shows.
+as the webhook sample in useacta.net/llms.txt shows.
 
 A full resync is a reset: `ctx.ResetStateAsync()` as the handler's final action clears the
 watermark with the rest of the job's state, and the next firing starts from change 0, where the
@@ -250,7 +250,7 @@ batch: an older change overwrites a newer order, which is what the clause is for
   a nightly statement run, an hourly import whose files must each be tracked. That is a
   `PerOccurrence` definition, one ordinary root job per occurrence, not a permanent job.
 - A sync that must write back to the external system: still a permanent job, but every write needs
-  the external system's idempotency key, as in the agent guide's webhook sample.
+  the external system's idempotency key, as the webhook sample in useacta.net/llms.txt shows.
 
 ## Source trail
 

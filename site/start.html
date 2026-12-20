@@ -4,13 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Get started · run your first durable job in five minutes · Acta</title>
-  <meta name="description" content="Run your first durable Acta job in five minutes: ASP.NET Core, embedded SQLite, one job, and the Acta dashboard. Copy a prompt for your AI agent, or follow the quickstart by hand. No Docker, no database server." />
+  <meta name="description" content="Run your first durable Acta job in five minutes: ASP.NET Core, embedded SQLite, one job, and the Acta dashboard. Copy a prompt for your AI assistant, or follow the quickstart by hand. No Docker, no database server." />
   <link rel="canonical" href="https://useacta.net/start" />
   <meta name="theme-color" content="#ffffff" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Acta for .NET" />
   <meta property="og:title" content="Get started with Acta · your first durable job in five minutes" />
-  <meta property="og:description" content="Copy a prompt for your AI agent, or follow the quickstart by hand: ASP.NET Core, embedded SQLite, one job, and the Acta dashboard." />
+  <meta property="og:description" content="Copy a prompt for your AI assistant, or follow the quickstart by hand: ASP.NET Core, embedded SQLite, one job, and the Acta dashboard." />
   <meta property="og:url" content="https://useacta.net/start" />
   <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
   <meta property="og:image:width" content="1200" />
@@ -19,7 +19,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:creator" content="@markovoncina" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for coding agents" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for AI assistants" />
   <link rel="preload" href="/assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin />
   <link rel="preload" href="/assets/fonts/inter-700.woff" as="font" type="font/woff" crossorigin />
   <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -71,9 +71,9 @@
     <header class="wrap page-head">
       <p class="record">get started · five minutes</p>
       <h1>Run your first durable job in five minutes.</h1>
-      <p data-db="sqlite" class="lede">ASP.NET Core, embedded SQLite, one job, and the Acta dashboard. No Docker, no database server, nothing to provision; the only prerequisite is the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI agent, or type it yourself.</p>
-      <p data-db="postgres" hidden class="lede">ASP.NET Core, your PostgreSQL server, one job, and the Acta dashboard. The app creates its database on the first start; all you need is the server and the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI agent, or type it yourself.</p>
-      <p data-db="sqlserver" hidden class="lede">ASP.NET Core, your SQL Server, one job, and the Acta dashboard. The app creates its database on the first start; all you need is the server and the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI agent, or type it yourself.</p>
+      <p data-db="sqlite" class="lede">ASP.NET Core, embedded SQLite, one job, and the Acta dashboard. No Docker, no database server, nothing to provision; the only prerequisite is the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI assistant, or type it yourself.</p>
+      <p data-db="postgres" hidden class="lede">ASP.NET Core, your PostgreSQL server, one job, and the Acta dashboard. The app creates its database on the first start; all you need is the server and the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI assistant, or type it yourself.</p>
+      <p data-db="sqlserver" hidden class="lede">ASP.NET Core, your SQL Server, one job, and the Acta dashboard. The app creates its database on the first start; all you need is the server and the .NET 10 or .NET 11 SDK. Two equally good doors: hand a prompt to your AI assistant, or type it yourself.</p>
       <div class="pick-start" hidden>
         <p class="pick-label" id="pick-label">Your database</p>
         <div class="pick-db" role="radiogroup" aria-labelledby="pick-label">
@@ -89,8 +89,8 @@
 
     <section class="wrap">
       <p class="record">Door one</p>
-      <h2>Create it with AI.</h2>
-      <p class="lede">Copy a prompt, paste it into your coding agent, done. The agent finds everything it needs from <code>useacta.net</code>; you never need to know how.</p>
+      <h2>Create it with your AI assistant.</h2>
+      <p class="lede">Copy a prompt, paste it into your assistant, done. The assistant finds everything it needs from <code>useacta.net</code>; you never need to know how.</p>
       <div data-db="sqlite" class="prompt panel">
         <div class="panel-tab">Prompt · short form<button class="copy" type="button" data-copy-target="#prompt-short">Copy prompt</button></div>
         <pre id="prompt-short">Use useacta.net to add Acta here.
@@ -343,7 +343,7 @@ app.<span class="f">Run</span>();
         <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#steps-variables-signals-and-timers">Retries, steps, and waits</a>
         <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/operator-guide.md">Running it in production</a>
       </div>
-      <p class="also">Also: <a href="/how-it-works">how Acta works</a> <a href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md">the developer guide</a> <a href="/llms.txt">llms.txt, for your agent</a></p>
+      <p class="also">Also: <a href="/how-it-works">how Acta works</a> <a href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md">the developer guide</a> <a href="/llms.txt">llms.txt, for your AI assistant</a></p>
     </section>
   </main>
   <footer class="site-footer">
@@ -371,7 +371,7 @@ app.<span class="f">Run</span>();
           <a href="/learn#how-tos">How-tos</a>
           <a href="/hosting">Hosting</a>
           <a href="/choosing">Choosing Acta</a>
-          <a href="/llms.txt">llms.txt for coding agents</a>
+          <a href="/llms.txt">llms.txt for AI assistants</a>
         </nav>
         <nav aria-label="Build">
           <p class="footer-head">Build</p>

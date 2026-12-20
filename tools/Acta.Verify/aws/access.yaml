@@ -325,7 +325,7 @@ Resources:
                   - events:TagResource
                 Resource: !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/acta-verify-*'
 
-  # The operator: a person, a script or an AI agent that drives a run from a terminal. No access key and no
+  # The operator: a person, a script or an AI assistant that drives a run from a terminal. No access key and no
   # password are made here; an administrator gives the user a console password and a multi-factor device, and
   # `aws login` turns that sign-in into a session that ends by itself.
   Operator:
