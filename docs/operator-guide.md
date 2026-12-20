@@ -840,9 +840,9 @@ The host keeps running, because a driver often moves when another library pulls 
 Each `AddWorker<TManifest>()` starts one worker in a process, and that worker owns exactly one namespace; a process can run several.
 You can run several replicas of the same namespace for horizontal capacity; every worker is a peer and claims work competitively from SQL.
 
-Keep a namespace at 16 workers or fewer.
-Its workers all claim from one head of the claim index, which leads with the namespace, so past that each worker added makes claims queue on the head and completions wait on claims: on PostgreSQL a single namespace drained fastest at 16 workers and slower at 24 and 32.
-Size a namespace by its work (peak jobs per second times average handler seconds, divided by executors per worker) plus a spare for a crash or a deploy, and when it needs more than 16 workers, split its work across a second namespace, which has a claim head of its own.
+Keep a namespace at 8 workers or fewer.
+Its workers all claim from one head of the claim index, which leads with the namespace, so past that each worker added makes claims queue on the head and completions wait on claims: on PostgreSQL and on SQL Server a single namespace drained no faster with 16 workers than with 8.
+Size a namespace by its work (peak jobs per second times average handler seconds, divided by executors per worker) plus a spare for a crash or a deploy, and when it needs more than 8 workers, split its work across a second namespace, which has a claim head of its own.
 
 A worker that falls behind on writing its completions writes them on two calls.
 A worker writes what its handlers finished batch after batch, each in one database call, so its completions run on one session of the server.
