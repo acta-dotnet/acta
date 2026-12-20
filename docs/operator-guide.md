@@ -508,9 +508,9 @@ A permanent root holds only its own direct children: deeper descendants go once 
 
 A job is kept past its retention while one of its alerts is undelivered, since the failure it reports has reached nobody yet; its settled alerts are deleted with it, an open incident included, so no alert outlives its job and its reminders end there.
 
-Jobs and events also wait for the alert projector.
-Retention judges a namespace's finished jobs and its events at the earlier of their cutoff and the instant its `sys.alerts` has read to, one instant for the whole namespace: a job goes once the projector has read past its `retention_until_utc`, and an event once the projector has read past it.
-A paused or cancelled `sys.alerts`, or one held at an event it skipped as poison, therefore holds back every job and event of its namespace from that instant on, by design, while alerts, workers, locks, and lanes are swept as usual.
+Jobs, events and workers also wait for the alert projector.
+Retention judges a namespace's finished jobs and its events at the earlier of their cutoff and the instant its `sys.alerts` has read to, one instant for the whole namespace: a job goes once the projector has read past its `retention_until_utc`, an event once the projector has read past it, and a stopped or dead worker once the projector has read past its last heartbeat and its last event.
+A paused or cancelled `sys.alerts`, or one held at an event it skipped as poison, therefore holds back every job, event and worker of its namespace from that instant on, by design, while alerts, locks, and lanes are swept as usual.
 Resume it, or fix the definition whose event it skipped or turn that definition's alerts off, rather than work around it; the next passes catch up ([known limitations](./known-limitations.md#execution-model)).
 
 `Retention` is a hard cap on alerts: an alert past it is deleted even if it was never delivered or is still open, and a pass that deleted undelivered alerts logs one warning (`reason=alert-retention-cap`).

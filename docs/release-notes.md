@@ -175,6 +175,8 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
 - Retention keeps the event of the timed-out wait that ended a job for as long as the job stays as it ended.
   A restart reads in that event which wait to open again, so a job restarted after `Retention` had passed kept its expired wait and met the same timeout at once.
   The event goes with the rest once the job is restarted or deleted.
+- Retention holds a stopped worker's row back with the events the alert projector has not read yet, as it holds jobs and events back.
+  The row went at the plain window, before an event that names it.
 
 ## 1.0.0-rc.17
 

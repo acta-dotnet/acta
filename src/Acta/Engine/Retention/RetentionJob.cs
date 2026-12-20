@@ -143,10 +143,11 @@ internal sealed class RetentionJob(
                 await keepJobsPlace(cursor);
             }
 
+            var eventsCutoff = Earlier(window, floor);
             budgetSpent |= await PurgeEventsAsync(
                 command,
                 command.NamespaceId,
-                Earlier(window, floor),
+                eventsCutoff,
                 protectedJobIds,
                 deleted => events = checked(events + deleted),
                 ct
@@ -170,7 +171,8 @@ internal sealed class RetentionJob(
                 deleted => alerts = checked(alerts + deleted),
                 ct
             );
-            var workersBatch = new PurgeExpiredWorkersCommand(command.NamespaceId, window, command.BatchSize);
+            // Workers wait for the projector as events do, so an event it holds back keeps its worker.
+            var workersBatch = new PurgeExpiredWorkersCommand(command.NamespaceId, eventsCutoff, command.BatchSize);
             budgetSpent |= await RepeatAsync(
                 command.MaxIterations,
                 async () => (await maintenance.PurgeExpiredWorkersAsync(workersBatch, ct)).Purged,

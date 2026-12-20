@@ -69,14 +69,14 @@ public sealed class RetentionJobTests
     }
 
     [Fact]
-    public async Task A_projector_behind_the_cutoffs_holds_back_jobs_and_events_and_nothing_else()
+    public async Task A_projector_behind_the_cutoffs_holds_back_jobs_events_and_workers_and_nothing_else()
     {
         var read = Now.AddDays(-5);
         var store = new Store(static _ => 0, projector: new AlertsCursor(read, 1, 9));
         await Job(store.Handler, new Clock()).SweepAsync(Sweep, TestContext.Current.CancellationToken);
 
         var window = Now.AddDays(-2);
-        Assert.Equal<DateTime?>([read, read, read, window, window, Now, null, window], store.Calls.Select(CutoffOf));
+        Assert.Equal<DateTime?>([read, read, read, window, read, Now, null, window], store.Calls.Select(CutoffOf));
     }
 
     [Fact]
@@ -105,16 +105,16 @@ public sealed class RetentionJobTests
     }
 
     [Fact]
-    public async Task A_projector_that_has_read_nothing_holds_back_every_job_and_event()
+    public async Task A_projector_that_has_read_nothing_holds_back_every_job_event_and_worker()
     {
         var store = new Store(static _ => 1, projector: new AlertsCursor(DateTime.MinValue, 0L, 0L));
         var result = await Job(store.Handler, new Clock())
             .SweepAsync(Sweep with { JobsCursor = new RetentionCursor(Now.AddDays(-5), 500) }, TestContext.Current.CancellationToken);
 
-        // The walk keeps the place it had, and every event batch is judged before the start of time.
+        // The walk keeps the place it had, and every event and worker batch is judged before the start of time.
         Assert.DoesNotContain(store.Calls, c => c.Stem == Jobs);
         Assert.Equal(new RetentionCursor(Now.AddDays(-5), 500), result.JobsCursor);
-        Assert.All(store.Calls.Where(c => c.Stem == Events), call => Assert.Equal(DateTime.MinValue, CutoffOf(call)));
+        Assert.All(store.Calls.Where(c => c.Stem is Events or Workers), call => Assert.Equal(DateTime.MinValue, CutoffOf(call)));
     }
 
     [Fact]
