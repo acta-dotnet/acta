@@ -489,7 +489,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.schedules (
     , CONSTRAINT fk_schedules_tenants FOREIGN KEY (tenant_id) REFERENCES {{schema}}.tenants (tenant_id)
 );
 CREATE INDEX IF NOT EXISTS ix_schedules_job ON {{schema}}.schedules (job_id, schedule_id) WHERE job_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS ix_schedules_tenant ON {{schema}}.schedules (namespace_id, tenant_id, schedule_id) WHERE tenant_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_schedules_tenant ON {{schema}}.schedules (tenant_id, namespace_id, schedule_id) WHERE tenant_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_schedules_definition_name ON {{schema}}.schedules (definition_id, schedule_name);
 
 -- workers
@@ -5439,5 +5439,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261219151443_init', {{content_hash}})
+VALUES ('M20261220100355_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

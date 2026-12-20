@@ -13,10 +13,10 @@ namespace Acta;
 [DbUniqueIndex(Name = "ux_schedules_definition_name", Columns = ["definition_id", "schedule_name"], Usage = "uniqueness")]
 // A slot's schedules: the fire plan, the verbs, and retention read every schedule of one slot job.
 [DbIndex(Name = "ix_schedules_job", Columns = ["job_id", "schedule_id"], Filter = "job_id IS NOT NULL", Usage = "read_api")]
-// Tenant-scoped schedule lookups: per-tenant listings seek dynamic schedules by namespace and tenant.
+// A tenant's schedules: its suspension and resume read them in every namespace, and a listing by tenant seeks them.
 [DbIndex(
     Name = "ix_schedules_tenant",
-    Columns = ["namespace_id", "tenant_id", "schedule_id"],
+    Columns = ["tenant_id", "namespace_id", "schedule_id"],
     Filter = "tenant_id IS NOT NULL",
     Usage = "read_api"
 )]

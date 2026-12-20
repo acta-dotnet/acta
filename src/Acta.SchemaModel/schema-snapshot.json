@@ -1336,7 +1336,7 @@
         },
         {
           "Name": "ix_schedules_tenant",
-          "Signature": "I|cols=namespace_id,tenant_id,schedule_id|inc=|desc=|filter=tenant_id IS NOT NULL"
+          "Signature": "I|cols=tenant_id,namespace_id,schedule_id|inc=|desc=|filter=tenant_id IS NOT NULL"
         },
         {
           "Name": "ux_schedules_definition_name",

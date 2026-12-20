@@ -533,7 +533,7 @@ CREATE TABLE {{schema}}.schedules (
     , CONSTRAINT fk_schedules_tenants FOREIGN KEY (tenant_id) REFERENCES {{schema}}.tenants (tenant_id)
 );
 CREATE INDEX ix_schedules_job ON {{schema}}.schedules (job_id, schedule_id) WHERE job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_schedules_tenant ON {{schema}}.schedules (namespace_id, tenant_id, schedule_id) WHERE tenant_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_schedules_tenant ON {{schema}}.schedules (tenant_id, namespace_id, schedule_id) WHERE tenant_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 CREATE UNIQUE INDEX ux_schedules_definition_name ON {{schema}}.schedules (definition_id, schedule_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
@@ -5760,7 +5760,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261219151443_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261220100355_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261219151443_init', {{content_hash}});
+VALUES ('M20261220100355_init', {{content_hash}});
 GO

@@ -20,12 +20,10 @@ BEGIN TRY
             /* The schedule lock of every namespace holding a schedule for this tenant, exclusive, in id order, before the
                tenant row and the schedules_state rows (docs/sql-internals.md, "Schedule lock"), so concurrent admissions
                cannot deadlock. */
-            /* namespaces.namespace_id is immutable; NOLOCK avoids waiting on another namespace's row lock. */
             INSERT INTO @locks (namespace_id)
             SELECT DISTINCT s.namespace_id
-            FROM {{schema}}.namespaces n WITH (NOLOCK)
-            INNER JOIN {{schema}}.schedules s WITH (FORCESEEK (ix_schedules_tenant (namespace_id, tenant_id)))
-                ON s.namespace_id = n.namespace_id AND s.tenant_id = @tenant_id;
+            FROM {{schema}}.schedules s WITH (FORCESEEK (ix_schedules_tenant (tenant_id)))
+            WHERE s.tenant_id = @tenant_id;
 
             DECLARE @ns INT = (SELECT MIN(l.namespace_id) FROM @locks l);
             WHILE @ns IS NOT NULL
@@ -67,8 +65,8 @@ BEGIN TRY
             INSERT INTO @park (schedule_id)
             SELECT s.schedule_id
             FROM @locks l
-            INNER JOIN {{schema}}.schedules s WITH (FORCESEEK (ix_schedules_tenant (namespace_id, tenant_id)))
-                ON s.namespace_id = l.namespace_id AND s.tenant_id = @tenant_id;
+            INNER JOIN {{schema}}.schedules s WITH (FORCESEEK (ix_schedules_tenant (tenant_id, namespace_id)))
+                ON s.tenant_id = @tenant_id AND s.namespace_id = l.namespace_id;
 
             UPDATE st
             SET

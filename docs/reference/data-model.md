@@ -611,7 +611,7 @@ One named recurring schedule of a definition, with its own identity: its declara
 | Name | Columns | Uniqueness | Filter | Usage |
 |---|---|---|---|---|
 | `ix_schedules_job` | `job_id`, `schedule_id` | not unique | `job_id IS NOT NULL` | `read_api` |
-| `ix_schedules_tenant` | `namespace_id`, `tenant_id`, `schedule_id` | not unique | `tenant_id IS NOT NULL` | `read_api` |
+| `ix_schedules_tenant` | `tenant_id`, `namespace_id`, `schedule_id` | not unique | `tenant_id IS NOT NULL` | `read_api` |
 | `ux_schedules_definition_name` | `definition_id`, `schedule_name` | unique | none | `uniqueness` |
 
 **Check constraints**
