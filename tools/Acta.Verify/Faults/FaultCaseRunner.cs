@@ -74,7 +74,7 @@ internal static class FaultCaseRunner
         var expected = WorkloadModel.Expected(new[] { input }.Concat(sideInputs));
         if (scenario.Id == "at-most-once")
         {
-            expected[0] = expected[0] with { Status = "Failed", Result = null, Steps = ["effect=uncommitted"] };
+            expected[0] = WorkloadModel.InterruptedCharge(expected[0]);
         }
         if (scenario.Id == "cancel-descendants")
         {
@@ -205,6 +205,16 @@ internal static class FaultCaseRunner
                         )
                     );
                 }
+                // Only the root is held at the barrier. A side job or child can finish while the kill lands.
+                List<(int Kill, SampledAttempt Attempt)> others = [];
+                if (scenario.Id is "kill-busy-worker" or "kill-all-workers" or "parent-dies-during-fan-out")
+                {
+                    foreach (var target in workers.Where(w => scenario.Id == "kill-all-workers" || w.Id == pid))
+                    {
+                        var held = await reader.RunningAttemptsAsync(target.Id, ct);
+                        others.AddRange(held.Where(a => a.JobId != root.JobId).Select(a => (1, a)));
+                    }
+                }
                 if (scenario.Id == "database-crash")
                 {
                     await environment.RestartDatabaseAsync(ct);
@@ -268,8 +278,30 @@ internal static class FaultCaseRunner
                 fault = new(boundary, [input.Key], reached, true, false, RecordedAtUtc: DateTimeOffset.UtcNow);
                 observingRecovery = true;
                 await WaitAsync(async () => (await RecoveryReadAsync(() => jobs.GetAsync(root, ct)))?.Status.IsFinished == true, bound, ct);
-                var finalRoot = await RecoveryReadAsync(() => jobs.GetAsync(root, ct));
-                var reclaim = finalRoot is { ExecutionNumber: > 1 };
+                if (sideInputs.Length > 0)
+                {
+                    await plan.DrainAsync(() => RecoveryReadAsync(() => reader.UnfinishedRootsAsync(ct)), bound, ct);
+                }
+                bool reclaim;
+                if (RequiresReclaim(scenario.Id))
+                {
+                    var rows = (await RecoveryReadAsync(() => reader.ReadAsync(null, ct))).ToDictionary(r => r.JobId);
+                    var evidence = await RecoveryReadAsync(() => reader.AttemptEvidenceAsync(rows.Keys, ct));
+                    rows.Remove(root.JobId, out var row);
+                    var sample = new SampledAttempt(root.JobId, inFlight!.ExecutionNumber, inFlight.LeasedByWorkerId ?? 0);
+                    var accounting = evidence.Account(sample, row, kill: 1, requireReclaim: true);
+                    checks.Add(accounting);
+                    reclaim = accounting.Passed;
+                    evidence.Reconcile(others, rows, checks);
+                    if (scenario.Id == "at-most-once" && row is not null)
+                    {
+                        checks.Add(evidence.InterruptedEffect(row));
+                    }
+                }
+                else
+                {
+                    reclaim = (await RecoveryReadAsync(() => jobs.GetAsync(root, ct))) is { ExecutionNumber: > 1 };
+                }
                 fault = fault with { ReclaimObserved = reclaim };
                 if (scenario.Id != "cancel-descendants")
                 {
@@ -278,14 +310,10 @@ internal static class FaultCaseRunner
                             "observed-reclaim",
                             input.Key,
                             reclaim || scenario.Id is "database-crash" or "rolling-restart",
-                            "Recovered attempt observed in durable execution number."
+                            "The root ran again after the fault, which a database crash or a rolling restart need not cause."
                         )
                     );
                 }
-            }
-            if (sideInputs.Length > 0)
-            {
-                await plan.DrainAsync(() => RecoveryReadAsync(() => reader.UnfinishedRootsAsync(ct)), bound, ct);
             }
             if (scenario.Id == "crash-after-checkpoint")
             {

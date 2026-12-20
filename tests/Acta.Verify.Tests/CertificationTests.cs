@@ -20,6 +20,28 @@ public sealed class CertificationTests
     private const byte Executing = (byte)JobStatus.Executing;
 
     [Fact]
+    public void The_orphan_total_includes_recurring_system_jobs_and_does_not_hide_unmatched_events()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        Execute(
+            db,
+            $"""
+            CREATE TABLE definitions (definition_id INTEGER, definition_name TEXT);
+            CREATE TABLE jobs (job_id INTEGER, definition_id INTEGER);
+            CREATE TABLE events (entity_code INTEGER, entity_id INTEGER, event_code INTEGER);
+            INSERT INTO definitions VALUES (1, 'work'), (2, 'sys.outbox');
+            INSERT INTO jobs VALUES (101, 1), (102, 2);
+            INSERT INTO events VALUES ({Job}, 101, {Orphaned}), ({Job}, 102, {Orphaned}), ({Job}, 999, {Orphaned}),
+                ({Job}, 102, {Succeeded}), ({(byte)EntityKind.Worker}, 102, {(byte)EventCode.WorkerDied});
+            """
+        );
+        Assert.Equal([3L], Named(db, "chaos-was-real", "orphaned_attempts"));
+        Assert.Equal([1L], Named(db, "chaos-was-real", "system_orphans"));
+        Assert.Equal([1L], Named(db, "chaos-was-real", "workers_marked_dead"));
+    }
+
+    [Fact]
     public void Namespace_isolation_names_an_attempt_that_ran_on_another_namespaces_worker()
     {
         using var db = new SqliteConnection("Data Source=:memory:");

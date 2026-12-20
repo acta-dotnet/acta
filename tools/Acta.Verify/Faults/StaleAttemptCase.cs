@@ -32,6 +32,11 @@ internal static class StaleAttemptCase
         {
             return CaseResult.Incomplete(scenario.Id, environment.Provider, "fault", "Busy worker boundary was not observed.");
         }
+        var claim = await jobs.GetAsync(root, ct);
+        if (claim?.Status != JobStatus.Executing || claim.LeasedByWorkerId is not int owner)
+        {
+            return CaseResult.Incomplete(scenario.Id, environment.Provider, "fault", "No live lease observed at the pause barrier.");
+        }
         original.Pause();
         var reader = new DurableReader(state);
         DurableRow settled;
@@ -75,6 +80,8 @@ internal static class StaleAttemptCase
         var expected = WorkloadModel.Expected([input, later]);
         var actual = await reader.OutcomesAsync(ct);
         var checks = OutcomeCheck.Reconcile(expected, actual).ToList();
+        var evidence = await reader.AttemptEvidenceAsync([root.JobId], ct);
+        checks.Add(evidence.Account(new(root.JobId, claim.ExecutionNumber, owner), settled, kill: null, requireReclaim: true));
         checks.Add(
             new(
                 "stale-result-rejected",

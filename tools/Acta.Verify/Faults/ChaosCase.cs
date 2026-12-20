@@ -117,8 +117,9 @@ public static class ChaosCase
                     plan.Policy("faults", "chaos_mix", "outbox_rows_cap")
                 );
             var staging = StageAsync(source, outboxRows, (int)plan.Policy("faults", "chaos_mix", "outbox_chunk_rows"), chaos, ct);
-            List<(long Id, long Execution)> victims = [];
-            List<List<(long Id, long Execution)>> hits = [];
+            List<(int Kill, SampledAttempt Attempt)> victims = [];
+            var reader = new DurableReader(state);
+            var busyKills = 0;
             var kills = 0;
             var refused = 0;
             var failedStarts = 0;
@@ -129,12 +130,12 @@ public static class ChaosCase
                 {
                     var running = owned.Where(w => w.IsRunning).ToArray();
                     var victim = running[random.Next(running.Length)];
-                    // Paused, the victim's in-flight attempts are exactly those its kill interrupts.
+                    // Paused, the victim sends nothing more; AttemptEvidence accounts for what it had already sent.
                     victim.Pause();
-                    List<(long Id, long Execution)> inFlight;
+                    List<SampledAttempt> inFlight;
                     try
                     {
-                        inFlight = await BusyAsync(state, victim.Id, ct);
+                        inFlight = await reader.RunningAttemptsAsync(victim.Id, ct);
                     }
                     catch (SqliteException ex) when (ex.SqliteErrorCode == 15)
                     {
@@ -153,14 +154,14 @@ public static class ChaosCase
                     kills++;
                     if (inFlight.Count > 0)
                     {
-                        victims.AddRange(inFlight);
-                        hits.Add(inFlight);
+                        victims.AddRange(inFlight.Select(a => (kills, a)));
+                        busyKills++;
                     }
                     bundle.Append(
                         "faults.jsonl",
                         new FaultEvidence(
                             $"kill-{kills}",
-                            inFlight.Select(v => v.Id.ToString(CultureInfo.InvariantCulture)).ToArray(),
+                            inFlight.Select(v => v.JobId.ToString(CultureInfo.InvariantCulture)).ToArray(),
                             inFlight.Count > 0,
                             !victim.IsRunning,
                             false,
@@ -189,7 +190,7 @@ public static class ChaosCase
                     }
                     var elapsed = started.Elapsed.TotalSeconds;
                     Console.WriteLine(
-                        $"  {tag}: {elapsed:F0}s | kill {kills} | busy {hits.Count} | interrupted attempts {victims.Count} | "
+                        $"  {tag}: {elapsed:F0}s | kill {kills} | busy {busyKills} | sampled attempts {victims.Count} | "
                             + (
                                 elapsed < warmup
                                     ? $"warm-up, no reclaim possible for {warmup - elapsed:F0}s"
@@ -222,19 +223,28 @@ public static class ChaosCase
                 }
                 await Task.Delay(1000, ct);
             }
-            var rows = (await new DurableReader(state).ReadAsync(null, ct)).ToDictionary(r => r.JobId);
-            // A charge whose first attempt no kill interrupted has no reason to fail.
-            var interruptedCharges = rows
-                .Values.Where(r => r.ExecutionNumber > 1 && r.Key.StartsWith("charge-", StringComparison.Ordinal))
-                .Select(r => r.Key)
-                .ToHashSet(StringComparer.Ordinal);
+            var snapshot = await reader.ReadAsync(null, ct);
+            var rows = snapshot.ToDictionary(r => r.JobId);
+            // The sample before a kill can miss a claim, so every job that ran again and every failed charge is read too.
+            var failures = rows
+                .Values.Where(r => r.Status == (int)JobStatus.Failed && r.Key.StartsWith("charge-", StringComparison.Ordinal))
+                .ToArray();
+            var evidence = await reader.AttemptEvidenceAsync(
+                victims
+                    .Select(v => v.Attempt.JobId)
+                    .Concat(rows.Values.Where(r => r.ExecutionNumber > 1).Select(r => r.JobId))
+                    .Concat(failures.Select(r => r.JobId)),
+                ct
+            );
+            var checks = failures.Select(evidence.InterruptedEffect).ToList();
+            var interruptedCharges = checks.Where(c => c.Passed).Select(c => c.Identity).ToHashSet(StringComparer.Ordinal);
             var expected = WorkloadModel
                 .Expected(cohort.Select(s => s.Work).Concat(producerCounts.Keys.Select(k => new WorkInput(k))))
-                .Select(e => interruptedCharges.Contains(e.Key) ? e with { Status = "FailedOrSucceeded" } : e)
+                .Select(e => interruptedCharges.Contains(e.Key) ? WorkloadModel.InterruptedCharge(e) : e)
                 .ToArray();
-            var observed = await new DurableReader(state).OutcomesAsync(ct);
+            var observed = DurableReader.Outcomes(snapshot, await reader.StepsAsync(null, ct));
             var delivered = observed.Count(o => o.Key.StartsWith("outbox-", StringComparison.Ordinal));
-            List<Check> checks = [.. OutcomeCheck.Reconcile(expected, observed)];
+            checks.AddRange(OutcomeCheck.Reconcile(expected, observed));
             checks.Add(
                 new(
                     "outbox-drained",
@@ -251,8 +261,7 @@ public static class ChaosCase
                     $"staged={producerCounts.Operations} ledger_jobs={delivered}"
                 )
             );
-            var reclaimed = victims.Count(v => rows.TryGetValue(v.Id, out var row) && row.ExecutionNumber > v.Execution);
-            var recoveredHits = hits.Count(hit => hit.Any(v => rows.TryGetValue(v.Id, out var row) && row.ExecutionNumber > v.Execution));
+            var recovery = evidence.Reconcile(victims, rows, checks);
             bundle.Write($"histories/{tag}-checks.json", checks.ToArray(), VerifyJson.Default.CheckArray);
             var unresolved = observed
                 .Where(o => o.Status is not ("Succeeded" or "Failed" or "Cancelled"))
@@ -260,11 +269,9 @@ public static class ChaosCase
                 .ToHashSet(StringComparer.Ordinal);
             var safe = OutcomeCheck.SafetyFailures(checks.Where(c => c.Code != "outbox-drained"), unresolved, _ => true).Length == 0;
             var live = quiesced && producerCounts.Pending == 0;
-            // The kills prove nothing about a shape they never interrupted: the charges, the meters and the lanes each lost attempts.
-            var reached = KilledShapes.All(shape =>
-                victims.Any(v => rows.TryGetValue(v.Id, out var row) && row.Key.StartsWith(shape, StringComparison.Ordinal))
-            );
-            var covered = refused == 0 && reached && recoveredHits >= scenario.Setting("busy_kills", environment.Provider);
+            // The kills prove nothing about a shape they took no attempt from: charges, meters and lanes each had one reclaimed.
+            var reached = KilledShapes.All(shape => recovery.Keys.Any(key => key.StartsWith(shape, StringComparison.Ordinal)));
+            var covered = refused == 0 && reached && recovery.Kills >= scenario.Setting("busy_kills", environment.Provider);
             // The cohort is what the producer database holds, the rows delivery is checked against: a batch whose commit
             // threw after it was durable counts, one that rolled back does not.
             var staged = producerCounts.Operations;
@@ -288,7 +295,7 @@ public static class ChaosCase
                 "fault",
                 0,
                 status,
-                !safe ? Join("Identity, outcome, or outbox delivery checks failed; exact identities retained.", shortCohort)
+                !safe ? Join("Identity, outcome, attempt or outbox delivery checks failed; exact identities retained.", shortCohort)
                     : !live
                         ? Join(
                             $"The run did not quiesce: {unresolved.Count} jobs unresolved, {producerCounts.Pending} outbox rows undelivered.",
@@ -318,10 +325,17 @@ public static class ChaosCase
                     ["chaos_window_seconds"] = new(chaos, "seconds"),
                     ["kills"] = new(kills, "kills"),
                     ["failed_replacement_starts"] = new(failedStarts, "starts"),
-                    ["observed_busy_kills"] = new(hits.Count, "kills"),
-                    ["kills_with_reclaim"] = new(recoveredHits, "kills"),
-                    ["interrupted_attempts"] = new(victims.Count, "attempts"),
-                    ["reclaimed_attempts"] = new(reclaimed, "attempts"),
+                    ["observed_busy_kills"] = new(busyKills, "kills"),
+                    ["kills_with_reclaim"] = new(recovery.Kills, "kills"),
+                    ["interrupted_attempts"] = new(
+                        victims.Count,
+                        "attempts",
+                        Reason: "Leases sampled before a kill, including endings already in flight."
+                    ),
+                    ["reclaimed_attempts"] = new(recovery.Keys.Count, "attempts"),
+                    ["finished_during_kill"] = new(recovery.Finished, "attempts"),
+                    ["unsampled_orphans"] = new(recovery.UnsampledOrphans, "attempts"),
+                    ["unexplained_attempts"] = new(recovery.Unexplained, "attempts"),
                 },
                 [
                     $"histories/{tag}-checks.json",
@@ -490,27 +504,6 @@ public static class ChaosCase
             keys.Add(reader.GetString(0));
         }
         return (pending, quarantined, keys.Count, [.. keys]);
-    }
-
-    private static async Task<List<(long Id, long Execution)>> BusyAsync(OwnedProvider state, int pid, CancellationToken ct)
-    {
-        await using var connection = await state.OpenAsync(ct);
-        await using var command = connection.CreateCommand();
-        command.CommandTimeout = 300;
-        command.CommandText =
-            $"SELECT r.job_id, r.execution_number FROM {state.Table("jobs_state")} r JOIN {state.Table("workers")} w ON w.worker_id=r.leased_by_worker_id JOIN {state.Table("jobs")} j ON j.job_id=r.job_id JOIN {state.Table("definitions")} d ON d.definition_id=j.definition_id WHERE w.process_id={pid} AND r.job_status_code=50 /* JobStatus.Executing */ AND d.definition_name NOT LIKE 'sys.%'";
-        List<(long, long)> jobs = [];
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
-        {
-            jobs.Add(
-                (
-                    Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
-                    Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture)
-                )
-            );
-        }
-        return jobs;
     }
 
     /// <summary>How many of the run's jobs exist and how many are terminal; system jobs recur forever and are not the run's.</summary>

@@ -74,8 +74,16 @@ dotnet run -c Release --project tools/Acta.Verify -- run throughput --db pg
 - **Drains:** a cohort is enqueued before any worker starts; the report gives the steady rate on the database clock between 20% and 80% of the cohort, and the whole cohort's duration.
 - **Chaos:** workers run the crash-recovery mix (stepped jobs with tenant notes, three rate meters, lanes, at-most-once charges, and an outbox relay) on the shipped lease timings, one worker is killed every few seconds for the chaos window, and the run then quiesces and reconciles every job.
   The file writes the jobs, workers, executors, window, step time and the busy kills with reclaim it requires.
+  For each lease sampled before a kill, Verify matches the job, execution and worker to exactly one recorded ending.
+  A reclaim needs an orphan event and a later execution.
+  A completion, retry or yield already on its way to the database can explain a sample without earning kill coverage.
+  Verify also checks the earlier executions that the sample missed.
+  The sum of `reclaimed_attempts`, `unsampled_orphans` and `system_orphans` must match the ledger's `orphaned_attempts`.
+  Any unexplained attempt fails the case.
+  A failed charge needs a `step-interrupted` job failure naming `effect`, an interrupted step and an orphan event for the attempt that started it.
   The case passes only when the producer staged its whole planned outbox cohort; a short one otherwise leaves it inconclusive, and the case records the count and the error that stopped it either way.
 - **Correctness and faults:** a verification trial submits a dozen jobs of the scenario's work and reconciles each whole tree, children and checkpoints included; fault scenarios compress the heartbeat to 1 second so a killed worker's lease lapses inside their recovery bound, and repeat as the suite says.
+  A trial's setup migrates and deploys without starting a worker, so no recovery pass is taken before the trial's own workers start.
 - **Coverage:** every planned scenario owes its results on each database: a ladder run to its answer, the drain, every fault repetition, and the topology its file writes.
   A missing result is a reconcile row, so a run never passes by omission.
 - **Liveness:** a wait fails only past a deadline that grows with the outstanding jobs, the lease a kill leaves to lapse, and a slow measured drain.

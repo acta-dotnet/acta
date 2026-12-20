@@ -19,7 +19,7 @@
 -- Every code literal names its member, `4 /* EntityKind.Job */`, and CertificationTests checks each value
 -- against Acta's enums. The attempt endings are the four job.execution-* events and job.failed: one per ended attempt.
 --
--- TIMING - the evidence MUST stamp LeaseTtlSeconds, HeartbeatInterval and WorkerDeadAfter, because
+-- TIMING - the evidence MUST stamp LeaseTtl, HeartbeatInterval and WorkerDeadAfter, because
 -- every property here is timing-dependent. A shorter lease manufactures more handler overlap than
 -- production would ever see by reclaiming live-but-slow workers sooner; a longer one hides overlap
 -- production does see. The chaos scenario leaves the three at the framework defaults in the check
@@ -200,21 +200,25 @@ GROUP  BY b.entity_id, b.execution_number, b.event_message;
 -- This is the guard against a green seal that means nothing, applied to the cases that kill a busy
 -- worker: a missing row leaves the trial INCONCLUSIVE, never PASS.
 --
--- Keys on ORPHANED ATTEMPTS (42), not on worker.died (122). Recovery reclaims a killed worker's in-flight
--- work on lease expiry without necessarily marking the worker row dead, so orphaned attempts can
--- accumulate while 122 stays at zero. Requiring 122 would fail a run whose chaos was demonstrably
--- real. It is reported as a number, never asserted. A reclaim that spends the job's last attempt writes
--- 44 instead, so the count is a floor.
+-- Recovery can write JobExecutionOrphaned (10) on lease expiry while WorkerDied (47) stays at zero.
+-- The worker count is diagnostic. A reclaim that spends the job's last attempt writes JobFailed (13),
+-- so the orphan count is a lower bound. Recurring system slots can also lose a lease. Count those
+-- separately so that the ordinary jobs checked by AttemptEvidence have to explain the entire remainder.
 --
--- Note what this implies about run length: JobsOptions.LeaseTtlSeconds defaults to 180 and the
--- recovery pass runs once a lease, so a killed worker's job is not reclaimable for up to two leases.
--- A workload that drains faster than that reports zero reclaims no matter how many workers were
--- killed. Size a chaos run by duration against that floor, never by job count.
+-- JobsOptions.Advanced.LeaseTtl defaults to 180 seconds and the recovery pass runs once a lease, so a
+-- killed worker's job is not reclaimable for up to two leases. A workload that drains faster than that
+-- reports zero reclaims no matter how many workers were killed. Size a chaos run by duration against
+-- that floor, never by job count.
 SELECT 'chaos-was-real' AS check_name,
-       SUM(CASE WHEN event_code = 10 /* EventCode.JobExecutionOrphaned */ THEN 1 ELSE 0 END) AS orphaned_attempts,
-       SUM(CASE WHEN event_code = 47 /* EventCode.WorkerDied */ THEN 1 ELSE 0 END) AS workers_marked_dead
-FROM   {s}events
-HAVING SUM(CASE WHEN event_code = 10 /* EventCode.JobExecutionOrphaned */ THEN 1 ELSE 0 END) > 0;
+       SUM(CASE WHEN e.event_code = 10 /* EventCode.JobExecutionOrphaned */ THEN 1 ELSE 0 END) AS orphaned_attempts,
+       SUM(CASE WHEN e.event_code = 10 /* EventCode.JobExecutionOrphaned */ AND d.definition_name LIKE 'sys.%'
+                THEN 1 ELSE 0 END) AS system_orphans,
+       SUM(CASE WHEN e.event_code = 47 /* EventCode.WorkerDied */ THEN 1 ELSE 0 END) AS workers_marked_dead
+FROM   {s}events e
+LEFT   JOIN {s}jobs j ON e.entity_code = 4 /* EntityKind.Job */ AND j.job_id = e.entity_id
+LEFT   JOIN {s}definitions d ON d.definition_id = j.definition_id
+WHERE  e.event_code IN (10 /* EventCode.JobExecutionOrphaned */, 47 /* EventCode.WorkerDied */)
+HAVING SUM(CASE WHEN e.event_code = 10 /* EventCode.JobExecutionOrphaned */ THEN 1 ELSE 0 END) > 0;
 
 -- ---------------------------------------------------------------------------------------------
 -- 9. how far the recorded clock ran backwards across a job's attempts  [MEASURED: always reports, never fails]
@@ -314,7 +318,7 @@ WHERE  e.entity_code = 4 /* EntityKind.Job */ AND e.event_code = 15 /* EventCode
 -- and each is checked against its own budgets, so one meter admitting on another's turns fails too.
 --
 -- The witness is the `metered-admitted` note each metered body writes as its first action (event
--- code 90), one per admitted attempt. Admission is metered per attempt, after the claim and
+-- code 15), one per admitted attempt. Admission is metered per attempt, after the claim and
 -- before the body, so a reclaimed attempt that runs again is metered again; `steps` keeps one row
 -- per (job, name) and updates it in place, so it cannot count starts at all.
 --

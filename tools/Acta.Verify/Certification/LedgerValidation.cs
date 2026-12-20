@@ -40,6 +40,7 @@ internal static partial class LedgerValidation
             return result;
         }
         var quiesced = result.Liveness == "PASS";
+        var chaos = result.Id == "chaos" && quiesced ? result.Metrics : null;
         var faultMustLand = result.Phase == "fault" && FaultCaseRunner.RequiresReclaim(result.Id);
         // A rate trial, a drain and the endurance run kill nothing.
         var faultFree = result.Phase is "measure" or "confirm" or "capacity";
@@ -54,7 +55,7 @@ internal static partial class LedgerValidation
             TrialLedger ledger;
             try
             {
-                ledger = await RunAsync(trial, quiesced, faultMustLand, faultFree, ct);
+                ledger = await RunAsync(trial, quiesced, faultMustLand, faultFree, chaos, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -144,6 +145,7 @@ internal static partial class LedgerValidation
         bool quiesced,
         bool faultMustLand,
         bool faultFree,
+        IReadOnlyDictionary<string, Metric>? chaos,
         CancellationToken ct
     )
     {
@@ -210,6 +212,15 @@ internal static partial class LedgerValidation
             if (total > rows.Count)
             {
                 checks.Add(new(query.Name, $"{total - rows.Count} further rows", false, "Counted, not recorded."));
+            }
+        }
+        if (chaos is not null && landed)
+        {
+            var balance = AttemptEvidence.OrphanBalance(chaos, counts);
+            checks.Add(balance);
+            if (!balance.Passed)
+            {
+                violated.Add(balance.Code);
             }
         }
         await RateContractAsync(connection, prefix, checks, violated, ct);

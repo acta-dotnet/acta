@@ -234,6 +234,82 @@ internal sealed class DurableReader(OwnedProvider provider)
     public async Task<ObservedOutcome[]> OutcomesAsync(CancellationToken ct) =>
         Outcomes(await ReadAsync(null, ct), await StepsAsync(null, ct));
 
+    /// <summary>The non-system leases held by an owned process just before a kill.</summary>
+    public async Task<List<SampledAttempt>> RunningAttemptsAsync(int pid, CancellationToken ct)
+    {
+        await using var connection = await provider.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandTimeout = 300;
+        command.CommandText = $"""
+            SELECT r.job_id, r.execution_number, w.worker_id
+            FROM {Table("jobs_state")} r
+            JOIN {Table("workers")} w ON w.worker_id = r.leased_by_worker_id
+            JOIN {Table("jobs")} j ON j.job_id = r.job_id
+            JOIN {Table("definitions")} d ON d.definition_id = j.definition_id
+            WHERE w.process_id = {pid} AND r.job_status_code = 50 /* JobStatus.Executing */
+              AND d.definition_name NOT LIKE 'sys.%'
+            """;
+        List<SampledAttempt> jobs = [];
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            jobs.Add(
+                new(
+                    Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
+                    Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture),
+                    Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture)
+                )
+            );
+        }
+        return jobs;
+    }
+
+    /// <summary>The attempt endings recorded for these jobs, a job failure with its effect step. A job may lose several attempts.</summary>
+    public async Task<AttemptEvidence> AttemptEvidenceAsync(IEnumerable<long> jobIds, CancellationToken ct)
+    {
+        List<AttemptEnding> endings = [];
+        await using var connection = await provider.OpenAsync(ct);
+        // Stay below every provider's parameter limit.
+        foreach (var batch in jobIds.Distinct().Chunk(500))
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandTimeout = 300;
+            var ids = batch.Select((id, i) => Add(command, $"@id{i}", id));
+            command.CommandText = $"""
+                SELECT e.entity_id, e.execution_number, e.worker_id, e.event_code, e.details_format_id, e.details,
+                       s.step_status_code, s.started_execution_number, s.recorded_execution_number
+                FROM {Table("events")} e
+                LEFT JOIN {Table("steps")} s ON e.event_code = 13 /* EventCode.JobFailed */
+                    AND s.job_id = e.entity_id AND s.step_name = 'effect'
+                WHERE e.entity_code = 4 /* EntityKind.Job */ AND e.entity_id IN ({string.Join(',', ids)})
+                  AND e.execution_number IS NOT NULL AND e.event_code IN (
+                      9 /* EventCode.JobExecutionFailed */, 10 /* EventCode.JobExecutionOrphaned */,
+                      11 /* EventCode.JobExecutionSucceeded */, 12 /* EventCode.JobExecutionYielded */, 13 /* EventCode.JobFailed */)
+                """;
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var code = (EventCode)Convert.ToInt32(reader.GetValue(3), CultureInfo.InvariantCulture);
+                var format = Convert.ToByte(reader.GetValue(4), CultureInfo.InvariantCulture);
+                var details = reader.IsDBNull(5) ? null : (byte[])reader.GetValue(5);
+                endings.Add(
+                    new(
+                        reader.GetInt64(0),
+                        reader.GetInt64(1),
+                        Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture),
+                        code,
+                        EventDetails.Read(format, details, "reason"),
+                        code == EventCode.JobFailed ? EventDetails.Read(format, details, "step") : null,
+                        reader.IsDBNull(6) ? null : (StepStatus)Convert.ToInt32(reader.GetValue(6), CultureInfo.InvariantCulture),
+                        reader.IsDBNull(7) ? null : reader.GetInt64(7),
+                        reader.IsDBNull(8) ? null : reader.GetInt64(8)
+                    )
+                );
+            }
+        }
+        return new(endings);
+    }
+
     /// <summary>The logical outcome of each row: its key path from its root, status, result, parent, and committed steps.</summary>
     public static ObservedOutcome[] Outcomes(IReadOnlyList<DurableRow> rows, IEnumerable<StepObservation> steps)
     {

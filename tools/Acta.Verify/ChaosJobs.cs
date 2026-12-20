@@ -6,7 +6,7 @@ namespace Acta.Verify;
 
 /// <summary>
 /// The crash-recovery shapes the chaos scenario seeds. Each body writes the witness notes certify.sql reads, and each returns what
-/// <see cref="WorkloadModel"/> computes for its input, so the identity effects stays the one home of the expectation.
+/// <see cref="WorkloadModel"/> computes independently for its input.
 /// </summary>
 public sealed class ChaosJobs(IJobs jobs)
 {
@@ -39,10 +39,11 @@ public sealed class ChaosJobs(IJobs jobs)
     public static Task<string> Metered100(WorkInput input, JobContext ctx, CancellationToken ct) => AdmitAsync(input, ctx, ct);
 
     /// <summary>
-    /// The charge: its one effect runs zero or one times. A kill inside the body terminalizes the ambiguity as Failed
-    /// instead of charging again, so the effects allows Failed with nothing committed.
+    /// The charge: its one effect runs zero or one times. A kill inside the body leaves it unknown whether the effect was
+    /// applied, so the engine fails the job instead of charging again. The attempt budget stays at the default, more than
+    /// the window's kills can spend, so an interrupted effect is the only way a charge fails.
     /// </summary>
-    [Job("at-most-once-charge", MaxAttempts = 3, Backoff = "2s..4s")]
+    [Job("at-most-once-charge", Backoff = "2s..4s")]
     public static async Task<string> Charge(WorkInput input, JobContext ctx, CancellationToken ct)
     {
         await ctx.NoteAsync($"tenant {ctx.TenantName ?? "-"}");

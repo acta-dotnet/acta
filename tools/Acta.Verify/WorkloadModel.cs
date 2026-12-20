@@ -42,6 +42,15 @@ internal static class WorkloadModel
     private const string Alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
     private static readonly ConcurrentDictionary<WorkInput, TreeTotals> Shapes = new();
 
+    /// <summary>What a charge comes to when a kill interrupts its effect: Failed, no result, the effect step uncommitted.</summary>
+    public static ExpectedOutcome InterruptedCharge(ExpectedOutcome charge) =>
+        charge with
+        {
+            Status = "Failed",
+            Result = null,
+            Steps = ["effect=uncommitted"],
+        };
+
     public static ExpectedOutcome[] Expected(IEnumerable<WorkInput> inputs)
     {
         List<ExpectedOutcome> expected = [];
