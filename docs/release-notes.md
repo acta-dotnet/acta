@@ -78,6 +78,10 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   On SQL Server a batch of finished jobs writes its events in one turn, where the sessions queued for the same page once per event ([event append lock](./sql-internals.md#event-append-lock)).
   There `events` is now keyed `(namespace_id, created_at_utc, event_id)`, as on PostgreSQL, and is stored without row compression.
   A hand-written SQL Server query that filters `events` by `worker_id` needs its `namespace_id` as well to seek.
+- A worker that falls behind on writing its completions finishes a backlog sooner on PostgreSQL and SQL Server.
+  A worker wrote what its handlers finished in one database call at a time, so the server worked through a worker's completions on one session.
+  When a worker takes a full batch to write and another full batch already waits, it now writes the waiting one on a second call, and it is back to one call when less than a full batch waits ([a second completion call](./sql-internals.md#a-second-completion-call)).
+  The second call takes one more connection from the pool while it runs.
 
 ### Fixes
 

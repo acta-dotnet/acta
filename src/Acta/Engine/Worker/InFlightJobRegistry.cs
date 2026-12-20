@@ -22,7 +22,7 @@ internal sealed class InFlightJobRegistry
         Claimed = Channel.CreateBounded<InFlightJob>(new BoundedChannelOptions(executors) { SingleWriter = true, SingleReader = false });
         // Room for a full batch and the executors behind it, so a batch can grow while the finalizers write.
         Completed = Channel.CreateBounded<InFlightJob>(
-            new BoundedChannelOptions(WorkerFinalizer.MaxBatch + executors) { SingleWriter = false, SingleReader = true }
+            new BoundedChannelOptions(WorkerFinalizer.MaxBatch + executors) { SingleWriter = false, SingleReader = false }
         );
     }
 

@@ -10,7 +10,8 @@ namespace Acta;
 /// <c>complete_executions</c> row for each completion shape (including the recurring-completion outcome math), the
 /// write, repeated until it lands, and the wakes and follow-ups its final state calls for. Its loop takes what the
 /// executors completed and writes them together in one <c>complete_executions</c> call, so an executor is free as soon
-/// as its completion is built, while the entry stays held, and renewed, until the write commits.
+/// as its completion is built, while the entry stays held, and renewed, until the write commits. A second call writes
+/// beside the loop's while a full batch waits behind it (<see cref="WriteSecondAsync"/>).
 /// </summary>
 internal sealed partial class WorkerFinalizer(
     ExecutionOperations execution,
@@ -73,7 +74,7 @@ internal sealed partial class WorkerFinalizer(
     private int WorkerId => context.Worker.WorkerId;
 
     /// <summary>
-    /// The worker's one finalizer loop: finalizes each completion together with whatever else is already waiting in
+    /// The worker's finalizer loop: finalizes each completion together with whatever else is already waiting in
     /// the channel (0ms linger on lone completions; one timer-free yield during bursts to coalesce ready continuations),
     /// until the channel is completed and empty.
     /// </summary>
@@ -91,6 +92,10 @@ internal sealed partial class WorkerFinalizer(
                 for (InFlightJob? start = first; start is not null; )
                 {
                     var (bytes, held) = TakeBatch(start, reader, batch);
+                    if (batch.Count == MaxBatch && _second.IsCompleted && reader.Count >= MaxBatch)
+                    {
+                        _second = WriteSecondAsync(reader, hostCt);
+                    }
                     if (
                         (batch.Count >= 2 || prevBatchCount >= 4)
                         && held is null
@@ -104,26 +109,7 @@ internal sealed partial class WorkerFinalizer(
                     }
                     start = held;
                     prevBatchCount = batch.Count;
-                    try
-                    {
-                        await FinalizeAsync(batch, apart: true, hostCt);
-                        metrics?.RecordCompletionBatch(context.WorkerRegistration.NamespaceName, batch.Count);
-                    }
-                    catch (Exception ex)
-                    {
-                        // On a hard stop the rows fall to recovery, and the write's own failure is not a fault.
-                        if (!hostCt.IsCancellationRequested)
-                        {
-                            if (_log.IsEnabled(LogLevel.Error))
-                            {
-                                ActaLog.FinalizerFaulted(_log, ex, $"{batch.Count} completions");
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        batch.Clear();
-                    }
+                    await WriteBatchAsync(batch, hostCt);
                 }
             }
         }
@@ -135,7 +121,9 @@ internal sealed partial class WorkerFinalizer(
         }
 
         // A drain ends once the rows repeating apart land and the descendant cancels finish; a hard stop ends them. The
-        // rows go first, since a row that lands apart can start a cancel of its own, and only the loop sets rows apart.
+        // second call goes first, since it sets rows apart as the loop does, and the rows go before the cancels, since
+        // a row that lands apart can start a cancel of its own.
+        await _second;
         await Task.WhenAll(_apart.Values);
         Task[] cancels;
         lock (_cancels)
@@ -143,6 +131,28 @@ internal sealed partial class WorkerFinalizer(
             cancels = [.. _cancels];
         }
         await Task.WhenAll(cancels);
+    }
+
+    /// <summary>Writes <paramref name="batch"/> and empties it. A write that faults is logged, and its rows fall to recovery.</summary>
+    private async Task WriteBatchAsync(List<InFlightJob> batch, CancellationToken hostCt)
+    {
+        try
+        {
+            await FinalizeAsync(batch, hostCt);
+            metrics?.RecordCompletionBatch(context.WorkerRegistration.NamespaceName, batch.Count);
+        }
+        catch (Exception ex)
+        {
+            // On a hard stop the rows fall to recovery, and the write's own failure is not a fault.
+            if (!hostCt.IsCancellationRequested && _log.IsEnabled(LogLevel.Error))
+            {
+                ActaLog.FinalizerFaulted(_log, ex, $"{batch.Count} completions");
+            }
+        }
+        finally
+        {
+            batch.Clear();
+        }
     }
 
     /// <summary>Writes <paramref name="entry"/>'s completion on its own and removes the entry.</summary>
@@ -159,18 +169,19 @@ internal sealed partial class WorkerFinalizer(
     }
 
     /// <summary>
-    /// Writes the completions in one call, lands each answer, and removes every entry. A batch still failing after
-    /// <see cref="BatchTries"/> tries is written row by row, each row landed and removed as soon as it commits; with
-    /// <paramref name="apart"/>, a row still failing alone after as many tries repeats apart from the caller. A job whose
+    /// The loop's write: the completions in one call, each answer landed, and every entry removed. A batch still failing
+    /// after <see cref="BatchTries"/> tries is written row by row, each row landed and removed as soon as it commits, and
+    /// a row still failing alone after as many tries repeats apart from the loop. A job whose
     /// plan throws is logged and not written: its row stays Executing, and recovery reclaims it after its lease expires.
     /// </summary>
-    private async Task<RunOnceStatus[]> FinalizeAsync(List<InFlightJob> entries, bool apart, CancellationToken hostCt)
+    private async Task FinalizeAsync(List<InFlightJob> entries, CancellationToken hostCt)
     {
         try
         {
             if (entries.Count == 1)
             {
-                return [await FinalizeAloneAsync(Plan(entries[0]), apart, hostCt)];
+                await FinalizeAloneAsync(Plan(entries[0]), apart: true, hostCt);
+                return;
             }
 
             var writes = new List<PlannedWrite>(entries.Count);
@@ -191,7 +202,7 @@ internal sealed partial class WorkerFinalizer(
             }
             if (writes.Count == 0)
             {
-                return [];
+                return;
             }
 
             // Job id order, the order complete_executions locks the rows in on PostgreSQL, CockroachDB and YugabyteDB.
@@ -219,22 +230,21 @@ internal sealed partial class WorkerFinalizer(
             }
             if (answer is null)
             {
-                var alone = new Task<RunOnceStatus>[writes.Count];
+                var alone = new Task[writes.Count];
                 for (var i = 0; i < writes.Count; i++)
                 {
-                    alone[i] = FinalizeAloneAsync(writes[i], apart, hostCt);
+                    alone[i] = FinalizeAloneAsync(writes[i], apart: true, hostCt);
                 }
-                return await Task.WhenAll(alone);
+                await Task.WhenAll(alone);
+                return;
             }
 
             var byKey = IndexRowsIfUnordered(writes, answer.Rows);
-            var statuses = new RunOnceStatus[writes.Count];
             for (var i = 0; i < writes.Count; i++)
             {
                 var row = byKey is null ? answer.Rows[i] : byKey[writes[i].Entry.Key];
-                statuses[i] = await LandAsync(writes[i], row, apart, hostCt);
+                await LandAsync(writes[i], row, apart: true, hostCt);
             }
-            return statuses;
         }
         finally
         {

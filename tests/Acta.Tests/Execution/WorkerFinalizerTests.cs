@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Text.Json;
 using Acta.Tests.Runtime;
@@ -490,6 +491,86 @@ public sealed class WorkerFinalizerTests
             Assert.Single(log.Lines, line => line.Contains("the job retries in", StringComparison.Ordinal)),
             StringComparison.Ordinal
         );
+    }
+
+    [Fact(DisplayName = "A full batch waiting behind the one being written is written at the same time, and a drain waits for both")]
+    public async Task A_full_batch_waiting_is_written_at_the_same_time_and_a_drain_waits_for_both()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var arrived = 0;
+        var bothArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var landSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var written = new ConcurrentBag<long[]>();
+        var session = new ScriptedSession(
+            async (call, token) =>
+            {
+                using var batch = JsonDocument.Parse((string)call.Parameters["p_completions"]!);
+                var jobs = batch.RootElement.EnumerateArray().Select(row => row.GetProperty("job_id").GetInt64()).ToArray();
+                written.Add(jobs);
+                if (Interlocked.Increment(ref arrived) == 2)
+                {
+                    bothArrived.SetResult();
+                }
+                // Neither call answers before the other has arrived, so the two are under way at the same time.
+                await bothArrived.Task.WaitAsync(token);
+                // The loop's own batch holds the first job; the other call's answer waits for the test.
+                if (jobs[0] != 1)
+                {
+                    await landSecond.Task.WaitAsync(token);
+                }
+                return jobs.Select(id => new CompleteExecutionsRow(
+                        id,
+                        0,
+                        CompleteExecutionsAction.Completed,
+                        (byte)JobStatus.Succeeded,
+                        null,
+                        DateTime.UtcNow,
+                        false,
+                        false
+                    ))
+                    .ToList();
+            }
+        );
+        // Room in the channel for the two full batches, whatever the machine's processor count makes the default.
+        var options = new JobsOptions { MaxConcurrentExecutors = WorkerFinalizer.MaxBatch };
+        var context = new WorkerContext(new WorkerRegistration("orders", null, null, new("default", []), []));
+        context.NamespaceId = 1;
+        context.WorkerId = 1;
+        var registry = new InFlightJobRegistry(options);
+        var finalizer = new WorkerFinalizer(
+            session.Services().GetRequiredService<ExecutionOperations>(),
+            null!,
+            new WorkerWakeupPublisher(new InProcessWakeup()),
+            options,
+            context,
+            registry,
+            NullLogger.Instance,
+            metrics: null
+        );
+        for (var jobId = 1; jobId <= WorkerFinalizer.MaxBatch * 2; jobId++)
+        {
+            var entry = WorkerHeartbeatLeaseRunwayTests.Entry(jobId, state: InFlightJobState.Finalizing);
+            entry.Descriptor = Descriptor;
+            entry.Completion = new ExecutionCompletion(CompletionKind.Succeeded);
+            registry.TryAdd(entry);
+            await registry.Completed.Writer.WriteAsync(entry, ct);
+        }
+        registry.Completed.Writer.Complete();
+
+        var loop = finalizer.RunLoopAsync(ct);
+        await bothArrived.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        // The loop's own batch lands and its channel is empty and closed, and the drain still waits for the other call.
+        await Task.WhenAny(loop, Task.Delay(50, ct));
+        Assert.False(loop.IsCompleted);
+
+        landSecond.SetResult();
+        await loop.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        Assert.Equal(2, written.Count);
+        Assert.All(written, jobs => Assert.Equal(WorkerFinalizer.MaxBatch, jobs.Length));
+        // Between them the two calls carry every job once.
+        Assert.Equal(Enumerable.Range(1, WorkerFinalizer.MaxBatch * 2).Select(id => (long)id), written.SelectMany(jobs => jobs).Order());
+        Assert.Equal(0, registry.Count());
     }
 
     private const int Cap = WorkerFinalizer.MaxBatchBytes;

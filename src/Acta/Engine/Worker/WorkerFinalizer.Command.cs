@@ -274,11 +274,24 @@ internal sealed partial class WorkerFinalizer
         }
     }
 
-    private static (int Bytes, InFlightJob? Held) TakeBatch(InFlightJob first, ChannelReader<InFlightJob> reader, List<InFlightJob> entries)
+    /// <summary>
+    /// Starts a batch with <paramref name="first"/>, when there is one, and fills it from what waits in the channel.
+    /// Without one, the batch is empty when nothing waits, or when the first entry read is past the byte cap and is
+    /// held out to be written alone.
+    /// </summary>
+    private static (int Bytes, InFlightJob? Held) TakeBatch(
+        InFlightJob? first,
+        ChannelReader<InFlightJob> reader,
+        List<InFlightJob> entries
+    )
     {
         entries.Clear();
-        entries.Add(first);
-        var bytes = first.Completion!.Result.Length;
+        var bytes = 0;
+        if (first is not null)
+        {
+            entries.Add(first);
+            bytes = first.Completion!.Result.Length;
+        }
         return DrainReady(reader, entries, bytes);
     }
 

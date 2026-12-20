@@ -684,6 +684,18 @@ The lane lock is what serializes a lane: enqueue takes the job's position and de
 - A caller transaction that combines several operations can still take a lane after a row it already holds.
   The database breaks that deadlock, and the aborted owned call is retried like any `40P01` or `1205` victim.
 
+### A second completion call
+
+A worker writes its completions one `complete_executions` call at a time: what its executors finish while a call is under way is the next call's batch.
+One call is one transaction on one connection, so the database works through a worker's completions on one session, whatever the server could run side by side.
+When the worker takes a full batch to write and another full batch already waits behind it, it writes the waiting batch on a second call beside the first.
+The second call goes on taking batches while a full one waits, and the worker is back to one call as soon as less than a full batch does.
+
+- A worker whose write keeps up never starts it: less than a full batch waiting is what its next call takes anyway.
+- The two calls write different jobs, and each sends its batch in job id order, so they meet as the calls of two workers do: on a shared lane, a shared parent or a schedule's lock, each taken in its own order ("Lane lock order", "Job lock order", "Schedule lock").
+- A worker held to fewer than 64 executors never has two full batches waiting at once, so it stays on one call: the queue between the executors and the write holds one batch and one completion per executor, and each executor holds at most one more that waits for room.
+- SQLite has one writer, so there the second call takes its turn behind the first, and the worker writes as fast as it did on one call.
+
 ### Job lock order
 
 A statement that locks one job takes its `jobs_state` row before its `jobs` row.

@@ -194,7 +194,7 @@ internal sealed class WorkerRuntime
     {
         var ct = stop.Token;
         var executors = Enumerable.Range(0, _executorCount).Select(_ => StopOnFaultAsync(_executor.RunLoopAsync(ct), stop)).ToArray();
-        // One finalizer: while it writes a batch, everything the executors hand over queues behind it and is the
+        // One finalizer loop: while it writes a batch, everything the executors hand over queues behind it and is the
         // next batch, so the write falling behind is what forms the batches.
         var finalizer = StopOnFaultAsync(_finalizer.RunLoopAsync(ct), stop);
         var feeders = Task.WhenAll([StopOnFaultAsync(_claimer.RunAsync(ct, drainCt), stop), .. executors]);

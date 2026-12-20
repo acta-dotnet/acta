@@ -844,6 +844,12 @@ Keep a namespace at 16 workers or fewer.
 Its workers all claim from one head of the claim index, which leads with the namespace, so past that each worker added makes claims queue on the head and completions wait on claims: on PostgreSQL a single namespace drained fastest at 16 workers and slower at 24 and 32.
 Size a namespace by its work (peak jobs per second times average handler seconds, divided by executors per worker) plus a spare for a crash or a deploy, and when it needs more than 16 workers, split its work across a second namespace, which has a claim head of its own.
 
+A worker that falls behind on writing its completions writes them on two calls.
+A worker writes what its handlers finished batch after batch, each in one database call, so its completions run on one session of the server.
+When it takes a full batch to write and another full batch already waits, it writes the waiting one on a second call, and it is back to one call when less than a full batch waits.
+The second call takes one more connection from the pool while it runs.
+A worker held to fewer than 64 executors never has two full batches waiting at once, so it stays on one call.
+
 Leave `MaxConcurrentExecutors` and `MinConcurrentExecutors` unset.
 A worker left unset starts at `MinConcurrentExecutors` (four executors per processor, from 8 to 64) and may scale up to `MaxConcurrentExecutors` (sixteen per processor, from 32 to 256):
 
