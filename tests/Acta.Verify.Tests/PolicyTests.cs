@@ -528,17 +528,6 @@ public sealed class PolicyTests
     }
 
     [Fact]
-    public void Cancellation_allows_declared_outcomes_but_still_checks_successful_results_and_exact_children()
-    {
-        ExpectedOutcome[] expected = [new("root/child-0", "CancelledOrSucceeded", "expected", "root")];
-        Assert.All(OutcomeCheck.Reconcile(expected, [new("root/child-0", "Cancelled", null, "root")]), c => Assert.True(c.Passed));
-        Assert.Contains(OutcomeCheck.Reconcile(expected, [new("root/child-0", "Succeeded", "wrong", "root")]), c => !c.Passed);
-        Assert.Contains(OutcomeCheck.Reconcile(expected, [new("root/child-1", "Cancelled", null, "root")]), c =>
-            c.Code == "missing-identity" && !c.Passed
-        );
-    }
-
-    [Fact]
     public void A_liveness_deadline_grows_with_the_jobs_the_lease_a_kill_leaves_and_a_slow_measured_drain_up_to_its_ceiling()
     {
         var plan = Protocol.Plan("check", ["pg"], 1729);
@@ -596,18 +585,16 @@ public sealed class PolicyTests
     }
 
     [Fact]
-    public void An_interrupted_charge_may_fail_but_never_with_a_result_or_another_terminal_state()
+    public void An_interrupted_charge_fails_with_no_result_its_effect_uncommitted_and_no_other_terminal_state()
     {
-        ExpectedOutcome[] expected = [new("charge-0", "FailedOrSucceeded", "hash", Steps: ["effect=void"])];
+        ExpectedOutcome[] expected = [WorkloadModel.InterruptedCharge(new("charge-0", "Succeeded", "hash", Steps: ["effect=void"]))];
         Assert.All(OutcomeCheck.Reconcile(expected, [new("charge-0", "Failed", null, Steps: ["effect=uncommitted"])]), c =>
-            Assert.True(c.Passed)
-        );
-        Assert.All(OutcomeCheck.Reconcile(expected, [new("charge-0", "Succeeded", "hash", Steps: ["effect=void"])]), c =>
             Assert.True(c.Passed)
         );
         Assert.Contains(OutcomeCheck.Reconcile(expected, [new("charge-0", "Failed", "hash", Steps: ["effect=uncommitted"])]), c =>
             !c.Passed
         );
+        Assert.Contains(OutcomeCheck.Reconcile(expected, [new("charge-0", "Succeeded", "hash", Steps: ["effect=void"])]), c => !c.Passed);
         Assert.Contains(OutcomeCheck.Reconcile(expected, [new("charge-0", "Cancelled", null)]), c => !c.Passed);
     }
 

@@ -82,27 +82,8 @@ public static class OutcomeCheck
             var count = duplicates.GetValueOrDefault(key, 1);
             Record(new("unique-terminal", key, count == 1, $"Observed {count} authoritative outcomes."));
             var row = found;
-            // "XOrSucceeded" allows the model's success or the non-success X, which carries no result and commits no
-            // step the model does not predict.
-            var alternative = wanted.Status == row.Status + "OrSucceeded";
-            Record(
-                new(
-                    "terminal-status",
-                    key,
-                    wanted.Status == row.Status
-                        || alternative
-                        || wanted.Status.EndsWith("OrSucceeded", StringComparison.Ordinal) && row.Status == "Succeeded",
-                    $"Expected {wanted.Status}; observed {row.Status}."
-                )
-            );
-            Record(
-                new(
-                    "logical-result",
-                    key,
-                    alternative ? row.Result is null : wanted.Result == row.Result,
-                    "Compare independently calculated result."
-                )
-            );
+            Record(new("terminal-status", key, wanted.Status == row.Status, $"Expected {wanted.Status}; observed {row.Status}."));
+            Record(new("logical-result", key, wanted.Result == row.Result, "Compare independently calculated result."));
             Record(
                 new(
                     "namespace-identity",
@@ -116,13 +97,9 @@ public static class OutcomeCheck
                 new(
                     "committed-steps",
                     key,
-                    alternative
-                        ? (row.Steps ?? [])
-                            .Where(s => !s.EndsWith("=uncommitted", StringComparison.Ordinal))
-                            .All(s => (wanted.Steps ?? []).Contains(s, StringComparer.Ordinal))
-                        : (wanted.Steps ?? [])
-                            .Order(StringComparer.Ordinal)
-                            .SequenceEqual((row.Steps ?? []).Order(StringComparer.Ordinal), StringComparer.Ordinal),
+                    (wanted.Steps ?? [])
+                        .Order(StringComparer.Ordinal)
+                        .SequenceEqual((row.Steps ?? []).Order(StringComparer.Ordinal), StringComparer.Ordinal),
                     "Compare exact checkpoint names and result digests."
                 )
             );
