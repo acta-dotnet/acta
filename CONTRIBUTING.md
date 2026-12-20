@@ -610,10 +610,10 @@ A constraint or index name is used once in the schema, because SQL Server scopes
   "Settle" is retired for executions; alert delivery keeps its own settlement vocabulary.
 - **`State` is in memory; persisted enums live under `Domain/Codes/`.**
   An enum a running process keeps for itself takes `State` (`InFlightJobState`); one the ledger stores carries `[CodeKind("...")]` (`JobStatus`, `EntityKind`, `EventCode`, mapping columns like `job_status_code`), and the two never share members by accident.
-- **A background loop is named for its agent; a channel for what crosses it.**
-  A worker's own agents take the `Worker` prefix, as its runtime and context do: `WorkerClaimer`, `WorkerExecutor`, `WorkerFinalizer`, `WorkerHeartbeat` (the established word, kept over an invented agent noun).
+- **A background loop is named for what it does; a channel for what crosses it.**
+  A worker's own loops take the `Worker` prefix, as its runtime and context do: `WorkerClaimer`, `WorkerExecutor`, `WorkerFinalizer`, `WorkerHeartbeat` (the established word, kept over an invented noun in -er).
   A loop that serves a system job is named for its job's work (`OutboxRelay`).
-  The channels between the worker's agents are `Claimed` and `Completed`.
+  The channels between the worker's loops are `Claimed` and `Completed`.
 - **`ledger` is one Acta database**, identified by the one row of `ledgers`.
   It never names the event history, a job's history, or a list of decisions: "event history" names the record of what happened to jobs, the `events` table as a whole, and "events" its rows.
 
@@ -637,7 +637,7 @@ A constraint or index name is used once in the schema, because SQL Server scopes
   `JobRequestBuilder.Create(...)` is typed at every call site and stays short; `JobEnqueueOptionsBuilder` appears only as an inferred lambda parameter and affords its length.
 - **A handler's `JobContext` is named `ctx` and its token `ct`,** in code and in samples.
 - **No `Job` prefix on types that are not jobs.**
-  The prefix marks the job aggregate's own types and what describes one job (`JobStatus`, `JobContext`, `InFlightJob`); never a type that merely belongs to Acta or acts on many jobs, which a worker's agents do.
+  The prefix marks the job aggregate's own types and what describes one job (`JobStatus`, `JobContext`, `InFlightJob`); never a type that merely belongs to Acta or acts on many jobs, which a worker's loops do.
 - **An `Operations/` group is plural, an `Engine/` box is singular.**
   A group is the aggregate (`Jobs`, `Workers`, `Alerts`); a box is named for its capability (`Worker` holds one worker's runtime, `Alerting` is the process, `Catalog` is what a deployment declares).
   A system job's class is `<Sys>Job` (`OutboxJob`, `RetentionJob`), named for the job, not for what it relays or sweeps.
@@ -953,7 +953,7 @@ src/Acta.AspNetCore/Operations/Jobs/
 It calls each group through its operations class, never a handler, and it is one folder per box, each named for its capability (singular: `Worker` holds one worker's runtime, `Alerting` is the process; an `Operations/` group is the plural aggregate, `Workers`, `Alerts`):
 
 - `Catalog/`: what a deployment declares, written by a deploy: `CatalogDeployer` runs a deploy of every namespace as one transaction, and `CatalogRegistrar` collects and validates the descriptors, registers the definitions, and reconciles the definition-sourced schedules against each definition's effective policy; contract drift detection and policy, and `SystemJobs` sit below it in its file, and the drift record, the overlay, and the meter check beside it.
-- `Worker/`: one worker's runtime: `WorkerRuntime`, its host and startup, `WorkerRuntimeInitializer` (the worker row, clock skew, the stored catalog read into the context, the Stopped stamp), the `WorkerContext` the hot path reads, and the worker's agents with what they share: `WorkerClaimer`, `WorkerExecutor`, `WorkerFinalizer`, `WorkerHeartbeat`, and the `InFlightJobRegistry` that holds each claim from its claim to its written completion.
+- `Worker/`: one worker's runtime: `WorkerRuntime`, its host and startup, `WorkerRuntimeInitializer` (the worker row, clock skew, the stored catalog read into the context, the Stopped stamp), the `WorkerContext` the hot path reads, and the worker's loops with what they share: `WorkerClaimer`, `WorkerExecutor`, `WorkerFinalizer`, `WorkerHeartbeat`, and the `InFlightJobRegistry` that holds each claim from its claim to its written completion.
   `Worker/Context/` is what a handler talks to: `RuntimeJobContext`, the checkpoint slot, and the signals a step throws.
 - `Recovery/`, `Retention/`, `Alerting/`, `Outbox/`: the recovery pass the heartbeat runs, and the three system jobs (`sys.retention`, `sys.alerts`, `sys.outbox`) and what they run; `Outbox/` also holds the staging core the provider packages share.
 - `Wakeup/`: the wake transport and publisher.

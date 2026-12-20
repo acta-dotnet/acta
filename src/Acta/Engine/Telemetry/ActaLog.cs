@@ -592,7 +592,7 @@ internal static partial class ActaLog
     public static partial void CommandDisposeFailed(ILogger log, Exception exception);
 
     /// <summary>
-    /// The logger a worker's agents write through, which never lets a sink's failure out: a host's logger rethrows a
+    /// The logger a worker's loops write through, which never lets a sink's failure out: a host's logger rethrows a
     /// provider's exception as an <see cref="AggregateException"/>, and a line on a completion's way to its write must not
     /// drop the completion or end a loop. A line that throws is lost, a scope that throws opening is none, and a level
     /// that throws reads as off; only the inner logger's own calls are guarded.

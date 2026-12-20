@@ -75,7 +75,7 @@
     <header class="wrap page-head">
       <p class="record">Inside a worker</p>
       <h1>How one worker claims, runs, and finalizes a job.</h1>
-      <p class="lede">Three agents and one table. The claimer takes rows from the database, the executors run handlers, the finalizer writes what happened, and an in-flight registry holds every claim from the moment it is taken until its completion has committed. The heartbeat renews exactly what the registry holds, so a row nothing holds runs out its lease and goes back to recovery.</p>
+      <p class="lede">Three loops and one table. The claimer takes rows from the database, the executors run handlers, the finalizer writes what happened, and an in-flight registry holds every claim from the moment it is taken until its completion has committed. The heartbeat renews exactly what the registry holds, so a row nothing holds runs out its lease and goes back to recovery.</p>
     </header>
 
     <section class="wrap">
