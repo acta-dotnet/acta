@@ -14,7 +14,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261220124540_init has no upgrade path: provision a new one.
+-- init migration other than M20261220124817_init has no upgrade path: provision a new one.
 --
 -- CockroachDB's copy of schema-pg.sql, without the native PostgreSQL section, whose PL/pgSQL
 -- CockroachDB does not run. Prefer `jobs migrate` (which runs one SERIALIZABLE transaction with
@@ -51,14 +51,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261220124540_init')
+        WHERE name NOT IN ('M20261220124817_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261220124540_init =====
+-- ===== BEGIN M20261220124817_init =====
 CREATE TABLE IF NOT EXISTS acta.checkpoints (
     job_id bigint NOT NULL,
     checkpoint_kind_code smallint NOT NULL,
@@ -5505,10 +5505,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261220124540_init', NULL)
+VALUES ('M20261220124817_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261220124540_init =====
+-- ===== END M20261220124817_init =====
 
 COMMIT;
 

@@ -14,12 +14,12 @@ CREATE TABLE {{schema}}.checkpoints (
     checkpoint_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     checkpoint_status_code tinyint NULL,
     due_at_utc datetime2(3) NULL,
-    value_format_id tinyint DEFAULT 0 NOT NULL,
+    value_format_id tinyint CONSTRAINT df_checkpoints_value_format_id DEFAULT 0 NOT NULL,
     value varbinary(max) NULL,
     execution_number bigint NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_checkpoints_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_checkpoints_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint CONSTRAINT df_checkpoints_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_checkpoints PRIMARY KEY (job_id, checkpoint_kind_code, checkpoint_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_checkpoints_value_pair CHECK ((value_format_id = 0 AND value IS NULL) OR (value_format_id <> 0 AND value IS NOT NULL))
     , CONSTRAINT ck_checkpoints_kind_shape CHECK ((checkpoint_kind_code NOT IN (10, 40, 70) OR (checkpoint_status_code IS NULL AND due_at_utc IS NULL)) AND (checkpoint_kind_code NOT IN (20, 30, 50, 60) OR checkpoint_status_code IS NOT NULL) AND (checkpoint_kind_code <> 30 OR due_at_utc IS NOT NULL))
@@ -85,7 +85,7 @@ CREATE TABLE {{schema}}.definitions (
     alert_profile_code_effective AS (COALESCE(alert_profile_code_override, alert_profile_code)) PERSISTED,
     firing_failure_policy_code tinyint NOT NULL,
     scheduled_delivery_code tinyint NOT NULL,
-    default_input_format_id tinyint DEFAULT 0 NOT NULL,
+    default_input_format_id tinyint CONSTRAINT df_definitions_default_input_format_id DEFAULT 0 NOT NULL,
     default_input varbinary(max) NULL,
     alert_channel_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     alert_channel_name_override varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
@@ -99,9 +99,9 @@ CREATE TABLE {{schema}}.definitions (
     description nvarchar(512) NULL,
     description_override nvarchar(512) NULL,
     description_effective AS (COALESCE(description_override, description)) PERSISTED,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_definitions_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_definitions_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint CONSTRAINT df_definitions_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_definitions PRIMARY KEY (definition_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_definitions_priority_band CHECK (job_priority_code IN (10, 50, 70, 90, 100))
     , CONSTRAINT ck_definitions_priority_band_override CHECK (job_priority_code_override IS NULL OR job_priority_code_override IN (10, 50, 70, 90, 100))
@@ -127,7 +127,7 @@ BEGIN
 CREATE TABLE {{schema}}.deployments (
     namespace_id int NOT NULL,
     deployment_version varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_deployments_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_deployments PRIMARY KEY (namespace_id, deployment_version) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
 );
 END
@@ -139,8 +139,8 @@ BEGIN
 CREATE TABLE {{schema}}.events (
     event_id bigint IDENTITY(1,1) NOT NULL,
     namespace_id int NOT NULL,
-    worker_id int DEFAULT 0 NOT NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
+    worker_id int CONSTRAINT df_events_worker_id DEFAULT 0 NOT NULL,
+    created_at_utc datetime2(3) CONSTRAINT df_events_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
     entity_code tinyint NOT NULL,
     entity_id bigint NOT NULL,
     event_code tinyint NOT NULL,
@@ -152,7 +152,7 @@ CREATE TABLE {{schema}}.events (
     wait_ms int NULL,
     event_message nvarchar(512) NULL,
     actor nvarchar(128) NULL,
-    details_format_id tinyint DEFAULT 0 NOT NULL,
+    details_format_id tinyint CONSTRAINT df_events_details_format_id DEFAULT 0 NOT NULL,
     details varbinary(max) NULL
     , CONSTRAINT pk_events PRIMARY KEY (namespace_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
@@ -174,7 +174,7 @@ GO
 IF OBJECT_ID(N'{{schema}}.jobs', N'U') IS NULL
 BEGIN
 CREATE TABLE {{schema}}.jobs (
-    job_id bigint DEFAULT ((@@SPID & 63) * CAST(100000000000000 AS bigint) + NEXT VALUE FOR {{schema}}.jobs_job_id_seq) NOT NULL,
+    job_id bigint CONSTRAINT df_jobs_job_id DEFAULT ((@@SPID & 63) * CAST(100000000000000 AS bigint) + NEXT VALUE FOR {{schema}}.jobs_job_id_seq) NOT NULL,
     job_ref uniqueidentifier NOT NULL,
     job_kind_code tinyint NOT NULL,
     namespace_id int NOT NULL,
@@ -189,7 +189,7 @@ CREATE TABLE {{schema}}.jobs (
     input_format_id tinyint NOT NULL,
     input varbinary(max) NULL,
     event_recording_code tinyint NOT NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_jobs_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_jobs PRIMARY KEY (job_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF)
     , CONSTRAINT ck_jobs_input_pair CHECK ((input_format_id = 0 AND input IS NULL) OR (input_format_id <> 0 AND input IS NOT NULL))
     , CONSTRAINT ck_jobs_lineage_pair CHECK ((parent_job_id IS NULL AND lineage_root_job_id IS NULL) OR (parent_job_id IS NOT NULL AND lineage_root_job_id IS NOT NULL))
@@ -228,9 +228,9 @@ CREATE TABLE {{schema}}.alerts (
     delivery_status_code tinyint NOT NULL,
     retry_count int NOT NULL,
     retry_after_utc datetime2(3) NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_alerts_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_alerts_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint CONSTRAINT df_alerts_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_alerts PRIMARY KEY (alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
     , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
@@ -253,8 +253,8 @@ CREATE TABLE {{schema}}.lanes (
     lane_id bigint IDENTITY(1,1) NOT NULL,
     namespace_id int NOT NULL,
     lane_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-    last_position bigint DEFAULT 0 NOT NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
+    last_position bigint CONSTRAINT df_lanes_last_position DEFAULT 0 NOT NULL,
+    created_at_utc datetime2(3) CONSTRAINT df_lanes_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_lanes PRIMARY KEY (lane_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF)
     , CONSTRAINT ck_lanes_last_position CHECK (last_position >= 0)
 );
@@ -279,10 +279,10 @@ CREATE TABLE {{schema}}.jobs_state (
     leased_by_worker_id int NULL,
     lease_expires_at_utc datetime2(3) NULL,
     retention_until_utc datetime2(0) NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    result_format_id tinyint DEFAULT 0 NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_jobs_state_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    result_format_id tinyint CONSTRAINT df_jobs_state_result_format_id DEFAULT 0 NOT NULL,
     result varbinary(max) NULL,
-    version bigint DEFAULT 0 NOT NULL
+    version bigint CONSTRAINT df_jobs_state_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_jobs_state PRIMARY KEY (job_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON, ALLOW_PAGE_LOCKS = OFF)
     , CONSTRAINT ck_jobs_state_blocked_lane CHECK (job_status_code <> 15 OR lane_id IS NOT NULL)
     , CONSTRAINT ck_jobs_state_lane_position_pair CHECK ((lane_id IS NULL AND lane_position IS NULL) OR (lane_id IS NOT NULL AND lane_position IS NOT NULL))
@@ -312,11 +312,11 @@ GO
 IF OBJECT_ID(N'{{schema}}.ledgers', N'U') IS NULL
 BEGIN
 CREATE TABLE {{schema}}.ledgers (
-    ledger_id int DEFAULT 1 NOT NULL,
+    ledger_id int CONSTRAINT df_ledgers_ledger_id DEFAULT 1 NOT NULL,
     ledger_name varchar(16) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     display_name nvarchar(128) NULL,
     description nvarchar(512) NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_ledgers_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_ledgers PRIMARY KEY (ledger_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_ledgers_single CHECK (ledger_id = 1)
 );
@@ -357,9 +357,9 @@ CREATE TABLE {{schema}}.namespaces (
     namespace_status_code tinyint NOT NULL,
     deployment_version varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
     recovery_due_at_utc datetime2(3) NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_namespaces_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_namespaces_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint CONSTRAINT df_namespaces_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_namespaces PRIMARY KEY (namespace_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
 );
 CREATE UNIQUE INDEX ux_namespaces_name ON {{schema}}.namespaces (namespace_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
@@ -389,9 +389,9 @@ CREATE TABLE {{schema}}.calendars (
     definition varbinary(max) NOT NULL,
     content_hash varchar(64) NOT NULL,
     calendar_status_code tinyint NOT NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
+    created_at_utc datetime2(3) CONSTRAINT df_calendars_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
     published_at_utc datetime2(3) NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL
+    modified_at_utc datetime2(3) CONSTRAINT df_calendars_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL
     , CONSTRAINT pk_calendars PRIMARY KEY (calendar_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_calendars_version CHECK (version > 0)
     , CONSTRAINT fk_calendars_namespaces FOREIGN KEY (namespace_id) REFERENCES {{schema}}.namespaces (namespace_id)
@@ -424,9 +424,9 @@ CREATE TABLE {{schema}}.steps (
     result varbinary(max) NULL,
     started_execution_number bigint NULL,
     recorded_execution_number bigint NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_steps_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_steps_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint CONSTRAINT df_steps_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_steps PRIMARY KEY (job_id, step_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_steps_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_steps_result_succeeded CHECK (result_format_id = 0 OR step_status_code = 100)
@@ -461,9 +461,9 @@ CREATE TABLE {{schema}}.tenants (
     tenant_status_code tinyint NOT NULL,
     display_name nvarchar(128) NULL,
     description nvarchar(512) NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_tenants_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_tenants_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint CONSTRAINT df_tenants_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_tenants PRIMARY KEY (tenant_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
 );
 CREATE UNIQUE INDEX ux_tenants_name ON {{schema}}.tenants (tenant_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
@@ -479,7 +479,7 @@ CREATE TABLE {{schema}}.schedules (
     job_id bigint NULL,
     definition_id int NOT NULL,
     schedule_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-    schedule_origin_code tinyint DEFAULT 10 NOT NULL,
+    schedule_origin_code tinyint CONSTRAINT df_schedules_schedule_origin_code DEFAULT 10 NOT NULL,
     expression varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
     time_zone_id varchar(128) NOT NULL,
     expression_kind_code tinyint NOT NULL,
@@ -500,9 +500,9 @@ CREATE TABLE {{schema}}.schedules (
     paused_until_utc datetime2(3) NULL,
     description nvarchar(512) NULL,
     pause_message nvarchar(512) NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_schedules_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_schedules_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint CONSTRAINT df_schedules_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_schedules PRIMARY KEY (schedule_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_schedules_paused_pair CHECK (schedule_status_code = 30 OR paused_until_utc IS NULL)
     , CONSTRAINT ck_schedules_max_outstanding CHECK (max_outstanding >= 1)
@@ -530,9 +530,9 @@ CREATE TABLE {{schema}}.schedules_state (
     next_occurrence_at_utc datetime2(3) NULL,
     next_evaluation_at_utc datetime2(3) NULL,
     evaluation_status_code tinyint NOT NULL,
-    outstanding_count int DEFAULT 0 NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    outstanding_count int CONSTRAINT df_schedules_state_outstanding_count DEFAULT 0 NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_schedules_state_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint CONSTRAINT df_schedules_state_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
     , CONSTRAINT fk_schedules_state_schedules FOREIGN KEY (schedule_id) REFERENCES {{schema}}.schedules (schedule_id)
@@ -558,9 +558,9 @@ CREATE TABLE {{schema}}.workers (
     max_concurrent_executors int NOT NULL,
     last_seen_at_utc datetime2(3) NOT NULL,
     expires_at_utc datetime2(3) NOT NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
+    created_at_utc datetime2(3) CONSTRAINT df_workers_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) CONSTRAINT df_workers_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint CONSTRAINT df_workers_version DEFAULT 0 NOT NULL
     , CONSTRAINT pk_workers PRIMARY KEY (worker_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_workers_max_concurrent_executors CHECK (max_concurrent_executors > 0)
     , CONSTRAINT fk_workers_namespaces FOREIGN KEY (namespace_id) REFERENCES {{schema}}.namespaces (namespace_id)
@@ -5765,7 +5765,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261220124540_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261220124817_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261220124540_init', {{content_hash}});
+VALUES ('M20261220124817_init', {{content_hash}});
 GO

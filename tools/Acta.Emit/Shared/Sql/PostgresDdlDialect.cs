@@ -75,7 +75,7 @@ internal sealed class PostgresDdlDialect : SqlDdlDialect
             _ => throw new InvalidOperationException($"Unhandled DbKind {c.Kind} on {c.Property.DeclaringType?.Name}.{c.Property.Name}"),
         };
 
-    public override string RenderDefault(DbDefault d, ColumnModel c) =>
+    public override string RenderDefault(string tableName, DbDefault d, ColumnModel c) =>
         d switch
         {
             DbDefault.None => "",

@@ -45,16 +45,22 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
             _ => throw new InvalidOperationException($"Unhandled DbKind {c.Kind} on {c.Property.DeclaringType?.Name}.{c.Property.Name}"),
         };
 
-    public override string RenderDefault(DbDefault d, ColumnModel c) =>
+    public override string RenderDefault(string tableName, DbDefault d, ColumnModel c) =>
         d switch
         {
             DbDefault.None => "",
-            DbDefault.UtcNow => " DEFAULT SYSUTCDATETIME()",
-            DbDefault.Zero => " DEFAULT 0",
-            DbDefault.One => " DEFAULT 1",
-            DbDefault.Ten => " DEFAULT 10",
+            DbDefault.UtcNow => $"{NamedDefault(tableName, c)} SYSUTCDATETIME()",
+            DbDefault.Zero => $"{NamedDefault(tableName, c)} 0",
+            DbDefault.One => $"{NamedDefault(tableName, c)} 1",
+            DbDefault.Ten => $"{NamedDefault(tableName, c)} 10",
             _ => throw new InvalidOperationException($"Unhandled DbDefault {d} on {c.Property.DeclaringType?.Name}.{c.Property.Name}"),
         };
+
+    /// <summary>
+    /// A default under a name of Acta's own. SQL Server keeps a default as a constraint and names an unnamed one differently
+    /// in every database, and a migration that changes the column has to drop it by name first.
+    /// </summary>
+    private static string NamedDefault(string tableName, ColumnModel c) => $" CONSTRAINT df_{tableName}_{c.Name} DEFAULT";
 
     public override string? PostTableSeed(string tableName) =>
         tableName == "namespaces"
@@ -86,7 +92,7 @@ internal sealed class SqlServerDdlDialect : SqlDdlDialect
     // The cast keeps the arithmetic bigint, where a literal past int would make it numeric.
     public override string RenderIdentity(string tableName, ColumnModel c) =>
         c.IdentityRanged
-            ? $" DEFAULT ((@@SPID & {IdentityRangeMask.ToString(CultureInfo.InvariantCulture)}) * "
+            ? $"{NamedDefault(tableName, c)} ((@@SPID & {IdentityRangeMask.ToString(CultureInfo.InvariantCulture)}) * "
                 + $"CAST({IdentityRangeSpan.ToString(CultureInfo.InvariantCulture)} AS bigint) + NEXT VALUE FOR {RangeSequenceName(tableName, c)})"
             : " IDENTITY(1,1)";
 

@@ -237,7 +237,7 @@ internal static class SqlSchemaEmitter
         var allocation = RenderAllocation(tableName, c, dialect);
         // DbDefault renders only when no allocation-default already takes its place.
         // The generator's ACTA0403 catches the conflicting combinations at compile time.
-        var defaultClause = allocation.Length == 0 ? dialect.RenderDefault(c.Default, c) : "";
+        var defaultClause = allocation.Length == 0 ? dialect.RenderDefault(tableName, c.Default, c) : "";
         return $"{c.Name} {typeSql}{allocation}{defaultClause} {nullable}";
     }
 

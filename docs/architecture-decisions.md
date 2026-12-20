@@ -290,7 +290,7 @@ Reopening an entry means writing a proposal, not editing this file.
 - **A ledger's name is its whole identity.**
   The `ledgers` row holds no ref of its own and no aliases, and a name is written once and never changed.
   *Reason:* every address Acta hands out carries the name and a host is configured with it, so a second identity would be one more value to keep in step; a short permanent name is what a person types and what a host's configuration holds.
-- **Identifier convention:** plural, prefix-free, underscore-free tables; `lower_snake_case` columns; `ix_`/`ux_`/`pk_`/`ck_`/`fk_` prefixes; every persisted name explicit on its attribute; no quoted identifiers; CLR entities keep domain names (`Job*`).
+- **Identifier convention:** plural, prefix-free, underscore-free tables; `lower_snake_case` columns; `ix_`/`ux_`/`pk_`/`ck_`/`fk_` prefixes, and `df_` on a SQL Server column default; every persisted name explicit on its attribute; no quoted identifiers; CLR entities keep domain names (`Job*`).
   *Reason:* unquoted names work on every target DB and survive convention renames.
 - **Varchar sizes come from a fixed ladder:** 16, 32, 64, 128, 256, 512, 1024, max.
   *Reason:* SHA-256/512 hex fit natively; no bespoke widths.

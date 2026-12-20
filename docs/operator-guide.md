@@ -605,7 +605,7 @@ The example assumes the app reads its connection string with `GetConnectionStrin
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261220124540_init to schema acta
+applied M20261220124817_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention

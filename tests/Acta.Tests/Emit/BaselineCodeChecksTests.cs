@@ -28,14 +28,14 @@ public class BaselineCodeChecksTests
     public void SqlServerBaseline_RendersUtcNowDefaultForAuditTimestamps()
     {
         var sql = SqlServerBaseline;
-        Assert.Contains("created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL", sql);
-        Assert.Contains("modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL", sql);
+        Assert.Contains("created_at_utc datetime2(3) CONSTRAINT df_definitions_created_at_utc DEFAULT SYSUTCDATETIME() NOT NULL", sql);
+        Assert.Contains("modified_at_utc datetime2(3) CONSTRAINT df_definitions_modified_at_utc DEFAULT SYSUTCDATETIME() NOT NULL", sql);
     }
 
     [Fact]
     public void SqlServerBaseline_RendersZeroDefaultForConcurrencyToken()
     {
-        Assert.Contains("version bigint DEFAULT 0 NOT NULL", SqlServerBaseline);
+        Assert.Contains("version bigint CONSTRAINT df_definitions_version DEFAULT 0 NOT NULL", SqlServerBaseline);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public class BaselineCodeChecksTests
         // rowid key.
         var sqlServer = EventsTable(SqlServerBaseline);
         Assert.Contains("event_id bigint IDENTITY(1,1) NOT NULL", sqlServer, StringComparison.Ordinal);
-        Assert.Contains("worker_id int DEFAULT 0 NOT NULL", sqlServer, StringComparison.Ordinal);
+        Assert.Contains("worker_id int CONSTRAINT df_events_worker_id DEFAULT 0 NOT NULL", sqlServer, StringComparison.Ordinal);
         Assert.Contains(
             "CONSTRAINT pk_events PRIMARY KEY (namespace_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)",
             sqlServer,
