@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using Acta;
 
 namespace TestJobs;
@@ -37,6 +38,9 @@ public sealed class DbStepProbes(IJobs jobs)
     public const string Rollback = "rollback";
     public const string Dispose = "dispose";
 
+    /// <summary>The body disposes the step's transaction and its connection, then awaits what <see cref="AfterDisposal"/> set.</summary>
+    public const string DisposeBoth = "dispose-both";
+
     /// <summary>The body waits on its token, holding its transaction open.</summary>
     public const string Hold = "hold";
 
@@ -57,12 +61,16 @@ public sealed class DbStepProbes(IJobs jobs)
     private static readonly ConcurrentDictionary<long, ConcurrentQueue<string>> s_keys = new();
     private static readonly ConcurrentDictionary<long, TaskCompletionSource> s_holding = new();
     private static readonly ConcurrentDictionary<long, TaskCompletionSource> s_released = new();
+    private static readonly ConcurrentDictionary<long, Func<DbTransaction, Task>> s_afterDisposal = new();
 
     /// <summary>The step's idempotency key as each run of the job's body read it, in order.</summary>
     public static IReadOnlyCollection<string> KeysOf(long jobId) => s_keys.GetOrAdd(jobId, static _ => new ConcurrentQueue<string>());
 
     /// <summary>Completes once the job's body holds its transaction open with the marker row written.</summary>
     public static Task Holding(long jobId) => HoldingSource(jobId).Task;
+
+    /// <summary>What the job's body awaits, given its transaction, once <see cref="DisposeBoth"/> has disposed it and its connection.</summary>
+    public static void AfterDisposal(long jobId, Func<DbTransaction, Task> then) => s_afterDisposal[jobId] = then;
 
     /// <summary>Lets the body <see cref="HoldOnce"/> holds go on to its record.</summary>
     public static void Release(long jobId) => ReleasedSource(jobId).TrySetResult();
@@ -135,6 +143,17 @@ public sealed class DbStepProbes(IJobs jobs)
                 case Dispose:
                     await step.Transaction.DisposeAsync();
                     break;
+                case DisposeBoth:
+                {
+                    var transaction = step.Transaction;
+                    await transaction.DisposeAsync();
+                    await step.Connection.DisposeAsync();
+                    if (s_afterDisposal.TryRemove(ctx.JobId, out var then))
+                    {
+                        await then(transaction);
+                    }
+                    break;
+                }
                 case Hold:
                     HoldingSource(ctx.JobId).TrySetResult();
                     await Task.Delay(Timeout.Infinite, ct);

@@ -182,9 +182,15 @@ public sealed class DbStepContext
         lock (_gate)
         {
             _ended = true;
-            // An adopted transaction ends below with what began it, and its connection is back in its pool by then. Npgsql
-            // hands the pool's next user that same transaction object, so a dispose here would roll back a stranger's.
-            transaction = _adopted ? null : _transaction;
+            transaction = _transaction;
+        }
+
+        var passedOn = transaction is not null && PassedOn(transaction, _connection!);
+        if (_adopted && passedOn)
+        {
+            // The context that began the transaction would dispose it, so the step's connection alone is closed.
+            await EndAsync(_connection!);
+            return;
         }
 
         foreach (var handed in Handed.Values)
@@ -192,10 +198,34 @@ public sealed class DbStepContext
             await EndAsync(handed);
         }
 
-        if (transaction is not null)
+        // An adopted transaction ended above, with the context that began it and that context's connection.
+        if (transaction is null || _adopted)
+        {
+            return;
+        }
+
+        if (!passedOn)
         {
             await EndAsync(transaction);
-            await EndAsync(_connection!);
+        }
+
+        await EndAsync(_connection!);
+    }
+
+    /// <summary>
+    /// Whether a dispose of <paramref name="transaction"/> could end another connection's work. Npgsql revives one
+    /// transaction object per pooled connection for its next user: one the body disposed refuses to name its
+    /// connection, and names a stranger's once the body closed the step's too.
+    /// </summary>
+    private static bool PassedOn(DbTransaction transaction, DbConnection connection)
+    {
+        try
+        {
+            return transaction.Connection is { } current && !ReferenceEquals(current, connection);
+        }
+        catch (InvalidOperationException)
+        {
+            return true;
         }
     }
 

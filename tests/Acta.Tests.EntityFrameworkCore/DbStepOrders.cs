@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using Acta.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
@@ -80,10 +81,21 @@ public sealed class DbStepOrders(ShopDb injected)
     /// <summary>A context the body disposes itself.</summary>
     public const string Disposed = "disposed";
 
+    /// <summary>
+    /// A saved order, after which the body disposes the step's transaction and its connection and awaits what
+    /// <see cref="AfterDisposal"/> set for the number.
+    /// </summary>
+    public const string GivenBack = "given-back";
+
     public const string Pooled = "pooled";
     public const string Retrying = "retrying";
     public const string Plain = "plain";
     public const string Elsewhere = "elsewhere";
+
+    private static readonly ConcurrentDictionary<string, Func<DbTransaction, Task>> s_afterDisposal = new();
+
+    /// <summary>What the body of <see cref="GivenBack"/> awaits for <paramref name="number"/>, given the transaction it disposed.</summary>
+    public static void AfterDisposal(string number, Func<DbTransaction, Task> then) => s_afterDisposal[number] = then;
 
     /// <summary>The same step in a job with an attempt to spare, so a spec tells a failed attempt from a failed step.</summary>
     [Job("db-step-order-spare", MaxAttempts = 2, Backoff = "0s")]
@@ -178,6 +190,20 @@ public sealed class DbStepOrders(ShopDb injected)
                     await db.SaveChangesAsync(ct);
                     return 0;
                 }
+                case GivenBack:
+                {
+                    var db = step.Db<ShopDb>();
+                    db.Orders.Add(new Order { Number = number });
+                    await db.SaveChangesAsync(ct);
+                    var transaction = step.Transaction;
+                    await transaction.DisposeAsync();
+                    await step.Connection.DisposeAsync();
+                    if (s_afterDisposal.TryRemove(number, out var then))
+                    {
+                        await then(transaction);
+                    }
+                    return 0;
+                }
                 case Pooled:
                     return await NoteAsync(step.Db<PooledDb>(), number, ct);
                 case Retrying:
@@ -202,7 +228,8 @@ public sealed class DbStepOrders(ShopDb injected)
         return 0;
     }
 
-    private static async Task InsertNoteAsync(DbConnection connection, DbTransaction transaction, string text, CancellationToken ct)
+    /// <summary>A note written with a command of the caller's own on <paramref name="transaction"/>.</summary>
+    public static async Task InsertNoteAsync(DbConnection connection, DbTransaction transaction, string text, CancellationToken ct)
     {
         await using var insert = connection.CreateCommand();
         insert.Transaction = transaction;

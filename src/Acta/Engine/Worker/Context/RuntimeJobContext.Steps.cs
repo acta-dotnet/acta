@@ -567,7 +567,7 @@ internal sealed partial class RuntimeJobContext
     /// <summary>
     /// Whether <paramref name="transaction"/> still takes commands on the step's <paramref name="connection"/>: each
     /// provider's transaction refuses to answer its isolation level once it was committed, rolled back or disposed, and
-    /// Npgsql's, once its connection went back to the pool, answers for the connection of the pool's next user.
+    /// one that names another connection has passed to the pool's next user (<see cref="DbStepContext.PassedOn"/>).
     /// </summary>
     private static bool IsOpen(DbTransaction transaction, DbConnection connection)
     {

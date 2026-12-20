@@ -1,6 +1,8 @@
+using System.Data.Common;
 using System.Globalization;
 using Acta.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Xunit;
 
 namespace Acta.Tests.EntityFrameworkCore;
@@ -127,6 +129,72 @@ public abstract class DatabaseStepSpec(Provider provider, TestDatabases database
         var events = await Host.Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: job.JobRef, JobNamespace: Database.Namespace), Ct);
         Assert.Contains(events.Items, e => e.Message?.Contains(reason, StringComparison.Ordinal) == true);
         Assert.Equal(0, await OrdersAsync(number));
+    }
+
+    [Fact]
+    public async Task A_body_that_gives_the_contexts_connection_back_fails_the_step_and_the_pools_next_user_keeps_its_transaction()
+    {
+        Assert.SkipUnless(provider == Provider.Postgres, "Only Npgsql hands a pooled connection's transaction object to its next user.");
+        var number = Unique("given-back");
+        var sentinel = Unique("sentinel");
+
+        // The pool's next user holds the transaction object the body disposed, with a note written, while the step ends.
+        ShopDb? next = null;
+        DbTransaction? borrowed = null;
+        string? transactionId = null;
+        DbStepOrders.AfterDisposal(number, async disposed =>
+        {
+            (next, borrowed) = await BorrowAsync(disposed);
+            await DbStepOrders.InsertNoteAsync(borrowed!.Connection!, borrowed, sentinel, Ct);
+            transactionId = await TransactionIdAsync(borrowed);
+        });
+
+        var (job, status) = await RunAsync(number, DbStepOrders.GivenBack);
+
+        await using (next)
+        {
+            Assert.Equal(ActaRunStatus.Failed, status);
+            var events = await Host.Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: job, JobNamespace: Database.Namespace), Ct);
+            Assert.Contains(events.Items, e => e.Message?.Contains("disposed the step's transaction", StringComparison.Ordinal) == true);
+            Assert.Equal(transactionId, await TransactionIdAsync(borrowed!));
+            await borrowed!.CommitAsync(Ct);
+        }
+
+        Assert.Equal(1, await NotesAsync(sentinel));
+        Assert.Equal(0, await OrdersAsync(number));
+    }
+
+    /// <summary>
+    /// Begins transactions on contexts of the shop's connection string until one is the very transaction object
+    /// <paramref name="disposed"/>: the connection the body gave back to the pool.
+    /// </summary>
+    private async Task<(ShopDb? Context, DbTransaction? Transaction)> BorrowAsync(DbTransaction disposed)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (DateTime.UtcNow < deadline)
+        {
+            var db = Plain();
+            var transaction = (await db.Database.BeginTransactionAsync(Ct)).GetDbTransaction();
+            if (ReferenceEquals(transaction, disposed))
+            {
+                return (db, transaction);
+            }
+
+            await db.DisposeAsync();
+            await Task.Delay(25, Ct);
+        }
+
+        Assert.Fail("The pool never handed out the connection the body gave back.");
+        return default;
+    }
+
+    /// <summary>The id of the transaction the server has open for <paramref name="transaction"/>'s connection.</summary>
+    private static async Task<string?> TransactionIdAsync(DbTransaction transaction)
+    {
+        await using var read = transaction.Connection!.CreateCommand();
+        read.Transaction = transaction;
+        read.CommandText = "SELECT txid_current()::text";
+        return (string?)await read.ExecuteScalarAsync(Ct);
     }
 
     private async Task<(JobRef Job, ActaRunStatus Status)> RunAsync(string number, string mode)
