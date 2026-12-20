@@ -147,5 +147,6 @@ export const routes = {
   namespace: (name: string, options: { namespace?: string | null } = {}) => href(`namespaces/${encodeURIComponent(name)}`, { ns: ns(options.namespace) }),
   tenants: (options: { namespace?: string | null } = {}) => href('tenants', { ns: ns(options.namespace) }),
   tenant: (tenantName: string, options: { namespace?: string | null } = {}) => href(`tenants/${encodeURIComponent(tenantName)}`, { ns: ns(options.namespace) }),
-  newTenant: (options: { namespace?: string | null } = {}) => href('tenants/new', { ns: ns(options.namespace) })
+  // Registration stands outside tenants/, where every segment is a tenant's name, `new` included.
+  newTenant: (options: { namespace?: string | null } = {}) => href('register-tenant', { ns: ns(options.namespace) })
 };

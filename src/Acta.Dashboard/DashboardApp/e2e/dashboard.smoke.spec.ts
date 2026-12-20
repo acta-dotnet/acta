@@ -4682,7 +4682,7 @@ const scanned: Array<[RouteName, string, (page: Page) => Promise<void>, object?]
   }],
   ['tenant-new', 'the tenant registration form', async (page) => {
     await mockDashboard(page, { controls: true });
-    await page.goto('/#/tenants/new');
+    await page.goto('/#/register-tenant');
     await expect(page.getByLabel('Tenant name')).toBeEnabled();
   }],
   ['jobs', 'an ended session', async (page) => {
@@ -4755,7 +4755,7 @@ test('a page that is one form shows the note on what it does under the form, and
       body: JSON.stringify({ tenantName: 'new-corp', action: registrations++ === 0 ? 'applied' : 'already-in-state' }),
     })
     : route.fallback()));
-  await page.goto('/#/tenants/new');
+  await page.goto('/#/register-tenant');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1).getByRole('heading', { name: 'What happens next' })).toBeVisible();
   await expect(rows.nth(1)).toContainText('A name that is already registered is left as it is');
@@ -4768,6 +4768,60 @@ test('a page that is one form shows the note on what it does under the form, and
   await expect(page.locator('.control-message')).toContainText('Tenant new-corp was already registered. Nothing changed.');
   await expect(page.locator('.control-message').getByRole('link')).toHaveText('Open tenant');
 });
+
+test('a tenant named new opens its own page from the list', async ({ page }) => {
+  const named = { ...tenantRows[0], tenantName: 'new', displayName: 'New Ventures' };
+  await mockDashboard(page, { controls: true, tenants: [named] });
+  await page.goto('/#/tenants');
+  await page.getByRole('link', { name: 'new', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('New Ventures');
+  await expect(page.getByRole('region', { name: 'Current availability' })).toBeVisible();
+});
+
+// A details save after the operator's own suspend: refused when another operator saved first, saved when nobody did.
+const adminEditors = [
+  { entity: 'tenant', address: '/#/tenants/acme-industries', api: 'tenants/acme-industries', loaded: 2 },
+  { entity: 'namespace', address: '/#/namespaces/billing?ns=billing', api: 'namespaces/billing', loaded: 1 }
+] as const;
+for (const editor of adminEditors) {
+  for (const between of [0, 1]) {
+    test(`a ${editor.entity}'s details saved after its suspend ${between ? 'meet a conflict when another operator saved first' : 'save when nobody else wrote'}`, async ({ page }) => {
+      await mockDashboard(page, { controls: true, tenants: tenantRows });
+      // The row's version on the server once another operator's save, if any, has landed.
+      let version = editor.loaded + between;
+      const sent: number[] = [];
+      await page.route(new RegExp(`/api/v1/${editor.api}(/suspend)?(\\?|$)`), (route) => {
+        const request = route.request();
+        if (request.method() === 'GET') return route.fallback();
+        if (request.url().includes('/suspend')) return route.fulfill({ json: { action: 'applied', version: ++version } });
+        const expected = request.postDataJSON().expectedVersion;
+        sent.push(expected);
+        return expected === version
+          ? route.fulfill({ json: { action: 'applied', version: ++version } })
+          : route.fulfill({ status: 409, json: { action: 'version-conflict', version } });
+      });
+      await page.goto(editor.address);
+      await expect(page.getByRole('region', { name: 'Current availability' })).toBeVisible();
+
+      await page.locator('.detail-actions > summary').click();
+      await page.getByRole('button', { name: `Suspend ${editor.entity}` }).click();
+      await page.getByRole('dialog').getByRole('button', { name: `Suspend ${editor.entity}` }).click();
+      await expect(page.getByText(`${editor.entity === 'tenant' ? 'Tenant' : 'Namespace'} suspended.`)).toBeVisible();
+
+      await page.getByText('Edit details').click();
+      await page.getByLabel('Description').fill('Edited after the suspend.');
+      await page.getByRole('button', { name: 'Save details' }).click();
+      if (between) {
+        await expect(page.getByText('Changed since you loaded it. Reload the current values before trying again.')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Reload current values' })).toBeVisible();
+        expect(sent).toEqual([editor.loaded]);
+      } else {
+        await expect(page.getByText('Details saved.')).toBeVisible();
+        expect(sent).toEqual([editor.loaded + 1]);
+      }
+    });
+  }
+}
 
 // Every detail page is built the same way, whatever it holds: the state of its subject behind a straight rule on the
 // canvas, every section a row of one frame, and the related pages as chips under it.

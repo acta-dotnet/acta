@@ -183,6 +183,10 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   It was built against the compiler of a later SDK band than 10.0.100, so a project built with an older SDK got warning `CS9057` and no generated manifest.
 - The cache of parsed cron expressions is emptied at 1,024 entries.
   A process that upserted schedules with ever new cron expressions kept every parsed one for its lifetime.
+- Dashboard: a tenant named `new` opens.
+  Its address, `#/tenants/new`, was the registration form's; the form is now at `#/register-tenant`.
+- Dashboard: a save of a tenant's or a namespace's details after your own suspend or resume no longer overwrites what another administrator saved in between.
+  The page took the version the suspend or resume answered, which counts the other administrator's write too, so the save passed the version check; it now takes that version only where it is its own write alone, and the save meets the version conflict.
 
 ## 1.0.0-rc.17
 

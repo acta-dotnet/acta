@@ -39,6 +39,14 @@ test('calendar links keep the scope and carry the version or the new family role
   assert.equal(routes.calendars({ namespace: 'billing' }), '#/calendars?ns=billing');
 });
 
+test('a tenant named new opens its page, and registration has an address no tenant name can take', () => {
+  assert.deepEqual(parseRouteHash('#/tenants/new'), { name: 'tenant-detail', tenantName: 'new' });
+  assert.equal(routes.tenant('new'), '#/tenants/new');
+  assert.equal(routes.newTenant({ namespace: 'billing' }), '#/register-tenant?ns=billing');
+  assert.deepEqual(parseRouteHash(routes.newTenant({ namespace: 'billing' })), { name: 'tenant-new' });
+  assert.deepEqual(parseRouteHash('#/register-tenant/acme'), { name: 'not-found' });
+});
+
 test('over-long and unknown routes resolve to not found', () => {
   assert.deepEqual(parseRouteHash('#/workers/a/b'), { name: 'not-found' });
   assert.deepEqual(parseRouteHash('#/definitions/billing'), { name: 'not-found' });

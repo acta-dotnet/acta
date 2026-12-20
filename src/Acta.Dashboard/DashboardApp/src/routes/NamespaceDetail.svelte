@@ -16,6 +16,7 @@
   import PageFreshness from '../components/PageFreshness.svelte';
   import { mergeHistory, type HistoryEvent } from '../components/changeHistory.ts';
   import { buildNamespaceDetailsPayload, isSysNamespace, namespaceAdminNeedsReload } from './namespaceAdmin.ts';
+  import { versionAfterStatus } from './tenantAdmin.ts';
   import { routes } from '../routes.ts';
 
   let { namespaceName }: { namespaceName: string } = $props();
@@ -147,7 +148,7 @@
       namespace = {
         ...namespace,
         status: action === 'suspend' ? 'suspended' : 'active',
-        version: result.version ?? namespace.version
+        version: versionAfterStatus(namespace.version, result)
       };
       statusMessage = action === 'suspend' ? 'Namespace suspended.' : 'Namespace resumed.';
       statusMessageKind = 'ok';

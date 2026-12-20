@@ -76,8 +76,9 @@ export function parseRouteHash(hash: string): Route {
       return parts.length === 2 ? { name: 'namespace-detail', namespaceName: decoded(parts, 1) } : { name: 'not-found' };
     case 'tenants':
       if (parts.length === 1) return { name: 'tenants' };
-      if (parts.length !== 2) return { name: 'not-found' };
-      return parts[1] === 'new' ? { name: 'tenant-new' } : { name: 'tenant-detail', tenantName: decoded(parts, 1) };
+      return parts.length === 2 ? { name: 'tenant-detail', tenantName: decoded(parts, 1) } : { name: 'not-found' };
+    case 'register-tenant':
+      return parts.length === 1 ? { name: 'tenant-new' } : { name: 'not-found' };
     default:
       return { name: 'not-found' };
   }

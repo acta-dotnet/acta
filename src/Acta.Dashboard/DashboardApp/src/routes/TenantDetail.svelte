@@ -17,7 +17,7 @@
   import PageFreshness from '../components/PageFreshness.svelte';
   import { mergeHistory, type HistoryEvent } from '../components/changeHistory.ts';
   import { scope } from '../scope.ts';
-  import { buildTenantDetailsPayload, tenantAdminNeedsReload } from './tenantAdmin.ts';
+  import { buildTenantDetailsPayload, tenantAdminNeedsReload, versionAfterStatus } from './tenantAdmin.ts';
   import { routes } from '../routes.ts';
 
   let { tenantName = null }: { tenantName?: string | null } = $props();
@@ -41,7 +41,7 @@
   // The editor owns its input state: no polling and no focus/reconnect refreshes. It deliberately
   // refetches only after a successful details save or an explicit conflict reload.
   const detail = createQuery(() => ({
-    queryKey: keys.detail('tenant-detail', tenantName ?? 'new'),
+    queryKey: keys.detail('tenant-detail', tenantName ?? ''),
     queryFn: ({ signal }) => loadTenant(signal),
     enabled: !creating,
     refetchOnWindowFocus: false,
@@ -197,7 +197,7 @@
       tenant = {
         ...tenant,
         status: action === 'suspend' ? 'suspended' : 'active',
-        version: result.version ?? tenant.version
+        version: versionAfterStatus(tenant.version, result)
       };
       statusMessage = action === 'suspend' ? 'Tenant suspended.' : 'Tenant resumed.';
       statusMessageKind = 'ok';
