@@ -23,7 +23,9 @@ Every job, step, wait, and schedule is a row in the PostgreSQL, SQL Server, or S
 There is no broker, sidecar, or separate server to run.
 It is free under Apache-2.0: no paid edition, no feature limits.
 
-> **1.0.0-rc.17.** A release candidate: the data model, the schema and the persisted codes, freezes at 1.0.0, and until then a new candidate may still change it. This one re-cuts the baseline, so the storage an earlier candidate provisioned is drained and provisioned again: the [release notes](./docs/release-notes.md#100) give the steps, which drop only what Acta created. 1.0.0 may still ask for that once more. Bring a real workload; the evidence behind each tag is in the repository.
+> **Stable since 1.0.0.** The data model is frozen: the schema and the persisted codes change only by additive migrations, so every upgrade is a migration on the database you have.
+> Storage a release candidate provisioned is drained and provisioned again first: the [release notes](./docs/release-notes.md#100) give the steps, which drop only what Acta created.
+> Bring a real workload; the evidence behind each tag is in the repository.
 
 ## A workflow is one C# method
 
@@ -72,8 +74,8 @@ It runs on embedded SQLite.
 
 ```bash
 dotnet new web -n Shipping && cd Shipping
-dotnet add package Acta.Sqlite --prerelease
-dotnet add package Acta.Dashboard --prerelease
+dotnet add package Acta.Sqlite
+dotnet add package Acta.Dashboard
 ```
 
 Replace `Program.cs` with this, all of it:

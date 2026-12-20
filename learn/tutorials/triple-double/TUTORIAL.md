@@ -119,7 +119,7 @@ You need the .NET 10 SDK. Nothing else: the database is a file, and there is no 
 ```bash
 dotnet new console -n TripleDouble
 cd TripleDouble
-dotnet add package Acta.Sqlite --prerelease
+dotnet add package Acta.Sqlite
 ```
 
 Create `Party.cs` with the handler from the top of this page. Then replace `Program.cs` with the rest of the program. You can paste it without studying it: it starts the two workers of each game, holds the two kill points, and stands in for the video service, the push provider and the record book.

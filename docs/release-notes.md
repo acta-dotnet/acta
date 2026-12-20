@@ -2,6 +2,11 @@
 
 ## 1.0.0
 
+1.0.0 is the first release that is not a candidate, and its packages install without `--prerelease`.
+It freezes the data model: the schema, the persisted codes, the stored names, and the stored serialized contracts.
+From here a schema change ships as an additive migration and the baseline is never re-cut, so every later upgrade is a migration on the database you have ([freeze policy](./compatibility-and-support.md#freeze-policy)).
+The baseline was re-cut one last time on the way, so storage a release candidate provisioned is drained and provisioned again, by the steps below.
+
 ### What a consumer must change
 
 **Give each pass of a loop its own step name**: a step name names one step of the job.

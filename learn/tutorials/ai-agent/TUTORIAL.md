@@ -153,7 +153,7 @@ You need the .NET 10 SDK. Nothing else: the database is a file, and there is no 
 ```bash
 dotnet new console -n AiAgent
 cd AiAgent
-dotnet add package Acta.Sqlite --prerelease
+dotnet add package Acta.Sqlite
 dotnet add package Microsoft.Extensions.AI.Abstractions
 ```
 

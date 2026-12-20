@@ -3,7 +3,7 @@
 ## Supported versions
 
 Only the **latest published version** receives fixes; there are no backports to earlier versions.
-Until 1.0.0 ships, that is the latest release candidate; from 1.0.0 on, nothing earlier is supported.
+No release candidate receives fixes.
 
 | Version | Supported |
 |---|---|

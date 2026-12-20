@@ -1094,7 +1094,8 @@ dotnet run -c Release --project tools/Acta.Verify -- release --db all --output a
 - Flip its header from "(unreleased)" to "Tagged <date>" in B, before tagging: the tag captures the header forever.
 - Review the README, the guides, and known limitations against the release, including the stability statement.
 - Read each sentence on the site that says what the release run checks beside the check it names in `tools/Acta.Verify/Certification/certify.sql`: it claims what the check's comment claims, and carries the blind spot the comment states.
-- Set the header of `site/llms.txt` to the release and the date it was verified.
+- Set the header of `site/llms.txt` to the release and the date it was verified, and the release details on the front page, `site/index.html`, to the release.
+  No other page of the site names a version: the footer links to the releases, and a link to the release notes points at `main`.
 
 ### After publishing
 
@@ -1105,7 +1106,7 @@ dotnet run -c Release --project tools/Acta.Verify -- release --db all --output a
   A hint makes it a fail; fix the cause, then run again.
 - Once the packages resolve from nuget.org, pack the site with `dotnet run --project tools/Acta.Emit -- site`, which writes the how-to pages and `artifacts/site.zip`, and serve the `site` folder.
   The bundle is what a new deployment of the site is given, never the folder, whose how-to pages are only as new as the last run.
-- Read useacta.net by hand before it deploys: the release lines on the front page and the start page name the released version, the benchmark strip cites the round the release notes cite, the how-to count is current, and every claim still matches the guide.
+- Read useacta.net by hand before it deploys: the release details on the front page name the released version, the benchmark strip cites the round the release notes cite, the how-to count is current, and every claim still matches the guide.
 
 ## Repository layout
 

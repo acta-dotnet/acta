@@ -106,8 +106,8 @@
           <figcaption><span class="note">Terminal</span><button class="copy" type="button" aria-label="Copy the project commands">Copy</button></figcaption>
           <pre><code><span class="f">dotnet</span> new web <span class="k">-n</span> Reports
 <span class="f">cd</span> Reports
-<span class="f">dotnet</span> add package Acta.Sqlite <span class="k">--prerelease</span>
-<span class="f">dotnet</span> add package Acta.Dashboard <span class="k">--prerelease</span></code></pre>
+<span class="f">dotnet</span> add package Acta.Sqlite
+<span class="f">dotnet</span> add package Acta.Dashboard</code></pre>
         </figure>
         <p><code>Acta.Sqlite</code> brings in everything that runs your jobs: the engine, the SQLite storage provider, a source generator that finds your job handlers at compile time, and analyzers that catch common mistakes as you type. <code>Acta.Dashboard</code> adds an operator dashboard and brings <code>Acta.AspNetCore</code>, the small JSON API it runs on; you will map both into your app with one call. The dashboard's web assets are embedded in the package, so there is nothing else to install or build.</p>
       </section>
@@ -669,7 +669,7 @@ info: Reports.SalesReportJobs[0]
         </nav>
         <nav aria-label="Release">
           <p class="footer-head">Release</p>
-          <a class="footer-version" href="https://github.com/acta-dotnet/acta/releases"><span class="release-dot" aria-hidden="true"></span>1.0.0-rc.17</a>
+          <a class="footer-version" href="https://github.com/acta-dotnet/acta/releases"><span class="release-dot" aria-hidden="true"></span>Releases</a>
           <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
           <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
           <a href="/support">Support Acta</a>

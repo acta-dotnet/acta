@@ -4,13 +4,14 @@ Known boundaries to review before using Acta in production-like environments.
 
 ## Stability status
 
-Acta 1.0 is in release candidates. rc.14 folded the candidates' migrations into one baseline and gave the persisted codes their final ids, rc.15, rc.16, and rc.17 each re-cut that baseline, and until 1.0.0 a candidate may still change the schema, by a migration on that baseline, the way every 1.x release will on 1.0.0's, or by another re-cut ([release notes](./release-notes.md)).
-Storage provisioned under another baseline is drained and provisioned again, by the steps in the [release notes](./release-notes.md#100), which drop only what Acta created: no migration translates one baseline into another.
+Acta 1.0.0 is the first stable release.
 From 1.0.0 the data model is frozen, the schema and the persisted codes, and the migration history with it: schema changes ship only as additive migrations and the baseline is never re-cut, so a database provisioned by a 1.x build upgrades by migration alone.
 The [freeze policy](./compatibility-and-support.md#freeze-policy) says what a 1.x release may and may not change.
 The HTTP API under `/v1` only grows.
 The .NET API is not frozen; changes to it after 1.0.0 are kept minimal.
 
+The release candidates re-cut the baseline several times, and 1.0.0 re-cut it one last time.
+Storage a candidate provisioned is drained and provisioned again, by the steps in the [release notes](./release-notes.md#100), which drop only what Acta created: no migration translates one baseline into another.
 Every baseline statement is existence-guarded, so a later build's re-cut baseline applied over a pre-1.0 database would change nothing and keep, for example, an rc.9 database's 32-bit `jobs_state.execution_number` and its `events` table without the `actor` column this build writes.
 Startup and migration apply refuse such a database instead, naming the baseline its history holds.
 A history row is a migration name, when it was applied, and the hash of the file when Acta's own runner applied it, never a fingerprint of the schema, so an operator who adapts the applied script keeps the recorded row and carries the difference themselves.

@@ -13,8 +13,8 @@ Three commands from an empty folder:
 
 ```bash
 dotnet new web -n Shipping && cd Shipping
-dotnet add package Acta.Sqlite --prerelease
-dotnet add package Acta.Dashboard --prerelease
+dotnet add package Acta.Sqlite
+dotnet add package Acta.Dashboard
 ```
 
 The provider package brings the runtime, the `[Job]` source generator, and the analyzers.
@@ -326,8 +326,8 @@ rm UnitTest1.cs
 dotnet remove package xunit
 dotnet add package xunit.v3 --version 3.2.2
 dotnet add reference ../Shipping/Shipping.csproj
-dotnet add package Acta.Testing --prerelease
-dotnet add package Acta.Sqlite --prerelease
+dotnet add package Acta.Testing
+dotnet add package Acta.Sqlite
 ```
 
 The test project sits beside the app's folder.
@@ -463,7 +463,7 @@ Create a console project and reference `Microsoft.Extensions.Hosting` in place o
 
 ```bash
 dotnet new console -n Shipping && cd Shipping
-dotnet add package Acta.Sqlite --prerelease
+dotnet add package Acta.Sqlite
 dotnet add package Microsoft.Extensions.Hosting
 ```
 

@@ -4,8 +4,8 @@
 > handlers, and their steps, waits, retries, schedules, and history are rows in the application's own PostgreSQL,
 > SQL Server, or SQLite database. There is no broker and no separate server to run.
 
-Describes Acta 1.0.0-rc.17: the packages Acta.Sqlite, Acta.Postgres, Acta.SqlServer, Acta.Dashboard, and Acta.AspNetCore at that version.
-Verified 2026-12-17.
+Describes Acta 1.0.0: the packages Acta.Sqlite, Acta.Postgres, Acta.SqlServer, Acta.Dashboard, and Acta.AspNetCore at that version.
+Verified 2026-12-20.
 When this file and an installed package disagree, the package wins: the compiler and `<app> jobs help` outrank this file.
 In an existing app, read its resolved Acta version first and follow the docs at that tag, github.com/acta-dotnet/acta/tree/v<version>; do not upgrade the app to match an example.
 An upgrade made on purpose applies the "What a consumer must change" items of every release between the two versions, in `docs/release-notes.md`.
@@ -34,9 +34,9 @@ Skip it when the project already references Acta.
   No ORM.
   Handlers are dispatched by a source generator, and a .NET 10 application on the PostgreSQL or SQLite provider publishes as Native AOT.
 - **Status.**
-  A release candidate.
-  The schema freezes at 1.0.0, and until then a new candidate may ask for a fresh database.
-  Say so when the user needs a frozen data model today.
+  Stable since 1.0.0.
+  The data model is frozen: the schema and the persisted codes change only by additive migrations, so a database a 1.x build provisioned upgrades by migration alone.
+  The HTTP API under `/v1` only grows, and the .NET API is not frozen: changes to it are kept minimal.
 
 Acta fits when a .NET application needs any of these.
 They are one model on one set of tables, not a product each:
@@ -99,8 +99,8 @@ Write handlers as if the method will be called twice with the same input, and pu
 
 ```bash
 dotnet new web -n Shipping && cd Shipping
-dotnet add package Acta.Sqlite --prerelease
-dotnet add package Acta.Dashboard --prerelease
+dotnet add package Acta.Sqlite
+dotnet add package Acta.Dashboard
 ```
 
 Replace `Program.cs` with this, all of it:
