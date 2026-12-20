@@ -14,7 +14,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261220124305_init has no upgrade path: provision a new one.
+-- init migration other than M20261220124540_init has no upgrade path: provision a new one.
 --
 -- CockroachDB's copy of schema-pg.sql, without the native PostgreSQL section, whose PL/pgSQL
 -- CockroachDB does not run. Prefer `jobs migrate` (which runs one SERIALIZABLE transaction with
@@ -51,14 +51,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261220124305_init')
+        WHERE name NOT IN ('M20261220124540_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261220124305_init =====
+-- ===== BEGIN M20261220124540_init =====
 CREATE TABLE IF NOT EXISTS acta.checkpoints (
     job_id bigint NOT NULL,
     checkpoint_kind_code smallint NOT NULL,
@@ -977,8 +977,9 @@ BEGIN
         u.definition_id,
         u.parent_job_id,
         u.tenant_id,
-        u.correlation_key,
-        u.concurrency_key,
+        -- Each key is cast to the declared type, which carries no length: CockroachDB holds a PL/pgSQL result to it.
+        u.correlation_key::VARCHAR,
+        u.concurrency_key::VARCHAR,
         u.input_format_id,
         u.input,
         u.event_recording_code,
@@ -5504,10 +5505,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261220124305_init', NULL)
+VALUES ('M20261220124540_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261220124305_init =====
+-- ===== END M20261220124540_init =====
 
 COMMIT;
 

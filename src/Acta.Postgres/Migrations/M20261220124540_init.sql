@@ -919,8 +919,9 @@ BEGIN
         u.definition_id,
         u.parent_job_id,
         u.tenant_id,
-        u.correlation_key,
-        u.concurrency_key,
+        -- Each key is cast to the declared type, which carries no length: CockroachDB holds a PL/pgSQL result to it.
+        u.correlation_key::VARCHAR,
+        u.concurrency_key::VARCHAR,
         u.input_format_id,
         u.input,
         u.event_recording_code,
@@ -5446,5 +5447,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261220124305_init', {{content_hash}})
+VALUES ('M20261220124540_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

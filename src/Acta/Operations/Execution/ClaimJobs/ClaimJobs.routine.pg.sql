@@ -135,8 +135,9 @@ BEGIN
         u.definition_id,
         u.parent_job_id,
         u.tenant_id,
-        u.correlation_key,
-        u.concurrency_key,
+        -- Each key is cast to the declared type, which carries no length: CockroachDB holds a PL/pgSQL result to it.
+        u.correlation_key::VARCHAR,
+        u.concurrency_key::VARCHAR,
         u.input_format_id,
         u.input,
         u.event_recording_code,
