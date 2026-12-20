@@ -60,11 +60,19 @@ namespace Acta;
 )]
 // A root job's own row stores no lineage root; its events store the job's id, so a writer that forgot the fallback fails here.
 [DbCheck(Name = "ck_events_job_lineage", Sql = "entity_code <> 4 OR lineage_root_job_id IS NOT NULL")]
+// The alert projector reads an attempt's event by its attempt, so a writer that left the attempt out would stop the
+// projector at that row: JobExecutionFailed, JobExecutionOrphaned, JobExecutionSucceeded, JobFailed.
+[DbCheck(
+    Name = "ck_events_attempt_execution",
+    Sql = "entity_code <> 4 OR event_code NOT IN (9, 10, 11, 13) OR execution_number IS NOT NULL"
+)]
 internal sealed class EventEntity : IEntity<long>
 {
     /// <summary>
-    /// Event row identifier, allocated independently of the history retention keeps. It promises identity only: the id is
-    /// unique, not dense, and not in the order events were written in across sessions.
+    /// Event row identifier, allocated independently of the history retention keeps. It promises identity only: the ids
+    /// Acta allocates are unique, not dense, and not in the order events were written in across sessions. On PostgreSQL
+    /// and SQL Server the key carries the namespace and the instant beside it, so no index refuses an id written by hand
+    /// a second time.
     /// </summary>
     [DbColumn("event_id", DbKind.Int64, IdentityCache = 100)]
     public long Id { get; init; }

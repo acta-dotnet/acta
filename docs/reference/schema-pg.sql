@@ -16,7 +16,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261220124817_init has no upgrade path: provision a new one.
+-- init migration other than M20261220125055_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error: psql -v ON_ERROR_STOP=1 (PostgreSQL) or
 -- ysqlsh -v ON_ERROR_STOP=1 (YugabyteDB). On CockroachDB, run schema-cockroach.sql instead.
@@ -58,14 +58,14 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM acta.migrations
-        WHERE name NOT IN ('M20261220124817_init')
+        WHERE name NOT IN ('M20261220125055_init')
     ) THEN
         RAISE EXCEPTION 'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.';
     END IF;
 END
 $$;
 
--- ===== BEGIN M20261220124817_init =====
+-- ===== BEGIN M20261220125055_init =====
 CREATE TABLE IF NOT EXISTS acta.checkpoints (
     job_id bigint NOT NULL,
     checkpoint_kind_code smallint NOT NULL,
@@ -224,6 +224,7 @@ CREATE TABLE IF NOT EXISTS acta.events (
     , CONSTRAINT pk_events PRIMARY KEY (namespace_id, created_at_utc, event_id)
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
     , CONSTRAINT ck_events_job_lineage CHECK (entity_code <> 4 OR lineage_root_job_id IS NOT NULL)
+    , CONSTRAINT ck_events_attempt_execution CHECK (entity_code <> 4 OR event_code NOT IN (9, 10, 11, 13) OR execution_number IS NOT NULL)
     , CONSTRAINT ck_events_entity_code_byte CHECK (entity_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_events_event_code_byte CHECK (event_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_events_details_format_id_byte CHECK (details_format_id BETWEEN 0 AND 255)
@@ -346,6 +347,7 @@ CREATE TABLE IF NOT EXISTS acta.jobs_state (
     , CONSTRAINT ck_jobs_state_status_lease CHECK (job_status_code = 50 OR leased_by_worker_id IS NULL)
     , CONSTRAINT ck_jobs_state_inflight_leased CHECK (job_status_code <> 50 OR leased_by_worker_id IS NOT NULL)
     , CONSTRAINT ck_jobs_state_ready_due CHECK (job_status_code <> 10 OR next_run_at_utc IS NOT NULL)
+    , CONSTRAINT ck_jobs_state_blocked_due CHECK (job_status_code <> 15 OR next_run_at_utc IS NOT NULL)
     , CONSTRAINT ck_jobs_state_idle CHECK (job_status_code <> 40 OR next_run_at_utc IS NULL)
     , CONSTRAINT ck_jobs_state_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_jobs_state_result_idle CHECK (result_format_id = 0 OR job_status_code <> 50)
@@ -5512,10 +5514,10 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261220124817_init', NULL)
+VALUES ('M20261220125055_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261220124817_init =====
+-- ===== END M20261220125055_init =====
 
 -- ===== native PostgreSQL storage tuning (fillfactor and autovacuum) =====
 DO $$

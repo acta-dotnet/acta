@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **19 entities**, **271 columns**, **45 indexes**, **52 check constraints**, **9 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **19 entities**, **271 columns**, **45 indexes**, **54 check constraints**, **9 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -302,7 +302,7 @@ The append-only event history: what happened to an entity, named by `EventCode` 
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `event_id`<a id="column-acta-events--event-id"></a> | `Int64` | · | no | `Identity`, `CACHE 100` on PostgreSQL | PK | Event row identifier, allocated independently of the history retention keeps. It promises identity only: the id is unique, not dense, and not in the order events were written in across sessions. |
+| `event_id`<a id="column-acta-events--event-id"></a> | `Int64` | · | no | `Identity`, `CACHE 100` on PostgreSQL | PK | Event row identifier, allocated independently of the history retention keeps. It promises identity only: the ids Acta allocates are unique, not dense, and not in the order events were written in across sessions. On PostgreSQL and SQL Server the key carries the namespace and the instant beside it, so no index refuses an id written by hand a second time. |
 | `namespace_id`<a id="column-acta-events--namespace-id"></a> | `Int32` | · | no | · | PK | Namespace this event belongs to, and the subject itself on namespace events; per-namespace timeline queries seek without joining. Tenant events belong to the sys namespace. |
 | `worker_id`<a id="column-acta-events--worker-id"></a> | `Int32` | · | no | `0` | · | Worker the event names: the one that wrote an attempt's completion or a note, the stale holder of a reclaimed lease, and the subject itself on worker events, also when another worker's sweep wrote them. No FK. 0 when no worker acted: worker ids start at 1, and the default lets those writes leave the column out. |
 | `created_at_utc`<a id="column-acta-events--created-at-utc"></a> | `UtcInstant` | · | no | `UtcNow` | PK | When the event was written; rendered server-side via `UtcNow` in the same transaction as the state mutation. It is not a commit instant and does not order commits: PostgreSQL's `now()` is transaction start and SQL Server's `SYSUTCDATETIME()` is statement time, so a long transaction commits after its own stamp. |
@@ -338,6 +338,7 @@ The append-only event history: what happened to an entity, named by `EventCode` 
 |---|---|
 | `ck_events_details_pair` | `(details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL)` |
 | `ck_events_job_lineage` | `entity_code <> 4 OR lineage_root_job_id IS NOT NULL` |
+| `ck_events_attempt_execution` | `entity_code <> 4 OR event_code NOT IN (9, 10, 11, 13) OR execution_number IS NOT NULL` |
 
 ---
 
@@ -440,6 +441,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 | `ck_jobs_state_status_lease` | `job_status_code = 50 OR leased_by_worker_id IS NULL` |
 | `ck_jobs_state_inflight_leased` | `job_status_code <> 50 OR leased_by_worker_id IS NOT NULL` |
 | `ck_jobs_state_ready_due` | `job_status_code <> 10 OR next_run_at_utc IS NOT NULL` |
+| `ck_jobs_state_blocked_due` | `job_status_code <> 15 OR next_run_at_utc IS NOT NULL` |
 | `ck_jobs_state_idle` | `job_status_code <> 40 OR next_run_at_utc IS NULL` |
 | `ck_jobs_state_result_pair` | `(result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL)` |
 | `ck_jobs_state_result_idle` | `result_format_id = 0 OR job_status_code <> 50` |

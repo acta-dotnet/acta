@@ -749,6 +749,10 @@
       ],
       "Checks": [
         {
+          "Name": "ck_events_attempt_execution",
+          "Sql": "entity_code \u003C\u003E 4 OR event_code NOT IN (9, 10, 11, 13) OR execution_number IS NOT NULL"
+        },
+        {
           "Name": "ck_events_details_pair",
           "Sql": "(details_format_id = 0 AND details IS NULL) OR (details_format_id \u003C\u003E 0 AND details IS NOT NULL)"
         },
@@ -972,6 +976,10 @@
         }
       ],
       "Checks": [
+        {
+          "Name": "ck_jobs_state_blocked_due",
+          "Sql": "job_status_code \u003C\u003E 15 OR next_run_at_utc IS NOT NULL"
+        },
         {
           "Name": "ck_jobs_state_blocked_lane",
           "Sql": "job_status_code \u003C\u003E 15 OR lane_id IS NOT NULL"

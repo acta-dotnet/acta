@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.events (
     , CONSTRAINT pk_events PRIMARY KEY (namespace_id, created_at_utc, event_id)
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
     , CONSTRAINT ck_events_job_lineage CHECK (entity_code <> 4 OR lineage_root_job_id IS NOT NULL)
+    , CONSTRAINT ck_events_attempt_execution CHECK (entity_code <> 4 OR event_code NOT IN (9, 10, 11, 13) OR execution_number IS NOT NULL)
     , CONSTRAINT ck_events_entity_code_byte CHECK (entity_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_events_event_code_byte CHECK (event_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_events_details_format_id_byte CHECK (details_format_id BETWEEN 0 AND 255)
@@ -281,6 +282,7 @@ CREATE TABLE IF NOT EXISTS {{schema}}.jobs_state (
     , CONSTRAINT ck_jobs_state_status_lease CHECK (job_status_code = 50 OR leased_by_worker_id IS NULL)
     , CONSTRAINT ck_jobs_state_inflight_leased CHECK (job_status_code <> 50 OR leased_by_worker_id IS NOT NULL)
     , CONSTRAINT ck_jobs_state_ready_due CHECK (job_status_code <> 10 OR next_run_at_utc IS NOT NULL)
+    , CONSTRAINT ck_jobs_state_blocked_due CHECK (job_status_code <> 15 OR next_run_at_utc IS NOT NULL)
     , CONSTRAINT ck_jobs_state_idle CHECK (job_status_code <> 40 OR next_run_at_utc IS NULL)
     , CONSTRAINT ck_jobs_state_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_jobs_state_result_idle CHECK (result_format_id = 0 OR job_status_code <> 50)
@@ -5447,5 +5449,5 @@ VALUES (1, 'sys', 10, 'Reserved system namespace for cross-namespace audit event
 ON CONFLICT (namespace_id) DO NOTHING;
 
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261220124817_init', {{content_hash}})
+VALUES ('M20261220125055_init', {{content_hash}})
 ON CONFLICT (name) DO NOTHING;

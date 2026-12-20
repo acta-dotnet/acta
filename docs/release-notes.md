@@ -166,6 +166,9 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   The drain is now named before the worker claims.
 - `acta.completions.unsettled` counts completion writes alone.
   An attempt whose start repeated a failed read, of its tenant's name or of its schedule's firing, was counted there too, so the instrument rose with no completion waiting.
+- The tables refuse two more rows that only hand-written SQL could store.
+  An event of a job's attempt without its execution number stopped the namespace's alert projector at that row, and on SQLite a blocked job without the time it is due could not be promoted.
+  Each now fails at its write.
 
 ## 1.0.0-rc.17
 

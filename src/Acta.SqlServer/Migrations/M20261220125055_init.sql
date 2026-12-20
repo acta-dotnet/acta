@@ -157,6 +157,7 @@ CREATE TABLE {{schema}}.events (
     , CONSTRAINT pk_events PRIMARY KEY (namespace_id, created_at_utc, event_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
     , CONSTRAINT ck_events_details_pair CHECK ((details_format_id = 0 AND details IS NULL) OR (details_format_id <> 0 AND details IS NOT NULL))
     , CONSTRAINT ck_events_job_lineage CHECK (entity_code <> 4 OR lineage_root_job_id IS NOT NULL)
+    , CONSTRAINT ck_events_attempt_execution CHECK (entity_code <> 4 OR event_code NOT IN (9, 10, 11, 13) OR execution_number IS NOT NULL)
 );
 ALTER TABLE {{schema}}.events SET (LOCK_ESCALATION = DISABLE);
 CREATE INDEX ix_events_alertable_failures ON {{schema}}.events (namespace_id, created_at_utc, execution_number, event_id) WHERE entity_code = 4 AND event_code IN (9, 10, 13) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
@@ -292,6 +293,7 @@ CREATE TABLE {{schema}}.jobs_state (
     , CONSTRAINT ck_jobs_state_status_lease CHECK (job_status_code = 50 OR leased_by_worker_id IS NULL)
     , CONSTRAINT ck_jobs_state_inflight_leased CHECK (job_status_code <> 50 OR leased_by_worker_id IS NOT NULL)
     , CONSTRAINT ck_jobs_state_ready_due CHECK (job_status_code <> 10 OR next_run_at_utc IS NOT NULL)
+    , CONSTRAINT ck_jobs_state_blocked_due CHECK (job_status_code <> 15 OR next_run_at_utc IS NOT NULL)
     , CONSTRAINT ck_jobs_state_idle CHECK (job_status_code <> 40 OR next_run_at_utc IS NULL)
     , CONSTRAINT ck_jobs_state_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_jobs_state_result_idle CHECK (result_format_id = 0 OR job_status_code <> 50)
@@ -5765,7 +5767,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261220124817_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261220125055_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261220124817_init', {{content_hash}});
+VALUES ('M20261220125055_init', {{content_hash}});
 GO

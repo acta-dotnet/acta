@@ -70,9 +70,9 @@ public sealed partial class PgEventsClusterPlanTests : ActaStorageTestBase<PgCon
                 UPDATE {schema}.jobs SET parent_job_id = @parent, lineage_root_job_id = @parent WHERE job_id IN (@child1, @child2);
 
                 INSERT INTO {schema}.events (
-                    namespace_id, worker_id, created_at_utc, entity_code, entity_id, event_code, lineage_root_job_id
+                    namespace_id, worker_id, created_at_utc, entity_code, entity_id, event_code, lineage_root_job_id, execution_number
                 )
-                SELECT @ns, 1, TIMESTAMPTZ '2026-01-02T00:00:00Z' + (g * INTERVAL '1 second'), 4, ids.id, 11, @parent
+                SELECT @ns, 1, TIMESTAMPTZ '2026-01-02T00:00:00Z' + (g * INTERVAL '1 second'), 4, ids.id, 11, @parent, 1
                 FROM generate_series(1, 10) AS g
                 CROSS JOIN (VALUES (@parent), (@child1), (@child2)) AS ids (id);
 
