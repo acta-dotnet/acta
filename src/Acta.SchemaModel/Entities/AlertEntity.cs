@@ -8,6 +8,13 @@ namespace Acta;
 /// </summary>
 [DbTable("alerts")]
 [DbPrimaryKey(Name = "pk_alerts", Columns = ["alert_id"])]
+[DbForeignKey(
+    Name = "fk_alerts_jobs",
+    Target = typeof(JobEntity),
+    TargetColumn = "job_id",
+    Column = "job_id",
+    OnDelete = DbForeignKeyAction.NoAction
+)]
 [DbUniqueIndex(Name = "ux_alerts_ref", Columns = ["alert_ref"], Usage = "uniqueness")]
 [DbUniqueIndex(
     Name = "ux_alerts_deduplication_key",
@@ -83,8 +90,7 @@ internal sealed class AlertEntity : IEntity<long>
     public int NamespaceId { get; init; }
 
     /// <summary>
-    /// Job that triggered the alert. No FK; SP-side validation. Operators reach the definition via
-    /// <c>jobs.definition_id</c>.
+    /// Job that triggered the alert. Operators reach the definition via <c>jobs.definition_id</c>.
     /// </summary>
     [DbColumn("job_id", DbKind.Int64)]
     public long? JobId { get; init; }

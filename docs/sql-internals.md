@@ -260,11 +260,14 @@ The driving set is table variables, which the optimizer sizes at their real coun
 An unhinted batch write can therefore switch to that scan at any time.
 A pinned seek reads more pages than a scan of a small child table, but it locks only the batch's own keys.
 
-- The two full-path `jobs_state` inserts in `enqueue_jobs` carry `OPTION (LOOP JOIN)`, so `fk_jobs_state_lanes` seeks each lane by key and locks only rows the batch inserted or already holds; the plain fast-path insert leaves `lane_id` `NULL` and needs no lane foreign-key seek hint.
+- Every `jobs_state` insert in `enqueue_jobs` carries `OPTION (LOOP JOIN)`, so `fk_jobs_state_jobs` seeks each new job by key.
+  On the two full-path inserts `fk_jobs_state_lanes` seeks each lane the same way and locks only rows the batch inserted or already holds; the plain fast-path insert leaves `lane_id` `NULL`.
+- A deploy's `jobs_state`, `schedules` and `schedules_state` inserts and an admission's roots carry it for the same reason.
 - The same rule covers set-based deletes and locking reads driven by a table variable.
   The retention deletes name every permanent table they delete from or read under `UPDLOCK` through their table variables with `WITH (FORCESEEK)`, so the table is always the inner side, sought by key.
   `OPTION (LOOP JOIN)` alone is not enough there.
   Compiled at one row, it keeps nested loops but makes a small permanent table the outer input and scans all of it under update locks.
+  The deletes of `jobs` and of `schedules` carry both, since a delete from a table that keys reference checks each key against the table that holds it: a job's `jobs_state`, `alerts` and `schedules` rows, and a schedule's state row, are then sought by the deleted keys.
 - The expired-lock sweep is global, so every namespace's retention pass meets the others there.
   Unhinted, its delete scanned all of `ix_locks_reclaim_expired` under update locks.
   Two sweeps then deadlocked on each other's staged rows, and a sweep stalled or rolled back that way left expired rows that concurrent sweeps had skipped under `READPAST`.
@@ -277,7 +280,8 @@ A pinned seek reads more pages than a scan of a small child table, but it locks 
 - Every lookup of a lane's unfinished members, its head or whether any of them runs, carries `WITH (INDEX (ix_jobs_state_lane), FORCESEEK)`.
   The lane id is a variable and the lookup wants one row, so unhinted the optimizer can walk `pk_jobs_state` from the oldest job until it meets the lane, a cost that grows with every job the table retains.
   Each lookup names `lane_id IS NOT NULL` and a status list inside the index filter, so the hint always compiles.
-- Row-at-a-time writes, updates that leave foreign-key columns alone, and writes to `tags`, `events`, and `alerts`, which carry no foreign key, validate nothing.
+- A row-at-a-time write, an alert's among them, validates by a seek and needs no hint.
+  Updates that leave foreign-key columns alone, and writes to `tags` and `events`, which carry no foreign key, validate nothing.
 - PostgreSQL checks each foreign key with a per-row key lookup in a trigger and needs no hint.
   SQLite runs one writer at a time.
 
@@ -708,6 +712,13 @@ A deploy keeps the order for a recurring job's slot, which a handler that starts
 `RegisterSchedules` locks the existing slots' `jobs_state` rows in id order, in a lock-only statement, before it writes their `jobs` rows, and `UpdateDefinitionOverrides` writes the slot's state row before its `jobs` row; on SQL Server it takes the same lock-only statement first, since its reads lock too.
 On SQL Server that statement takes each slot's `jobs` row after its state row as well.
 
+A foreign key to `jobs` is checked under a lock on the `jobs` row it names: `fk_jobs_state_jobs`, `fk_alerts_jobs` and `fk_schedules_jobs`.
+PostgreSQL takes a key-share lock for the check, and checks again when a transaction writes a referencing row it has already written: a state row written back as locked and then updated, or a parent suspended and woken in one completion batch.
+That second check asks for the `jobs` row with a written state row held.
+A PostgreSQL statement that locks a `jobs` row without deleting it therefore asks `FOR NO KEY UPDATE`, which a key-share lock passes: a child's enqueue, a cancel, an input update and a tag write still wait for each other and for the retention delete, and no key check waits for them.
+The retention delete asks `FOR UPDATE`, the state row first, so a key check waits only for a job that is being deleted.
+SQL Server checks a key when the referencing row is inserted, under a shared lock, which waits only for a transaction that has written the `jobs` row.
+
 An enqueue that names parents from outside a handler locks their `jobs` rows alone, in id order, and reads their status after.
 It holds no state row, so no claim, attempt or completion of a parent waits for the enqueue's transaction.
 PostgreSQL reads the status without a lock.
@@ -741,7 +752,8 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
   An override takes it because it locks the definition row before the slot's `jobs` row, the reverse of registration, whose schedules check the definition row after the slot write.
 - Every write of a `definitions` row stamps `modified_at_utc` after the lock and past the namespace's newest stamp, by one microsecond on PostgreSQL and one millisecond on SQL Server and SQLite.
   A namespace's definitions are written under its exclusive lock, so their stamps rise in commit order, and a worker's heartbeat, which compares the namespace's newest stamp with the one it saw last, reloads after every edit.
-- Admission (`AdmitScheduleFirings`), a completion that settles a permanent slot or a per-occurrence root, crash recovery's reclaim (`reclaim_stuck_jobs`, at its entry), the schedule verbs (pause, resume, trigger), and a reschedule of a permanent slot take it shared, so admissions, settlements, and verbs run together and wait only for a registration, a retire, an override, or a suspension.
+- Admission (`AdmitScheduleFirings`), a completion that settles a permanent slot or a per-occurrence root, crash recovery's reclaim (`reclaim_stuck_jobs`, at its entry), the schedule verbs (pause, resume, trigger), a reschedule of a permanent slot, and each batch of retention's job delete (`PurgeExpiredJobs`) take it shared, so admissions, settlements, verbs, and deletes run together and wait only for a registration, a retire, an override, or a suspension.
+  The job delete takes it because it deletes a stopped recurring job once nothing schedules it: a schedule written for that job has committed before the batch reads, or starts after the batch has ended.
   A completion with neither a slot nor a charged root in its batch takes none.
 - Admission and a manual firing, from a trigger or a slot's reschedule, read the namespace's status after the grant and admit nothing into a suspended namespace, so a plan read before a suspension either lands before it or applies nothing.
 - On SQL Server and PostgreSQL, locks are taken in one order: the ledger lock and the `ledgers` row ("Ledger lock"), then the namespace name, then the schedule locks, then the calendar name, then rows.

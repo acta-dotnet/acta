@@ -605,7 +605,7 @@ The example assumes the app reads its connection string with `GetConnectionStrin
 ```
 $ ConnectionStrings__acta="<DDL login>" dotnet MyApp.dll jobs migrate
 ledger eu
-applied M20261220100355_init to schema acta
+applied M20261220124305_init to schema acta
 namespace billing: 1.6.1+b81d04e (Production)
   added    sys.alerts
   added    sys.retention
@@ -1514,15 +1514,25 @@ Runtime code does not depend on them.
 
 ### Foreign-key policy
 
-Acta enforces database foreign keys in one shape: NO ACTION from transactional tables to dimension rows (schedules → definitions; workers → namespaces; jobs_state → lanes).
-Definitions and namespaces have no delete surface, and retention deletes a lane only once no job references it.
+Every foreign key is NO ACTION.
+Acta enforces one where the referenced row can be deleted:
 
-A job's own rows carry no key to it: retention deletes `jobs_state`, `checkpoints`, `steps`, `schedules`, and the job's `tags` and `alerts` with the job, and conformance checks that nothing is left.
-Nor does `jobs` reference `namespaces`, `tenants`, or `definitions` by key; enqueue resolves those in its own transaction.
-A key on `jobs_state` checked, on every enqueue, the new job row on the hottest page of `jobs`, and dropping it raised SQL Server's single enqueues by about a sixth.
+- A job's state row, its alerts and its schedules to the job: `jobs_state`, `alerts` and `schedules` to `jobs`.
+- A schedule's state row to the schedule: `schedules_state` to `schedules`.
+- A job's state row to its lane: `jobs_state` to `lanes`.
+
+Retention deletes those rows before the job, a schedule's state row before the schedule, and a lane only once no job references it.
+A job row deleted by hand is refused while its state row stands.
+
+A configuration row is also keyed to its owner: `schedules` to its definition and its tenant, and `workers` and `calendars` to their namespace.
 
 Never enforced, by design:
 
+- A job's `steps` and `checkpoints`: a key would put a check on every step and every wait.
+  Retention deletes them with the job, and its `tags` too, which name their subject by kind and id; conformance checks that nothing is left.
+- Any other reference to a namespace, a definition or a tenant.
+  Those rows have no delete surface, so a key to one could refuse only a delete made by hand, and the operation that writes the reference resolves it in its own transaction.
+  On PostgreSQL a key's check also holds a share lock on the referenced row until the writing transaction ends, so every open enqueue would hold its namespace's row.
 - Audit rows (`events`): audit outlives its subjects.
   Queries against them must use the event's own columns, never an inner join to a possibly-purged row.
 - Ephemeral/operational references (`locks.job_id`, `jobs_state.leased_by_worker_id`): reaped by their own lifecycles.

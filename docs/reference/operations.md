@@ -171,7 +171,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | --- | --- | --- | --- | --- | --- | --- |
 | `PurgeExpiredAlerts` | · | · | · | inline | `alerts` | `PurgeExpiredAlertsSpec` |
 | `PurgeExpiredEvents` | · | · | · | inline | `events` | `PurgeExpiredEventsSpec` |
-| `PurgeExpiredJobs` | · | · | · | inline | `alerts`, `checkpoints`, `jobs`, `jobs_state`, `schedules`, `schedules_state`, `steps`, `tags` | `PurgeExpiredJobsRaceSpec`, `PurgeExpiredJobsRootSpec`, `PurgeExpiredJobsSpec`, `PurgeExpiredJobsWalkSpec` |
+| `PurgeExpiredJobs` | · | · | · | inline | `alerts`, `checkpoints`, `jobs`, `jobs_state`, `schedules`, `schedules_state`, `steps`, `tags` | `PurgeExpiredJobsRaceSpec`, `PurgeExpiredJobsRootSpec`, `PurgeExpiredJobsScheduleLockSpec`, `PurgeExpiredJobsSpec`, `PurgeExpiredJobsWalkSpec` |
 | `PurgeExpiredLocks` | · | · | · | inline | `locks` | `PurgeExpiredLocksSpec` |
 | `PurgeExpiredWorkers` | · | · | · | inline | `workers` | `PurgeExpiredWorkersSpec` |
 | `PurgeOrphanedSchedules` | · | · | · | inline | `events`, `schedules`, `schedules_state` | `PurgeOrphanedSchedulesSpec` |

@@ -2,7 +2,7 @@
 
 # Data model reference
 
-Structural reference for the Acta persistence model: **19 entities**, **271 columns**, **45 indexes**, **52 check constraints**, **5 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
+Structural reference for the Acta persistence model: **19 entities**, **271 columns**, **45 indexes**, **52 check constraints**, **9 foreign keys**. Names render with the default `acta` schema prefix; substitute the configured schema if different. Code families resolve into [`code-families.md`](./code-families.md). The foreign-key enforcement policy (which references are CASCADE, RESTRICT, or deliberately unenforced) is in [SQL recipes](../operator-guide.md#foreign-key-policy).
 
 ## Schema inventory
 
@@ -43,7 +43,7 @@ One materialized alert. A non-null `DeduplicationKey` makes it an incident: the 
 | `alert_id`<a id="column-acta-alerts--alert-id"></a> | `Int64` | · | no | `Identity` | PK | Alert row identifier. |
 | `alert_ref`<a id="column-acta-alerts--alert-ref"></a> | `Guid` | · | no | · | · | Public stable reference exposed to dashboards, HTTP APIs, and alert transports in place of the numeric id; rendered externally as "alr_" plus the Guid's 32 lowercase hex digits. Allocated in C# (a UUIDv7 via `New`) and passed into the raising routine, never defaulted by the database. The upsert applies it on the INSERT arm only, so every repeat absorbed by an open incident keeps the ref that incident's first firing minted, and the next incident on the same key gets a ref of its own. |
 | `namespace_id`<a id="column-acta-alerts--namespace-id"></a> | `Int32` | · | no | · | · | Scope of the incident identity; at most one unresolved alert exists per `(namespace_id, deduplication_key)`. |
-| `job_id`<a id="column-acta-alerts--job-id"></a> | `Int64` | · | yes | · | · | Job that triggered the alert. No FK; SP-side validation. Operators reach the definition via `jobs.definition_id`. |
+| `job_id`<a id="column-acta-alerts--job-id"></a> | `Int64` | · | yes | · | · | Job that triggered the alert. Operators reach the definition via `jobs.definition_id`. |
 | `job_ref`<a id="column-acta-alerts--job-ref"></a> | `Guid` | · | yes | · | · | Public ref of the Job that triggered the alert, denormalized at write. NULL when `JobId` is null. |
 | `alert_severity_code`<a id="column-acta-alerts--alert-severity-code"></a> | `Byte` | · | no | · | [`AlertSeverity`](./code-families.md#code-family-alertseverity) (`alert-severity`) | Severity tier (`Info` / `Warning` / `Error` / `Critical`) shaping channel routing rules and oncall pages. |
 | `alert_kind_code`<a id="column-acta-alerts--alert-kind-code"></a> | `Byte` | · | no | · | [`AlertKind`](./code-families.md#code-family-alertkind) (`alert-kind`) | What kind of alert this is (per the `AlertKind` taxonomy); informs triage flow. `Manual` is an alert a handler raised, and every other kind is one the engine raised. |
@@ -80,6 +80,12 @@ One materialized alert. A non-null `DeduplicationKey` makes it an incident: the 
 |---|---|
 | `ck_alerts_job_ref_pair` | `(job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL)` |
 | `ck_alerts_occurrence_count` | `occurrence_count >= 1` |
+
+**Foreign keys**
+
+| Constraint | Column → Target | On delete |
+|---|---|---|
+| `fk_alerts_jobs` | `job_id` → `acta.jobs(job_id)` | NO ACTION |
 
 ---
 
@@ -129,7 +135,7 @@ One immutable content version of a namespace's named catalog calendar. The rows 
 
 ### `acta.checkpoints` <a id="entity-acta-checkpoints"></a>
 
-One durable row per `(JobId, Kind, CheckpointName)`: variables, signals, sleep timers, the progress checkpoint, child latches, the scheduler's firing envelope, and the job's reset count share this shape, told apart by `Kind` (steps keep their own `steps` table). Variables, progress and the reset count have a null `Status`; signals and latches move Pending to Set, or to Expired past `DueAtUtc`; timers move Pending to Consumed; the firing envelope moves Pending to its outcome. The composite key is the identity.
+One durable row per `(JobId, Kind, CheckpointName)`: variables, signals, sleep timers, the progress checkpoint, child latches, the scheduler's firing envelope, and the job's reset count share this shape, told apart by `Kind` (steps keep their own `steps` table). Variables, progress and the reset count have a null `Status`; signals and latches move Pending to Set, or to Expired past `DueAtUtc`; timers move Pending to Consumed; the firing envelope moves Pending to its outcome. The composite key is the identity. No foreign key ties a row to its job, since its check would run on every wait and every variable write; retention deletes a job's checkpoints before the job.
 
 **CLR type** `Acta.CheckpointEntity` · **Primary key** `pk_checkpoints` (`job_id`, `checkpoint_kind_code`, `checkpoint_name`)
 
@@ -166,7 +172,7 @@ One durable row per `(JobId, Kind, CheckpointName)`: variables, signals, sleep t
 
 ### `acta.definitions` <a id="entity-acta-definitions"></a>
 
-The live job policy: one row per definition, the single source of truth for every per-job policy. Each policy field is a default (code-owned, synced from `[Job]`) paired with a nullable override (operator-edited, NULL = none); the effective value is `COALESCE(<field>_override, <field>)`, database-generated and never independently writable; the providers that support generated columns persist them. Identity, the type contract, and formats are code-fixed (no override). One entity, never split.
+The live job policy: one row per definition, the single source of truth for every per-job policy. Each policy field is a default (code-owned, synced from `[Job]`) paired with a nullable override (operator-edited, NULL = none); the effective value is `COALESCE(<field>_override, <field>)`, database-generated and never independently writable; the providers that support generated columns persist them. Identity, the type contract, and formats are code-fixed (no override). One entity, never split. Rows are never deleted: a definition is retired, not removed (`Status`), which is why a job and an event name their definition without a foreign key.
 
 **CLR type** `Acta.DefinitionEntity` · **Primary key** `pk_definitions` (`definition_id`)
 
@@ -386,7 +392,7 @@ One row in `acta.jobs`, Acta's only work unit: the append-mostly identity/input 
 
 ### `acta.jobs_state` <a id="entity-acta-jobs-state"></a>
 
-The hot, mutable state of one job, one row per `jobs` row, split out so claim and complete churn never rewrites the identity and input row. Every state transition updates it and bumps `Version`, the CAS token; the lease (`LeasedByWorkerId`, `LeaseExpiresAtUtc`) lives here too, so a claim is one update and a heartbeat extends the lease without bumping the version. The creation instant is on the jobs row. No foreign key ties it to its job: enqueue writes both rows in one transaction and retention deletes both, and a key's check on each enqueue read the new job row on a page concurrent enqueues were writing.
+The hot, mutable state of one job, one row per `jobs` row, split out so claim and complete churn never rewrites the identity and input row. Every state transition updates it and bumps `Version`, the CAS token; the lease (`LeasedByWorkerId`, `LeaseExpiresAtUtc`) lives here too, so a claim is one update and a heartbeat extends the lease without bumping the version. The creation instant is on the jobs row.
 
 **CLR type** `Acta.JobStateEntity` · **Primary key** `pk_jobs_state` (`job_id`)
 
@@ -394,7 +400,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `job_id`<a id="column-acta-jobs-state--job-id"></a> | `Int64` | · | no | · | PK | Owning Job; primary key, 1:1 with `jobs` and written in the same enqueue transaction. No foreign key (see the entity summary): retention deletes this row with the job. Supplied by enqueue, never DB-assigned. |
+| `job_id`<a id="column-acta-jobs-state--job-id"></a> | `Int64` | · | no | · | PK | Owning Job; primary key, 1:1 with `jobs` and written in the same enqueue transaction. Retention deletes this row before the job's. Supplied by enqueue, never DB-assigned. |
 | `namespace_id`<a id="column-acta-jobs-state--namespace-id"></a> | `Int32` | · | no | · | · | Immutable copy of the owning Job's namespace, denormalized so the hot claim and the reclaim filter and seek without joining `jobs` (`ix_jobs_state_claim_ready` leads with it). Written once at insert, never updated. |
 | `lane_id`<a id="column-acta-jobs-state--lane-id"></a> | `Int64` | · | yes | · | · | The owning Job's lane, NULL for an unlaned Job. Written once at insert, never updated. A laned Job enters Ready only while no older member of its lane is unfinished; otherwise it enters `Blocked` and the settle of the member ahead of it promotes it. |
 | `lane_position`<a id="column-acta-jobs-state--lane-position"></a> | `Int64` | · | yes | · | · | The Job's place in its lane, taken from `lanes.last_position` under the lane lock at enqueue, NULL for an unlaned Job. A lane runs its members in position order, and an older member is one with a lower position. Written once at insert, never updated, so a restarted Job keeps its place. |
@@ -442,6 +448,7 @@ The hot, mutable state of one job, one row per `jobs` row, split out so claim an
 
 | Constraint | Column → Target | On delete |
 |---|---|---|
+| `fk_jobs_state_jobs` | `job_id` → `acta.jobs(job_id)` | NO ACTION |
 | `fk_jobs_state_lanes` | `lane_id` → `acta.lanes(lane_id)` | NO ACTION |
 
 ---
@@ -539,7 +546,7 @@ One row of the lock table, keyed by namespace, kind, key, and slot: a handler's 
 
 ### `acta.namespaces` <a id="entity-acta-namespaces"></a>
 
-Service-owned execution boundary. One deployable service owns one `NamespaceEntity`; replicas of that service share it. A deploy writes the row, and a worker start reads it.
+Service-owned execution boundary. One deployable service owns one `NamespaceEntity`; replicas of that service share it. A deploy writes the row, and a worker start reads it. Rows are never deleted: no operation removes a namespace, which is why most tables name their namespace without a foreign key.
 
 **CLR type** `Acta.NamespaceEntity` · **Primary key** `pk_namespaces` (`namespace_id`)
 
@@ -630,6 +637,7 @@ One named recurring schedule of a definition, with its own identity: its declara
 
 | Constraint | Column → Target | On delete |
 |---|---|---|
+| `fk_schedules_jobs` | `job_id` → `acta.jobs(job_id)` | NO ACTION |
 | `fk_schedules_definitions` | `definition_id` → `acta.definitions(definition_id)` | NO ACTION |
 | `fk_schedules_tenants` | `tenant_id` → `acta.tenants(tenant_id)` | NO ACTION |
 
@@ -637,7 +645,7 @@ One named recurring schedule of a definition, with its own identity: its declara
 
 ### `acta.schedules_state` <a id="entity-acta-schedules-state"></a>
 
-The decision and wake state of one schedule, split from `ScheduleEntity` so an admission rewrites only this narrow row. Keyed by the schedule's id, and created and deleted with its config row in the same transaction. No foreign key ties the pair: lifecycle writes hold the schedule lock exclusive and delete the pair together, while shared writers lock `schedules_state` before `schedules`, so a key would only add a check to the hot advance. An orphaned schedule, and every schedule of a retired definition, carries a NULL cursor and no wake.
+The decision and wake state of one schedule, split from `ScheduleEntity` so an admission rewrites only this narrow row. Keyed by the schedule's id, and created and deleted with its config row in the same transaction. An orphaned schedule, and every schedule of a retired definition, carries a NULL cursor and no wake.
 
 **CLR type** `Acta.ScheduleStateEntity` · **Primary key** `pk_schedules_state` (`schedule_id`)
 
@@ -667,6 +675,12 @@ The decision and wake state of one schedule, split from `ScheduleEntity` so an a
 |---|---|
 | `ck_schedules_state_outstanding_count` | `outstanding_count >= 0` |
 
+**Foreign keys**
+
+| Constraint | Column → Target | On delete |
+|---|---|---|
+| `fk_schedules_state_schedules` | `schedule_id` → `acta.schedules(schedule_id)` | NO ACTION |
+
 ---
 
 ### `acta.sequences` <a id="entity-acta-sequences"></a>
@@ -686,7 +700,7 @@ A counter that stands in for a database sequence where the database has none tha
 
 ### `acta.steps` <a id="entity-acta-steps"></a>
 
-The durable outcome of one step, one row per `(JobId, StepName)`, behind `ctx.RunStepAsync`. An ordinary step's row is inserted Succeeded by `record_job_step`, its one write. An at-most-once step's row is inserted Pending by `start_job_step` and ended Succeeded, Failed or Interrupted (a job restart deletes a Failed row). `Status` is the success indicator, since a void step stores no result. A step retries through its job, so the row counts no attempts. Keyed by its job, as every job satellite is: concurrent steps of in-flight jobs spread over those jobs' pages.
+The durable outcome of one step, one row per `(JobId, StepName)`, behind `ctx.RunStepAsync`. An ordinary step's row is inserted Succeeded by `record_job_step`, its one write. An at-most-once step's row is inserted Pending by `start_job_step` and ended Succeeded, Failed or Interrupted (a job restart deletes a Failed row). `Status` is the success indicator, since a void step stores no result. A step retries through its job, so the row counts no attempts. Keyed by its job, as every job satellite is: concurrent steps of in-flight jobs spread over those jobs' pages. No foreign key ties a step to its job, since its check would run on every step; retention deletes a job's steps before the job.
 
 **CLR type** `Acta.StepEntity` · **Primary key** `pk_steps` (`job_id`, `step_name`)
 
@@ -743,7 +757,7 @@ Exact searchable metadata attached to one entity. A tag belongs to exactly the e
 
 ### `acta.tenants` <a id="entity-acta-tenants"></a>
 
-The tenants a job can be about: an optional, validated scope on individual jobs, orthogonal to the namespace, which stays the work-ownership boundary. A tenant scopes audit, queries, and admission, never scheduling or claims. Rows are never deleted; `Status` gates whether a key resolves at enqueue.
+The tenants a job can be about: an optional, validated scope on individual jobs, orthogonal to the namespace, which stays the work-ownership boundary. A tenant scopes audit, queries, and admission, never scheduling or claims. Rows are never deleted; `Status` gates whether a key resolves at enqueue. That is why a job and an event name their tenant without a foreign key.
 
 **CLR type** `Acta.TenantEntity` · **Primary key** `pk_tenants` (`tenant_id`)
 
@@ -751,7 +765,7 @@ The tenants a job can be about: an optional, validated scope on individual jobs,
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `tenant_id`<a id="column-acta-tenants--tenant-id"></a> | `Int32` | · | no | `Identity` | PK | DB-assigned identity. Referenced by `jobs.tenant_id` and `events.tenant_id`. Callers never pick the value; the runtime upserts the row by `TenantName` and reads the id back. |
+| `tenant_id`<a id="column-acta-tenants--tenant-id"></a> | `Int32` | · | no | `Identity` | PK | DB-assigned identity. Referenced by `jobs.tenant_id`, `events.tenant_id` and `schedules.tenant_id`. Callers never pick the value; the runtime upserts the row by `TenantName` and reads the id back. |
 | `tenant_name`<a id="column-acta-tenants--tenant-name"></a> | `AsciiString` | 128 | no | · | case-exact | Caller-supplied tenant name (a customer code folded to dotted kebab, not a human label). Unique. Trimmed and lowercased, at most 128 chars, never `sys` or under `sys.`. Resolved to `Id` at enqueue; the human label lives in `DisplayName`. |
 | `tenant_status_code`<a id="column-acta-tenants--tenant-status-code"></a> | `Byte` | · | no | · | [`TenantStatus`](./code-families.md#code-family-tenantstatus) (`tenant-status`) | Tenant lifecycle status. `Active` resolves at enqueue; `Suspended` rejects the enqueue (reversible). Supplied at INSERT by the `RegisterTenant` handler (no server-side default). |
 | `display_name`<a id="column-acta-tenants--display-name"></a> | `UnicodeString` | 128 | yes | · | · | Human display label for dashboards and pickers; NULL falls back to the key. |

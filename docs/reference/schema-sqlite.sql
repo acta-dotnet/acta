@@ -19,7 +19,7 @@
 -- before changing anything, in a client that halts on an error (sqlite3 -bail). A later 1.x
 -- release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261220100355_init has no upgrade path: provision a new one.
+-- init migration other than M20261220124305_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlite3 -bail. A client that runs on past a failed statement would reach the history
@@ -73,48 +73,11 @@ CREATE TEMP TABLE release_guard (
 INSERT INTO release_guard
 SELECT EXISTS (
     SELECT 1 FROM main.acta_migrations
-    WHERE name NOT IN ('M20261220100355_init')
+    WHERE name NOT IN ('M20261220124305_init')
 );
 DROP TABLE release_guard;
 
--- ===== BEGIN M20261220100355_init =====
-CREATE TABLE IF NOT EXISTS main.acta_alerts (
-    alert_id integer PRIMARY KEY AUTOINCREMENT,
-    alert_ref text NOT NULL,
-    namespace_id integer NOT NULL,
-    job_id integer NULL,
-    job_ref text NULL,
-    alert_severity_code integer NOT NULL,
-    alert_kind_code integer NOT NULL,
-    title text NOT NULL,
-    alert_message text NOT NULL,
-    channel_name text NOT NULL,
-    deduplication_key text NULL,
-    occurrence_count integer NOT NULL,
-    last_projected_execution_number integer NULL,
-    resolved_at_utc integer NULL,
-    acknowledged_at_utc integer NULL,
-    delivery_status_code integer NOT NULL,
-    retry_count integer NOT NULL,
-    retry_after_utc integer NULL,
-    created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
-    modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
-    version integer DEFAULT 0 NOT NULL
-    , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
-    , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
-    , CONSTRAINT ck_alerts_alert_severity_code_byte CHECK (alert_severity_code BETWEEN 0 AND 255)
-    , CONSTRAINT ck_alerts_alert_kind_code_byte CHECK (alert_kind_code BETWEEN 0 AND 255)
-    , CONSTRAINT ck_alerts_delivery_status_code_byte CHECK (delivery_status_code BETWEEN 0 AND 255)
-) STRICT;
-CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_deduplication_key_identity ON acta_alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL;
-CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_delivery_due ON acta_alerts (namespace_id, delivery_status_code, retry_after_utc, alert_id);
-CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_namespace_created ON acta_alerts (namespace_id, created_at_utc DESC, alert_id DESC);
-CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_namespace_unresolved ON acta_alerts (namespace_id, created_at_utc DESC, alert_id DESC) WHERE resolved_at_utc IS NULL;
-CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_job ON acta_alerts (job_id, alert_id) WHERE job_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_alerts_ref ON acta_alerts (alert_ref);
-CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_alerts_deduplication_key ON acta_alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL;
-
--- checkpoints
+-- ===== BEGIN M20261220124305_init =====
 CREATE TABLE IF NOT EXISTS main.acta_checkpoints (
     job_id integer NOT NULL,
     checkpoint_kind_code integer NOT NULL,
@@ -314,6 +277,44 @@ CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_jobs_idempotency_key_root ON acta
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_jobs_idempotency_key_child ON acta_jobs (parent_job_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_jobs_slot ON acta_jobs (definition_id) WHERE job_kind_code = 20;
 
+-- alerts
+CREATE TABLE IF NOT EXISTS main.acta_alerts (
+    alert_id integer PRIMARY KEY AUTOINCREMENT,
+    alert_ref text NOT NULL,
+    namespace_id integer NOT NULL,
+    job_id integer NULL,
+    job_ref text NULL,
+    alert_severity_code integer NOT NULL,
+    alert_kind_code integer NOT NULL,
+    title text NOT NULL,
+    alert_message text NOT NULL,
+    channel_name text NOT NULL,
+    deduplication_key text NULL,
+    occurrence_count integer NOT NULL,
+    last_projected_execution_number integer NULL,
+    resolved_at_utc integer NULL,
+    acknowledged_at_utc integer NULL,
+    delivery_status_code integer NOT NULL,
+    retry_count integer NOT NULL,
+    retry_after_utc integer NULL,
+    created_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
+    modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
+    version integer DEFAULT 0 NOT NULL
+    , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
+    , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
+    , CONSTRAINT ck_alerts_alert_severity_code_byte CHECK (alert_severity_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_alerts_alert_kind_code_byte CHECK (alert_kind_code BETWEEN 0 AND 255)
+    , CONSTRAINT ck_alerts_delivery_status_code_byte CHECK (delivery_status_code BETWEEN 0 AND 255)
+    , CONSTRAINT fk_alerts_jobs FOREIGN KEY (job_id) REFERENCES acta_jobs (job_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_deduplication_key_identity ON acta_alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_delivery_due ON acta_alerts (namespace_id, delivery_status_code, retry_after_utc, alert_id);
+CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_namespace_created ON acta_alerts (namespace_id, created_at_utc DESC, alert_id DESC);
+CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_namespace_unresolved ON acta_alerts (namespace_id, created_at_utc DESC, alert_id DESC) WHERE resolved_at_utc IS NULL;
+CREATE INDEX IF NOT EXISTS main.acta_ix_alerts_job ON acta_alerts (job_id, alert_id) WHERE job_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_alerts_ref ON acta_alerts (alert_ref);
+CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_alerts_deduplication_key ON acta_alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL;
+
 -- lanes
 CREATE TABLE IF NOT EXISTS main.acta_lanes (
     lane_id integer PRIMARY KEY AUTOINCREMENT,
@@ -359,6 +360,7 @@ CREATE TABLE IF NOT EXISTS main.acta_jobs_state (
     , CONSTRAINT ck_jobs_state_job_status_code_byte CHECK (job_status_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_jobs_state_job_priority_code_byte CHECK (job_priority_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_jobs_state_result_format_id_byte CHECK (result_format_id BETWEEN 0 AND 255)
+    , CONSTRAINT fk_jobs_state_jobs FOREIGN KEY (job_id) REFERENCES acta_jobs (job_id)
     , CONSTRAINT fk_jobs_state_lanes FOREIGN KEY (lane_id) REFERENCES acta_lanes (lane_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS main.acta_ix_jobs_state_claim_ready ON acta_jobs_state (namespace_id, job_priority_code DESC, next_run_at_utc, job_id, job_status_code) WHERE job_status_code IN (10, 20) AND next_run_at_utc IS NOT NULL;
@@ -438,23 +440,6 @@ CREATE TABLE IF NOT EXISTS main.acta_calendars (
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_calendars_namespace_name_version ON acta_calendars (namespace_id, calendar_name, version);
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_calendars_current ON acta_calendars (namespace_id, calendar_name) WHERE calendar_status_code = 20;
-
--- schedules_state
-CREATE TABLE IF NOT EXISTS main.acta_schedules_state (
-    schedule_id integer NOT NULL,
-    namespace_id integer NOT NULL,
-    next_occurrence_at_utc integer NULL,
-    next_evaluation_at_utc integer NULL,
-    evaluation_status_code integer NOT NULL,
-    outstanding_count integer DEFAULT 0 NOT NULL,
-    modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
-    version integer DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id)
-    , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
-    , CONSTRAINT ck_schedules_state_evaluation_status_code_byte CHECK (evaluation_status_code BETWEEN 0 AND 255)
-) STRICT;
-CREATE INDEX IF NOT EXISTS main.acta_ix_schedules_state_namespace_next ON acta_schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL;
-CREATE INDEX IF NOT EXISTS main.acta_ix_schedules_state_due ON acta_schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL;
 
 -- sequences
 CREATE TABLE IF NOT EXISTS main.acta_sequences (
@@ -556,12 +541,31 @@ CREATE TABLE IF NOT EXISTS main.acta_schedules (
     , CONSTRAINT ck_schedules_expire_action_code_byte CHECK (expire_action_code BETWEEN 0 AND 255)
     , CONSTRAINT ck_schedules_input_format_id_byte CHECK (input_format_id BETWEEN 0 AND 255)
     , CONSTRAINT ck_schedules_schedule_status_code_byte CHECK (schedule_status_code BETWEEN 0 AND 255)
+    , CONSTRAINT fk_schedules_jobs FOREIGN KEY (job_id) REFERENCES acta_jobs (job_id)
     , CONSTRAINT fk_schedules_definitions FOREIGN KEY (definition_id) REFERENCES acta_definitions (definition_id)
     , CONSTRAINT fk_schedules_tenants FOREIGN KEY (tenant_id) REFERENCES acta_tenants (tenant_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS main.acta_ix_schedules_job ON acta_schedules (job_id, schedule_id) WHERE job_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS main.acta_ix_schedules_tenant ON acta_schedules (tenant_id, namespace_id, schedule_id) WHERE tenant_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS main.acta_ux_schedules_definition_name ON acta_schedules (definition_id, schedule_name);
+
+-- schedules_state
+CREATE TABLE IF NOT EXISTS main.acta_schedules_state (
+    schedule_id integer NOT NULL,
+    namespace_id integer NOT NULL,
+    next_occurrence_at_utc integer NULL,
+    next_evaluation_at_utc integer NULL,
+    evaluation_status_code integer NOT NULL,
+    outstanding_count integer DEFAULT 0 NOT NULL,
+    modified_at_utc integer DEFAULT (CAST(unixepoch('now', 'subsec') * 1000 AS INTEGER)) NOT NULL,
+    version integer DEFAULT 0 NOT NULL
+    , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id)
+    , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
+    , CONSTRAINT ck_schedules_state_evaluation_status_code_byte CHECK (evaluation_status_code BETWEEN 0 AND 255)
+    , CONSTRAINT fk_schedules_state_schedules FOREIGN KEY (schedule_id) REFERENCES acta_schedules (schedule_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS main.acta_ix_schedules_state_namespace_next ON acta_schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL;
+CREATE INDEX IF NOT EXISTS main.acta_ix_schedules_state_due ON acta_schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL;
 
 -- workers
 CREATE TABLE IF NOT EXISTS main.acta_workers (
@@ -986,10 +990,10 @@ JOIN main.acta_namespaces AS ns ON ns.namespace_id = w.namespace_id;
 
 
 INSERT INTO main.acta_migrations (name, content_hash)
-VALUES ('M20261220100355_init', NULL)
+VALUES ('M20261220124305_init', NULL)
 ON CONFLICT (name) DO NOTHING;
 
--- ===== END M20261220100355_init =====
+-- ===== END M20261220124305_init =====
 
 COMMIT;
 

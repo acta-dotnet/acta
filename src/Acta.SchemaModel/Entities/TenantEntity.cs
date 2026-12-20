@@ -3,7 +3,8 @@ namespace Acta;
 /// <summary>
 /// The tenants a job can be about: an optional, validated scope on individual jobs, orthogonal to the namespace,
 /// which stays the work-ownership boundary. A tenant scopes audit, queries, and admission, never scheduling or claims.
-/// Rows are never deleted; <see cref="Status"/> gates whether a key resolves at enqueue.
+/// Rows are never deleted; <see cref="Status"/> gates whether a key resolves at enqueue. That is why a job and an
+/// event name their tenant without a foreign key.
 /// </summary>
 [DbTable("tenants")]
 [DbPrimaryKey(Name = "pk_tenants", Columns = ["tenant_id"])]
@@ -11,8 +12,9 @@ namespace Acta;
 internal sealed class TenantEntity : IEntity<int>
 {
     /// <summary>
-    /// DB-assigned identity. Referenced by <c>jobs.tenant_id</c> and <c>events.tenant_id</c>. Callers
-    /// never pick the value; the runtime upserts the row by <see cref="TenantName"/> and reads the id back.
+    /// DB-assigned identity. Referenced by <c>jobs.tenant_id</c>, <c>events.tenant_id</c> and
+    /// <c>schedules.tenant_id</c>. Callers never pick the value; the runtime upserts the row by
+    /// <see cref="TenantName"/> and reads the id back.
     /// </summary>
     [DbColumn("tenant_id", DbKind.Int32)]
     public int Id { get; init; }

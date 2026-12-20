@@ -2229,7 +2229,6 @@
 - **Contract:** ListAlerts returns alert rows ordered created_at_utc then id descending with severity floor and an opt-in filter-wide count in one command.
 - **Guarantees:**
   - Alerts page newest first with the severity floor excluding lower rows, full stored text, and a filter-wide total
-  - Alert list keeps the job ref after the job row is gone
   - ListAlerts returns the keyset page and the filter-wide total from one command
   - An acknowledged alert row carries acknowledged_at_utc, an open one carries null
   - GetAsync point-reads one alert in the list projection shape and answers null for a missing id
@@ -2510,6 +2509,11 @@
   - A root in another namespace keeps its descendants until it has finished and is due
   - A root restarted while its tree drains keeps every descendant the sweep has not reached
   - A hand-edited parent cycle terminates and still honours an unfinished member
+
+### The job delete waits out a schedule write
+- **Contract:** A batch of the job delete waits for a schedule write that holds its namespace's schedule lock, so no recurring job goes under a schedule being written.
+- **Guarantees:**
+  - The job delete waits for its namespace's schedule lock while a schedule write holds it, and goes on once it is released
 
 ### Purge deletes expired jobs with what they own, within batches
 - **Contract:** Purge deletes terminal jobs past their retention with what they own, keeps the jobs its guards hold, and stays within its batch bounds.

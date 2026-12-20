@@ -489,6 +489,38 @@ public sealed class MsSqlJobLockOrderAssertTests
         Assert.Empty(MsSqlJobLockOrderAssert.ScanContent("Operations/Fake/Fake.mssql.sql", sql));
 }
 
+public sealed class PgJobRowLockAssertTests
+{
+    private const string Fake = "Operations/Fake/Fake.pg.sql";
+    private const string Joined = "SELECT 1 FROM {{schema}}.jobs_state r JOIN {{schema}}.jobs j ON j.job_id = r.job_id";
+
+    [Fact]
+    public void A_row_lock_on_jobs_asks_no_key_update()
+    {
+        Assert.NotEmpty(PgJobRowLockAssert.ScanContent(Fake, "SELECT FROM (SELECT j.job_id FROM {{schema}}.jobs j FOR UPDATE) fake_lock;"));
+        Assert.NotEmpty(PgJobRowLockAssert.ScanContent(Fake, $"{Joined} FOR UPDATE OF r, j SKIP LOCKED;"));
+        Assert.Empty(PgJobRowLockAssert.ScanContent(Fake, "SELECT 1 FROM {{schema}}.jobs j FOR NO KEY UPDATE;"));
+        Assert.Empty(PgJobRowLockAssert.ScanContent(Fake, $"{Joined} FOR UPDATE OF r;"));
+    }
+
+    [Fact]
+    public void A_lock_clause_answers_for_its_own_select_only()
+    {
+        const string Subquery = "WHERE EXISTS (SELECT 1 FROM {{schema}}.jobs j WHERE j.job_id = r.job_id)";
+        Assert.Empty(PgJobRowLockAssert.ScanContent(Fake, $"SELECT 1 FROM {{{{schema}}}}.jobs_state r {Subquery} FOR UPDATE;"));
+        Assert.Empty(PgJobRowLockAssert.ScanContent(Fake, "SELECT 1 FROM {{schema}}.jobs j; SELECT 1 FROM {{schema}}.lanes l FOR UPDATE;"));
+    }
+
+    [Fact]
+    public void The_retention_delete_keeps_its_lock() =>
+        Assert.Empty(
+            PgJobRowLockAssert.ScanContent(
+                "Operations/Maintenance/PurgeExpiredJobs/PurgeExpiredJobs.pg.sql",
+                $"{Joined} FOR UPDATE OF r, j;"
+            )
+        );
+}
+
 public sealed class PgLockAliasAndSetConfigAssertTests
 {
     [Fact]

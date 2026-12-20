@@ -1,6 +1,7 @@
 /* A job that is not in flight and has an input takes the new one, compare-and-set when an expected version is
    given. */
 /* One statement; its writes see the job's rows as its lock found them. */
+/* The jobs row: FOR NO KEY UPDATE, the lock a foreign-key check passes (docs/sql-internals.md, "Job lock order"). */
 WITH s AS (
     SELECT
         r.job_status_code AS from_status, r.version AS from_version, j.namespace_id, COALESCE(j.lineage_root_job_id, j.job_id) AS lineage_root_job_id, j.definition_id,
@@ -11,7 +12,7 @@ WITH s AS (
     FROM {{schema}}.jobs_state r
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id
     WHERE r.job_id = @p_job_id
-    FOR UPDATE OF r, j
+    FOR UPDATE OF r FOR NO KEY UPDATE OF j
 ),
 replaced AS (
     UPDATE {{schema}}.jobs j

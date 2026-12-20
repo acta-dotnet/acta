@@ -27,7 +27,8 @@ SELECT FROM set_config(
             SELECT replace_tags_lock.job_id
             FROM {{schema}}.jobs replace_tags_lock
             WHERE @p_entity_code = 4 /* EntityKind.Job */ AND replace_tags_lock.job_id = @p_lookup_id
-            FOR UPDATE
+            -- FOR NO KEY UPDATE, the lock a foreign-key check passes (docs/sql-internals.md, "Job lock order").
+            FOR NO KEY UPDATE
         )
     )::TEXT,
     true

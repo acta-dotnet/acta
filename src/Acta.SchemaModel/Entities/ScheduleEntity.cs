@@ -10,6 +10,13 @@ namespace Acta;
 /// </summary>
 [DbTable("schedules")]
 [DbPrimaryKey(Name = "pk_schedules", Columns = ["schedule_id"])]
+[DbForeignKey(
+    Name = "fk_schedules_jobs",
+    Target = typeof(JobEntity),
+    TargetColumn = "job_id",
+    Column = "job_id",
+    OnDelete = DbForeignKeyAction.NoAction
+)]
 [DbUniqueIndex(Name = "ux_schedules_definition_name", Columns = ["definition_id", "schedule_name"], Usage = "uniqueness")]
 // A slot's schedules: the fire plan, the verbs, and retention read every schedule of one slot job.
 [DbIndex(Name = "ix_schedules_job", Columns = ["job_id", "schedule_id"], Filter = "job_id IS NOT NULL", Usage = "read_api")]

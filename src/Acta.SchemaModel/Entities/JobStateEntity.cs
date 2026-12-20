@@ -5,11 +5,16 @@ namespace Acta;
 /// rewrites the identity and input row. Every state transition updates it and bumps <see cref="Version"/>, the CAS
 /// token; the lease (<see cref="LeasedByWorkerId"/>, <see cref="LeaseExpiresAtUtc"/>) lives here too, so a claim is
 /// one update and a heartbeat extends the lease without bumping the version. The creation instant is on the jobs row.
-/// No foreign key ties it to its job: enqueue writes both rows in one transaction and retention deletes both, and a
-/// key's check on each enqueue read the new job row on a page concurrent enqueues were writing.
 /// </summary>
 [DbTable("jobs_state", DisableLockEscalation = true, DisablePageLocks = true, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_jobs_state", Columns = ["job_id"], Manual = true)]
+[DbForeignKey(
+    Name = "fk_jobs_state_jobs",
+    Target = typeof(JobEntity),
+    TargetColumn = "job_id",
+    Column = "job_id",
+    OnDelete = DbForeignKeyAction.NoAction
+)]
 [DbForeignKey(
     Name = "fk_jobs_state_lanes",
     Target = typeof(LaneEntity),
@@ -112,8 +117,8 @@ namespace Acta;
 internal sealed class JobStateEntity : IEntity<long>
 {
     /// <summary>
-    /// Owning Job; primary key, 1:1 with <c>jobs</c> and written in the same enqueue transaction. No foreign key (see
-    /// the entity summary): retention deletes this row with the job. Supplied by enqueue, never DB-assigned.
+    /// Owning Job; primary key, 1:1 with <c>jobs</c> and written in the same enqueue transaction. Retention deletes
+    /// this row before the job's. Supplied by enqueue, never DB-assigned.
     /// </summary>
     [DbColumn("job_id", DbKind.Int64)]
     public long Id { get; init; }

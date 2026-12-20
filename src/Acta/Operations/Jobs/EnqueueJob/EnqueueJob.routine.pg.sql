@@ -135,6 +135,7 @@ BEGIN
             END IF;
         END IF;
 
+        /* FOR NO KEY UPDATE, the lock a foreign-key check passes (docs/sql-internals.md, "Job lock order"). */
         SELECT COALESCE(pj.lineage_root_job_id, pj.job_id), pj.correlation_key, pj.tenant_id
         INTO v_lineage, v_parent_corr, v_parent_tenant
         FROM {{schema}}.jobs pj
@@ -142,7 +143,7 @@ BEGIN
         WHERE
             pj.job_id = p_parent_job_id
             AND pr.job_status_code NOT IN (100 /* JobStatus.Succeeded */, 200 /* JobStatus.Failed */, 220 /* JobStatus.Cancelled */)
-        FOR UPDATE OF pj;
+        FOR NO KEY UPDATE OF pj;
 
         IF p_parent_execution_number IS NULL AND v_lineage IS NOT NULL THEN
             /* The parent's status is read in a statement after the one that locks its jobs row, so a child enqueued behind

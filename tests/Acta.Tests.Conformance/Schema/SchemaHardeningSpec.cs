@@ -65,9 +65,11 @@ public sealed class SchemaHardeningSpec : ActaRuntimeTestBase<ConformanceFixture
         // Positive control: the same shape with no violation inserts cleanly.
         Assert.True(await Db.From<AlertEntity>().InsertAsync<long>(NewAlertRow(), ct) > 0);
 
-        // ck_alerts_job_ref_pair: job_id set without job_ref (the shape raise_alert produces for an
-        // unknown job_id, load-bearing on the alert write path since the data-model-hardening re-cut).
-        await Assert.ThrowsAnyAsync<DbException>(() => Db.From<AlertEntity>().InsertAsync<long>(NewAlertRow(jobId: 999_999_999), ct));
+        // ck_alerts_job_ref_pair: job_id set without job_ref. The job exists, so fk_alerts_jobs has nothing to refuse, and
+        // the same row with its ref inserts.
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(1, 1))), ct);
+        Assert.True(await Db.From<AlertEntity>().InsertAsync<long>(NewAlertRow(jobId: job.JobId, jobRef: job.JobRef.Value), ct) > 0);
+        await Assert.ThrowsAnyAsync<DbException>(() => Db.From<AlertEntity>().InsertAsync<long>(NewAlertRow(jobId: job.JobId), ct));
 
         // ck_alerts_occurrence_count: occurrence_count below 1.
         await Assert.ThrowsAnyAsync<DbException>(() => Db.From<AlertEntity>().InsertAsync<long>(NewAlertRow(occurrenceCount: 0), ct));

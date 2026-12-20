@@ -27,7 +27,8 @@ SELECT FROM set_config(
             SELECT upsert_tag_lock.job_id
             FROM {{schema}}.jobs upsert_tag_lock
             WHERE @p_entity_code = 4 /* EntityKind.Job */ AND upsert_tag_lock.job_id = @p_lookup_id
-            FOR UPDATE
+            -- FOR NO KEY UPDATE, the lock a foreign-key check passes (docs/sql-internals.md, "Job lock order").
+            FOR NO KEY UPDATE
         )
     )::TEXT,
     true

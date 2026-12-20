@@ -5,45 +5,6 @@ GO
 IF SCHEMA_ID('{{schema}}') IS NULL EXEC('CREATE SCHEMA {{schema}}');
 GO
 
--- alerts
-IF OBJECT_ID(N'{{schema}}.alerts', N'U') IS NULL
-BEGIN
-CREATE TABLE {{schema}}.alerts (
-    alert_id bigint IDENTITY(1,1) NOT NULL,
-    alert_ref uniqueidentifier NOT NULL,
-    namespace_id int NOT NULL,
-    job_id bigint NULL,
-    job_ref uniqueidentifier NULL,
-    alert_severity_code tinyint NOT NULL,
-    alert_kind_code tinyint NOT NULL,
-    title nvarchar(512) NOT NULL,
-    alert_message nvarchar(512) NOT NULL,
-    channel_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-    deduplication_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-    occurrence_count int NOT NULL,
-    last_projected_execution_number bigint NULL,
-    resolved_at_utc datetime2(3) NULL,
-    acknowledged_at_utc datetime2(3) NULL,
-    delivery_status_code tinyint NOT NULL,
-    retry_count int NOT NULL,
-    retry_after_utc datetime2(3) NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_alerts PRIMARY KEY (alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
-    , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
-    , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
-);
-CREATE INDEX ix_alerts_deduplication_key_identity ON {{schema}}.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_alerts_delivery_due ON {{schema}}.alerts (namespace_id, delivery_status_code, retry_after_utc, alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_alerts_namespace_created ON {{schema}}.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_alerts_namespace_unresolved ON {{schema}}.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WHERE resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_alerts_job ON {{schema}}.alerts (job_id, alert_id) WHERE job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE UNIQUE INDEX ux_alerts_ref ON {{schema}}.alerts (alert_ref) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE UNIQUE INDEX ux_alerts_deduplication_key ON {{schema}}.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-END
-GO
-
 -- checkpoints
 IF OBJECT_ID(N'{{schema}}.checkpoints', N'U') IS NULL
 BEGIN
@@ -245,6 +206,46 @@ CREATE UNIQUE INDEX ux_jobs_slot ON {{schema}}.jobs (definition_id) WHERE job_ki
 END
 GO
 
+-- alerts
+IF OBJECT_ID(N'{{schema}}.alerts', N'U') IS NULL
+BEGIN
+CREATE TABLE {{schema}}.alerts (
+    alert_id bigint IDENTITY(1,1) NOT NULL,
+    alert_ref uniqueidentifier NOT NULL,
+    namespace_id int NOT NULL,
+    job_id bigint NULL,
+    job_ref uniqueidentifier NULL,
+    alert_severity_code tinyint NOT NULL,
+    alert_kind_code tinyint NOT NULL,
+    title nvarchar(512) NOT NULL,
+    alert_message nvarchar(512) NOT NULL,
+    channel_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+    deduplication_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    occurrence_count int NOT NULL,
+    last_projected_execution_number bigint NULL,
+    resolved_at_utc datetime2(3) NULL,
+    acknowledged_at_utc datetime2(3) NULL,
+    delivery_status_code tinyint NOT NULL,
+    retry_count int NOT NULL,
+    retry_after_utc datetime2(3) NULL,
+    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint DEFAULT 0 NOT NULL
+    , CONSTRAINT pk_alerts PRIMARY KEY (alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
+    , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
+    , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
+    , CONSTRAINT fk_alerts_jobs FOREIGN KEY (job_id) REFERENCES {{schema}}.jobs (job_id)
+);
+CREATE INDEX ix_alerts_deduplication_key_identity ON {{schema}}.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_delivery_due ON {{schema}}.alerts (namespace_id, delivery_status_code, retry_after_utc, alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_namespace_created ON {{schema}}.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_namespace_unresolved ON {{schema}}.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WHERE resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_job ON {{schema}}.alerts (job_id, alert_id) WHERE job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE UNIQUE INDEX ux_alerts_ref ON {{schema}}.alerts (alert_ref) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE UNIQUE INDEX ux_alerts_deduplication_key ON {{schema}}.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+END
+GO
+
 -- lanes
 IF OBJECT_ID(N'{{schema}}.lanes', N'U') IS NULL
 BEGIN
@@ -294,6 +295,7 @@ CREATE TABLE {{schema}}.jobs_state (
     , CONSTRAINT ck_jobs_state_idle CHECK (job_status_code <> 40 OR next_run_at_utc IS NULL)
     , CONSTRAINT ck_jobs_state_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_jobs_state_result_idle CHECK (result_format_id = 0 OR job_status_code <> 50)
+    , CONSTRAINT fk_jobs_state_jobs FOREIGN KEY (job_id) REFERENCES {{schema}}.jobs (job_id)
     , CONSTRAINT fk_jobs_state_lanes FOREIGN KEY (lane_id) REFERENCES {{schema}}.lanes (lane_id)
 );
 ALTER TABLE {{schema}}.jobs_state SET (LOCK_ESCALATION = DISABLE);
@@ -396,26 +398,6 @@ CREATE TABLE {{schema}}.calendars (
 );
 CREATE UNIQUE INDEX ux_calendars_namespace_name_version ON {{schema}}.calendars (namespace_id, calendar_name, version) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 CREATE UNIQUE INDEX ux_calendars_current ON {{schema}}.calendars (namespace_id, calendar_name) WHERE calendar_status_code = 20 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-END
-GO
-
--- schedules_state
-IF OBJECT_ID(N'{{schema}}.schedules_state', N'U') IS NULL
-BEGIN
-CREATE TABLE {{schema}}.schedules_state (
-    schedule_id int NOT NULL,
-    namespace_id int NOT NULL,
-    next_occurrence_at_utc datetime2(3) NULL,
-    next_evaluation_at_utc datetime2(3) NULL,
-    evaluation_status_code tinyint NOT NULL,
-    outstanding_count int DEFAULT 0 NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
-    , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
-);
-CREATE INDEX ix_schedules_state_namespace_next ON {{schema}}.schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_schedules_state_due ON {{schema}}.schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -529,12 +511,34 @@ CREATE TABLE {{schema}}.schedules (
     , CONSTRAINT ck_schedules_bounds CHECK (start_at_utc IS NULL OR end_before_utc IS NULL OR start_at_utc < end_before_utc)
     , CONSTRAINT ck_schedules_input_pair CHECK ((input_format_id IS NULL AND input IS NULL) OR (input_format_id = 0 AND input IS NULL) OR (input_format_id IS NOT NULL AND input_format_id <> 0 AND input IS NOT NULL))
     , CONSTRAINT ck_schedules_dynamic_payload CHECK (job_id IS NULL OR (tenant_id IS NULL AND input_format_id IS NULL))
+    , CONSTRAINT fk_schedules_jobs FOREIGN KEY (job_id) REFERENCES {{schema}}.jobs (job_id)
     , CONSTRAINT fk_schedules_definitions FOREIGN KEY (definition_id) REFERENCES {{schema}}.definitions (definition_id)
     , CONSTRAINT fk_schedules_tenants FOREIGN KEY (tenant_id) REFERENCES {{schema}}.tenants (tenant_id)
 );
 CREATE INDEX ix_schedules_job ON {{schema}}.schedules (job_id, schedule_id) WHERE job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 CREATE INDEX ix_schedules_tenant ON {{schema}}.schedules (tenant_id, namespace_id, schedule_id) WHERE tenant_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 CREATE UNIQUE INDEX ux_schedules_definition_name ON {{schema}}.schedules (definition_id, schedule_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+END
+GO
+
+-- schedules_state
+IF OBJECT_ID(N'{{schema}}.schedules_state', N'U') IS NULL
+BEGIN
+CREATE TABLE {{schema}}.schedules_state (
+    schedule_id int NOT NULL,
+    namespace_id int NOT NULL,
+    next_occurrence_at_utc datetime2(3) NULL,
+    next_evaluation_at_utc datetime2(3) NULL,
+    evaluation_status_code tinyint NOT NULL,
+    outstanding_count int DEFAULT 0 NOT NULL,
+    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint DEFAULT 0 NOT NULL
+    , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
+    , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
+    , CONSTRAINT fk_schedules_state_schedules FOREIGN KEY (schedule_id) REFERENCES {{schema}}.schedules (schedule_id)
+);
+CREATE INDEX ix_schedules_state_namespace_next ON {{schema}}.schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_schedules_state_due ON {{schema}}.schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -2942,7 +2946,8 @@ BEGIN
                     ON
                         rt.namespace_name = b.namespace_name
                         AND rt.job_name = b.job_name
-                ORDER BY i.job_id;
+                ORDER BY i.job_id
+                OPTION (LOOP JOIN);
 
                 IF @has_keys = 0
                     SELECT
@@ -3502,7 +3507,7 @@ BEGIN
                                 )
                         );
 
-                        -- Force nested loops so the lanes FK check seeks each parent row.
+                        -- Force nested loops so each foreign-key check seeks its parent row.
                         INSERT INTO {{schema}}.jobs_state (
                             job_id, namespace_id, lane_id, lane_position, job_status_code, job_priority_code, next_run_at_utc,
                             execution_number, failure_count, retention_until_utc,
@@ -5760,7 +5765,7 @@ JOIN {{schema}}.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261220100355_init')
+IF NOT EXISTS (SELECT 1 FROM {{schema}}.migrations WHERE name = 'M20261220124305_init')
 INSERT INTO {{schema}}.migrations (name, content_hash)
-VALUES ('M20261220100355_init', {{content_hash}});
+VALUES ('M20261220124305_init', {{content_hash}});
 GO

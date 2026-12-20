@@ -66,36 +66,6 @@ public sealed class ListAlertsSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(3, unresolved.Items.Count);
     }
 
-    [Fact(DisplayName = "Alert list keeps the job ref after the job row is gone")]
-    public async Task Alert_list_keeps_job_ref_after_the_job_row_is_gone()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var queries = Services.GetRequiredService<IJobs>();
-
-        var completed = await EnqueueAndRunAsync("add-numbers", new AddNumbers(2, 3), ct);
-        await AlertTestOps.RaiseAsync(
-            Services,
-            TestNamespace,
-            completed.JobId,
-            AlertSeverity.Info,
-            AlertKind.Manual,
-            "job-ref-survives-purge alert",
-            "list-spec message",
-            "default",
-            AlertDeliveryStatus.Pending,
-            null,
-            ct
-        );
-
-        // Direct DB delete, since retention takes a job's alerts with it: jobs has no FK to alerts, so this proves the
-        // list read itself keeps job_ref from the alert's own column, not by joining back to jobs.
-        await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs WHERE job_id = @p_id", ct, ("@p_id", completed.JobId));
-
-        var page = await queries.Alerts.ListAsync(new ListAlertsQuery(JobNamespace: TestNamespace), ct);
-        var alert = Assert.Single(page.Items);
-        Assert.Equal(completed.JobRef, alert.JobRef);
-    }
-
     [Fact(DisplayName = "ListAlerts returns the keyset page and the filter-wide total from one command")]
     public async Task Combined_read_returns_page_and_filter_wide_total()
     {

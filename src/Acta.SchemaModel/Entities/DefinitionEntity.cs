@@ -7,6 +7,8 @@ namespace Acta;
 /// <c>COALESCE(&lt;field&gt;_override, &lt;field&gt;)</c>, database-generated and never independently
 /// writable; the providers that support generated columns persist them.
 /// Identity, the type contract, and formats are code-fixed (no override). One entity, never split.
+/// Rows are never deleted: a definition is retired, not removed (<see cref="Status"/>), which is why a job and an
+/// event name their definition without a foreign key.
 /// </summary>
 [DbTable("definitions")]
 [DbPrimaryKey(Name = "pk_definitions", Columns = ["definition_id"])]

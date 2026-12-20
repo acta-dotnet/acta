@@ -6,7 +6,8 @@ namespace Acta;
 /// Pending by <c>start_job_step</c> and ended Succeeded, Failed or Interrupted (a job restart deletes a Failed row).
 /// <see cref="Status"/> is the success indicator, since a void step stores no result. A step retries through its job,
 /// so the row counts no attempts. Keyed by its job, as every job satellite is: concurrent steps of in-flight jobs
-/// spread over those jobs' pages.
+/// spread over those jobs' pages. No foreign key ties a step to its job, since its check would run on every step;
+/// retention deletes a job's steps before the job.
 /// </summary>
 [DbTable("steps", DisableLockEscalation = true, FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_steps", Columns = ["job_id", "step_name"])]

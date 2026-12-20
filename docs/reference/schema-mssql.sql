@@ -15,7 +15,7 @@
 -- present and leaves the data in place. Over a database a newer release upgraded, the script stops
 -- before changing anything. A later 1.x release upgrades a 1.x database with
 -- its own migrations, carried in its own copy of this script. A database provisioned from an
--- init migration other than M20261220100355_init has no upgrade path: provision a new one.
+-- init migration other than M20261220124305_init has no upgrade path: provision a new one.
 --
 -- Run it with a client that stops at the first error, which is what makes the transaction below a
 -- guarantee: sqlcmd -b, or SQLCMD mode with stop-on-error in SSMS. A client that runs on past a failed
@@ -60,7 +60,7 @@ GO
 -- ===== refuse a database a newer release already upgraded =====
 IF EXISTS (
     SELECT 1 FROM acta.migrations
-    WHERE name NOT IN ('M20261220100355_init')
+    WHERE name NOT IN ('M20261220124305_init')
 )
 BEGIN
     RAISERROR(N'A newer Acta release already upgraded this database. Run the newest provisioning script; this one would move it backwards.', 16, 1);
@@ -68,51 +68,12 @@ BEGIN
     SET NOEXEC ON;
 END
 GO
--- ===== BEGIN M20261220100355_init =====
+-- ===== BEGIN M20261220124305_init =====
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
 
 IF SCHEMA_ID('acta') IS NULL EXEC('CREATE SCHEMA acta');
-GO
-
--- alerts
-IF OBJECT_ID(N'acta.alerts', N'U') IS NULL
-BEGIN
-CREATE TABLE acta.alerts (
-    alert_id bigint IDENTITY(1,1) NOT NULL,
-    alert_ref uniqueidentifier NOT NULL,
-    namespace_id int NOT NULL,
-    job_id bigint NULL,
-    job_ref uniqueidentifier NULL,
-    alert_severity_code tinyint NOT NULL,
-    alert_kind_code tinyint NOT NULL,
-    title nvarchar(512) NOT NULL,
-    alert_message nvarchar(512) NOT NULL,
-    channel_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
-    deduplication_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
-    occurrence_count int NOT NULL,
-    last_projected_execution_number bigint NULL,
-    resolved_at_utc datetime2(3) NULL,
-    acknowledged_at_utc datetime2(3) NULL,
-    delivery_status_code tinyint NOT NULL,
-    retry_count int NOT NULL,
-    retry_after_utc datetime2(3) NULL,
-    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_alerts PRIMARY KEY (alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
-    , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
-    , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
-);
-CREATE INDEX ix_alerts_deduplication_key_identity ON acta.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_alerts_delivery_due ON acta.alerts (namespace_id, delivery_status_code, retry_after_utc, alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_alerts_namespace_created ON acta.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_alerts_namespace_unresolved ON acta.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WHERE resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_alerts_job ON acta.alerts (job_id, alert_id) WHERE job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE UNIQUE INDEX ux_alerts_ref ON acta.alerts (alert_ref) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE UNIQUE INDEX ux_alerts_deduplication_key ON acta.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-END
 GO
 
 -- checkpoints
@@ -316,6 +277,46 @@ CREATE UNIQUE INDEX ux_jobs_slot ON acta.jobs (definition_id) WHERE job_kind_cod
 END
 GO
 
+-- alerts
+IF OBJECT_ID(N'acta.alerts', N'U') IS NULL
+BEGIN
+CREATE TABLE acta.alerts (
+    alert_id bigint IDENTITY(1,1) NOT NULL,
+    alert_ref uniqueidentifier NOT NULL,
+    namespace_id int NOT NULL,
+    job_id bigint NULL,
+    job_ref uniqueidentifier NULL,
+    alert_severity_code tinyint NOT NULL,
+    alert_kind_code tinyint NOT NULL,
+    title nvarchar(512) NOT NULL,
+    alert_message nvarchar(512) NOT NULL,
+    channel_name varchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,
+    deduplication_key nvarchar(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL,
+    occurrence_count int NOT NULL,
+    last_projected_execution_number bigint NULL,
+    resolved_at_utc datetime2(3) NULL,
+    acknowledged_at_utc datetime2(3) NULL,
+    delivery_status_code tinyint NOT NULL,
+    retry_count int NOT NULL,
+    retry_after_utc datetime2(3) NULL,
+    created_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
+    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint DEFAULT 0 NOT NULL
+    , CONSTRAINT pk_alerts PRIMARY KEY (alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
+    , CONSTRAINT ck_alerts_job_ref_pair CHECK ((job_id IS NULL AND job_ref IS NULL) OR (job_id IS NOT NULL AND job_ref IS NOT NULL))
+    , CONSTRAINT ck_alerts_occurrence_count CHECK (occurrence_count >= 1)
+    , CONSTRAINT fk_alerts_jobs FOREIGN KEY (job_id) REFERENCES acta.jobs (job_id)
+);
+CREATE INDEX ix_alerts_deduplication_key_identity ON acta.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_delivery_due ON acta.alerts (namespace_id, delivery_status_code, retry_after_utc, alert_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_namespace_created ON acta.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_namespace_unresolved ON acta.alerts (namespace_id, created_at_utc DESC, alert_id DESC) WHERE resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_alerts_job ON acta.alerts (job_id, alert_id) WHERE job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE UNIQUE INDEX ux_alerts_ref ON acta.alerts (alert_ref) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE UNIQUE INDEX ux_alerts_deduplication_key ON acta.alerts (namespace_id, deduplication_key) WHERE deduplication_key IS NOT NULL AND resolved_at_utc IS NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+END
+GO
+
 -- lanes
 IF OBJECT_ID(N'acta.lanes', N'U') IS NULL
 BEGIN
@@ -365,6 +366,7 @@ CREATE TABLE acta.jobs_state (
     , CONSTRAINT ck_jobs_state_idle CHECK (job_status_code <> 40 OR next_run_at_utc IS NULL)
     , CONSTRAINT ck_jobs_state_result_pair CHECK ((result_format_id = 0 AND result IS NULL) OR (result_format_id <> 0 AND result IS NOT NULL))
     , CONSTRAINT ck_jobs_state_result_idle CHECK (result_format_id = 0 OR job_status_code <> 50)
+    , CONSTRAINT fk_jobs_state_jobs FOREIGN KEY (job_id) REFERENCES acta.jobs (job_id)
     , CONSTRAINT fk_jobs_state_lanes FOREIGN KEY (lane_id) REFERENCES acta.lanes (lane_id)
 );
 ALTER TABLE acta.jobs_state SET (LOCK_ESCALATION = DISABLE);
@@ -467,26 +469,6 @@ CREATE TABLE acta.calendars (
 );
 CREATE UNIQUE INDEX ux_calendars_namespace_name_version ON acta.calendars (namespace_id, calendar_name, version) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 CREATE UNIQUE INDEX ux_calendars_current ON acta.calendars (namespace_id, calendar_name) WHERE calendar_status_code = 20 WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-END
-GO
-
--- schedules_state
-IF OBJECT_ID(N'acta.schedules_state', N'U') IS NULL
-BEGIN
-CREATE TABLE acta.schedules_state (
-    schedule_id int NOT NULL,
-    namespace_id int NOT NULL,
-    next_occurrence_at_utc datetime2(3) NULL,
-    next_evaluation_at_utc datetime2(3) NULL,
-    evaluation_status_code tinyint NOT NULL,
-    outstanding_count int DEFAULT 0 NOT NULL,
-    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
-    version bigint DEFAULT 0 NOT NULL
-    , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
-    , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
-);
-CREATE INDEX ix_schedules_state_namespace_next ON acta.schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
-CREATE INDEX ix_schedules_state_due ON acta.schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -600,12 +582,34 @@ CREATE TABLE acta.schedules (
     , CONSTRAINT ck_schedules_bounds CHECK (start_at_utc IS NULL OR end_before_utc IS NULL OR start_at_utc < end_before_utc)
     , CONSTRAINT ck_schedules_input_pair CHECK ((input_format_id IS NULL AND input IS NULL) OR (input_format_id = 0 AND input IS NULL) OR (input_format_id IS NOT NULL AND input_format_id <> 0 AND input IS NOT NULL))
     , CONSTRAINT ck_schedules_dynamic_payload CHECK (job_id IS NULL OR (tenant_id IS NULL AND input_format_id IS NULL))
+    , CONSTRAINT fk_schedules_jobs FOREIGN KEY (job_id) REFERENCES acta.jobs (job_id)
     , CONSTRAINT fk_schedules_definitions FOREIGN KEY (definition_id) REFERENCES acta.definitions (definition_id)
     , CONSTRAINT fk_schedules_tenants FOREIGN KEY (tenant_id) REFERENCES acta.tenants (tenant_id)
 );
 CREATE INDEX ix_schedules_job ON acta.schedules (job_id, schedule_id) WHERE job_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 CREATE INDEX ix_schedules_tenant ON acta.schedules (tenant_id, namespace_id, schedule_id) WHERE tenant_id IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 CREATE UNIQUE INDEX ux_schedules_definition_name ON acta.schedules (definition_id, schedule_name) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+END
+GO
+
+-- schedules_state
+IF OBJECT_ID(N'acta.schedules_state', N'U') IS NULL
+BEGIN
+CREATE TABLE acta.schedules_state (
+    schedule_id int NOT NULL,
+    namespace_id int NOT NULL,
+    next_occurrence_at_utc datetime2(3) NULL,
+    next_evaluation_at_utc datetime2(3) NULL,
+    evaluation_status_code tinyint NOT NULL,
+    outstanding_count int DEFAULT 0 NOT NULL,
+    modified_at_utc datetime2(3) DEFAULT SYSUTCDATETIME() NOT NULL,
+    version bigint DEFAULT 0 NOT NULL
+    , CONSTRAINT pk_schedules_state PRIMARY KEY (schedule_id) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)
+    , CONSTRAINT ck_schedules_state_outstanding_count CHECK (outstanding_count >= 0)
+    , CONSTRAINT fk_schedules_state_schedules FOREIGN KEY (schedule_id) REFERENCES acta.schedules (schedule_id)
+);
+CREATE INDEX ix_schedules_state_namespace_next ON acta.schedules_state (namespace_id, next_occurrence_at_utc, schedule_id) WHERE next_occurrence_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
+CREATE INDEX ix_schedules_state_due ON acta.schedules_state (namespace_id, next_evaluation_at_utc, schedule_id) WHERE next_evaluation_at_utc IS NOT NULL WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON);
 END
 GO
 
@@ -3013,7 +3017,8 @@ BEGIN
                     ON
                         rt.namespace_name = b.namespace_name
                         AND rt.job_name = b.job_name
-                ORDER BY i.job_id;
+                ORDER BY i.job_id
+                OPTION (LOOP JOIN);
 
                 IF @has_keys = 0
                     SELECT
@@ -3573,7 +3578,7 @@ BEGIN
                                 )
                         );
 
-                        -- Force nested loops so the lanes FK check seeks each parent row.
+                        -- Force nested loops so each foreign-key check seeks its parent row.
                         INSERT INTO acta.jobs_state (
                             job_id, namespace_id, lane_id, lane_position, job_status_code, job_priority_code, next_run_at_utc,
                             execution_number, failure_count, retention_until_utc,
@@ -5831,11 +5836,11 @@ JOIN acta.namespaces AS ns ON ns.namespace_id = w.namespace_id
 GO
 
 
-IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261220100355_init')
+IF NOT EXISTS (SELECT 1 FROM acta.migrations WHERE name = 'M20261220124305_init')
 INSERT INTO acta.migrations (name, content_hash)
-VALUES ('M20261220100355_init', NULL);
+VALUES ('M20261220124305_init', NULL);
 GO
--- ===== END M20261220100355_init =====
+-- ===== END M20261220124305_init =====
 GO
 COMMIT TRANSACTION;
 GO

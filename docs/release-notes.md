@@ -29,7 +29,7 @@ A key left in a settings file is ignored.
 It let a worker claim jobs ahead of its free executors, so a crash could charge a job an attempt that never ran; it was off by default, and a worker that never set it behaves as before.
 To give a worker more work at once, raise `MaxConcurrentExecutors`.
 
-**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `claim_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `locks` gained the sequence `locks_fence_seq`, the table `sequences` is new, `events` has another key on SQL Server, `jobs.correlation_key` is longer, the index `ix_jobs_state_lane_member` is the unique `ux_jobs_state_lane_position`, the index `ix_schedules_tenant` leads with `tenant_id`, tables gained checks, and all of it ships in the baseline, so the baseline is re-cut.
+**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `claim_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `locks` gained the sequence `locks_fence_seq`, the table `sequences` is new, `events` has another key on SQL Server, `jobs.correlation_key` is longer, the index `ix_jobs_state_lane_member` is the unique `ux_jobs_state_lane_position`, the index `ix_schedules_tenant` leads with `tenant_id`, tables gained checks, `jobs_state`, `alerts`, `schedules` and `schedules_state` gained foreign keys, and all of it ships in the baseline, so the baseline is re-cut.
 A database stamped by rc.17 is refused at startup with the drop-and-provision message.
 An outbox table a release candidate created keeps its shorter `correlation_key`: drop it and create it again.
 

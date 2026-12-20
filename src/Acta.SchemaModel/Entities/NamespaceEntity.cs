@@ -2,7 +2,8 @@ namespace Acta;
 
 /// <summary>
 /// Service-owned execution boundary. One deployable service owns one <see cref="NamespaceEntity"/>; replicas
-/// of that service share it. A deploy writes the row, and a worker start reads it.
+/// of that service share it. A deploy writes the row, and a worker start reads it. Rows are never deleted: no
+/// operation removes a namespace, which is why most tables name their namespace without a foreign key.
 /// </summary>
 [DbTable("namespaces")]
 [DbPrimaryKey(Name = "pk_namespaces", Columns = ["namespace_id"])]

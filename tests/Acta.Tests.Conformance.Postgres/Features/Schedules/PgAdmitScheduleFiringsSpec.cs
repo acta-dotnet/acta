@@ -6,30 +6,22 @@ using Xunit;
 namespace Acta.Tests.Conformance.Postgres.Features.Schedules;
 
 /// <summary>
-/// Two edges of the PostgreSQL apply of an admission plan. The state lock joins each schedule's declaration, so a state
-/// row whose <c>schedules</c> row is gone is not locked, while the member fence still rejects its group so a hard-deleted
-/// dynamic schedule cannot ghost-fire its slot. A slot's validity is joined to the groups by the slot's id, so every
-/// group naming the slot shares it.
+/// Two edges of the PostgreSQL apply of an admission plan. A plan read before its schedule was hard-deleted names rows
+/// that are gone, and the member fence rejects its group, so a hard-deleted dynamic schedule cannot ghost-fire its
+/// slot. A slot's validity is joined to the groups by the slot's id, so every group naming the slot shares it.
 /// </summary>
 [Deploys("recurring-ping")]
 public sealed class PgAdmitScheduleFiringsSpec : ActaRuntimeTestBase<PgConformanceFixture, JobsOf<PgAdmitScheduleFiringsSpec>>
 {
-    [Fact(DisplayName = "A member whose schedules row is gone waits for no lock on its state row and fences out its group")]
-    public async Task A_member_without_its_declaration_is_unlocked_and_fences_its_group()
+    [Fact(DisplayName = "A member whose schedule was hard-deleted after the plan read it fences out its group")]
+    public async Task A_member_whose_schedule_is_gone_fences_its_group()
     {
         var ct = TestContext.Current.CancellationToken;
         var (slotId, slotVersion, schedule) = await ReadSlotAsync(ct);
         var scheduleId = schedule.Config.Id;
+        // The state row first, as a hard delete takes them: fk_schedules_state_schedules holds the declaration while it stands.
+        Assert.Equal(1, await Db.From<ScheduleStateEntity>().Where(s => s.Id == scheduleId).DeleteAsync(ct));
         Assert.Equal(1, await Db.From<ScheduleEntity>().Where(s => s.Id == scheduleId).DeleteAsync(ct));
-        Assert.Equal(
-            1,
-            await Db.From<ScheduleStateEntity>()
-                .Where(s => s.Id == scheduleId)
-                .UpdateOnlyAsync(() => new ScheduleStateEntity { Version = schedule.Cursor.Version + 1 }, ct)
-        );
-
-        await using var connection = await Db.OpenConnectionAsync(ct);
-        await using var holder = await RowLockGate.HoldAsync(Db, connection, "schedules_state", "schedule_id", scheduleId, ct);
 
         var read = AdmitScheduleFiringsValues.Check(0, scheduleId, schedule.ScheduleName, schedule.Cursor.Version, schedule.Version);
         var admitted = await AdmitAsync([Fire(0, slotId, slotVersion)], [read], ct).WaitAsync(SpecWaits.Gate, ct);

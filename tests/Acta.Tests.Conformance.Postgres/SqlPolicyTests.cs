@@ -53,6 +53,12 @@ public sealed class SqlStyleTests
     public void Sql_files_meet_the_style_floor() => SqlStyleAssert.AssertStyle("pg");
 }
 
+public sealed class SqlPgJobRowLockTests
+{
+    [Fact]
+    public void Row_locks_on_jobs_pass_key_checks() => PgJobRowLockAssert.AssertJobRowLocksPassKeyChecks();
+}
+
 public sealed class SqlPgLockAliasAndSetConfigTests
 {
     [Fact]

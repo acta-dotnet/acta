@@ -18,6 +18,14 @@ BEGIN TRY
     DECLARE @job_del TABLE (job_id BIGINT NOT NULL);
     DECLARE @alert_del TABLE (alert_id BIGINT NOT NULL PRIMARY KEY, deduplication_key NVARCHAR(128) COLLATE Latin1_General_100_BIN2_UTF8 NULL);
     DECLARE @alert_seen TABLE (alert_id BIGINT NOT NULL PRIMARY KEY);
+    DECLARE @lock_result INT;
+    DECLARE @lock_resource NVARCHAR(255) = N'{{schema}}.schedules.' + CAST(@p_namespace_id AS NVARCHAR(12));
+
+    -- The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"): a schedule
+    -- written for a stopped recurring job commits before the batch reads or starts after the batch ends.
+    EXEC @lock_result = sys.sp_getapplock @lock_resource, 'Shared', 'Transaction', -1;
+    IF @lock_result < 0
+        THROW 51205, 'ACTA:SCHEDULE_LOCK:The namespace schedule lock was not granted (deadlock victim or cancelled).', 1;
 
     /* A batch of this namespace's expired jobs from ix_jobs_state_retention, in its order after the cursor. A full
        batch answers its last candidate, so the next call reads on past it; a shorter one reached the end of the
@@ -205,9 +213,11 @@ BEGIN TRY
     DELETE st FROM {{schema}}.schedules_state st WITH (FORCESEEK (pk_schedules_state (schedule_id)))
     INNER JOIN {{schema}}.schedules s WITH (FORCESEEK (ix_schedules_job (job_id))) ON s.schedule_id = st.schedule_id
     INNER JOIN @job_del d ON d.job_id = s.job_id;
-    DELETE s FROM {{schema}}.schedules s WITH (FORCESEEK) INNER JOIN @job_del d ON d.job_id = s.job_id;
+    DELETE s FROM {{schema}}.schedules s WITH (FORCESEEK) INNER JOIN @job_del d ON d.job_id = s.job_id
+    OPTION (LOOP JOIN);
     DELETE r FROM {{schema}}.jobs_state r WITH (FORCESEEK) INNER JOIN @job_del d ON d.job_id = r.job_id;
-    DELETE j FROM {{schema}}.jobs j WITH (FORCESEEK) INNER JOIN @job_del d ON d.job_id = j.job_id;
+    DELETE j FROM {{schema}}.jobs j WITH (FORCESEEK) INNER JOIN @job_del d ON d.job_id = j.job_id
+    OPTION (LOOP JOIN);
 
     SELECT (SELECT COUNT(*) FROM @job_del) AS deleted_count, @next_retention_utc AS next_retention_utc, @next_job_id AS next_job_id;
 

@@ -1,9 +1,10 @@
 namespace Acta;
 
 /// <summary>
-/// Class-level enforced foreign key. Acta declares enforced FKs only where the child's lifetime
-/// is bounded by the parent's; audit/audit-adjacent tables carry none (see
-/// <c>docs/architecture-decisions.md</c>, "Storage and naming").
+/// Class-level enforced foreign key. Each is weighed alone: what it can refuse against what its check costs every
+/// write of the referencing row. A key refuses something only where the row it names can be deleted, as a job, a
+/// schedule and a lane can; a namespace, a definition and a tenant never are, so only rows written rarely are keyed
+/// to those. The policy, key by key, is in <c>docs/operator-guide.md</c>, "Foreign-key policy".
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 internal sealed class DbForeignKeyAttribute : Attribute
@@ -29,8 +30,8 @@ internal sealed class DbForeignKeyAttribute : Attribute
     public required string Column { get; init; }
 
     /// <summary>
-    /// Provider <c>ON DELETE</c> action; FKs that bound a child's lifetime by its parent's
-    /// use <see cref="DbForeignKeyAction.Cascade"/>.
+    /// Provider <c>ON DELETE</c> action. Every key Acta declares keeps the default: the operation that deletes a
+    /// row deletes the rows that reference it first.
     /// </summary>
     public DbForeignKeyAction OnDelete { get; init; } = DbForeignKeyAction.NoAction;
 }

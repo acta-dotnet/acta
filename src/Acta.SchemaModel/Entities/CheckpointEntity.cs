@@ -6,6 +6,8 @@ namespace Acta;
 /// <see cref="Kind"/> (steps keep their own <c>steps</c> table). Variables, progress and the reset count have a null
 /// <see cref="Status"/>; signals and latches move Pending to Set, or to Expired past <see cref="DueAtUtc"/>; timers
 /// move Pending to Consumed; the firing envelope moves Pending to its outcome. The composite key is the identity.
+/// No foreign key ties a row to its job, since its check would run on every wait and every variable write;
+/// retention deletes a job's checkpoints before the job.
 /// </summary>
 [DbTable("checkpoints", DisableLockEscalation = true, FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_checkpoints", Columns = ["job_id", "checkpoint_kind_code", "checkpoint_name"])]

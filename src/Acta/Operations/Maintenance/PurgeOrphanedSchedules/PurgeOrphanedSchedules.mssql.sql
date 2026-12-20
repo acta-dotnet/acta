@@ -55,7 +55,8 @@ BEGIN TRY
     INNER JOIN @schedule_del k ON k.schedule_id = st.schedule_id;
 
     DELETE s FROM {{schema}}.schedules s WITH (FORCESEEK (pk_schedules (schedule_id)))
-    INNER JOIN @schedule_del k ON k.schedule_id = s.schedule_id;
+    INNER JOIN @schedule_del k ON k.schedule_id = s.schedule_id
+    OPTION (LOOP JOIN);
 
     SELECT (SELECT COUNT(*) FROM @schedule_del) AS deleted_count;
 

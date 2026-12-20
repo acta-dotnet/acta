@@ -252,7 +252,8 @@ BEGIN
                     ON
                         rt.namespace_name = b.namespace_name
                         AND rt.job_name = b.job_name
-                ORDER BY i.job_id;
+                ORDER BY i.job_id
+                OPTION (LOOP JOIN);
 
                 IF @has_keys = 0
                     SELECT
@@ -812,7 +813,7 @@ BEGIN
                                 )
                         );
 
-                        -- Force nested loops so the lanes FK check seeks each parent row.
+                        -- Force nested loops so each foreign-key check seeks its parent row.
                         INSERT INTO {{schema}}.jobs_state (
                             job_id, namespace_id, lane_id, lane_position, job_status_code, job_priority_code, next_run_at_utc,
                             execution_number, failure_count, retention_until_utc,

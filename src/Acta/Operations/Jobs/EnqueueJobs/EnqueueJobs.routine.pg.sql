@@ -413,10 +413,11 @@ BEGIN
 
     IF parent_count > 0 THEN
         IF v_fence_parent_id IS NOT NULL THEN
+            /* FOR NO KEY UPDATE, the lock a foreign-key check passes (docs/sql-internals.md, "Job lock order"). */
             SELECT 1 INTO parent_locked
             FROM {{schema}}.jobs j
             WHERE j.job_id = v_fence_parent_id
-            FOR UPDATE;
+            FOR NO KEY UPDATE;
 
             IF parent_locked IS NULL THEN
                 RAISE EXCEPTION 'ACTA:ENQ_PARENT_UNAVAILABLE:Enqueue rejected: one or more child rows reference a missing or terminal parent job.'
@@ -437,7 +438,8 @@ BEGIN
                 SELECT 1
                 FROM {{schema}}.jobs j
                 WHERE j.job_id = p.parent_job_id
-                FOR UPDATE OF j
+                -- FOR NO KEY UPDATE, the lock a foreign-key check passes (docs/sql-internals.md, "Job lock order").
+                FOR NO KEY UPDATE OF j
             ) locked_rows;
 
             SELECT COUNT(*) INTO parent_live

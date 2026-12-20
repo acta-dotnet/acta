@@ -2,6 +2,10 @@
 -- their own, so every delete after it reads what committed before the lock, an alert a raise landed included
 -- (docs/sql-internals.md, "A read after a lock").
 
+/* The namespace's schedule lock, shared, before any row lock (docs/sql-internals.md, "Schedule lock"): a schedule
+   written for a stopped recurring job commits before the batch reads or starts after the batch ends. */
+SELECT FROM pg_advisory_xact_lock_shared({{schedules_lock_key}}, @p_namespace_id) AS purge_expired_jobs_lock;
+
 /* A batch of this namespace's expired jobs from ix_jobs_state_retention, in its order after the cursor. A full
    batch answers its last candidate, so the next call reads on past it; a shorter one reached the end of the
    expired range and answers no cursor. */

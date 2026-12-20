@@ -45,6 +45,7 @@ public sealed class SqlServerSqlPolicyTests
     {
         SqlStyleAssert.AssertStyle("pg");
         PgLockAliasAndSetConfigAssert.AssertLockAliasesAndSetConfig("pg");
+        PgJobRowLockAssert.AssertJobRowLocksPassKeyChecks();
         RoutineBodyParameterAssert.AssertDeclaredParamsUsed("pg");
     }
 

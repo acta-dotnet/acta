@@ -319,7 +319,7 @@ Reopening an entry means writing a proposal, not editing this file.
   *Reason:* uniform across providers and operator-observable.
 - **Server-side defaults via `DbColumn.Default`** for audit timestamps and version columns.
   *Reason:* the DB clock is authoritative for "when was this row written"; no NTP-drift hazard.
-- **Audit tables (`JobEvent`, `JobAlert`) carry no enforced FKs** to retention-deletable rows; they denormalize identifying facts at INSERT.
+- **The audit table (`JobEvent`) carries no enforced FKs** to retention-deletable rows; it denormalizes identifying facts at INSERT.
   *Reason:* an FK to a purgeable row collapses the analytics window.
 
 ### Codes

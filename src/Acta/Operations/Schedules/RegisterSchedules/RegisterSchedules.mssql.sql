@@ -139,7 +139,8 @@ BEGIN TRY
     WHERE NOT EXISTS (
         SELECT 1 FROM {{schema}}.jobs_state AS r WITH (FORCESEEK)
         WHERE r.job_id = j.job_id
-    );
+    )
+    OPTION (LOOP JOIN);
 
     UPDATE r
     SET
@@ -377,7 +378,8 @@ BEGIN TRY
         WHERE
             tgt.definition_id = src.definition_id
             AND tgt.schedule_name = src.schedule_name
-    );
+    )
+    OPTION (LOOP JOIN);
 
     INSERT INTO {{schema}}.schedules_state (
         schedule_id, namespace_id,
@@ -399,7 +401,8 @@ BEGIN TRY
         SELECT 1
         FROM {{schema}}.schedules_state AS st WITH (FORCESEEK)
         WHERE st.schedule_id = s.schedule_id
-    );
+    )
+    OPTION (LOOP JOIN);
 
     DECLARE @candidates TABLE (schedule_id INT NOT NULL PRIMARY KEY);
 

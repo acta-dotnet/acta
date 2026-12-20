@@ -3,12 +3,17 @@ namespace Acta;
 /// <summary>
 /// The decision and wake state of one schedule, split from <see cref="ScheduleEntity"/> so an admission rewrites only
 /// this narrow row. Keyed by the schedule's id, and created and deleted with its config row in the same transaction.
-/// No foreign key ties the pair: lifecycle writes hold the schedule lock exclusive and delete the pair together, while
-/// shared writers lock <c>schedules_state</c> before <c>schedules</c>, so a key would only add a check to the hot
-/// advance. An orphaned schedule, and every schedule of a retired definition, carries a NULL cursor and no wake.
+/// An orphaned schedule, and every schedule of a retired definition, carries a NULL cursor and no wake.
 /// </summary>
 [DbTable("schedules_state", FillFactor = 80, AggressiveAutovacuum = true)]
 [DbPrimaryKey(Name = "pk_schedules_state", Columns = ["schedule_id"], Manual = true)]
+[DbForeignKey(
+    Name = "fk_schedules_state_schedules",
+    Target = typeof(ScheduleEntity),
+    TargetColumn = "schedule_id",
+    Column = "schedule_id",
+    OnDelete = DbForeignKeyAction.NoAction
+)]
 // A namespace's upcoming occurrences in due order: the schedule list pages through it, and the overview's due-soon
 // count and schedule lag seek it.
 [DbIndex(

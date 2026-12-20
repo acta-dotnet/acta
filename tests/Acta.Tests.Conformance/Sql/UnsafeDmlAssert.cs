@@ -8,7 +8,7 @@ namespace Acta.Tests.Conformance.Sql;
 /// statement with neither a <c>WHERE</c> nor a correlating <c>JOIN</c> (so it touches every row of a
 /// real table), and a comma-style <c>FROM</c>/<c>USING</c> join (implicit cross join) instead of an
 /// explicit <c>JOIN ... ON</c>. A statement whose target is an mssql table variable (<c>DELETE @job_del</c>)
-/// is exempt: it clears local scratch state, never persisted data. A <c>FOR UPDATE</c> row-locking clause
+/// is exempt: it clears local scratch state, never persisted data. A <c>FOR [NO KEY] UPDATE</c> row-locking clause
 /// and an <c>ON CONFLICT (...) DO UPDATE SET</c> upsert are not standalone DML statements and are skipped.
 /// </summary>
 public static partial class UnsafeDmlAssert
@@ -84,9 +84,9 @@ public static partial class UnsafeDmlAssert
 
     private static bool IsAllowlisted(string path, string rule) => Array.Exists(Allowlist, a => a.Path == path && a.Rule == rule);
 
-    // "FOR UPDATE [OF r] [SKIP LOCKED]" is a SELECT row-locking clause; "ON CONFLICT (...) DO UPDATE SET"
-    // is an upsert whose scope is exactly the one conflicting row. Neither is a standalone DML statement.
-    private static readonly string[] NonDmlPrecedingWords = ["FOR", "DO"];
+    // "FOR UPDATE [OF r] [SKIP LOCKED]" and "FOR NO KEY UPDATE" are SELECT row-locking clauses; "ON CONFLICT (...) DO
+    // UPDATE SET" is an upsert whose scope is exactly the one conflicting row. None is a standalone DML statement.
+    private static readonly string[] NonDmlPrecedingWords = ["FOR", "KEY", "DO"];
 
     private static bool IsPrecededByFor(string text, int idx)
     {

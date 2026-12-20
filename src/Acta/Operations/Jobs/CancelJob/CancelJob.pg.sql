@@ -18,6 +18,7 @@ WHERE l.lane_id = k.lane_id;
 /* The state row is read as the lock found it, for the statements after this batch writes it, and in the locking
    statement: a job its lock did not find stays NotFound, even when its enqueue commits before the next
    statement. */
+/* The jobs row: FOR NO KEY UPDATE, the lock a foreign-key check passes (docs/sql-internals.md, "Job lock order"). */
 WITH cancel_job_lock AS (
     SELECT
         j.job_id, r.job_status_code AS from_status, r.version AS from_version, r.lane_id, r.execution_number,
@@ -30,7 +31,7 @@ WITH cancel_job_lock AS (
     FROM {{schema}}.jobs_state r
     JOIN {{schema}}.jobs j ON j.job_id = r.job_id
     WHERE r.job_id = @p_job_id
-    FOR UPDATE OF r, j
+    FOR UPDATE OF r FOR NO KEY UPDATE OF j
 ),
 written AS (
     UPDATE {{schema}}.jobs j

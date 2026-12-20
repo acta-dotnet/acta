@@ -96,6 +96,8 @@ public sealed class ListStaleJobChildLatchesSpec : ActaRuntimeTestBase<Conforman
         var ct = TestContext.Current.CancellationToken;
         var (parent, child, childRef) = await ParentWaitingOnChildAsync(ct);
 
+        // The state row first, as retention deletes a job: fk_jobs_state_jobs holds the job's row while it stands.
+        Assert.Equal(1, await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs_state WHERE job_id = @p_id", ct, ("@p_id", child)));
         Assert.Equal(1, await Db.ExecuteRawAsync("DELETE FROM {schema}.jobs WHERE job_id = @p_id", ct, ("@p_id", child)));
 
         var stale = Assert.Single((await StaleAsync(ct)).Latches, l => l.ParentJobId == parent);
