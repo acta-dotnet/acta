@@ -228,6 +228,18 @@ public abstract class DatabaseStepSpec(Provider provider, TestDatabases database
     }
 }
 
+/// <summary>
+/// The PostgreSQL database step specs' own collection, with parallelization off, which xUnit runs after every parallel
+/// one. The spec that borrows the connection a body gave back has to be that pool's next user: once a neighbour closes
+/// the connection with a transaction open, Npgsql hands out another transaction object for it.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class PooledConnectionAlone
+{
+    public const string Name = "pooled-connection";
+}
+
+[Collection(PooledConnectionAlone.Name)]
 public sealed class PostgresDatabaseStepSpec(TestDatabases databases) : DatabaseStepSpec(Provider.Postgres, databases);
 
 public sealed class SqlServerDatabaseStepSpec(TestDatabases databases) : DatabaseStepSpec(Provider.SqlServer, databases);
