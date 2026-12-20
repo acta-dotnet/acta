@@ -181,6 +181,8 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   Each repeat took one, so the id of the next new tenant jumped by the number of repeats.
 - The source generator loads on every .NET 10 SDK.
   It was built against the compiler of a later SDK band than 10.0.100, so a project built with an older SDK got warning `CS9057` and no generated manifest.
+- The cache of parsed cron expressions is emptied at 1,024 entries.
+  A process that upserted schedules with ever new cron expressions kept every parsed one for its lifetime.
 
 ## 1.0.0-rc.17
 

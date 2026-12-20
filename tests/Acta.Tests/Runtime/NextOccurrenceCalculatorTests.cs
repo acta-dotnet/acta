@@ -104,4 +104,17 @@ public sealed class NextOccurrenceCalculatorTests
         var next = NativeSchedule.FirstAfter("PT5M", null, ScheduleExpressionKind.Interval, anchor, nowUtc: Utc(12, 0));
         Assert.Equal(anchor, next);
     }
+
+    [Fact]
+    public void Cron_cache_is_emptied_at_its_cap()
+    {
+        // Every minute of a day is its own expression, and there are more of them than the cache holds.
+        const int Expressions = NextOccurrenceCalculator.CronCacheCap + 100;
+        for (var minute = 0; minute < Expressions; minute++)
+        {
+            NextOccurrenceCalculator.ParseCron($"{minute % 60} {minute / 60} * * *");
+        }
+
+        Assert.True(NextOccurrenceCalculator.CachedCronCount < Expressions);
+    }
 }

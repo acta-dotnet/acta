@@ -113,15 +113,35 @@ internal static class NextOccurrenceCalculator
         return results;
     }
 
-    // Parsed once per distinct expression: an evaluation steps a cron many times, and the expressions a process meets
-    // are the registered declarations and what the operator previews, so the cache stays small.
+    /// <summary>The number of parsed cron expressions at which the cache is emptied.</summary>
+    internal const int CronCacheCap = 1024;
+
+    // Parsed once per distinct expression: an evaluation steps a cron many times. A process meets the registered
+    // declarations, what the operator previews, and every expression a schedule is upserted with, so the cache is
+    // emptied at its cap and fills again from the expressions in use.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, CronExpression> Crons = new(StringComparer.Ordinal);
 
-    internal static CronExpression ParseCron(string expression) => Crons.GetOrAdd(expression, static e =>
+    /// <summary>How many parsed cron expressions the cache holds.</summary>
+    internal static int CachedCronCount => Crons.Count;
+
+    internal static CronExpression ParseCron(string expression)
+    {
+        if (Crons.TryGetValue(expression, out var parsed))
+        {
+            return parsed;
+        }
+
+        if (Crons.Count >= CronCacheCap)
+        {
+            Crons.Clear();
+        }
+
+        return Crons.GetOrAdd(expression, static e =>
         {
             var fieldCount = e.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
             return CronExpression.Parse(e, fieldCount >= 6 ? CronFormat.IncludeSeconds : CronFormat.Standard);
         });
+    }
 
     /// <summary>
     /// The bare source's first instant strictly after <paramref name="afterUtc"/> inside the timing's bounds, an interval
