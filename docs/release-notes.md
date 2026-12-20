@@ -177,6 +177,8 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   The event goes with the rest once the job is restarted or deleted.
 - Retention holds a stopped worker's row back with the events the alert projector has not read yet, as it holds jobs and events back.
   The row went at the plain window, before an event that names it.
+- SQLite: registering a tenant that is already there takes no tenant id.
+  Each repeat took one, so the id of the next new tenant jumped by the number of repeats.
 
 ## 1.0.0-rc.17
 
