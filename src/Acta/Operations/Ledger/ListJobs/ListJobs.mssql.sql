@@ -34,8 +34,8 @@ FROM {{schema}}.jobs j WITH (READCOMMITTEDLOCK, READPAST)
 JOIN {{schema}}.jobs_state r WITH (READCOMMITTEDLOCK, READPAST) ON r.job_id = j.job_id
 JOIN {{schema}}.namespaces ns ON ns.namespace_id = j.namespace_id
 JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-LEFT JOIN {{schema}}.jobs pjob ON pjob.job_id = j.parent_job_id
-LEFT JOIN {{schema}}.jobs rjob ON rjob.job_id = j.lineage_root_job_id
+LEFT JOIN {{schema}}.jobs pjob WITH (FORCESEEK) ON pjob.job_id = j.parent_job_id
+LEFT JOIN {{schema}}.jobs rjob WITH (FORCESEEK) ON rjob.job_id = j.lineage_root_job_id
 LEFT JOIN {{schema}}.tenants t ON t.tenant_id = j.tenant_id
 LEFT JOIN {{schema}}.lanes lane WITH (FORCESEEK, NOLOCK) ON lane.lane_id = r.lane_id
 WHERE

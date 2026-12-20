@@ -65,6 +65,16 @@ public sealed class OpenCallerTransactionSpec : ActaRuntimeTestBase<ConformanceF
         );
         await PromptlyAsync("GetOverview", async () => await Jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(TestNamespace), ct));
         await PromptlyAsync("the parent's lineage map", async () => await Jobs.GetLineageMapAsync(JobLookup.ById(parent.JobId), ct: ct));
+        // Each of these reads other jobs by key from the rows it lists, where a scan of jobs would reach the open enqueue.
+        await PromptlyAsync("ListJobs of every namespace", async () => await Jobs.ListAsync(ct: ct));
+        await PromptlyAsync("ListEvents", async () =>
+            await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(JobNamespace: TestNamespace), ct)
+        );
+        await PromptlyAsync("the parent's events with its children", async () =>
+            await Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: JobLookup.ById(parent.JobId), IncludeChildren: true), ct)
+        );
+        await PromptlyAsync("GetJob", async () => await Jobs.GetAsync(JobLookup.ById(parent.JobId), ct));
+        await PromptlyAsync("ExplainJob", async () => await Jobs.ExplainAsync(JobLookup.ById(parent.JobId), ct));
 
         await application.RollbackAsync(ct);
     }

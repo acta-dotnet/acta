@@ -139,7 +139,7 @@ FROM (
         NULL, NULL, NULL,
         c.checkpoint_kind_code, c.checkpoint_name, c.checkpoint_status_code, c.due_at_utc, ch.job_ref, ch.idempotency_key, NULL, NULL
     FROM {{schema}}.checkpoints c
-    LEFT JOIN {{schema}}.jobs ch
+    LEFT JOIN {{schema}}.jobs ch WITH (FORCESEEK (ux_jobs_ref (job_ref)))
         ON
             c.checkpoint_kind_code = 50 /* CheckpointKind.Child */
             AND ch.parent_job_id = c.job_id

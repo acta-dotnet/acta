@@ -30,8 +30,8 @@ SELECT TOP (@p_take)
     e.details
 FROM {{schema}}.events e
 JOIN {{schema}}.namespaces ns ON ns.namespace_id = e.namespace_id
-LEFT JOIN {{schema}}.jobs sj ON e.entity_code = 4 /* EntityKind.Job */ AND sj.job_id = e.entity_id
-LEFT JOIN {{schema}}.jobs rjob ON rjob.job_id = e.lineage_root_job_id
+LEFT JOIN {{schema}}.jobs sj WITH (FORCESEEK) ON e.entity_code = 4 /* EntityKind.Job */ AND sj.job_id = e.entity_id
+LEFT JOIN {{schema}}.jobs rjob WITH (FORCESEEK) ON rjob.job_id = e.lineage_root_job_id
 LEFT JOIN {{schema}}.definitions jd WITH (FORCESEEK) ON jd.definition_id = e.definition_id
 LEFT JOIN {{schema}}.tenants t
     ON t.tenant_id = COALESCE(e.tenant_id, CASE WHEN e.entity_code = 6 /* EntityKind.Tenant */ THEN e.entity_id END)
@@ -48,7 +48,7 @@ WHERE
             AND e.entity_id IN (
                 SELECT @p_job_id
                 UNION ALL
-                SELECT c.job_id FROM {{schema}}.jobs c WHERE c.parent_job_id = @p_job_id
+                SELECT c.job_id FROM {{schema}}.jobs c WITH (READCOMMITTEDLOCK, READPAST) WHERE c.parent_job_id = @p_job_id
             )
         )
     )
@@ -87,7 +87,7 @@ SELECT
                     AND e.entity_id IN (
                         SELECT @p_job_id
                         UNION ALL
-                        SELECT c.job_id FROM {{schema}}.jobs c WHERE c.parent_job_id = @p_job_id
+                        SELECT c.job_id FROM {{schema}}.jobs c WITH (READCOMMITTEDLOCK, READPAST) WHERE c.parent_job_id = @p_job_id
                     )
                 )
             )

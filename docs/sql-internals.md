@@ -309,6 +309,9 @@ Statistics compiled while a table was small price a scan below a seek per row, a
   A shared family's schedules span every namespace, which no index reaches: its publication and archive hold the sys schedule lock every deploy takes shared, and its plan read skips a row another transaction holds.
 - A handler's resolve by key finds its open incident through `ux_alerts_deduplication_key` (`GetAlertRefByDeduplicationKey`).
   The read takes no lock of its own, but a plan compiled while `alerts` was small scanned `pk_alerts`: with `READ_COMMITTED_SNAPSHOT` off it waited on every namespace's held rows, and with it on it read every alert the table retains on each call.
+- The dashboard's reads look up other jobs by key from the rows they list: a row's parent and lineage root in the jobs list and the events list, those and the head of its lane on a job's page, and a latch's child in `ExplainJob`.
+  A primary-key equality on a parameter seeks, and a join by key does not until it is told to: while `jobs` is small such a join scans it, and with `READ_COMMITTED_SNAPSHOT` off the scan waits on an application's uncommitted enqueue.
+  The events list reads a job's children for its timeline and skips one another transaction holds.
 - A forced seek compiles only when every call has a seek predicate, so a read whose namespace filter is optional seeks through a join from the namespace and compiles per call (`ListDefinitions`), or reads one range of namespace ids, the named one or every one (`ListCalendars`).
   A list of values on the leading column names that column alone.
 

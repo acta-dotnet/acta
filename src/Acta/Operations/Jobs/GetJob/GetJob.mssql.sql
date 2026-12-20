@@ -41,8 +41,8 @@ FROM {{schema}}.jobs j
 INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 INNER JOIN {{schema}}.namespaces ns ON ns.namespace_id = j.namespace_id
 INNER JOIN {{schema}}.definitions jd ON jd.definition_id = j.definition_id
-LEFT JOIN {{schema}}.jobs pjob ON pjob.job_id = j.parent_job_id
-LEFT JOIN {{schema}}.jobs lroot ON lroot.job_id = j.lineage_root_job_id
+LEFT JOIN {{schema}}.jobs pjob WITH (FORCESEEK) ON pjob.job_id = j.parent_job_id
+LEFT JOIN {{schema}}.jobs lroot WITH (FORCESEEK) ON lroot.job_id = j.lineage_root_job_id
 LEFT JOIN {{schema}}.tenants t ON t.tenant_id = j.tenant_id
 LEFT JOIN {{schema}}.workers lw ON lw.worker_id = r.leased_by_worker_id
 LEFT JOIN {{schema}}.lanes lane WITH (NOLOCK) ON lane.lane_id = r.lane_id
@@ -80,5 +80,5 @@ OUTER APPLY (
     ) AS job_id
     WHERE r.job_status_code = 15 /* JobStatus.Blocked */
 ) head
-LEFT JOIN {{schema}}.jobs hjob ON hjob.job_id = head.job_id
+LEFT JOIN {{schema}}.jobs hjob WITH (FORCESEEK) ON hjob.job_id = head.job_id
 WHERE j.job_id = @p_job_id;
