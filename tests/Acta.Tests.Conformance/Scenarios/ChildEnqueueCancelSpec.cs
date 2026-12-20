@@ -64,7 +64,8 @@ public sealed class ChildEnqueueCancelSpec : ActaRuntimeTestBase<ConformanceFixt
         Task enqueue = batch
             ? Jobs.EnqueueJobsAsync([Child(parent, "child"), Child(parent, "sibling")], ct)
             : Jobs.EnqueueAsync(Child(parent, "child"), ct);
-        await LockWaitProbe.WaitAsync(Db, batch ? "enqueue_jobs" : "enqueue_job", LockWait.Row, enqueue, ct);
+        // The enqueue queues behind the cancel, not behind the blocker, so the spec's own schema tells its call from another spec's.
+        await LockWaitProbe.WaitAsync(Db, $"{Db.Schema}.{(batch ? "enqueue_jobs" : "enqueue_job")}", LockWait.Row, enqueue, ct);
         await blocker.RollbackAsync(ct);
 
         Assert.Equal(ControlAction.Applied, (await cancel).Action);
