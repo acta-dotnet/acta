@@ -6,7 +6,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Workers;
 
 /// <summary>
-/// Conformance for the clean-shutdown routine (<c>stop_worker</c>): the just-registered Active worker
+/// Conformance for the clean-shutdown statement (<c>StopWorker</c>): the just-registered Active worker
 /// flips to Stopped and a single <c>worker.stopped</c> event lands. A second call is a no-op - the
 /// worker is already terminal, so no further event is written.
 /// </summary>

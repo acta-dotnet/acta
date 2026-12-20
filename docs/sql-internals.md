@@ -302,7 +302,7 @@ Statistics compiled while a table was small price a scan below a seek per row, a
   A scan of the producer's table would also wait on every row a producer transaction still holds uncommitted.
 - A completion's and a registration's updates of `schedules` and `schedules_state` seek by key.
   Fires in one namespace share its schedule lock and registrations in different namespaces run at once, so an update that scanned would wait on rows another holds, and two such scans deadlock on each other.
-- A deploy reads and writes `definitions` through `ux_definitions_namespace_name`: `register_definitions` in its update and its reads, the contracts read after it, and the schedule-state read, which seeks each definition's schedules, their states, and their permanent jobs' `jobs_state` rows by key from there, since `schedules` has no namespace index.
+- A deploy reads and writes `definitions` through `ux_definitions_namespace_name`: `RegisterDefinitions` in its update and its reads, the contracts read after it, and the schedule-state read, which seeks each definition's schedules, their states, and their permanent jobs' `jobs_state` rows by key from there, since `schedules` has no namespace index.
   A deploy holds the rows it writes until it commits and serializes only with deploys of its own namespace, so a statement that scanned would lock, or with `READ_COMMITTED_SNAPSHOT` off wait on, every namespace's rows; concurrent deploys of different namespaces deadlocked that way.
 - Every other read of one namespace's schedules seeks that namespace's rows too: an admission pass's read seeks its due schedules through `ix_schedules_state_due` and each member of their permanent jobs through `ix_schedules_job`, the horizon read it makes between passes seeks the same index and each row behind it by key, its apply reads the jobs and roots its evidence names by key, and a namespace calendar's plan read, a publication's check for a schedule its plan missed, and an archive's count of the family's schedules start from the namespace's definitions.
   A draft's name check seeks the sys namespace's family.
@@ -614,7 +614,7 @@ The other servers take no claim lock.
 ### Alert lock order
 
 A statement that writes a job's alerts locks the job row first, then the alert rows.
-Retention's job sweep holds the rows of the jobs it deletes while it deletes their alerts, and `raise_alert` and `resolve_alerts` lock the same row before they touch an alert: `UPDLOCK` on SQL Server, `FOR SHARE` on PostgreSQL against the sweep's `FOR UPDATE`.
+Retention's job sweep holds the rows of the jobs it deletes while it deletes their alerts, and `RaiseAlert` and `ResolveAlerts` lock the same row before they touch an alert: `UPDLOCK` on SQL Server, `FOR SHARE` on PostgreSQL against the sweep's `FOR UPDATE`.
 A raise or resolve that meets the sweep on its job waits for it.
 A raise that then finds the job gone is refused, so no alert outlives its job.
 
@@ -632,7 +632,7 @@ A raise that then finds the job gone is refused, so no alert outlives its job.
   On PostgreSQL and SQLite, their equality on `job_id` seeks it directly.
   Before that index, each SQL Server path scanned `pk_alerts` under update locks, and scans for different jobs deadlocked.
 - On SQL Server a row that has a deduplication identity is locked through its `ix_alerts_deduplication_key_identity` key before the row itself.
-  `raise_alert` seeks that index under `UPDLOCK` after the job row, pinned by name, and its reads of the identity seek the same index.
+  `RaiseAlert` seeks that index under `UPDLOCK` after the job row, pinned by name, and its reads of the identity seek the same index.
   Two raises that open one identity's incident at once race on `ux_alerts_deduplication_key`, as two enqueues of one new key race on theirs ("Deduplication race").
   Under `HOLDLOCK` the seek range-locked the identity's next key, so raises of neighbouring identities waited on each other, and a read left unpinned held an `ix_alerts_delivery_due` key while it waited for a row retention had deleted.
   Every retention delete that deletes alerts locks identity rows through the same index before deleting them.
@@ -748,7 +748,7 @@ A deploy into a ledger that needs none of it does not take it.
 
 Each namespace has one schedule lock, held until its transaction ends: `sp_getapplock` on `{schema}.schedules.{namespace_id}` with a `Transaction` owner on SQL Server, and `pg_advisory_xact_lock(<number of '{schema}.schedules'>, namespace_id)` or its `_shared` form on PostgreSQL ([PostgreSQL lock keys](#postgresql-lock-keys)).
 
-- `register_schedules`, `UpsertSchedule` (through `GetScheduleUpsertTarget`), `RemoveSchedule`, `RetireDefinition` and its cancel passes (`CancelDefinitionJobs`), `UpdateDefinitionOverrides`, `SuspendNamespace`, and retention's `PurgeOrphanedSchedules` take it exclusive.
+- `RegisterSchedules`, `UpsertSchedule` (through `GetScheduleUpsertTarget`), `RemoveSchedule`, `RetireDefinition` and its cancel passes (`CancelDefinitionJobs`), `UpdateDefinitionOverrides`, `SuspendNamespace`, and retention's `PurgeOrphanedSchedules` take it exclusive.
   A deploy holds it from `StartDeployment`, its first statement in the namespace, so `RegisterDefinitions` takes none of its own.
   A tenant's suspension and resume (`SuspendTenant`, `ResumeTenant`) take, exclusive and in id order, the lock of every namespace that holds a schedule of the tenant, before they park or unpark those schedules.
   A namespace's suspension takes it in a statement of its own before the namespace row; SQLite's one writer orders a suspension and an admission without it.
@@ -777,7 +777,7 @@ Each namespace has one schedule lock, held until its transaction ends: `sp_getap
   A per-occurrence admission locks the schedule's state row, inserts the root and its envelope after it, and applies only while that state version holds, which every settlement bumps.
   On PostgreSQL, registration locks its slots' `jobs_state` rows in key order, because a completion that settles a child locks its slot parent's row without the schedule lock.
 - A PostgreSQL statement that updates one `schedules_state` row twice keeps only one of the updates, so completion and reclaim each fold slot wakes, capacity released by settled roots, and the firing-failure policy's park into one write per row, and a retire pass releases each schedule's capacity for all the roots it cancelled in one write.
-- A worker start runs no `register_schedules` and takes none of these locks; a deploy does both, once per run.
+- A worker start runs no `RegisterSchedules` and takes none of these locks; a deploy does both, once per run.
 - A calendar publication takes, exclusive and in id order, the lock of the family's namespace and of every namespace whose schedules it retimes; for a shared family that is the `sys` namespace's.
   A deploy and `UpsertSchedule` (`GetScheduleUpsertTarget`) each take the `sys` namespace's lock shared before their own, so a schedule binding a shared family reads the version a concurrent publication leaves, and the publication, which rejects and plans again when a schedule naming the family is not in its plan, sees the schedules they wrote.
 - SQLite runs one writer at a time and takes none of these locks.

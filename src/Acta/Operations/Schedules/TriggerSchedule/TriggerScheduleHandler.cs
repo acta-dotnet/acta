@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// <see cref="ISchedules.TriggerAsync"/>: a manual firing, an envelope with no contributors. On a Permanent
 /// definition it fires the slot when the slot is Idle; a busy, held, cancelled, or finished slot is Rejected. On a
-/// PerOccurrence definition it admits a manual root through the admission routine, charged to the schedule; a full
+/// PerOccurrence definition it admits a manual root through the admission statement, charged to the schedule; a full
 /// schedule is Rejected. A paused schedule, or one in a suspended namespace, is Rejected either way, and no schedule
 /// cursor moves.
 /// </summary>

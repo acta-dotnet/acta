@@ -6,7 +6,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Tenants;
 
 /// <summary>
-/// Conformance for tenant registration: <c>register_tenant</c> inserts a new Active tenant by key and
+/// Conformance for tenant registration: <c>RegisterTenant</c> inserts a new Active tenant by key and
 /// answers applied with its DB-assigned id, and on an existing key answers already-in-state with the same id while
 /// leaving the stored status, metadata, and version untouched. Status changes belong to suspend/resume, metadata to the
 /// version-guarded metadata update.

@@ -60,7 +60,7 @@ internal sealed class WorkerExecutor(
         RunOnceCoreAsync(namespaceName, explicitJobId: null, ct);
 
     /// <summary>
-    /// Claim and run a specific Ready job by id (through <c>claim_job</c>), for callers that already know which job
+    /// Claim and run a specific Ready job by id (through <c>ClaimJob</c>), for callers that already know which job
     /// to run. Still a single tick: the claim uses READPAST, so a transiently-locked row yields
     /// <see cref="RunOnceStatus.NothingClaimed"/>, and the caller decides whether to tick again.
     /// </summary>

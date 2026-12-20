@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Acta.Tests.Conformance.Operations.Execution;
 
-/// <summary>Conformance for <c>claim_job</c>, the claim that takes one named job, or the scan's next job when it names none.</summary>
+/// <summary>Conformance for <c>ClaimJob</c>, the claim that takes one named job, or the scan's next job when it names none.</summary>
 [ConformanceSpec(
     "claim-job.by-id",
     "A by-id claim takes exactly the named due job or nothing",

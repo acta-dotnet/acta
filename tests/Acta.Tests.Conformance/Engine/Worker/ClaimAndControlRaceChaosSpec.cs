@@ -114,7 +114,7 @@ public sealed class ClaimAndControlRaceChaosSpec : ActaRuntimeTestBase<Conforman
         Assert.Equal(JobStatus.Cancelled, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
 
         // --- 3. Timeline: the attempt yielded as cancelled and the job-cancelled event, both written by the cancel.
-        // cancel_job ends the executing attempt before it writes JobCancelled, so both are deterministic here. The
+        // CancelJob ends the executing attempt before it writes JobCancelled, so both are deterministic here. The
         // yield carries the cancel's attempt and actor, and the sentence is the job's event's alone. Written in one
         // transaction, the two carry no order.
         var events = await GetEventsByJobId.Run(Services, enqueued.JobId, ct);

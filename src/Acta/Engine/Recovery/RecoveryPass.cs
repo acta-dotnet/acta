@@ -6,7 +6,7 @@ namespace Acta;
 
 /// <summary>
 /// One recovery pass, and the only implementation of one: the worker heartbeat that takes a pass and the test host's recovery
-/// drive both call it, so neither models recovery differently. Three steps in order: <c>mark_dead_workers</c> sweeps all
+/// drive both call it, so neither models recovery differently. Three steps in order: <c>MarkDeadWorkers</c> sweeps all
 /// namespaces, retiring <c>workers</c> rows whose process stopped heartbeating past <c>JobsOptions.Advanced.WorkerDeadAfter</c>;
 /// then, on the firing namespace only, <c>reclaim_stuck_jobs</c> recovers jobs whose lease expired past the heartbeat
 /// margin and releases the Blocked member of a stranded lane, and the child-latch backstop re-raises terminal statuses

@@ -4,7 +4,7 @@ namespace Acta;
 
 /// <summary>
 /// <see cref="IJobs.CancelAsync"/>: cancels the job, raises its child latch on the parent, then cancels the
-/// non-terminal descendants. The engine cancels by id through the same routine.
+/// non-terminal descendants. The engine cancels by id through the same statement.
 /// </summary>
 internal sealed class CancelJobHandler(
     GetJobIdHandler getJobId,
@@ -59,7 +59,7 @@ internal sealed class CancelJobHandler(
     }
 
     /// <summary>
-    /// One <c>cancel_job</c> call by id that wakes the job's waiters when it applied: no lookup, no latch, no worker wake.
+    /// One <c>CancelJob</c> statement by id that wakes the job's waiters when it applied: no lookup, no latch, no worker wake.
     /// A <paramref name="fence"/> holds it to an ancestor's attempt, and a refusal throws <see cref="ExecutionFencedException"/>.
     /// A <paramref name="walkRootJobId"/> holds it to that job still being Cancelled, and a refusal throws the provider's
     /// error carrying <see cref="WalkEndedToken"/>.
@@ -122,7 +122,7 @@ internal sealed class CancelJobHandler(
     internal async Task CancelDescendantsAsync(long rootJobId, JobControlInput input, CancellationToken ct) =>
         await JobControl.WakeWorkersIfAsync(wakeup, (await WalkAsync(rootJobId, rootJobId, input, fence: null, ct)).Promoted, ct);
 
-    /// <summary>The token <c>cancel_job</c> raises when a walk's root is no longer Cancelled.</summary>
+    /// <summary>The token <c>CancelJob</c> raises when a walk's root is no longer Cancelled.</summary>
     internal const string WalkEndedToken = "ACTA:CANCEL_WALK_ENDED:";
 
     private async Task<(bool Promoted, bool Ended)> WalkAsync(
@@ -166,7 +166,7 @@ internal sealed class CancelJobHandler(
 }
 
 /// <summary>
-/// The cancel routine's row: the outcome, the parent and the job's own ref, which name the child latch the caller raises
+/// The cancel statement's row: the outcome, the parent and the job's own ref, which name the child latch the caller raises
 /// after the cancel commits, and whether the cancel promoted the next member of the job's lane.
 /// </summary>
 [DbProjection]

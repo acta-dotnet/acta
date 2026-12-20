@@ -16,7 +16,7 @@ internal sealed class ResumeJobHandler(GetJobIdHandler getJobId, IDbSession sess
         return new ResumeJobResponse(jobId, row.Action, row.Status, row.Version);
     }
 
-    /// <summary>One <c>resume_job</c> call by id: no lookup, no wake.</summary>
+    /// <summary>One <c>ResumeJob</c> statement by id: no lookup, no wake.</summary>
     internal Task<ResumeJobRow> ResumeAsync(long jobId, JobControlInput input, CancellationToken ct) =>
         session.ExecuteOneAsync(
             new StoreCommand("ResumeJob"),

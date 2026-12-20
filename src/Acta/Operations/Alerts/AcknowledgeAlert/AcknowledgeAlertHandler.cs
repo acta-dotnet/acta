@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>
-/// <see cref="IAlerts.AcknowledgeAsync"/>: after the ref's ledger check, one routine call answering the action and the
+/// <see cref="IAlerts.AcknowledgeAsync"/>: after the ref's ledger check, one statement answering the action and the
 /// alert's timestamps.
 /// </summary>
 internal sealed class AcknowledgeAlertHandler(GetLedgerHandler getLedger, IDbSession session)

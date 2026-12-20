@@ -101,7 +101,7 @@ internal sealed class SaveCalendarDraftHandler(IDbSession session)
 }
 
 /// <summary>
-/// What the draft routine answers: the action, the version saved or the family's latest, the saved content hash, the
+/// What the draft statement answers: the action, the version saved or the family's latest, the saved content hash, the
 /// family's role, and on a name clash the namespace holding the family the name already belongs to.
 /// </summary>
 [DbProjection(ByName = true)]

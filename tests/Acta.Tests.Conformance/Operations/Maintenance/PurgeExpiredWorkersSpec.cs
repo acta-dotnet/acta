@@ -38,7 +38,7 @@ public sealed class PurgeExpiredWorkersSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.NotNull(await Db.From<WorkerEntity>().Where(w => w.Id == worker.Id).SingleOrDefaultAsync(ct));
 
         // A second worker that shuts down cleanly: Stopped is the other terminal status, and it reaches
-        // it without ever being Dead - mark_dead_workers only retires a worker that went silent.
+        // it without ever being Dead - MarkDeadWorkers only retires a worker that went silent.
         var (_, stoppedId) = await WorkerTestOps.StartAsync(
             Services,
             TestNamespace,

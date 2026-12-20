@@ -339,7 +339,7 @@ internal sealed class WorkerRuntimeInitializer(
     /// <summary>
     /// Clean-shutdown counterpart to <see cref="InitializeAsync"/>: marks this process's worker row
     /// Stopped and records a <c>worker.stopped</c> event. A no-op for a worker that never finished
-    /// registering, in which case <c>mark_dead_workers</c> reaps it as Dead.
+    /// registering, in which case <c>MarkDeadWorkers</c> reaps it as Dead.
     /// </summary>
     public async Task StopAsync(CancellationToken ct)
     {

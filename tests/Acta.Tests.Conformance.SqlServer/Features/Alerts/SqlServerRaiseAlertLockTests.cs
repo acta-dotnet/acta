@@ -6,7 +6,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.SqlServer.Features.Alerts;
 
 /// <summary>
-/// SQL Server <c>raise_alert</c> seeks an alert identity under <c>UPDLOCK</c> with no range lock, so an open raise holds
+/// SQL Server <c>RaiseAlert</c> seeks an alert identity under <c>UPDLOCK</c> with no range lock, so an open raise holds
 /// its identity's rows and no gap of <c>ix_alerts_deduplication_key_identity</c> around them.
 /// </summary>
 public sealed class SqlServerRaiseAlertLockTests : ActaStorageTestBase<SqlServerConformanceFixture>

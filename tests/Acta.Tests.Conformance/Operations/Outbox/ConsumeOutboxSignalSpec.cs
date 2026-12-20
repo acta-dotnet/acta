@@ -172,7 +172,7 @@ public sealed class ConsumeOutboxSignalSpec : ActaStorageTestBase<ConformanceFix
                     NamespaceId = TestNamespaceId,
                     Status = JobStatus.Ready,
                     Priority = JobPriority.Critical,
-                    // Ready carries its due instant the way register_schedules writes the real
+                    // Ready carries its due instant the way RegisterSchedules writes the real
                     // slot row; ck_jobs_state_ready_due rejects the pair otherwise.
                     NextRunAtUtc = DateTime.UtcNow,
                     ExecutionNumber = 1,

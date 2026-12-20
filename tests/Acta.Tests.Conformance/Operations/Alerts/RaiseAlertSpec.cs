@@ -7,7 +7,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Alerts;
 
 /// <summary>
-/// Conformance for the manual-alert write path - the <c>raise_alert</c> slice and the
+/// Conformance for the manual-alert write path - the <c>RaiseAlert</c> slice and the
 /// <see cref="JobContext.AlertAsync"/> seam that wraps it. Asserts the SQL contract (a null deduplication key
 /// always inserts; a non-null key names an incident whose one open row absorbs every repeat, bumping
 /// <c>occurrence_count</c> and leaving delivery/resolution untouched; once that row is resolved the next
@@ -26,7 +26,7 @@ public sealed class RaiseAlertSpec : ActaStorageTestBase<ConformanceFixture>
     private const int ExecNo = 3;
 
     // A real definition + job are seeded so the alert's (job_id, job_ref) pair satisfies
-    // ck_alerts_job_ref_pair (raise_alert denormalizes job_ref from the jobs row).
+    // ck_alerts_job_ref_pair (RaiseAlert denormalizes job_ref from the jobs row).
     private long JobIdValue;
     private Guid JobRefValue;
     private int DefId;

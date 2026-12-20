@@ -49,7 +49,7 @@ internal static partial class ActaSchema
 
         public static readonly DbValueSpec<int> LeaseTtlSeconds = new("p_lease_ttl_seconds", DbKind.Int32);
 
-        /// <summary>How many slots the counted key has; acquire_lock_slot scans 0..n-1 in order.</summary>
+        /// <summary>How many slots the counted key has; AcquireLockSlot scans 0..n-1 in order.</summary>
         public static readonly DbValueSpec<int> LockSlotCount = new("p_slot_count", DbKind.Int32);
 
         /// <summary>
@@ -81,7 +81,7 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<int?> ParentWorkerId = new("p_parent_worker_id", DbKind.Int32);
 
         /// <summary>
-        /// cancel_job's fence: the attempt of the ancestor whose expired child wait cancels this subtree, all NULL for an
+        /// CancelJob's fence: the attempt of the ancestor whose expired child wait cancels this subtree, all NULL for an
         /// operator's or the engine's cancel. Set, they hold the cancel to that attempt (docs/sql-internals.md,
         /// "Execution fence").
         /// </summary>
@@ -100,7 +100,7 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<int?> FenceWorkerId = new("p_fence_worker_id", DbKind.Int32);
 
         /// <summary>
-        /// cancel_job's walk guard: the job whose descendants a walk cancels, NULL for any other cancel. Set, the cancel
+        /// CancelJob's walk guard: the job whose descendants a walk cancels, NULL for any other cancel. Set, the cancel
         /// lands only while that job is still Cancelled; a restart since takes the walk's reason away, and the cancel
         /// raises instead, which ends the walk.
         /// </summary>
@@ -402,14 +402,14 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<int> CandidateVersion = new("p_candidate_version", DbKind.Int32);
 
         /// <summary>
-        /// park_outbox_signal supersede guard: a pending command whose park instant is at or before
+        /// ParkOutboxSignal supersede guard: a pending command whose park instant is at or before
         /// this cutoff (now minus WorkerDeadAfter) has had no live consumer for the whole dead window,
         /// so a new command may overwrite it; anything younger rejects instead.
         /// </summary>
         public static readonly DbValueSpec<DateTime> StaleBefore = new("p_stale_before_utc", DbKind.UtcInstant);
 
         /// <summary>
-        /// park_outbox_signal's compare-and-swap: the pending command a stale park may replace, as the park read it, or
+        /// ParkOutboxSignal's compare-and-swap: the pending command a stale park may replace, as the park read it, or
         /// null when none may (a planned command, or none pending).
         /// </summary>
         public static readonly DbValueSpec<byte[]?> ReplaceableValue = new("p_replaceable_value", DbKind.BinaryPayload);

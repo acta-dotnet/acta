@@ -6,7 +6,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Definitions;
 
 /// <summary>
-/// Conformance for the operator policy-override write: <c>update_definition_overrides</c> writes only
+/// Conformance for the operator policy-override write: <c>UpdateDefinitionOverrides</c> writes only
 /// the <c>*_override</c> columns (the DB recomputes the <c>*_effective</c> generated columns), leaves the
 /// code defaults and <c>definition_hash</c> untouched, is version-guarded, and emits a definition-scoped
 /// <c>definition.overrides-updated</c> event.

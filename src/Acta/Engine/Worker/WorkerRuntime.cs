@@ -248,7 +248,7 @@ internal sealed class WorkerRuntime
     public Task<RunOnceStatus> RunOnceAsync(string namespaceName, CancellationToken ct) => _executor.RunOnceAsync(namespaceName, ct);
 
     /// <summary>
-    /// Claim and run a specific Ready job by id (through <c>claim_job</c>). One tick, no
+    /// Claim and run a specific Ready job by id (through <c>ClaimJob</c>). One tick, no
     /// retry: a transiently-locked row (READPAST) yields <see cref="RunOnceStatus.NothingClaimed"/>.
     /// </summary>
     public Task<RunOnceStatus> RunOnceAsync(string namespaceName, long jobId, CancellationToken ct) =>

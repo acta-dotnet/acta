@@ -62,7 +62,7 @@ public sealed class RestartJobScheduleWaitSpec : ActaStorageTestBase<Conformance
         Assert.Equal(0, (await StateAsync(scheduleId, ct)).OutstandingCount);
 
         // The other transaction mid-flight: the lock taken exclusive, then the definition retired or the schedule orphaned,
-        // then the schedule's state row cleared, as RetireDefinition and a deploy's register_schedules write them.
+        // then the schedule's state row cleared, as RetireDefinition and a deploy's RegisterSchedules write them.
         await using var connection = await Db.OpenConnectionAsync(ct);
         await using var held = await connection.BeginTransactionAsync(ct);
         await ScheduleLockGate.HoldAsync(Db, connection, held, TestNamespaceId, exclusive: true, ct);

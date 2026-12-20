@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// <see cref="ISchedules.PauseAsync"/>: pauses one schedule, indefinitely or until an instant, and parks its next
 /// evaluation at that instant. The slot is not touched: a firing the schedule already admitted runs on, and the other
-/// schedules of the slot keep their own cursors. One routine call writes the schedule and its state and records
+/// schedules of the slot keep their own cursors. One statement writes the schedule and its state and records
 /// <c>schedule.paused</c> against the slot job, or against the definition when the schedule has no slot.
 /// </summary>
 internal sealed class PauseScheduleHandler(GetScheduleTargetHandler getScheduleTarget, IDbSession session)

@@ -6,7 +6,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Definitions;
 
 /// <summary>
-/// Pins the full 13-column override bind matrix of <c>update_definition_overrides</c>:
+/// Pins the full 13-column override bind matrix of <c>UpdateDefinitionOverrides</c>:
 /// each <c>*_override</c> column receives exactly the value written and each <c>*_effective</c>
 /// is <c>COALESCE(override, base)</c>. Distinct values per column make any cross-wiring detectable.
 /// </summary>

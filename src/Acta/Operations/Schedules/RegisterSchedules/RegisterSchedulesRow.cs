@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>
-/// Definition/slot id pair returned by <c>register_schedules</c>.
+/// Definition/slot id pair returned by <c>RegisterSchedules</c>.
 /// </summary>
 [DbProjection]
 internal readonly struct RegisterSchedulesRow

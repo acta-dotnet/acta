@@ -34,7 +34,7 @@ BEGIN TRY
     ORDER BY slots.i
     OPTION (MAXRECURSION 0);
 
-    -- Point update, then insert on a miss, exactly as acquire_lock does: the primary key
+    -- Point update, then insert on a miss, exactly as AcquireLock does: the primary key
     -- arbitrates new-key races, and serializable gap locking would serialize unrelated slots.
     IF @slot IS NOT NULL
         BEGIN

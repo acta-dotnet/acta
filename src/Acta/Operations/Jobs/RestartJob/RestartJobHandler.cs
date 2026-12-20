@@ -16,7 +16,7 @@ internal sealed class RestartJobHandler(GetJobIdHandler getJobId, IDbSession ses
         return new RestartJobResponse(jobId, row.Action, row.Status, row.Version);
     }
 
-    /// <summary>One <c>restart_job</c> call by id at <paramref name="nextRunAtUtc"/>, or now when null: no lookup, no wake.</summary>
+    /// <summary><c>RestartJob</c> by id at <paramref name="nextRunAtUtc"/>, or now when null: no lookup, no wake.</summary>
     internal Task<RestartJobRow> RestartAsync(long jobId, JobControlInput input, DateTime? nextRunAtUtc, CancellationToken ct) =>
         session.ExecuteOneAsync(
             new StoreCommand("RestartJob"),

@@ -15,7 +15,7 @@ internal sealed class PauseJobHandler(GetJobIdHandler getJobId, IDbSession sessi
         return new PauseJobResponse(jobId, row.Action, row.Status, row.Version);
     }
 
-    /// <summary>One <c>pause_job</c> call by id: no lookup, no wake.</summary>
+    /// <summary>One <c>PauseJob</c> statement by id: no lookup, no wake.</summary>
     internal Task<PauseJobRow> PauseAsync(long jobId, JobControlInput input, CancellationToken ct) =>
         session.ExecuteOneAsync(
             new StoreCommand("PauseJob"),
@@ -30,7 +30,7 @@ internal sealed class PauseJobHandler(GetJobIdHandler getJobId, IDbSession sessi
         );
 }
 
-/// <summary>The pause routine's row: the outcome, and whether pausing the lane's running member promoted the next one.</summary>
+/// <summary>The pause statement's row: the outcome, and whether pausing the lane's running member promoted the next one.</summary>
 [DbProjection]
 internal sealed class PauseJobRow
 {

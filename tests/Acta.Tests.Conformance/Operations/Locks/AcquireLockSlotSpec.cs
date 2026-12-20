@@ -6,7 +6,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Locks;
 
 /// <summary>
-/// Conformance for <c>acquire_lock_slot</c>, the counted-key admission behind a concurrency limit. How the
+/// Conformance for <c>AcquireLockSlot</c>, the counted-key admission behind a concurrency limit. How the
 /// runner names a key's slots and shares them across definitions is specified in <c>ConcurrencyLimitSpec</c>.
 /// </summary>
 [ConformanceSpec(

@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// <see cref="IDefinitions.UpdateOverridesAsync"/>: validates the override set, resolves the natural key,
 /// then writes only the override columns, version-guarded, with the policy-changed event. When the
-/// definition is on a rate meter, the routine carries the same rate override to every definition sharing it.
+/// definition is on a rate meter, the statement carries the same rate override to every definition sharing it.
 /// </summary>
 internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler getDefinitionId, IDbSession session)
 {
@@ -162,7 +162,7 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
     }
 }
 
-/// <summary>The action the override routine took and the definition's version after it, its single result row.</summary>
+/// <summary>The action the override statement took and the definition's version after it, its single result row.</summary>
 [DbProjection(ByName = true)]
 internal sealed class UpdateDefinitionOverridesRow
 {

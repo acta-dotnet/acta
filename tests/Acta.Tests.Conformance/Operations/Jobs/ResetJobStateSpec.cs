@@ -8,7 +8,7 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Jobs;
 
 /// <summary>
-/// Conformance for <c>reset_job_state</c> (<c>ctx.ResetStateAsync</c>): clears a Job's checkpoints /
+/// Conformance for <c>ResetJobState</c> (<c>ctx.ResetStateAsync</c>): clears a Job's checkpoints /
 /// steps rows so the next execution starts as new,
 /// leaving the job row, the scheduler's firing envelope, and sibling jobs untouched, and emits one audit-filtered
 /// <c>job.state-reset</c> substrate event (no status transition).

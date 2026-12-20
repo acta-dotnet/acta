@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// <see cref="IJobs.RescheduleAsync"/>: moves a waiting job's next run, re-arming a paused or suspended one. An Idle
 /// permanent slot, or a Paused one with no firing outstanding, takes a manual firing at the instant instead, with the
-/// envelope a schedule trigger writes; the routine uses it only then.
+/// envelope a schedule trigger writes; the statement uses it only then.
 /// </summary>
 internal sealed class RescheduleJobHandler(GetJobIdHandler getJobId, IDbSession session, WorkerWakeupPublisher wakeup, IActaClock clock)
 {
