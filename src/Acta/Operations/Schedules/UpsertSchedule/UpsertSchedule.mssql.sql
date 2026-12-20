@@ -201,10 +201,21 @@ IF @action = 1 /* ControlAction.Applied */
                     END
                 ELSE
                     BEGIN
-                        -- Reassigning a tenant-parked schedule to an Active tenant (or tenantless) without retiming must restore its due cursor.
+                        -- Reassigning a tenant-parked schedule to an Active tenant (or tenantless) without retiming restores its due
+                        -- cursor as the tenant's resume would: a paused schedule at its pause end, one that waits for capacity or its job or
+                        -- was resumed at once, any other at its next occurrence.
                         UPDATE st
                         SET
-                            next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc ELSE st.next_occurrence_at_utc END,
+                            next_evaluation_at_utc = CASE
+                                WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc
+                                WHEN st.evaluation_status_code IN (
+                                    20 /* ScheduleEvaluationStatus.WaitingForCapacity */,
+                                    50 /* ScheduleEvaluationStatus.JobUnavailable */,
+                                    60 /* ScheduleEvaluationStatus.Resumed */
+                                )
+                                    THEN @now
+                                ELSE st.next_occurrence_at_utc
+                            END,
                             version = st.version + 1,
                             modified_at_utc = @now
                         FROM {{schema}}.schedules_state st WITH (FORCESEEK)
@@ -212,9 +223,14 @@ IF @action = 1 /* ControlAction.Applied */
                         WHERE
                             st.schedule_id = @schedule_id
                             AND st.next_evaluation_at_utc IS NULL
-                            AND st.evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */
-                            AND st.next_occurrence_at_utc IS NOT NULL
-                            AND (s.schedule_status_code <> 30 /* ScheduleStatus.Paused */ OR s.paused_until_utc IS NOT NULL);
+                            AND (
+                                (s.schedule_status_code = 30 /* ScheduleStatus.Paused */ AND s.paused_until_utc IS NOT NULL)
+                                OR (
+                                    s.schedule_status_code = 10 /* ScheduleStatus.Active */
+                                    AND st.next_occurrence_at_utc IS NOT NULL
+                                    AND st.evaluation_status_code <> 30 /* ScheduleEvaluationStatus.Exhausted */
+                                )
+                            );
                     END;
 
                 UPDATE s

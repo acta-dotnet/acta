@@ -169,6 +169,9 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
 - The tables refuse two more rows that only hand-written SQL could store.
   An event of a job's attempt without its execution number stopped the namespace's alert projector at that row, and on SQLite a blocked job without the time it is due could not be promoted.
   Each now fails at its write.
+- A schedule parked by its tenant's suspension comes back due when it is moved to an active tenant, whatever it was waiting for.
+  The move restored only a schedule that waited for its next occurrence.
+  One that an operator had just resumed, that waited for capacity or for its job, or that was failing kept no next evaluation: it showed as active and never fired again.
 
 ## 1.0.0-rc.17
 

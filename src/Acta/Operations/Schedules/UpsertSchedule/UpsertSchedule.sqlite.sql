@@ -274,10 +274,21 @@ WHERE
     AND @p_wake_parked = 1
     AND schedule_id = @p_existing_schedule_id;
 
--- Reassigning a tenant-parked schedule to an Active tenant (or tenantless) without retiming must restore its due cursor.
+-- Reassigning a tenant-parked schedule to an Active tenant (or tenantless) without retiming restores its due
+-- cursor as the tenant's resume would: a paused schedule at its pause end, one that waits for capacity or its job or
+-- was resumed at once, any other at its next occurrence.
 UPDATE {{schema}}.schedules_state AS st
 SET
-    next_evaluation_at_utc = CASE WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc ELSE st.next_occurrence_at_utc END,
+    next_evaluation_at_utc = CASE
+        WHEN s.schedule_status_code = 30 /* ScheduleStatus.Paused */ THEN s.paused_until_utc
+        WHEN st.evaluation_status_code IN (
+            20 /* ScheduleEvaluationStatus.WaitingForCapacity */,
+            50 /* ScheduleEvaluationStatus.JobUnavailable */,
+            60 /* ScheduleEvaluationStatus.Resumed */
+        )
+            THEN {{now}}
+        ELSE st.next_occurrence_at_utc
+    END,
     version = st.version + 1,
     modified_at_utc = {{now}}
 FROM {{schema}}.schedules s
@@ -289,9 +300,14 @@ WHERE
     AND st.schedule_id = @p_existing_schedule_id
     AND s.schedule_id = st.schedule_id
     AND st.next_evaluation_at_utc IS NULL
-    AND st.evaluation_status_code = 10 /* ScheduleEvaluationStatus.Scheduled */
-    AND st.next_occurrence_at_utc IS NOT NULL
-    AND (s.schedule_status_code <> 30 /* ScheduleStatus.Paused */ OR s.paused_until_utc IS NOT NULL);
+    AND (
+        (s.schedule_status_code = 30 /* ScheduleStatus.Paused */ AND s.paused_until_utc IS NOT NULL)
+        OR (
+            s.schedule_status_code = 10 /* ScheduleStatus.Active */
+            AND st.next_occurrence_at_utc IS NOT NULL
+            AND st.evaluation_status_code <> 30 /* ScheduleEvaluationStatus.Exhausted */
+        )
+    );
 
 UPDATE {{schema}}.schedules
 SET

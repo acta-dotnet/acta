@@ -1324,51 +1324,59 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
         Assert.Equal(dynBefore!.Version, dynAfter.Version);
     }
 
-    [Fact(
+    [Theory(
         DisplayName = "Reassigning a tenant-parked dynamic schedule to an Active tenant or null without retiming restores its due cursor"
     )]
-    public async Task Upsert_reassigning_tenant_parked_schedule_restores_due_cursor()
+    [InlineData(ScheduleEvaluationStatus.Scheduled, false)]
+    [InlineData(ScheduleEvaluationStatus.WaitingForCapacity, false)]
+    [InlineData(ScheduleEvaluationStatus.JobUnavailable, false)]
+    [InlineData(ScheduleEvaluationStatus.Resumed, false)]
+    [InlineData(ScheduleEvaluationStatus.Exhausted, true)]
+    public async Task Upsert_reassigning_tenant_parked_schedule_restores_due_cursor(ScheduleEvaluationStatus status, bool pausedWithEnd)
     {
         var ct = TestContext.Current.CancellationToken;
         var jobName = Unique("dyn-unpark-tenant");
         await RegisterDefAsync(jobName, ScheduledDelivery.PerOccurrence, ct: ct);
-
         var t1 = Unique("tenant-parked-a");
         var t2 = Unique("tenant-parked-b");
         await Tenants.RegisterAsync(t1, ct: ct);
         await Tenants.RegisterAsync(t2, ct: ct);
-
         var lookup = new ScheduleLookup(TestNamespace, jobName, "reassigned");
-        var created = await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: t1), ct);
-        Assert.Equal(ControlAction.Applied, created.Action);
-        var schedule = await Schedules.GetAsync(lookup, ct);
-        Assert.NotNull(schedule);
+        var request = new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: t1);
+        Assert.Equal(ControlAction.Applied, (await Schedules.UpsertAsync(lookup, request, ct)).Action);
+        var scheduleId = (await Schedules.GetAsync(lookup, ct))!.ScheduleId;
 
-        // Suspending t1 parks the dynamic schedule out of the due index (next_evaluation_at_utc = NULL).
-        Assert.Equal(ControlAction.Applied, (await Tenants.SuspendAsync(t1, ct: ct)).Action);
-        var parked = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
-        Assert.NotNull(parked);
-        Assert.Null(parked.NextEvaluationAtUtc);
-        Assert.Equal(ScheduleEvaluationStatus.Scheduled, parked.EvaluationStatus);
+        // The schedule as the suspension finds it: in the given evaluation status, active or paused with an end.
+        DateTime? pausedUntil = pausedWithEnd ? FloorSeconds((await NowAsync(ct)).AddHours(2)) : null;
+        if (pausedWithEnd)
+        {
+            Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(lookup, untilUtc: pausedUntil, ct: ct)).Action);
+        }
 
-        // Reassigning the same timing (retime = false) to Active tenant t2 must restore next_evaluation_at_utc.
-        var reassigned = await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: t2), ct);
-        Assert.Equal(ControlAction.Applied, reassigned.Action);
-        var restored = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
-        Assert.NotNull(restored);
-        Assert.NotNull(restored.NextEvaluationAtUtc);
-        Assert.Equal(restored.NextOccurrenceAtUtc, restored.NextEvaluationAtUtc);
+        await Db.From<ScheduleStateEntity>()
+            .Where(s => s.Id == scheduleId)
+            .UpdateOnlyAsync(() => new ScheduleStateEntity { EvaluationStatus = status }, ct);
+        foreach (var (parkedUnder, reassignedTo) in new[] { (t1, t2), (t2, (string?)null) })
+        {
+            // A suspension takes the schedule out of the due index (next_evaluation_at_utc = NULL) as it is.
+            Assert.Equal(ControlAction.Applied, (await Tenants.SuspendAsync(parkedUnder, ct: ct)).Action);
+            var parked = await Db.From<ScheduleStateEntity>().Where(s => s.Id == scheduleId).SingleOrDefaultAsync(ct);
+            Assert.Equal((null, status), (parked!.NextEvaluationAtUtc, parked.EvaluationStatus));
 
-        // Suspending t2 and reassigning to tenantless (null) without retiming must likewise restore next_evaluation_at_utc.
-        Assert.Equal(ControlAction.Applied, (await Tenants.SuspendAsync(t2, ct: ct)).Action);
-        var parkedAgain = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
-        Assert.Null(parkedAgain!.NextEvaluationAtUtc);
+            // The same timing (retime = false) under an Active tenant, then under none.
+            var reassigned = await Schedules.UpsertAsync(lookup, request with { TenantName = reassignedTo }, ct);
 
-        var cleared = await Schedules.UpsertAsync(lookup, new UpsertScheduleRequest(Expression: "*/5 * * * *", TenantName: null), ct);
-        Assert.Equal(ControlAction.Applied, cleared.Action);
-        var restoredAgain = await Db.From<ScheduleStateEntity>().Where(s => s.Id == schedule.ScheduleId).SingleOrDefaultAsync(ct);
-        Assert.NotNull(restoredAgain!.NextEvaluationAtUtc);
-        Assert.Equal(restoredAgain.NextOccurrenceAtUtc, restoredAgain.NextEvaluationAtUtc);
+            // Due as the tenant's resume would leave it: a paused schedule at its pause end, a Scheduled one at its
+            // next occurrence, any other at once.
+            Assert.Equal(ControlAction.Applied, reassigned.Action);
+            var restored = await Db.From<ScheduleStateEntity>().Where(s => s.Id == scheduleId).SingleOrDefaultAsync(ct);
+            Assert.NotNull(restored!.NextEvaluationAtUtc);
+            var due =
+                pausedWithEnd ? pausedUntil
+                : status == ScheduleEvaluationStatus.Scheduled ? restored.NextOccurrenceAtUtc
+                : restored.ModifiedAtUtc;
+            Assert.Equal((due, status), (restored.NextEvaluationAtUtc, restored.EvaluationStatus));
+        }
     }
 
     [Fact(DisplayName = "An interval schedule keeps its anchor when it is upserted again, unchanged or with a new interval")]
