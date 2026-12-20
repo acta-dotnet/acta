@@ -179,6 +179,8 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   The row went at the plain window, before an event that names it.
 - SQLite: registering a tenant that is already there takes no tenant id.
   Each repeat took one, so the id of the next new tenant jumped by the number of repeats.
+- The source generator loads on every .NET 10 SDK.
+  It was built against the compiler of a later SDK band than 10.0.100, so a project built with an older SDK got warning `CS9057` and no generated manifest.
 
 ## 1.0.0-rc.17
 

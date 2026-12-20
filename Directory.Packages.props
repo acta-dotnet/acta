@@ -4,10 +4,12 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Held at 5.3.0 on purpose, not stale. This is the Roslyn the source generator compiles
-         against, and that version is the floor on the SDK a consumer needs to load it. Newer buys
-         nothing here - no API in 5.4+ is used - and costs every consumer on an older 10.0.1xx SDK. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" />
+    <!-- Held at 5.0.0 on purpose, not stale. This is the Roslyn the source generator compiles
+         against, and that version is the floor on the SDK a consumer needs to load it: 5.0.0 is the
+         compiler of SDK 10.0.100, so every .NET 10 SDK loads the generator. A newer pin buys nothing
+         here - no later API is used - and fails every consumer on an SDK older than its compiler
+         with CS9057. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <PackageVersion Include="Cronos" Version="0.13.0" />
   </ItemGroup>
   <!-- Build-time only: derives the package version from git tags (see Directory.Build.props). -->
