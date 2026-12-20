@@ -27,15 +27,71 @@ internal static class RuntimeHost
         int? executors = null,
         int? heartbeatSeconds = null,
         string? workerNamespace = null,
-        ParityRecorder? parity = null
+        ParityRecorder? parity = null,
+        bool reportReclaims = false
     )
     {
         if (!worker && migrate)
         {
-            using var registration = await StartAsync(provider, connection, schema, true, true, ct, effects: effects, parity: parity);
-            await registration.StopAsync(ct);
+            // Migrates and deploys as a start under MigrateOnStartup does, and starts no worker: one started here on the
+            // default lease could take a namespace's first recovery pass and move the next three minutes on, past the
+            // bound of a trial whose workers run a lease of seconds.
+            using var registration = Build(provider, connection, schema, true, true, null, effects, null, null, null, parity, false);
+            foreach (var bootstrap in registration.Services.GetServices<IProviderBootstrap>())
+            {
+                await bootstrap.RunAsync(ct);
+            }
+            await registration.Services.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct);
             migrate = false;
         }
+        var host = Build(
+            provider,
+            connection,
+            schema,
+            worker,
+            migrate,
+            injection,
+            effects,
+            executors,
+            heartbeatSeconds,
+            workerNamespace,
+            parity,
+            reportReclaims
+        );
+        try
+        {
+            // A worker start writes no definition or schedule. A worker process here brings its own (a fixture's jobs,
+            // the relay's sys.outbox), so it deploys them first, as a start under MigrateOnStartup does.
+            if (worker && !migrate)
+            {
+                await host.Services.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct);
+            }
+
+            await host.StartAsync(ct);
+            return new RuntimeLease(host);
+        }
+        catch
+        {
+            host.Dispose();
+            throw;
+        }
+    }
+
+    private static IHost Build(
+        string provider,
+        string connection,
+        string schema,
+        bool worker,
+        bool migrate,
+        StoreInjection? injection,
+        EffectService? effects,
+        int? executors,
+        int? heartbeatSeconds,
+        string? workerNamespace,
+        ParityRecorder? parity,
+        bool reportReclaims
+    )
+    {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(_ => effects is null ? new EffectClient() : new EffectClient(effects.Endpoint, effects.Token));
@@ -70,13 +126,14 @@ internal static class RuntimeHost
                 default:
                     throw new ArgumentException("Unknown provider.");
             }
-            if (injection is not null)
+            if (injection is not null || reportReclaims)
             {
                 j.Services.Replace(
                     ServiceDescriptor.Singleton<IDbSession>(sp => new InstrumentedSession(
                         sp.GetRequiredService<DbSession>(),
                         injection,
-                        sp.GetRequiredService<EffectClient>()
+                        sp.GetRequiredService<EffectClient>(),
+                        reportReclaims
                     ))
                 );
             }
@@ -140,24 +197,7 @@ internal static class RuntimeHost
                 }
             }
         });
-        var host = builder.Build();
-        try
-        {
-            // A worker start writes no definition or schedule. A worker process here brings its own (a fixture's jobs,
-            // the relay's sys.outbox), so it deploys them first, as a start under MigrateOnStartup does.
-            if (worker && !migrate)
-            {
-                await host.Services.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct);
-            }
-
-            await host.StartAsync(ct);
-            return new RuntimeLease(host);
-        }
-        catch
-        {
-            host.Dispose();
-            throw;
-        }
+        return builder.Build();
     }
 
     private sealed class RuntimeLease(IHost inner) : IHost

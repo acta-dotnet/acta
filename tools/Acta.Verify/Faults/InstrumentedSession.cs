@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 
 namespace Acta.Verify;
 
@@ -10,7 +11,9 @@ namespace Acta.Verify;
 /// </summary>
 internal sealed record StoreInjection(string Operation, string Boundary, bool LoseReply = false, long? JobId = null);
 
-internal sealed class InstrumentedSession(IDbSession inner, StoreInjection injection, EffectClient effects) : IDbSession
+/// <summary>The store session of a worker the harness watches: it holds an injection's write, reports reclaim calls, or both.</summary>
+internal sealed class InstrumentedSession(IDbSession inner, StoreInjection? injection, EffectClient effects, bool reportReclaims)
+    : IDbSession
 {
     private int _fired;
     private int _repeated;
@@ -39,7 +42,11 @@ internal sealed class InstrumentedSession(IDbSession inner, StoreInjection injec
         CancellationToken ct
     )
     {
-        if (command.Operation != injection.Operation)
+        if (reportReclaims && command.Operation == "ReclaimStuckJobs")
+        {
+            return await ReportReclaimAsync(command, bind, mapRow, ct);
+        }
+        if (injection is null || command.Operation != injection.Operation)
         {
             return await inner.ExecuteAsync(command, bind, mapRow, ct);
         }
@@ -72,6 +79,49 @@ internal sealed class InstrumentedSession(IDbSession inner, StoreInjection injec
         }
         return rows;
     }
+
+    /// <summary>
+    /// Runs a reclaim call and writes what it answered to standard output for the harness that owns this worker: the
+    /// row the call was bound to read on past, and the counts and next row the handler folds from the rows it returned.
+    /// </summary>
+    private async Task<IReadOnlyList<T>> ReportReclaimAsync<T>(
+        StoreCommand command,
+        Action<DbCommand> bind,
+        Func<DbDataReader, T> mapRow,
+        CancellationToken ct
+    )
+    {
+        var afterWorker = 0;
+        var afterJob = 0L;
+        var rows = await inner.ExecuteAsync(
+            command,
+            bound =>
+            {
+                bind(bound);
+                afterWorker = Convert.ToInt32(
+                    Bound(bound, ActaSchema.Sql.ReclaimAfterWorkerId.ParameterName),
+                    CultureInfo.InvariantCulture
+                );
+                afterJob = Convert.ToInt64(Bound(bound, ActaSchema.Sql.ReclaimAfterJobId.ParameterName), CultureInfo.InvariantCulture);
+            },
+            mapRow,
+            ct
+        );
+        var answer = ReclaimStuckJobsHandler.Map([.. rows.OfType<ReclaimStuckJobsRow>()]);
+        var call = new ReclaimCall(
+            afterWorker,
+            afterJob,
+            answer.Reclaimed,
+            answer.RepairedLanes,
+            answer.Next?.WorkerId,
+            answer.Next?.JobId
+        );
+        Console.WriteLine(call.Line());
+        return rows;
+    }
+
+    private static object? Bound(DbCommand command, string name) =>
+        command.Parameters.Cast<DbParameter>().Single(p => p.ParameterName.TrimStart('@') == name).Value;
 
     /// <summary>
     /// Whether a bound completion batch carries the job: PostgreSQL binds the job ids as an array and SQL Server as the
@@ -107,7 +157,7 @@ internal sealed class InstrumentedSession(IDbSession inner, StoreInjection injec
         where T : class
     {
         var row = await inner.ExecuteSingleAsync(command, bind, mapRow, ct);
-        if (command.Operation == injection.Operation && Interlocked.CompareExchange(ref _fired, 1, 0) == 0)
+        if (injection is not null && command.Operation == injection.Operation && Interlocked.CompareExchange(ref _fired, 1, 0) == 0)
         {
             await effects.CallAsync("barrier", "root", injection.Boundary, false, 0, ct);
             if (injection.LoseReply)

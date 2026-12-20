@@ -30,7 +30,7 @@ internal sealed class ReclaimStuckJobsHandler(IDbSession session)
         );
 
     /// <summary>Folds the reclaim rows into counts, the Failed children and the cursor.</summary>
-    private static ReclaimStuckJobsResponse Map(IReadOnlyList<ReclaimStuckJobsRow> rows)
+    internal static ReclaimStuckJobsResponse Map(IReadOnlyList<ReclaimStuckJobsRow> rows)
     {
         List<(Guid, long)>? failed = null;
         var reclaimed = 0;

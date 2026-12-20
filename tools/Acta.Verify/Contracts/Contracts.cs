@@ -239,6 +239,8 @@ public sealed record RunResult(
 [JsonSerializable(typeof(HistogramSnapshot))]
 [JsonSerializable(typeof(ObservedOutcome[]))]
 [JsonSerializable(typeof(PerformanceCellSummary[]))]
+[JsonSerializable(typeof(ReclaimCall))]
+[JsonSerializable(typeof(ReclaimEvidence))]
 [JsonSerializable(typeof(RunPlan))]
 [JsonSerializable(typeof(RunResult))]
 [JsonSerializable(typeof(Suite))]

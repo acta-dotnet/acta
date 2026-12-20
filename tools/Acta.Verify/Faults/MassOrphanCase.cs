@@ -7,8 +7,9 @@ namespace Acta.Verify;
 /// <summary>
 /// Orphans more than a thousand running attempts at once: every worker holding them is killed together, and workers that
 /// start afterwards recover them as production does, by the recovery pass inside their heartbeat. The ledger then has to
-/// show every attempt orphaned once, no reclaim call settling more than its batch (certify.sql check 19), every job
-/// finished as its shape says, and recovery done within the lease, a heartbeat and a command timeout a batch.
+/// show every attempt orphaned once and every job finished as its shape says, the workers' own reports of their reclaim
+/// calls no call settling more than its batch (<see cref="ReclaimCalls.Check"/>), and recovery has to be done within
+/// the lease, a heartbeat and a command timeout a batch.
 /// </summary>
 internal static class MassOrphanCase
 {
@@ -68,7 +69,7 @@ internal static class MassOrphanCase
         {
             for (var i = 0; i < workerCount; i++)
             {
-                workers.Add(OwnedWorker.Start(state, executors: executors, heartbeatSeconds: HeartbeatSeconds));
+                workers.Add(OwnedWorker.Start(state, executors: executors, heartbeatSeconds: HeartbeatSeconds, reportReclaims: true));
             }
             await Task.WhenAll(workers.Select(w => w.ReadyAsync(ct)));
             var settings = workers[0].Settings!;
@@ -145,6 +146,8 @@ internal static class MassOrphanCase
                 );
             }
             Console.WriteLine($"  {tag}: ramp done, {running} running after {ramp.Elapsed.TotalSeconds:F0}s");
+            // What an operator waits for runs from the kill: the new workers' start and the lease's expiry are part of it.
+            var killedAt = DateTimeOffset.UtcNow;
             var killed = await Task.WhenAll(workers.Select(w => Task.Run(w.Kill, ct)));
             if (killed.Contains(false))
             {
@@ -174,12 +177,11 @@ internal static class MassOrphanCase
             List<OwnedWorker> survivors = [];
             for (var i = 0; i < workerCount; i++)
             {
-                survivors.Add(OwnedWorker.Start(state, executors: executors, heartbeatSeconds: HeartbeatSeconds));
+                survivors.Add(OwnedWorker.Start(state, executors: executors, heartbeatSeconds: HeartbeatSeconds, reportReclaims: true));
             }
             workers.AddRange(survivors);
             await Task.WhenAll(survivors.Select(w => w.ReadyAsync(ct)));
             var bound = RecoveryBound(state.ReclaimWindow, jobCount);
-            var recovery = Stopwatch.StartNew();
             Dictionary<string, Metric> metrics = [];
             try
             {
@@ -224,13 +226,12 @@ internal static class MassOrphanCase
                     Instrumented: true
                 );
             }
-            var recoverySeconds = recovery.Elapsed.TotalSeconds;
             fault = fault with { ReclaimObserved = true };
             var reader = new DurableReader(state);
             await plan.DrainAsync(() => reader.UnfinishedRootsAsync(ct), drainBound, ct);
             var actual = await reader.OutcomesAsync(ct);
             checks.AddRange(OutcomeCheck.Reconcile(expected, actual));
-            var (recorded, instants, widest) = await LedgerAsync(state, ct);
+            var (recorded, instants, reclaimedAt, finishedAt) = await LedgerAsync(state, ct);
             checks.Add(
                 new(
                     "orphaned-once",
@@ -239,23 +240,45 @@ internal static class MassOrphanCase
                     $"Attempts by how many orphaned or failed events the ledger holds for them: {string.Join(", ", recorded.OrderBy(r => r.Key).Select(r => $"{r.Value} with {r.Key}"))}."
                 )
             );
+            var recovered = await EndedAsync(state, ct, everyAttempt: true);
+            var calls = await ReclaimCalls.ReportedAsync(workers, recovered, ct);
+            checks.AddRange(ReclaimCalls.Check(calls, recovered));
+            bundle.Write($"histories/{tag}-reclaims.json", new ReclaimEvidence(calls, instants), VerifyJson.Default.ReclaimEvidence);
             bundle.Write($"histories/{tag}-checks.json", checks.ToArray(), VerifyJson.Default.CheckArray);
             fault = fault with { Provider = environment.Provider, CaseId = scenario.Id, Repetition = repetition };
             bundle.Write($"histories/{tag}-fault.json", fault, VerifyJson.Default.FaultEvidence);
             bundle.Append("faults.jsonl", fault, VerifyJson.Default.FaultEvidence);
             var passed = checks.All(c => c.Passed);
             var covered = OutcomeCheck.FaultCovered(fault, requireReclaim: true);
-            metrics["orphaned_attempts"] = new(jobCount, "attempts");
+            metrics["expected_orphaned_attempts"] = new(jobCount, "attempts");
             metrics["running_at_kill"] = new(running, "attempts");
             metrics["worker_processes"] = new(workerCount, "processes");
             metrics["executors_per_worker"] = new(settings.Executors, "executors");
             metrics["worker_heartbeat"] = new(settings.HeartbeatSeconds, "seconds");
             metrics["worker_lease"] = new(settings.LeaseSeconds, "seconds");
             metrics["reclaim_batch_size"] = new(ReclaimStuckJobsCommand.BatchSize, "jobs");
-            metrics["reclaim_instants"] = new(instants, "instants");
-            metrics["orphaned_at_widest_instant"] = new(widest, "attempts");
-            metrics["recovery_seconds"] = new(recoverySeconds, "seconds");
-            metrics["recovery_bound"] = new(bound, "seconds");
+            metrics["reclaim_instants"] = new(instants.Length, "instants");
+            metrics["orphaned_at_widest_instant"] = new(
+                instants.Select(i => i.Orphaned).DefaultIfEmpty().Max(),
+                "attempts",
+                Reason: "Diagnostic only: several reclaim calls can share one instant."
+            );
+            // Stored instants, not the moment this harness looked: recovery can be over before the new workers report ready.
+            metrics["kill_to_reclaimed_seconds"] = new(
+                (reclaimedAt - killedAt).TotalSeconds,
+                "seconds",
+                Reason: "From the kill, by this machine's clock, to the instant the ledger stores for the last orphaned attempt."
+            );
+            metrics["kill_to_terminal_seconds"] = new(
+                (finishedAt - killedAt).TotalSeconds,
+                "seconds",
+                Reason: "From the kill, by this machine's clock, to the instant the database stores for the last job's finish."
+            );
+            metrics["recovery_bound"] = new(
+                bound,
+                "seconds",
+                Reason: "Allowed from the new workers' readiness until the ledger records every orphaned attempt ended."
+            );
             return new(
                 scenario.Id,
                 environment.Provider,
@@ -275,6 +298,7 @@ internal static class MassOrphanCase
                 [
                     $"histories/{tag}-checks.json",
                     $"histories/{tag}-fault.json",
+                    $"histories/{tag}-reclaims.json",
                     .. bundle.WriteRows(tag, passed && covered, expected, actual),
                 ],
                 Instrumented: true
@@ -309,8 +333,11 @@ internal static class MassOrphanCase
             ct
         );
 
-    /// <summary>How many first attempts the ledger records ended by recovery: orphaned, or failed for good.</summary>
-    private static async Task<long> EndedAsync(OwnedProvider state, CancellationToken ct) =>
+    /// <summary>
+    /// How many attempts the ledger records ended by recovery, orphaned or failed for good: the first attempts, which
+    /// are the case's own, or with <paramref name="everyAttempt"/> all of them, which is what the reclaim calls settled.
+    /// </summary>
+    private static async Task<long> EndedAsync(OwnedProvider state, CancellationToken ct, bool everyAttempt = false) =>
         await ScalarAsync(
             state,
             $"""
@@ -318,10 +345,16 @@ internal static class MassOrphanCase
             FROM {state.Table("events")}
             WHERE entity_code = 4 /* EntityKind.Job */
               AND event_code IN (10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */)
-              AND execution_number = 1
+              {(everyAttempt ? "" : "AND execution_number = 1")}
             """,
             ct
         );
+
+    /// <summary>A stored instant on the UTC clock: SQLite stores epoch milliseconds, the servers return a DateTime.</summary>
+    private static DateTimeOffset Utc(object value) =>
+        value is DateTime instant
+            ? new(DateTime.SpecifyKind(instant, DateTimeKind.Utc))
+            : DateTimeOffset.FromUnixTimeMilliseconds(Convert.ToInt64(value, CultureInfo.InvariantCulture));
 
     private static async Task<long> ScalarAsync(OwnedProvider state, string sql, CancellationToken ct)
     {
@@ -333,13 +366,15 @@ internal static class MassOrphanCase
     }
 
     /// <summary>
-    /// How many jobs the ledger holds that many first-attempt endings for, and how many instants the orphaned events fall
-    /// on and the most one instant holds: one instant for each reclaim call.
+    /// How many jobs the ledger holds that many first-attempt endings for, the orphaned events of each instant in the
+    /// order of the instants, and the instants stored for the last first-attempt ending and for the last job's finish.
     /// </summary>
-    private static async Task<(Dictionary<long, long> Recorded, long Instants, long Widest)> LedgerAsync(
-        OwnedProvider state,
-        CancellationToken ct
-    )
+    private static async Task<(
+        Dictionary<long, long> Recorded,
+        ReclaimInstant[] Instants,
+        DateTimeOffset ReclaimedAt,
+        DateTimeOffset FinishedAt
+    )> LedgerAsync(OwnedProvider state, CancellationToken ct)
     {
         await using var connection = await state.OpenAsync(ct);
         Dictionary<long, long> recorded = [];
@@ -370,18 +405,43 @@ internal static class MassOrphanCase
         await using var instants = connection.CreateCommand();
         instants.CommandTimeout = 300;
         instants.CommandText = $"""
-            SELECT COUNT(*), COALESCE(MAX(t.orphaned), 0)
-            FROM (SELECT COUNT(*) AS orphaned
-                  FROM {state.Table("events")}
-                  WHERE entity_code = 4 /* EntityKind.Job */ AND event_code = 10 /* EventCode.JobExecutionOrphaned */
-                  GROUP BY namespace_id, created_at_utc) t
+            SELECT namespace_id, created_at_utc, COUNT(*)
+            FROM {state.Table("events")}
+            WHERE entity_code = 4 /* EntityKind.Job */ AND event_code = 10 /* EventCode.JobExecutionOrphaned */
+            GROUP BY namespace_id, created_at_utc
+            ORDER BY created_at_utc, namespace_id
             """;
-        await using var counts = await instants.ExecuteReaderAsync(ct);
-        await counts.ReadAsync(ct);
-        return (
-            recorded,
-            Convert.ToInt64(counts.GetValue(0), CultureInfo.InvariantCulture),
-            Convert.ToInt64(counts.GetValue(1), CultureInfo.InvariantCulture)
-        );
+        List<ReclaimInstant> histogram = [];
+        await using (var counts = await instants.ExecuteReaderAsync(ct))
+        {
+            while (await counts.ReadAsync(ct))
+            {
+                histogram.Add(
+                    new(
+                        Convert.ToInt64(counts.GetValue(0), CultureInfo.InvariantCulture),
+                        counts.GetValue(1) is DateTime at
+                            ? at.ToString("O", CultureInfo.InvariantCulture)
+                            : Convert.ToString(counts.GetValue(1), CultureInfo.InvariantCulture)!,
+                        Convert.ToInt64(counts.GetValue(2), CultureInfo.InvariantCulture)
+                    )
+                );
+            }
+        }
+        await using var ends = connection.CreateCommand();
+        ends.CommandTimeout = 300;
+        ends.CommandText = $"""
+            SELECT (SELECT MAX(e.created_at_utc)
+                    FROM {state.Table("events")} e
+                    WHERE e.entity_code = 4 /* EntityKind.Job */ AND e.execution_number = 1
+                      AND e.event_code IN (10 /* EventCode.JobExecutionOrphaned */, 13 /* EventCode.JobFailed */)),
+                   (SELECT MAX(r.modified_at_utc)
+                    FROM {state.Table("jobs_state")} r
+                    JOIN {state.Table("jobs")} j ON j.job_id = r.job_id
+                    JOIN {state.Table("definitions")} d ON d.definition_id = j.definition_id
+                    WHERE d.definition_name = 'work')
+            """;
+        await using var instantsRead = await ends.ExecuteReaderAsync(ct);
+        await instantsRead.ReadAsync(ct);
+        return (recorded, [.. histogram], Utc(instantsRead.GetValue(0)), Utc(instantsRead.GetValue(1)));
     }
 }

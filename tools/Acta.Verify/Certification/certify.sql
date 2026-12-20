@@ -419,14 +419,14 @@ WHERE  e.entity_code = 4 /* EntityKind.Job */
 -- 19. no reclaim took more than its batch                [any time]
 -- ---------------------------------------------------------------------------------------------
 -- One reclaim call settles at most a batch of stuck jobs in one transaction, and a recovery pass calls until a call
--- settles none. A call stamps every orphaned event it writes with one instant: the transaction's now() on PostgreSQL,
--- CockroachDB and YugabyteDB, the one statement that inserts them on SQLite. More orphaned events of one namespace at
--- one instant than a batch is therefore one call that took too many, the unbounded transaction that outran its command
--- timeout and rolled back on YugabyteDB.
+-- settles none. On PostgreSQL, CockroachDB and YugabyteDB a call reads the clock once, to the microsecond, and stamps
+-- every orphaned event it writes with that. More orphaned events of one namespace at one instant than a batch is
+-- therefore one call that took too many, the unbounded transaction that outran its command timeout and rolled back
+-- on YugabyteDB.
 --
--- `{reclaim_batch}` is the batch size, doubled on SQLite: its instant is a millisecond, so two consecutive batches can
--- share one, and a count past two batches is a call that took too many. The check does not run on SQL Server: its instant
--- is a millisecond too, and its clock can stand still for tens of them, so any number of calls can share one.
+-- `{reclaim_batch}` is the batch size. The check does not run on SQLite or SQL Server: their instant is a millisecond,
+-- which any number of calls can share, so a count at one instant says nothing of one call. The mass-orphan case holds
+-- the bound on every database from what each call answered (ReclaimCalls.Check).
 SELECT 'reclaim-batch' AS check_name, namespace_id, created_at_utc, COUNT(*) AS orphaned
 FROM   {s}events
 WHERE  entity_code = 4 /* EntityKind.Job */ AND event_code = 10 /* EventCode.JobExecutionOrphaned */

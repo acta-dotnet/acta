@@ -190,10 +190,6 @@ public sealed class CertificationTests
 
         Assert.Equal([(1L, 6000L, 101L)], OrphanedAt(db, "pg"));
         Assert.Equal([(1L, 6000L, 101L)], OrphanedAt(db, "yugabyte"));
-        // SQLite stamps a millisecond, which two consecutive batches can share: only more than two batches is one call too many.
-        Assert.Empty(OrphanedAt(db, "sqlite"));
-        Execute(db, $"INSERT INTO events SELECT {Job}, {Orphaned}, 1, 9000 FROM events LIMIT 201");
-        Assert.Equal([(1L, 9000L, 201L)], OrphanedAt(db, "sqlite"));
     }
 
     [Fact]

@@ -12,6 +12,7 @@ internal sealed class OwnedWorker : IDisposable
     private readonly Task _error;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Queue<string> _errorTail = new();
+    private readonly List<ReclaimCall> _reclaims = [];
     private bool _contractRejected;
     private int _droppedWakeups;
 
@@ -77,6 +78,18 @@ internal sealed class OwnedWorker : IDisposable
     public bool IsRunning => !_process.HasExited;
     public int DroppedWakeups => Volatile.Read(ref _droppedWakeups);
 
+    /// <summary>The reclaim calls the worker has reported so far; none unless it was started to report them.</summary>
+    public ReclaimCall[] Reclaims
+    {
+        get
+        {
+            lock (_reclaims)
+            {
+                return [.. _reclaims];
+            }
+        }
+    }
+
     /// <summary>The settings the worker resolved, reported before its readiness line; null for the effects.</summary>
     public WorkerSettings? Settings { get; private set; }
 
@@ -110,6 +123,13 @@ internal sealed class OwnedWorker : IDisposable
             if (readiness && line == "ACTA_VERIFY_WAKEUP_DROPPED")
             {
                 Interlocked.Increment(ref _droppedWakeups);
+            }
+            if (readiness && ReclaimCall.Parse(line) is { } call)
+            {
+                lock (_reclaims)
+                {
+                    _reclaims.Add(call);
+                }
             }
             if (!readiness)
             {
@@ -165,7 +185,8 @@ internal sealed class OwnedWorker : IDisposable
         string? fixture = null,
         int? executors = null,
         int? heartbeatSeconds = FaultHeartbeatSeconds,
-        string? jobNamespace = null
+        string? jobNamespace = null,
+        bool reportReclaims = false
     )
     {
         var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate worker executable.");
@@ -202,6 +223,7 @@ internal sealed class OwnedWorker : IDisposable
         info.Environment["ACTA_VERIFY_SCHEMA"] = provider.Schema;
         info.Environment["ACTA_VERIFY_OWNER"] = provider.Ownership;
         info.Environment["ACTA_VERIFY_SUPPRESS_WAKEUP"] = suppressWakeup ? "1" : "0";
+        info.Environment["ACTA_VERIFY_REPORT_RECLAIMS"] = reportReclaims ? "1" : "0";
         if (fixture is not null)
         {
             info.Environment["ACTA_VERIFY_FIXTURE"] = fixture;

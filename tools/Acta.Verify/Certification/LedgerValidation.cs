@@ -43,7 +43,7 @@ internal static partial class LedgerValidation
         var faultMustLand = result.Phase == "fault" && FaultCaseRunner.RequiresReclaim(result.Id);
         // A rate trial, a drain and the endurance run kill nothing.
         var faultFree = result.Phase is "measure" or "confirm" or "capacity";
-        var metrics = new Dictionary<string, Metric>(result.Metrics, StringComparer.Ordinal);
+        Dictionary<string, double> counts = new(StringComparer.Ordinal);
         List<string> evidence = [.. result.Evidence];
         List<string> violated = [];
         var landed = false;
@@ -69,7 +69,7 @@ internal static partial class LedgerValidation
             landed |= ledger.FaultLanded;
             foreach (var (name, count) in ledger.Counts)
             {
-                metrics[name] = new((metrics.GetValueOrDefault(name)?.Value ?? 0) + count, "count");
+                counts[name] = counts.GetValueOrDefault(name) + count;
             }
             Console.WriteLine(
                 $"  ledger {trial.Name}: {ledger.Checks.Select(c => c.Code).Distinct(StringComparer.Ordinal).Count()} checks in {watch.Elapsed.TotalSeconds:F1}s"
@@ -83,6 +83,7 @@ internal static partial class LedgerValidation
                 }
             }
         }
+        var metrics = Counted(result.Metrics, counts);
         metrics["ledger_seconds"] = new(
             watch.Elapsed.TotalSeconds,
             "seconds",
@@ -118,6 +119,26 @@ internal static partial class LedgerValidation
             : result;
     }
 
+    /// <summary>
+    /// A case's metrics with the ledger's counts beside them. A count's name is the ledger's alone: a case that measured
+    /// something under one would have two numbers read as one, so it is refused.
+    /// </summary>
+    internal static Dictionary<string, Metric> Counted(
+        IReadOnlyDictionary<string, Metric> measured,
+        IReadOnlyDictionary<string, double> counts
+    )
+    {
+        var metrics = new Dictionary<string, Metric>(measured, StringComparer.Ordinal);
+        foreach (var (name, count) in counts)
+        {
+            if (!metrics.TryAdd(name, new(count, "count")))
+            {
+                throw new InvalidOperationException($"The case measured '{name}', the name of a count the ledger validation adds.");
+            }
+        }
+        return metrics;
+    }
+
     private static async Task<TrialLedger> RunAsync(
         OwnedProvider trial,
         bool quiesced,
@@ -144,9 +165,9 @@ internal static partial class LedgerValidation
             {
                 continue;
             }
-            if (query.Name == "reclaim-batch" && trial.Provider == "mssql")
+            if (query.Name == "reclaim-batch" && Protocol.Dialect(trial.Provider) != "pg")
             {
-                checks.Add(new(query.Name, "trial", true, "Not run: on SQL Server several calls can share one instant."));
+                checks.Add(new(query.Name, "trial", true, "Not run: several reclaim calls can share one instant here."));
                 continue;
             }
             var (rows, total) = await ReadAsync(connection, Render(query.Sql, prefix, trial.Provider, trial.ReclaimWindow), ct);
@@ -198,9 +219,8 @@ internal static partial class LedgerValidation
     /// <summary>
     /// A check's statement for <paramref name="provider"/>: <c>{s}</c> becomes <paramref name="prefix"/>, and
     /// <c>{reclaim_due}</c> the instant <paramref name="window"/> after <c>r.lease_expires_at_utc</c> in the provider's
-    /// instant encoding, <c>{reclaim_batch}</c> the most orphaned events one instant may hold: a reclaim batch, two on
-    /// SQLite, whose millisecond instant two consecutive batches can share, and <c>{bytewise}</c> SQL Server's name
-    /// collation, stated on a column that is no name where it is compared with one.
+    /// instant encoding, <c>{reclaim_batch}</c> the most orphaned events one reclaim call writes, and
+    /// <c>{bytewise}</c> SQL Server's name collation, stated on a column that is no name where it is compared with one.
     /// </summary>
     internal static string Render(string sql, string prefix, string provider, TimeSpan window)
     {
@@ -211,10 +231,9 @@ internal static partial class LedgerValidation
             "mssql" => $"DATEADD(MILLISECOND, {milliseconds}, r.lease_expires_at_utc)",
             _ => $"(r.lease_expires_at_utc + {milliseconds} * INTERVAL '1 millisecond')",
         };
-        var batch = ReclaimStuckJobsCommand.BatchSize * (provider == "sqlite" ? 2 : 1);
         return sql.Replace("{s}", prefix, StringComparison.Ordinal)
             .Replace("{reclaim_due}", due, StringComparison.Ordinal)
-            .Replace("{reclaim_batch}", batch.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{reclaim_batch}", ReclaimStuckJobsCommand.BatchSize.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("{bytewise}", provider == "mssql" ? " COLLATE Latin1_General_100_BIN2_UTF8" : "", StringComparison.Ordinal);
     }
 
