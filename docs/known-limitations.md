@@ -102,8 +102,6 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   A cancel waits for an open transaction that enqueued a child of the job and cancels that child with its parent, and a child enqueued behind the cancel is refused.
   A transaction that keeps one snapshot for all its statements reads the parent as it was before the cancel, so its child is stored and runs.
   Cancelling the parent again walks it.
-- **A worker that crashes on every replay of a timed-out wait loops without spending budget.**
-  The job re-alerts on every reminder, and an operator cancel ends it.
 - **`OnFinalFailure` and `Info` never alert on a permanent job's ordinary failures**, which return it to `Idle` instead of landing `Failed`.
   Use `OnFailure` on `ScheduledDelivery.Permanent` jobs; default `PerOccurrence` scheduled jobs land `Failed` when their budget is spent, so `OnFinalFailure` and `Info` alert on them as usual.
 - **A permanent job whose firing fails for good keeps its automatic alert open at `Failures`** after its next healthy firing, restarted or not: admission resets the failure count that marks a success as a recovery.

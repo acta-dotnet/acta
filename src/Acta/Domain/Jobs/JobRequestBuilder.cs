@@ -97,7 +97,7 @@ public sealed class JobRequestBuilder
 
     /// <summary>
     /// Set the correlation id threading related jobs together: a W3C trace id or a caller's own custom
-    /// value, a key of at most 64 chars.
+    /// value, a key of at most 128 chars.
     /// </summary>
     public JobRequestBuilder CorrelationKey(string correlationKey)
     {

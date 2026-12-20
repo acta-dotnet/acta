@@ -36,7 +36,7 @@ x-yugabyte: &yugabyte
 
 services:
   postgres:
-    # CI runs the oldest supported major through ACTA_PG_IMAGE (17); 18 is everyone's default.
+    # CI runs each supported major through ACTA_PG_IMAGE, 16 the oldest; 18 is everyone's default.
     image: ${ACTA_PG_IMAGE:-postgres:18}
     # Every developer and CI run on these settings; Acta Verify starts its own larger containers. 8 GB of shared memory keeps parallel
     # plans off the 64 MB Docker default, which fails them with "could not resize shared memory segment".

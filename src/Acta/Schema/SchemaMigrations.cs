@@ -262,7 +262,8 @@ internal static partial class SchemaMigrations
         throw new InvalidOperationException(
             $"This database was provisioned from baseline {string.Join(", ", foreign)}, and this build of Acta ships "
                 + $"{shipped[0].Name}. Release candidates before 1.0 re-cut the baseline, and nothing translates one into "
-                + $"another: drop the database and provision it again: {HowToApply(dialectToken)}."
+                + "another: drop what Acta created here, its schema or on SQLite its tables and views, never the tables of "
+                + $"your application, and provision it again: {HowToApply(dialectToken)}."
         );
     }
 

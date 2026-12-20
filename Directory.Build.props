@@ -50,12 +50,6 @@
          dotless i changes what "I".ToLower() produces. The src sites are A3 work, not a convention. -->
     <NoWarn Condition="'$(_ActaTree.Contains(`/tests/`))' == 'true' or '$(_ActaTree.Contains(`/anvil/`))' == 'true'"
       >$(NoWarn);CA1307;CA1310</NoWarn>
-    <!-- Only the three Extensible code families carry a zero member, named Unspecified because the
-         catalog defines it as the forward-read sentinel. The other 22 families deliberately have no
-         zero value: the schema emits a CHECK IN (...) list for them, so an out-of-family id cannot be
-         persisted, and a sentinel would invent a state the ledger has no row shape for. CA1008 cannot
-         see that constraint. -->
-    <NoWarn>$(NoWarn);CA1008</NoWarn>
     <!-- URL-shaped values such as runbook_url_override are persisted varchar columns that travel as
          strings on the wire, so CA1054/CA1055/CA1056 would change a persisted and public contract to
          satisfy an analyzer. CA2234 is a different rule - it asks a call site to select a Uri overload

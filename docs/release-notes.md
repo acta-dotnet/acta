@@ -29,9 +29,18 @@ A key left in a settings file is ignored.
 It let a worker claim jobs ahead of its free executors, so a crash could charge a job an attempt that never ran; it was off by default, and a worker that never set it behaves as before.
 To give a worker more work at once, raise `MaxConcurrentExecutors`.
 
-**Drop and reprovision any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `claim_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `locks` gained the sequence `locks_fence_seq`, the table `sequences` is new, `events` has another key on SQL Server, `jobs.correlation_key` is longer, the index `ix_jobs_state_lane_member` is the unique `ux_jobs_state_lane_position`, the index `ix_schedules_tenant` leads with `tenant_id`, tables gained checks, `jobs_state`, `alerts`, `schedules` and `schedules_state` gained foreign keys, and all of it ships in the baseline, so the baseline is re-cut.
-A database stamped by rc.17 is refused at startup with the drop-and-provision message.
-An outbox table a release candidate created keeps its shorter `correlation_key`: drop it and create it again.
+**Reprovision Acta's storage in any release-candidate database**: the routines `raise_job_signal`, `enqueue_job`, `enqueue_jobs`, `claim_jobs`, `reclaim_stuck_jobs` and `complete_executions` changed, `locks` gained the sequence `locks_fence_seq`, the table `sequences` is new, `events` has another key on SQL Server, `jobs.correlation_key` is longer, the index `ix_jobs_state_lane_member` is the unique `ux_jobs_state_lane_position`, the index `ix_schedules_tenant` leads with `tenant_id`, tables gained checks, `jobs_state`, `alerts`, `schedules` and `schedules_state` gained foreign keys, SQL Server's column defaults gained names, and all of it ships in the baseline, so the baseline is re-cut.
+A database stamped by a release candidate is refused at startup, and nothing translates its rows: its jobs, schedules and history do not carry over.
+Only what Acta created is dropped, never the database and never a table of your application:
+
+1. Stop every process that enqueues and every worker of the release candidate.
+2. Back the database up.
+3. Let the jobs that matter finish, or write down the ones that have not so you can enqueue them again, and let each producer's outbox table drain.
+4. Drop Acta's schema with everything in it, `acta` unless `Schema` names another, on PostgreSQL and SQL Server; on SQLite drop the tables and views whose names start with `acta_`.
+5. Provision it again with `jobs migrate`, then start the 1.0.0 processes.
+
+On PostgreSQL and SQL Server an outbox table a release candidate created keeps its shorter `correlation_key`: once it has drained, drop it and create it again.
+SQLite's column holds a key of any length and stays as it is.
 
 **Read `llms.txt` from the site or from a package**: the repository holds one copy, `site/llms.txt`, served at useacta.net/llms.txt and packed into every package as before.
 The copy at the repository root is gone, so a link to it there no longer resolves.
@@ -187,6 +196,7 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
   Its address, `#/tenants/new`, was the registration form's; the form is now at `#/register-tenant`.
 - Dashboard: a save of a tenant's or a namespace's details after your own suspend or resume no longer overwrites what another administrator saved in between.
   The page took the version the suspend or resume answered, which counts the other administrator's write too, so the save passed the version check; it now takes that version only where it is its own write alone, and the save meets the version conflict.
+- The message that refuses a release candidate's database at startup says to drop what Acta created, its schema or on SQLite its tables and views, where it said to drop the database.
 
 ## 1.0.0-rc.17
 
