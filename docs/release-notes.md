@@ -46,6 +46,8 @@ An effect that is meant to be attempted again, a charge after the card was repla
 - The dashboard's job page offers **Cancel remaining descendants** on a Cancelled job that may still have a descendant running.
   A cancel reaches a job's descendants one at a time, and only a second cancel finishes one that was cut short; the page offered no cancel on a finished job, so that second cancel needed the CLI or the API.
   The action sends the version the page read, so a job restarted in the meantime is left alone, and the page says that it changed.
+- The dashboard's message after an input update adds that steps already recorded keep their results.
+  It said only that the job runs with the new input on its next attempt, and a restart keeps every step that succeeded, so such a step returns what it computed from the old input.
 
 ### Fixes
 

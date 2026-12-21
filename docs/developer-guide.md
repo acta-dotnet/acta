@@ -211,6 +211,9 @@ A write to the ledger's own database has no such window in a [database step](#da
 
 Names given to steps, signals, timers, variables, children, and child groups are persisted keys: renaming one makes a new one (see [renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)).
 Durable state belongs to the job, not to one fire, so a permanent job's succeeded step replays its stored result on the next fire; a handler that must start clean calls `ctx.ResetStateAsync`.
+Durable state does not follow the job's input either.
+An operator can update the input of a job that is not executing, and neither the update nor a restart touches a step that succeeded: it returns what it computed from the old input, and signals, variables and children stay as they are.
+A job whose work must run again from a changed input is enqueued as a new job ([what each verb does](./operator-guide.md#what-each-verb-does-from-each-status)).
 
 A step name names one step of the job, so a step that runs once for each item takes the item into its name:
 

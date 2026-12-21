@@ -305,6 +305,7 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
   Each is read again when the job's read says it may have changed, and the previous body stays in view, without Copy or Edit, until the newer one lands.
 - The input editor opens only on an input whose body was read, keeps its draft while a newer body loads, and saves as a compare-and-set on the version that body was read at; a conflict keeps the draft open and says so.
   An input past the limit says it is too large to edit here.
+  A saved update says when the job reads the new input, on its next attempt, and that steps already recorded keep their results.
 - A checkpoint's row states its value's format and size, with its Download beside them.
   The value is read only while its row is open, again when a poll brings a newer write, and a reopened row shows the last value read while it catches up.
 - A finished job's signal, or a permanent job's between firings, clears from its row in the checkpoints panel behind a confirmation; a system job's signals carry no Clear.

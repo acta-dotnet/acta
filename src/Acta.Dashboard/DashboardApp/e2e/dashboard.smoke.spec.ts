@@ -1814,7 +1814,7 @@ test('an input is read when its disclosure opens, edited as a compare-and-set, a
   await input.getByRole('button', { name: 'Edit' }).click();
   await editor.fill('{"invoiceId": 44}');
   await input.getByRole('button', { name: 'Save' }).click();
-  await expect(input.getByText(/Input updated/)).toBeVisible();
+  await expect(input.getByText(/Input updated.*Steps already recorded keep their results\./)).toBeVisible();
   expect(updates.map((body) => body.expectedVersion)).toEqual([7, 8]);
   expect(updates[1]!.input).toEqual({ json: { invoiceId: 44 } });
   await expect.poll(() => inputReads).toBe(3);

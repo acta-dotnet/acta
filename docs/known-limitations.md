@@ -61,6 +61,9 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
 - **A wait deadline added in a code upgrade arms at the job's next claim**, so a job already suspended under the old code needs a reschedule.
 - **A wait inside a step runs the step's body again up to the wait** on every resume, so what the body does before the wait must be idempotent.
   An at-most-once body cannot wait at all: the call throws.
+- **An input update keeps what the job recorded under the old input.**
+  The input of a job that is not executing can be updated, and neither the update nor a restart touches a step that succeeded: it returns what it computed from the old input, and signals, variables and children stay as they are.
+  A job whose work must run again from the new input is enqueued as a new job, under a new idempotency key with the old job's correlation key ([what each verb does](./operator-guide.md#what-each-verb-does-from-each-status)).
 - **A database step covers the ledger's database and nothing else.**
   A call to a provider, or a write to another database, inside its body can still repeat, and is guarded as in an ordinary step.
   Its transaction holds its locks from the body's first read of `step.Transaction` to the commit, so a slow body holds them long.

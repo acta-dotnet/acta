@@ -25,10 +25,10 @@ test('updateBody blocks a literal null with a clear message and no body', () => 
   assert.ok('error' in result && result.error.length > 0);
 });
 
-test('applied outcome reports success', () => {
+test('an applied update says when the new input is read and that recorded steps keep their results', () => {
   const message = updateOutcomeMessage('applied', 'ready');
   assert.equal(message.kind, 'ok');
-  assert.match(message.text, /updated/);
+  assert.equal(message.text, 'Input updated. The job runs with the new input on its next attempt. Steps already recorded keep their results.');
 });
 
 test('a rejection carrying the job status is the in-flight 409, as a warning', () => {

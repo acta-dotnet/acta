@@ -31,7 +31,7 @@ export interface UpdateMessage {
 export function updateOutcomeMessage(action: string, status: string | null): UpdateMessage {
   switch (action) {
     case 'applied':
-      return { text: 'Input updated. The job runs with the new input on its next attempt.', kind: 'ok' };
+      return { text: 'Input updated. The job runs with the new input on its next attempt. Steps already recorded keep their results.', kind: 'ok' };
     case 'rejected':
       return {
         text:
