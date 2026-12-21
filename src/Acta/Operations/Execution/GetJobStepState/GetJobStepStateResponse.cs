@@ -2,7 +2,7 @@ namespace Acta;
 
 /// <summary>
 /// Every step row of the job, a succeeded one with its stored result payload, and the job's reset count, which a step's
-/// idempotency key is made from.
+/// record lands under.
 /// </summary>
 internal sealed class GetJobStepStateResponse
 {

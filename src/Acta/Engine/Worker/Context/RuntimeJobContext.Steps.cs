@@ -29,7 +29,7 @@ internal sealed partial class RuntimeJobContext
     /// </summary>
     private HashSet<string>? _runningSteps;
 
-    /// <summary>The job's count of state resets, which a step's idempotency key is made from: 0 on a job that never reset.</summary>
+    /// <summary>The job's count of state resets, which a step is recorded under: 0 on a job that never reset.</summary>
     private long _resetCount;
     private StepFailure? _stepFailure;
     private Task? _preloadTask;
@@ -365,9 +365,7 @@ internal sealed partial class RuntimeJobContext
         CancellationToken ct
     )
     {
-        // The stored started number, so a step an earlier execution began keeps the key it was begun under. A step
-        // with no start has none, and its key holds across executions by the reset count alone.
-        var step = new StepContext(name, JobRef, resetCount, start?.StartedExecutionNumber ?? 0);
+        var step = new StepContext(name, JobRef);
         TResult value;
         try
         {

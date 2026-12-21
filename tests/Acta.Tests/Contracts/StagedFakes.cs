@@ -37,7 +37,7 @@ internal static class StagedFakes
                 At,
                 2,
                 null,
-                new StepContext("post-invoice", FakeJobs.FoundJobRef, 0, 2).IdempotencyKey
+                new StepContext("post-invoice", FakeJobs.FoundJobRef).IdempotencyKey
             ),
         ];
         // A signal the job awaited before and an operator raised, so its payload is stored and no wait is pending.

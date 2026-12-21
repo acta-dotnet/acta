@@ -6062,7 +6062,7 @@
                           "modifiedAtUtc": "2026-06-12T06:00:00Z",
                           "startedExecutionNumber": 2,
                           "recordedExecutionNumber": null,
-                          "idempotencyKey": "0fa29650-54da-820d-9b4e-02986f8a32ab"
+                          "idempotencyKey": "ac647752-f84c-8bca-8426-5b281fa8b1a5"
                         }
                       ],
                       "nextCursor": null,
@@ -13494,7 +13494,7 @@
           },
           "idempotencyKey": {
             "type": "string",
-            "description": "The idempotency key the step's body and check are handed, the one a provider holds the step's effect under: a UUID in its dashed lowercase form, 36 characters, the same for as long as the step's row stands."
+            "description": "The idempotency key the step's body is handed, the one a provider holds the step's effect under: a UUID in its dashed lowercase form, 36 characters. It is computed from the job's UUID and the step's name when the list is read, and is not stored. A key the body made with a discriminator is not listed."
           }
         },
         "description": "One step of a job: its name, its status, the failure that ended an at-most-once step, when the step's row was first and last written, which executions of the job started it and recorded its outcome, and its idempotency key. The step's memoized result stays the engine's."

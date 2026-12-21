@@ -2,8 +2,8 @@ namespace Acta;
 
 /// <summary>
 /// The start decision plus the step fields the orchestration needs: the version for the record's CAS, the stored
-/// result (ReplaySuccess), the body's failure (Failed), and the stored number of the execution that started the row,
-/// null on a row an ordinary step's one write inserted.
+/// result (ReplaySuccess), and the body's failure (Failed). The routine also answers the stored number of the
+/// execution that started the row, null on a row an ordinary step's one write inserted.
 /// </summary>
 [DbProjection]
 internal sealed class StartJobStepResponse

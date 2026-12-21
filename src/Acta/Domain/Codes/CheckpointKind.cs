@@ -47,8 +47,9 @@ public enum CheckpointKind : byte
 
     /// <summary>
     /// The engine's count of the job's state resets, one <c>sys.reset</c> checkpoint per job that has reset its state:
-    /// its <c>version</c> is the count, and a job with no such row has never reset. A step's idempotency key is made
-    /// from the count. <c>ResetJobState</c> adds one to it and deletes the rest, and the checkpoint read omits it.
+    /// its <c>version</c> is the count, and a job with no such row has never reset. A step's record lands only while
+    /// the count is the one its body began under. <c>ResetJobState</c> adds one to it and deletes the rest, and the
+    /// checkpoint read omits it.
     /// </summary>
     [Code(
         "reset",

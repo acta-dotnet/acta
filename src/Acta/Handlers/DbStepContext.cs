@@ -164,7 +164,7 @@ public sealed class DbStepContext
     internal ValueTask WakeAsync() =>
         _wake?.WakeAsync(WorkerWakeupChannel.AllWorkerNamespaces, WorkerWakeupReason.WorkAvailable) ?? ValueTask.CompletedTask;
 
-    /// <summary>The step as the runtime keys it, known once its start has answered.</summary>
+    /// <summary>Gives the body the step it runs as, whose idempotency key it reads.</summary>
     internal DbStepContext For(StepContext step)
     {
         _step = step;

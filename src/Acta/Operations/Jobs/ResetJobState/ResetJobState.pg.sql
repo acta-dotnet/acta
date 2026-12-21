@@ -56,8 +56,7 @@ cleared_steps AS (
 )
 SELECT FROM target;
 
-/* The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made
-   from. */
+/* The reset is counted on the job's reset record, whose version is the count a step is recorded under. */
 /* A statement of its own: CockroachDB writes a table once per statement, and the delete above wrote checkpoints. */
 WITH target AS (
     SELECT

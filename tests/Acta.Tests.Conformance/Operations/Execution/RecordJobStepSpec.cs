@@ -130,7 +130,7 @@ public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var job = await EnqueueAsync(ct);
         var reset = await Services.GetRequiredService<JobsOperations>().ResetJobStateAsync(job, ct);
 
-        // The body ran under the key of the count before the reset, so its record is not this job state's.
+        // The body began under the count before the reset, so its record is not this job state's.
         var stale = await RecordAsync(job, resetCount: reset.ResetCount - 1, ct);
 
         Assert.Equal(new RecordJobStepResponse(RecordJobStepOutcomeCode.StaleVersion), stale);
@@ -181,7 +181,7 @@ public sealed class RecordJobStepSpec : ActaRuntimeTestBase<ConformanceFixture, 
     private Task<RecordJobStepResponse> SucceedAsync(ExecutionFence job, long version, CancellationToken ct) =>
         Execution.RecordJobStepAsync(new RecordJobStepCommand(job, StepName, true, JobPayloadFormat.Json.Id, Result, null, version), ct);
 
-    // The one write of a step with no start: no version, under the reset count its key was made from.
+    // The one write of a step with no start: no version, under the reset count its body began under.
     private Task<RecordJobStepResponse> RecordAsync(ExecutionFence job, long resetCount, CancellationToken ct) =>
         Execution.RecordJobStepAsync(
             new RecordJobStepCommand(job, StepName, true, JobPayloadFormat.Json.Id, Result, null, ExpectedVersion: null, resetCount),

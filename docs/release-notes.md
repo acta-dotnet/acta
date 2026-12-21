@@ -1,5 +1,49 @@
 # Release notes
 
+## 1.0.1
+
+1.0.1 changes how a step's idempotency key is made, and fixes that derivation for good.
+It changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.0 provisioned runs 1.0.1 as it is.
+
+### What a consumer must change
+
+**Let steps that send their key finish before the upgrade**: every step's idempotency key changes with this release, once.
+1.0.0 made a key from the job's UUID, the step's name, the count of the job's state resets and, for a step with a stored start, the execution that started it.
+1.0.1 makes it from the job's UUID and the step's name alone ([the key's derivation](./developer-guide.md#the-keys-derivation)), and from here it does not change again.
+A step that 1.0.0 tried and 1.0.1 runs again therefore sends two keys, and whatever holds the effect under its key can take it twice: a provider, or a table of your own with the key in a unique column.
+That is a retry in flight during the upgrade, and also a failed or cancelled job restarted, a paused job resumed, a waiting job woken, or the next firing of a permanent job whose last firing failed inside such a step.
+Before the upgrade, let work that is between two tries of such a step finish, and look through the failed, cancelled and paused jobs and the permanent jobs for one.
+For this one upgrade, do not run 1.0.0 and 1.0.1 workers side by side in a namespace that holds such work, and treat a rollback to 1.0.0 the same way.
+
+**Find an effect of 1.0.0 by the key 1.0.0 sent**: a step's key is computed when it is read and is never stored.
+For a step that ran under 1.0.0, `IJobs.ListStepsAsync`, the steps route and the dashboard now show the key 1.0.1 makes, not the one the provider received, and letting work finish first does not change that.
+The key 1.0.0 sent is the same derivation over the text `{job}/{name}/{reset count}/{started execution}`, then `/{discriminator}` for `IdempotencyKeyFor`, with both numbers in decimal.
+The reset count is the `version` of the job's `sys.reset` row in `checkpoints`, 0 when it has none, and the started execution is the step's `started_execution_number`, 0 when that is null.
+Both are the values as they stood when the body ran.
+A reset since then has raised the count and removed the step's row, and a restart removes the row of a failed at-most-once step and leaves the count, so for such a step the database no longer holds both.
+After a reset, try the counts below the present one; for a row that is gone, try 0 for the execution of a step that stored no start, and the job's execution numbers up to the present one for a step that stored one.
+
+**Name a step that acts at every firing by its firing**: a state reset no longer gives the steps after it new keys.
+A `Permanent` job that calls `ResetStateAsync` and charges in a step of one name sent a new key at every firing; it now sends the same key at every firing, and a provider that still holds the key answers with the first firing's result.
+Put the firing or the period into the step's name, `$"charge.f{ctx.FiringId:N}"` or `$"charge-{period}"`, or move the work to a `PerOccurrence` job, where every firing is a new job with step keys of its own; that takes a new job name, because a deployed job keeps its delivery ([delivery and capacity](./scheduling.md#delivery-and-capacity)).
+Rename the step while no firing of the job is under way: a firing that recorded the step under its old name runs the renamed one again, and the deploy reports the old name as removed ([renaming a step](./developer-guide.md#renaming-a-step-variable-signal-or-timer)).
+A discriminator does not replace the name: `step.IdempotencyKeyFor(...)` separates the effects of one body and does not make a recorded step run again.
+
+**Give an effect that must be tried anew a step or a job of its own**: a restarted at-most-once step now sends the key its failed try sent.
+1.0.0 gave it a new key, because the restart removes the step's row.
+A provider that keeps a failure under its key, as Stripe keeps a decline, now answers the restarted step with that failure.
+An effect that is meant to be attempted again, a charge after the card was replaced for one, takes a new step name or a new job ([the step's idempotency key](./developer-guide.md#the-steps-idempotency-key)).
+
+### Fixes
+
+- A step's idempotency key no longer moves with the job's history.
+  A deploy that added `atMostOnce: true` or `recordStart: true` to a step gave a job that had already tried the step a new key for its next try, so a provider that took the first try's effect took a second one.
+  A restart of a failed at-most-once step did the same, because the restart removes the step's row.
+- An attempt lost after its `ResetStateAsync` no longer repeats its effects under new keys.
+  Such an attempt runs again from the top, finds no step recorded, and runs its steps again; each now sends the key it first sent, where 1.0.0 sent a new one and the provider acted twice, also when the steps were named by the firing.
+- A late record is still refused after a reset.
+  The count of a job's state resets stays in the database as what it also was, the fence of a step's record: `record_job_step` stores a record only while the count is the one its body began under, which two facts of `RecordJobStepSpec` hold on every provider.
+
 ## 1.0.0
 
 Tagged 2026-12-21.

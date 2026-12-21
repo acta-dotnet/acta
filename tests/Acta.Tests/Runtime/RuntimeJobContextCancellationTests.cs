@@ -383,7 +383,7 @@ public sealed class RuntimeJobContextCancellationTests
     private static AccessJobCheckpointAction Action(BoundCall call) => (AccessJobCheckpointAction)call.Get(ActaSchema.Sql.CheckpointAction);
 
     [Fact]
-    public async Task An_ordinary_step_no_row_holds_is_one_write_under_the_reset_count_its_key_is_made_from()
+    public async Task An_ordinary_step_no_row_holds_is_one_write_under_the_reset_count_its_body_began_under()
     {
         // Execution 2 of a job that reset its state once and holds no step row.
         var db = new ScriptedSession(call =>
@@ -395,19 +395,13 @@ public sealed class RuntimeJobContextCancellationTests
             }
         );
         var ctx = Context(db, CancellationToken.None, executionNumber: 2);
-        string? key = null;
 
-        await ctx.RunStepAsync("charge", step =>
-        {
-            key = step.IdempotencyKey;
-            return Task.CompletedTask;
-        });
+        await ctx.RunStepAsync("charge", _ => Task.CompletedTask);
 
         Assert.Equal(["GetJobStepState", "RecordJobStep"], db.Calls.Select(call => call.Stem));
         var record = db.Calls[1];
         Assert.True(record.Parameters["p_version"] is null or DBNull, "a step with no start records under no version");
         Assert.Equal(1, record.Get(ActaSchema.Sql.StepResetCount));
-        Assert.Equal(new StepContext("charge", ctx.JobRef, resetCount: 1, startedExecutionNumber: 0).IdempotencyKey, key);
     }
 
     [Fact]
@@ -494,11 +488,10 @@ public sealed class RuntimeJobContextCancellationTests
         await ctx.ResetStateAsync();
         await ctx.RunStepAsync("charge", Remember);
 
-        // The reset left no step row, so the same name is one write again, under a new key.
+        // The reset left no step row, so the same name is one write again, under the new count and the same key.
         Assert.Equal(["RecordJobStep", "ResetJobState", "RecordJobStep"], db.Calls.Select(call => call.Stem));
         Assert.Equal([0L, 3L], [db.Calls[0].Get(ActaSchema.Sql.StepResetCount), db.Calls[2].Get(ActaSchema.Sql.StepResetCount)]);
-        Assert.Equal(new StepContext("charge", ctx.JobRef, 3, 0).IdempotencyKey, keys[1]);
-        Assert.NotEqual(keys[0], keys[1]);
+        Assert.Equal(keys[0], keys[1]);
 
         Task Remember(StepContext step)
         {

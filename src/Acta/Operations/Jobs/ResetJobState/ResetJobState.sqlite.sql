@@ -19,8 +19,7 @@ WHERE
 DELETE FROM {{schema}}.steps
 WHERE job_id = @p_job_id;
 
--- The reset is counted on the job's reset record, whose version is the count a step's idempotency key is made
--- from.
+-- The reset is counted on the job's reset record, whose version is the count a step is recorded under.
 INSERT INTO {{schema}}.checkpoints (
     job_id, checkpoint_kind_code, checkpoint_name,
     value_format_id, execution_number,

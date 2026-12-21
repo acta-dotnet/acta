@@ -218,7 +218,7 @@
             <li><b>book-shipment</b><span class="v">steps_view</span><span class="d">Records the booking outcome. A rejected booking ends the job; charging, invoicing, and receipt delivery cannot run.</span></li>
             <li><b>charge-card</b><span class="v">steps_view</span><span class="d">Runs after booking is confirmed. Stripe's PaymentIntentService gets the step's key as the request's idempotency key, so a retry after a crash sends the key the first try sent. An exception fails the step, and no invoice is issued.</span></li>
             <li><b>issue-invoice</b><span class="v">steps_view</span><span class="d">Receives both the confirmed booking ID and charge ID. On replay, completed steps return their saved results.</span></li>
-            <li><b>send-receipt</b><span class="v">steps_view</span><span class="d">Starts only after the invoice exists. Its key, like every step's, stays the same for as long as the step's row does: across a retry, a crash and a restart.</span></li>
+            <li><b>send-receipt</b><span class="v">steps_view</span><span class="d">Starts only after the invoice exists. Its key, like every step's, is made from the job and the step's name, so it stays the same across a retry, a crash and a restart.</span></li>
           </ol>
         </div>
         <p class="hint"><b>Application contract.</b> This example starts with a validated order whose stock is already reserved. Each external call must honor the key it is given. The charge must end in an exception unless the payment is confirmed. Booking cancellation, stock release, and refunds need explicit business recovery paths when an order cannot finish; Acta does not roll back external operations.</p>

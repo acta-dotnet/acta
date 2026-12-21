@@ -1,6 +1,6 @@
 namespace Acta;
 
-/// <summary>The job's reset count after the reset, which the steps that follow make their idempotency keys from.</summary>
+/// <summary>The job's reset count after the reset, which the steps that follow are recorded under.</summary>
 internal sealed class ResetJobStateResponse
 {
     public readonly long ResetCount;

@@ -189,7 +189,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
     )
     {
         Steps.Add((name, atMostOnce));
-        await body(Step(name, atMostOnce));
+        await body(new StepContext(name, JobRef));
     }
 
     private protected override async Task<TResult> RunStepCoreAsync<TResult>(
@@ -201,7 +201,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
     )
     {
         Steps.Add((name, atMostOnce));
-        return await body(Step(name, atMostOnce));
+        return await body(new StepContext(name, JobRef));
     }
 
     private protected override async Task<TResult> RunDbStepCoreAsync<TResult>(
@@ -212,14 +212,8 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
     )
     {
         Steps.Add((name, false));
-        return await body(new DbStepContext(JobId, static () => throw new NotSupportedException()).For(Step(name, atMostOnce: false)));
+        return await body(new DbStepContext(JobId, static () => throw new NotSupportedException()).For(new StepContext(name, JobRef)));
     }
-
-    /// <summary>
-    /// The step as this execution first runs it on a job that never reset, so its key follows the runtime's protocol: only
-    /// an at-most-once step has a start, in this execution.
-    /// </summary>
-    private StepContext Step(string name, bool atMostOnce) => new(name, JobRef, 0, atMostOnce ? ExecutionNumber : 0);
 
     private protected override Task<(Guid HoldToken, long FencingToken)?> AcquireLockCoreAsync(string key, CancellationToken ct)
     {

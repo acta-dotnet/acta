@@ -494,7 +494,7 @@ Execution numbers only grow, so a worker's next execution fences out its last on
   The context then marks the attempt fenced, cancels its token, and refuses its later writes without a round trip, and the executor ends the attempt as it ends a lost lease: no completion and no retry charged.
   A database step (`RunDbStepAsync`) runs `record_job_step` on the transaction its body wrote on, on a connection of its own, and commits after it: the record takes the job's `jobs_state` row there, so a refused fence rolls the body's writes back with it, and the row stays locked from the record to the commit.
   An enqueue on that transaction that names the running job as its parent is refused before it runs, because it would lock the job's `jobs` row before the record locks its `jobs_state` row, the reverse of a cancel's order.
-  Inside a held fence `record_job_step` still refuses a record that no longer fits: a started step's at a version that moved, and a step with no start when a row holds its name or the job's reset count has moved past the one its body began under (`ResetJobState` adds one to the count, kept in the job's `sys.reset` checkpoint, and a step's idempotency key is made from it).
+  Inside a held fence `record_job_step` still refuses a record that no longer fits: a started step's at a version that moved, a step with no start when a row holds its name, and either one when the job's reset count has moved past the one its body began under (`ResetJobState` adds one to the count, kept in the job's `sys.reset` checkpoint).
 
 ### A read after a lock
 

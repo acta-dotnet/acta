@@ -3365,19 +3365,22 @@
   - A restart removes a failed at-most-once step, and the next execution starts a new row under its own number
   - A step run again after a reset is a new row, recorded by the execution that ran it again
 
-### A step's idempotency key holds until the job resets its state
-- **Contract:** A step's idempotency key survives a retry, crash, reclaim, restart and later firing, and is new after a state reset or a failed at-most-once step's restart.
+### A step's idempotency key never changes
+- **Contract:** A step's idempotency key is made from its job and its name alone, so no retry, crash, reclaim, restart, firing, reset or deploy changes it.
 - **Guarantees:**
   - A body that failed after its effect is retried under the key it was first handed
+  - Two jobs that run one step name are handed two keys
+  - A step a retry runs with a stored start, or at most once, keeps the key its first try was handed
   - Two discriminators give a step two keys of their own, and each holds across a retry
   - An attempt lost after its body ran and before the step was recorded is run again under the same key
   - A step whose attempt the recovery pass reclaims runs again under the same key
   - A restart of a job that failed inside its step runs the step under the same key
   - A per-period step a firing began and a later firing finishes keeps one key
-  - A step a firing reset is a new row under a new key when the next firing runs it
-  - A failed at-most-once step that a restart removes runs again under a new key
-  - A reset followed by the same step inside one execution runs the step under a new key
-  - An attempt lost after its reset runs again under a new key
+  - A permanent job that resets its state and keeps one step name sends the same key at every firing
+  - A step named by its firing keeps its key when the attempt is lost after its reset, and the next firing's step has a key of its own
+  - A failed at-most-once step that a restart removes runs again under the same key
+  - A reset followed by the same step inside one execution runs the step under the same key
+  - A try that resets its state and fails is run again under the same key
 
 ### A step that returns null is done with no result and replays as null
 - **Contract:** A step whose body returns null records no result and replays as null without its body, which a non-nullable value type refuses.

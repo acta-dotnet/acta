@@ -145,7 +145,7 @@ internal sealed class ExecutionOperations(
 
     /// <summary>
     /// Reads every step row of a job and its reset count under the attempt's execution fence: what a later execution
-    /// answers its recorded steps from, and makes a step's key from. A superseded attempt is refused.
+    /// answers its recorded steps from, and records a step it runs under. A superseded attempt is refused.
     /// </summary>
     public Task<GetJobStepStateResponse> GetJobStepStateAsync(ExecutionFence fence, CancellationToken ct) =>
         getJobStepState.HandleAsync(new GetJobStepStateQuery(fence), ct);

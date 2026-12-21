@@ -53,6 +53,7 @@ Freezing preserves compatibility and does not prohibit evolution.
 A 1.x release changes the data model by an additive migration that keeps a rolling deploy working, so an older build runs against the migrated database, and never by a re-cut baseline.
 The HTTP API under `/v1` only grows: a release adds routes, fields, query parameters and codes, and neither removes one nor changes what one means.
 The .NET surface is not frozen, and a change to it is kept minimal ([naming conventions](../CONTRIBUTING.md#naming-conventions)).
+From 1.0.1 the derivation of a step's idempotency key is frozen as well, because providers hold effects under the keys it gave ([the key's derivation](./developer-guide.md#the-keys-derivation)).
 
 | Change | After 1.0 |
 | --- | --- |
@@ -66,6 +67,7 @@ The .NET surface is not frozen, and a change to it is kept minimal ([naming conv
 | Renumbering or reinterpreting a code | Not allowed |
 | Changing a stored name's form or meaning | Not allowed |
 | Breaking a stored serialized contract | Not allowed |
+| Changing how a step's idempotency key is derived | Not allowed, from 1.0.1 |
 
 An outbox table lives in the producer's database and records no version.
 The script that creates it changes nothing where the table exists, and a 1.x release that adds to the table does so with a script of the same kind, which the producer's own migrations run.

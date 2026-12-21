@@ -290,11 +290,11 @@ Neither is exactly-once.
 #### The step's idempotency key
 
 Every step body is handed the step: `step => ...`.
-`step.IdempotencyKey` is a key for the step's outside effect, and it stays the same until the job resets its state: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes a step an earlier firing began.
-It is new after `ctx.ResetStateAsync`, and after a failed at-most-once step is restarted.
-The key is a UUID (version 8) in its dashed lowercase form, 36 characters, derived from the job's UUID, the step's name, and the count of the job's state resets, and for a step whose start is stored (`atMostOnce: true`, or `recordStart: true`) also from the execution that started it, so it fits a provider that takes only a UUID or caps a key near 36 characters.
-A deploy that adds either switch to a step gives a job that had already tried the step a new key for its next try.
+`step.IdempotencyKey` is a key for the step's outside effect, and it never changes.
+It is made from the job's UUID and the step's name and from nothing else, so every run of the step's body sends the key its first run sent: after a retry, a crash, a reclaim, a restart, a later firing of a permanent job, a `ctx.ResetStateAsync`, and a deploy that adds `atMostOnce: true` or `recordStart: true` to the step.
+The key is a UUID (version 8) in its dashed lowercase form, 36 characters, so it fits a provider that takes only a UUID or caps a key near 36 characters.
 `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own, and `IJobs.ListStepsAsync` reads a step's key back as `IdempotencyKey`, to find its effect at the provider.
+The list shows the step's own key; a key made with a discriminator is computed from the job's UUID, the step's name and the discriminator ([the key's derivation](#the-keys-derivation)).
 
 ```csharp
 var charge = await ctx.RunStepAsync(
@@ -342,10 +342,42 @@ var chargeId = await ctx.RunStepAsync("charge-card", async step =>
 
 The lookup narrows the window and does not close it: an attempt whose lease expired can still be mid-call when the next one asks, and a provider that answers late can miss an effect it has.
 
-`ctx.ResetStateAsync` brings one limit.
-Every reset gives the steps after it new keys, so an attempt killed after its reset runs again, resets again, and runs its steps under new keys: a provider that took the first call sees a second one under a new key.
-A charge in a job that resets its steps needs a business key.
+A step that is meant to act again takes a name of its own.
+A permanent job that calls `ctx.ResetStateAsync` runs its steps again at every firing, and a step that keeps one name sends the same key at every firing, so a provider that still holds the key answers with the first firing's result and takes no new charge.
+Name such a step by its firing, `$"charge.f{ctx.FiringId:N}"`, or by its period, `$"charge-{period}"`: each firing, or each period, then has a key of its own, and an attempt killed after its reset runs the step again under the key it first sent.
+A discriminator separates the effects of one body and does not make a recorded step run again: under one step name, `step.IdempotencyKeyFor($"{ctx.FiringId:N}")` sends a new key at each firing only when the job also resets its state.
+A charge per period can also be a `PerOccurrence` job, where every firing is a new job and so has new step keys.
 Runnable version: [`learn/200-durable-execution/225-step-idempotency-key`](../learn/200-durable-execution/225-step-idempotency-key/).
+
+#### The key's derivation
+
+The derivation is fixed from 1.0.1 and does not change again, because providers hold effects under the keys it gave ([freeze policy](./compatibility-and-support.md#freeze-policy)).
+It is written here whole, so that a key can be computed outside Acta:
+
+1. The text starts with the job's UUID as 32 lowercase hexadecimal digits with no dashes, which is the job's ref without its `job_` prefix and without a ledger's `@name`.
+2. A `/` follows, then the step's name as it is stored, which is how the step list shows it: the handler's name with the white space of step 3 removed from its ends and its letters lowercased.
+   A stored name holds at most 128 characters, all ASCII: segments of `[a-z0-9][a-z0-9_-]*` that end in a letter or a digit, joined by `.`.
+3. For `IdempotencyKeyFor(discriminator)`, a second `/` follows, then the discriminator with the white space at its two ends removed and nothing else changed: its case, its inner spaces and the composition of its accented letters stay as given.
+   The white space removed is what .NET's `string.Trim()` removes, the characters of Unicode's `White_Space` property: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000.
+   U+200B and U+FEFF are not among them and stay.
+   After the trim a discriminator holds at most 128 UTF-16 code units, and one that is then empty, or holds a `/`, a control character (U+0000 to U+001F, U+007F to U+009F) or a surrogate without its pair, is refused.
+4. The text has no `/` at its end and no other separator, and a name holds no `/`, so the text of a plain key is never the text of a discriminated one.
+5. The text is encoded as UTF-8, with no byte order mark, and hashed with SHA-256.
+6. The key is the first 16 bytes of the hash, in the order the hash gives them, with two fields set as RFC 9562 sets them for a version 8 UUID: counting bytes from 0, the high four bits of byte 6 become `1000`, and the high two bits of byte 8 become `10`.
+7. The 16 bytes are written as 32 lowercase hexadecimal digits in the groups 8-4-4-4-12, joined by `-`: 36 characters.
+
+For the job `job_0192f3c45b6a7d8e9f0123456789abcd` and the step `charge-card`:
+
+| Part | Value |
+| --- | --- |
+| Text | `0192f3c45b6a7d8e9f0123456789abcd/charge-card` |
+| SHA-256 | `300858f800b593695a861fc50d20791d8f4c896dcb3fc48a1400c3c699756ab4` |
+| `step.IdempotencyKey` | `300858f8-00b5-8369-9a86-1fc50d20791d` |
+| Text with the discriminator `refund` | `0192f3c45b6a7d8e9f0123456789abcd/charge-card/refund` |
+| `step.IdempotencyKeyFor("refund")` | `5aca0992-8e50-8700-9eb6-5b937fa5624b` |
+
+In a shell: `printf '%s' '0192f3c45b6a7d8e9f0123456789abcd/charge-card' | sha256sum`.
+`tests/Acta.Tests/Context/StepContextTests.cs` holds these two keys and more as fixed values.
 
 #### Database steps
 

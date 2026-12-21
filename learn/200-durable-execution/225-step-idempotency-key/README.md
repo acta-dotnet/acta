@@ -2,12 +2,12 @@
 
 ## Remember
 
-- `step.IdempotencyKey` stays the same until the job resets its state: across a retry, a crash, a reclaim, a restart, and a later firing of a permanent job that finishes the step. It is new after `ResetStateAsync`, and after a failed at-most-once step is restarted.
+- `step.IdempotencyKey` never changes. It is made from the job and the step's name alone, so it is the same after a retry, a crash, a reclaim, a restart, a later firing of a permanent job, and `ResetStateAsync`.
 - A provider keeps a result under its key, Stripe for at least 24 hours and failures included. A declined card stays declined under its key, so charging again takes a new step or a new job, not a retry.
 - A provider that keeps no keys and can be searched takes the key as a reference of the charge: the body looks the charge up by `step.IdempotencyKey` first and charges only when it finds none.
 - A provider refuses other parameters under a key it holds. Build the call from the job's input, never from the clock or a fresh read.
 - A key from the business operation stays the stronger choice where one exists: two jobs for one order have two step keys. This program enqueues the order's job under the order's idempotency key, so one order is one job.
-- The key has one limit under `ResetStateAsync`: every reset gives the steps after it new keys, so an attempt killed after its reset runs again, resets again, and runs under new keys, and the provider charges twice. A charge in a job that resets its steps needs a business key; a charge per period is a `PerOccurrence` job, as here.
+- A step that is meant to charge again takes a name of its own. A permanent job that resets its state and keeps one step name sends the same key at every firing, and a provider that still holds the key answers with the first charge. Name such a step by its firing, `$"charge.f{ctx.FiringId:N}"`, or make the charge per period a `PerOccurrence` job, as here.
 - The step's own database write is safe to repeat when its row keeps `step.IdempotencyKey` in a unique column. A write that cannot be repeated by itself, such as adding to a balance, commits with an insert into a table of applied keys. In the database Acta uses it needs neither: [save your own rows and a step in one transaction](../227-database-step/).
 - `step.IdempotencyKeyFor("refund")` gives each of several effects in one body a key of its own.
 - The key is made from the step's name, so `"charge-card"`, `"record-payment"` and `"charge-fee"` are part of it. Rename `"charge-card"` and the step is a new one with a new key: the provider charges again.
@@ -25,7 +25,7 @@
 
 <details><summary>Answer</summary>
 
-The key the first run sent, and the provider answers with the charge it kept. The key is made from the job's UUID, the step's name and the count of the job's state resets, and a retry changes none of them.
+The key the first run sent, and the provider answers with the charge it kept. The key is made from the job's UUID and the step's name, and a retry changes neither.
 
 </details>
 

@@ -28,7 +28,7 @@ public sealed class ListJobStepsItem
     /// <summary>The number of the job's execution that recorded the step's outcome: its success, its failure, or its interruption; null while the step is pending.</summary>
     public long? RecordedExecutionNumber { get; init; }
 
-    /// <summary>The idempotency key the step's body and check are handed, the one a provider holds the step's effect under: a UUID in its dashed lowercase form, 36 characters, the same for as long as the step's row stands.</summary>
+    /// <summary>The idempotency key the step's body is handed, the one a provider holds the step's effect under: a UUID in its dashed lowercase form, 36 characters. It is computed from the job's UUID and the step's name when the list is read, and is not stored. A key the body made with a discriminator is not listed.</summary>
     public string IdempotencyKey { get; init; }
 
     public ListJobStepsItem(

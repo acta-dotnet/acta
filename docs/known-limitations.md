@@ -71,7 +71,7 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
 - **A lookup narrows the window in which a step's effect repeats; it does not close it.**
   A body that asks the provider for its effect before it acts can still miss it: an attempt whose lease expired can be mid-call when the next one asks, and a provider can answer late.
   An idempotency key the provider deduplicates by, `step.IdempotencyKey` or one from the business operation, is the stronger guard, and an at-most-once step is the one that never repeats.
-  A step's key has [one limit under `ResetStateAsync`](./developer-guide.md#the-steps-idempotency-key).
+  The step list computes a step's key when it is read and stores none, so for a step that ran under 1.0.0 it shows the key 1.0.1 makes, not the one the provider was sent ([release notes](./release-notes.md#101)).
 - **Compensating on `ctx.IsLastAttempt` is best effort.**
   A worker crash or a lost lease on the last attempt skips the catch block, and a reclaim can spend the budget and fail the job with no handler code running.
   Make the compensation an idempotent step, and run work whose compensation must happen as a child job: the parent compensates when the child lands Failed, since `WaitChildAsync` survives crashes.

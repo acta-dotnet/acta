@@ -211,7 +211,7 @@ public abstract partial class JobContext
     /// <summary>
     /// Subclass sink: runs the void step orchestration (body and record, after the start of a step that stores one). Returns
     /// normally on success; a body failure propagates, or for an at-most-once step becomes
-    /// <see cref="StepFailedException"/>. The body is handed a <see cref="StepContext"/> keyed by the job's reset count.
+    /// <see cref="StepFailedException"/>.
     /// </summary>
     private protected abstract Task RunStepCoreAsync(
         string name,

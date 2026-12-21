@@ -123,9 +123,9 @@ namespace Acta.Learn.StepIdempotencyKey
         public async Task Handle(ChargeOrder order, JobContext ctx, CancellationToken ct)
         {
             // learn: 1. Send the step's key with the charge
-            // The body is handed the step. Its key is the same on every pass until the job resets its state, so the run
-            // after a crash sends the key the first run sent, and the provider answers with the charge it kept. Every
-            // parameter comes from the job's input, because a provider refuses other parameters under a key it holds.
+            // The body is handed the step. Its key is the same on every pass, so the run after a crash sends the key
+            // the first run sent, and the provider answers with the charge it kept. Every parameter comes from the
+            // job's input, because a provider refuses other parameters under a key it holds.
             // With Stripe the same call is:
             // `await new PaymentIntentService().CreateAsync(options, new RequestOptions { IdempotencyKey = step.IdempotencyKey }, ct)`.
             var charge = await ctx.RunStepAsync("charge-card", async step =>
