@@ -43,6 +43,9 @@ An effect that is meant to be attempted again, a charge after the card was repla
 - The how-to [testing a crash after a reset](../learn/800-testing/807-testing-a-crash-after-a-reset/) loses an attempt after `ResetStateAsync` committed, runs the firing again, and counts what a fake payment provider received: two requests under one key, and one charge.
   On 1.0.0 the same test fails, with two keys.
   The developer guide's [testing a lost attempt](./developer-guide.md#testing-a-lost-attempt) shows the moves.
+- The dashboard's job page offers **Cancel remaining descendants** on a Cancelled job that may still have a descendant running.
+  A cancel reaches a job's descendants one at a time, and only a second cancel finishes one that was cut short; the page offered no cancel on a finished job, so that second cancel needed the CLI or the API.
+  The action sends the version the page read, so a job restarted in the meantime is left alone, and the page says that it changed.
 
 ### Fixes
 

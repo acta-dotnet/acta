@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   columnLabel,
+  descendantsMayRemain,
   elapsedText,
   inspectedRef,
   leadTone,
@@ -16,7 +17,7 @@ import {
   type LineageColumn,
   type LineageRow
 } from './lineageState.ts';
-import type { JobLineageNode } from './types.ts';
+import type { JobLineage, JobLineageNode } from './types.ts';
 
 const t0 = Date.parse('2026-07-14T08:00:00Z');
 const at = (seconds: number) => new Date(t0 + seconds * 1000).toISOString();
@@ -158,4 +159,25 @@ test('a capsule writes the time a settled job took, and the time an active one h
   assert.equal(lineageElapsed(child('live', 'executing', 1, 1), t0 + 8500), '7.5 s');
   // A browser clock behind the server's writes no negative time.
   assert.equal(lineageElapsed(child('ahead', 'executing', 5, 5), t0), '<1 ms');
+});
+
+test('a descendant may remain behind an active child, a child with children of its own, or a capped list of children', () => {
+  const lineage = (children: JobLineageNode[], childrenHasMore = false): JobLineage => ({
+    ancestors: [],
+    ancestorsHasMore: false,
+    job: child('parent', 'cancelled'),
+    steps: [],
+    stepsHasMore: false,
+    activeWait: null,
+    children,
+    childrenHasMore
+  });
+  const finished = [child('a', 'cancelled'), child('b', 'succeeded'), child('c', 'failed')];
+
+  assert.equal(descendantsMayRemain(null), false);
+  assert.equal(descendantsMayRemain(lineage([])), false);
+  assert.equal(descendantsMayRemain(lineage(finished)), false);
+  assert.equal(descendantsMayRemain(lineage([...finished, child('d', 'ready')])), true);
+  assert.equal(descendantsMayRemain(lineage([...finished, { ...child('d', 'cancelled'), hasChildren: true }])), true);
+  assert.equal(descendantsMayRemain(lineage(finished, true)), true);
 });

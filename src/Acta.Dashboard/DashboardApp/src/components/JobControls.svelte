@@ -10,15 +10,19 @@
   import { useControlMutation } from '../lib/useControlMutation.ts';
   import { capabilitiesQuery, can, ENABLE_CONTROLS_HINT, Permission } from '../query.ts';
   import type { JobControlResponse } from '../api.ts';
-  import { jobControlMessage } from '../lib/controlMessages.ts';
+  import { jobControlMessage, jobControlSucceeded } from '../lib/controlMessages.ts';
   import { displayFormatter, parseUtcDateTimeInput } from '../format.ts';
   import { jobControlState } from './jobControlState.ts';
   import ConfirmAction from './ConfirmAction.svelte';
   import Icon from './Icon.svelte';
 
-  let { jobRef, status, kind = 'ordinary', priority = null, mode = 'all', onChanged = () => {}, onOutcome }: {
+  let { jobRef, status, version, descendantsMayRemain = false, kind = 'ordinary', priority = null, mode = 'all', onChanged = () => {}, onOutcome }: {
     jobRef: string;
     status: string;
+    // The job's version as the page read it with the status, which the cancel of a Cancelled job's descendants names.
+    version: number;
+    // Whether the page's read leaves room for a descendant that has not finished.
+    descendantsMayRemain?: boolean;
     kind?: string;
     priority?: string | null;
     mode?: 'all' | 'primary' | 'secondary';
@@ -38,6 +42,9 @@
     }
   }
   let confirming = $state<string | null>(null);
+  // The job's version when a confirmation opened. The page reads the job again while the dialog is up, and a restart
+  // it picks up there must not hand the cancel of the descendants the new version.
+  let versionAtOpen = 0;
   let reschedulingOpen = $state(false);
   let reprioritizingOpen = $state(false);
   let nextRunAtUtcInput = $state('');
@@ -50,21 +57,23 @@
   const priorities = ['bulk', 'normal', 'high', 'critical', 'realtime'];
 
   // The server stays authoritative on legality; this only hides obviously inapplicable buttons.
-  let { canPause, canResume, canRestart, canCancel, canReschedule, canReprioritize } = $derived(jobControlState(status));
+  let { canPause, canResume, canRestart, canCancel, canCancelDescendants, canReschedule, canReprioritize } = $derived(
+    jobControlState(status, descendantsMayRemain)
+  );
   let slot = $derived(kind === 'permanent');
   let primaryAction = $derived(canResume ? 'resume' : status === 'failed' ? 'restart' : slot && canReschedule ? 'runNow' : null);
   // A menu with no button to show and no form or message still open renders no section. Change run time shows whenever
   // a reschedule applies, so it stands for Run now.
   let menuEmpty = $derived(
     mode !== 'primary' && canControlNow && !message && !reschedulingOpen && !reprioritizingOpen &&
-      !(canPause || canReschedule || canReprioritize || canCancel ||
+      !(canPause || canReschedule || canReprioritize || canCancel || canCancelDescendants ||
         (canResume && (mode === 'all' || primaryAction !== 'resume')) ||
         (canRestart && (mode === 'all' || primaryAction !== 'restart')))
   );
 
   const text: Record<
     string,
-    { title: string; body: string; label: string; danger: boolean; requireReason: boolean; warning: string }
+    { title: string; body: string; label: string; danger: boolean; requireReason: boolean; warning: string; showReason?: boolean }
   > = {
     pause: {
       title: 'Pause job?',
@@ -97,6 +106,17 @@
       danger: true,
       requireReason: true,
       warning: ''
+    },
+    // The endpoint writes nothing for the job, and what a descendant's cancel records is its ancestor's cancel, so a
+    // reason typed here would be recorded nowhere.
+    'cancel-descendants': {
+      title: 'Cancel remaining descendants of job?',
+      body: 'This job is cancelled, but a cancel that was cut short can leave some of its descendants running. This cancels every descendant that has not finished. Finished descendants are unaffected.',
+      label: 'Cancel remaining descendants',
+      danger: true,
+      requireReason: false,
+      warning: '',
+      showReason: false
     },
     reschedule: {
       title: 'Change next execution time?',
@@ -173,17 +193,21 @@
   function openAction(action: string): void {
     if (action === 'reschedule') reschedulingOpen = true;
     else if (action === 'reprioritize') openReprioritize();
-    else confirming = action;
+    else {
+      versionAtOpen = version;
+      confirming = action;
+    }
   }
 
-  // Every verb lives at jobs/{jobRef}/{action} and returns JobControlResponse; invalidating the
+  // Every verb lives at jobs/{jobRef}/{action}, cancel-descendants at the cancel route under the name its outcome is
+  // worded by, and returns JobControlResponse; invalidating the
   // single-element 'jobs' key prefix covers both the job-detail query (['jobs','detail',ref]) and
   // every jobs-list query (['jobs', filters]).
   const mutation = useControlMutation<
     { jobRef: string; action: string; reason?: string; extra?: Record<string, unknown> },
     JobControlResponse
   >({
-    path: (vars) => `jobs/${vars.jobRef}/${vars.action}`,
+    path: (vars) => `jobs/${vars.jobRef}/${vars.action === 'cancel-descendants' ? 'cancel' : vars.action}`,
     body: (vars) => vars.extra ?? {},
     notFound: () => ({ action: 'not-found', status: null }),
     invalidateKeys: () => [['jobs']] as const
@@ -199,7 +223,7 @@
     inflight.add(jobRef);
     try {
       const result = await mutation.mutateAsync({ jobRef, action, reason, extra });
-      say(jobControlMessage(action, result.action), result.action === 'applied' ? 'ok' : 'warn');
+      say(jobControlMessage(action, result.action), jobControlSucceeded(action, result.action) ? 'ok' : 'warn');
       onChanged();
     } catch (e) {
       say((e as Error).message, 'bad');
@@ -219,6 +243,13 @@
         return;
       }
       void run(action, reason, { nextRunAtUtc });
+      return;
+    }
+
+    // A cancel with no version would cancel a job that was restarted since the page read it as Cancelled; with the
+    // version it answers a conflict.
+    if (action === 'cancel-descendants') {
+      void run(action, reason, { expectedVersion: versionAtOpen });
       return;
     }
 
@@ -247,9 +278,13 @@
       {#if canReschedule && (mode === 'all' || primaryAction !== 'runNow')}<button disabled={busy} onclick={() => openAction('runNow')}><Icon name="lightning-bolt" />Run now</button>{/if}
       {#if canReschedule}<button disabled={busy} onclick={() => openAction('reschedule')}><Icon name="clock" />Change run time</button>{/if}
       {#if canReprioritize}<button disabled={busy} onclick={() => openAction('reprioritize')}><Icon name="chevron-right" />Change priority</button>{/if}
-      {#if canCancel}
+      {#if canCancel || canCancelDescendants}
         <div class="detail-danger-actions">
-          <button class="danger-outline" disabled={busy} onclick={() => openAction('cancel')}><Icon name="x" />Cancel job</button>
+          {#if canCancel}
+            <button class="danger-outline" disabled={busy} onclick={() => openAction('cancel')}><Icon name="x" />Cancel job</button>
+          {:else}
+            <button class="danger-outline" disabled={busy} onclick={() => openAction('cancel-descendants')}><Icon name="x" />Cancel remaining descendants</button>
+          {/if}
         </div>
       {/if}
     {:else if capabilities.data?.controlsEnabled === true}
@@ -312,6 +347,7 @@
     confirmLabel={copy.label}
     danger={copy.danger}
     requireReason={copy.requireReason}
+    showReason={copy.showReason}
     warning={copy.warning}
     onConfirm={confirmAction}
     onCancel={cancelConfirmation} />

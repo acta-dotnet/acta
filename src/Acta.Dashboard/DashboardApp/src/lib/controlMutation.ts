@@ -21,7 +21,7 @@ export interface ControlMutationOptions<TVars extends object, TResult extends { 
    *  its 404, so this is the guard for a proxy or a gateway answering in the server's place. */
   notFound: (vars: TVars) => TResult;
   /** Result to return when the server responds 409 with no typed body. Same guard as `notFound`,
-   *  for the one outcome only a version-guarded write can reach: an admin update, or a job's input. */
+   *  for the one outcome only a version-guarded write can reach. */
   versionConflict?: (vars: TVars) => TResult;
   /** Query keys to invalidate once the request resolves without throwing (applied, rejected, and
    *  not-found all count - only a genuine fetch/parse failure skips invalidation). */

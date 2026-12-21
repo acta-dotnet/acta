@@ -288,6 +288,10 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
   Walking an execution returns to its filtered event timeline.
 - Preserve existing section and execution deep links by opening their matching disclosures.
 - Keep input update, signals, clone, tags, incident copying, and all existing job controls available under their permissions.
+- A Cancelled job that may still have a descendant running offers `Cancel remaining descendants` in the Actions menu, where a job that is not finished offers `Cancel job`.
+  One may remain when the page's read shows an active child, a child with children of its own, or more children than it lists; a Cancelled job with none of these offers no cancel.
+  The action repeats the cancel at the version the page showed when its confirmation opened: the answer that the job is already cancelled is its success, and a version conflict cancels nothing, says the job changed, and reads the page again.
+  Its confirmation asks for no reason, since none would be recorded: the repeat writes nothing for the job, and what a descendant's cancel records is its ancestor's cancel.
 - A stored payload, the input, the result, or a checkpoint's value, is shown one way: a tools row over a body box.
   The job's read states its format and size, and its body is read from its own route (`application/octet-stream` with `X-Acta-Payload-Format`) only at or under the display limit: JSON as its exact text, any other format as a hex preview.
   Over the limit, by the job's read or by the answer's own length, nothing is held and the line reads "Payload is 400.0 KB; too large to display." with its Download right after it.

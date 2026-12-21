@@ -216,9 +216,10 @@ Every answer carries the same body, so a client reads `action`, the resulting `s
 
 Repeating a verb is a no-op only where the table says so.
 **`pause` and `cancel` are idempotent**: a Paused job stays Paused and a Cancelled job stays Cancelled, answered already in state with no event and the version unchanged.
-A repeat cancel still walks the job's descendants, so it finishes a walk a crash cut short.
 **`resume` is not**: it accepts only Paused, so resuming an already-running job is a 409 rather than a silent success.
 That asymmetry is deliberate - pausing twice expresses the same intent, resuming something that was never paused does not.
+A repeat cancel still walks the job's descendants, so it finishes a walk a crash cut short.
+The dashboard offers that repeat as **Cancel remaining descendants**, on a Cancelled job that may still have a descendant running, and sends the version its page read, so a job restarted in the meantime answers a version conflict and is left alone.
 
 Rules the table cannot show:
 

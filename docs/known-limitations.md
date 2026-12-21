@@ -77,7 +77,7 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   Make the compensation an idempotent step, and run work whose compensation must happen as a child job: the parent compensates when the child lands Failed, since `WaitChildAsync` survives crashes.
 - **A descendant walk that stops early leaves the rest of the tree running.**
   It stops when the process walking it dies, or when an operator's cancel hits a database error after its caller stopped waiting.
-  Cancelling the job again walks them.
+  Cancelling the job again walks them: `jobs cancel` on the Cancelled job, or **Cancel remaining descendants** on its dashboard page.
   A restart of the job also ends its walk, and the restarted job keeps the descendants the walk had not reached.
 - **A permanent job keeps what it adds on each fire.**
   On a definition opting into `ScheduledDelivery.Permanent`, its steps stay as long as the job, which retention keeps while its definition is live, and the direct children it started stay until it has finished and is due, which an `Idle` one never is, so a child or a step named per period is never deleted while it runs.

@@ -31,6 +31,7 @@
   import { createUrlFilters } from '../urlFilters.ts';
   import { ledgerMismatch } from '../lib/ledgerMismatch.ts';
   import { buildIncidentSummary, executionLabel } from './job-detail/jobDetailState.ts';
+  import { descendantsMayRemain } from './job-detail/lineageState.ts';
   import { statusTonePresentation } from '../components/jobTimelineState.ts';
   import { routes } from '../routes.ts';
   import { capabilitiesQuery, can, Permission } from '../query.ts';
@@ -189,7 +190,7 @@
 
     {#if job && detail && (showControls || canEnqueueNow)}
       <DetailActions>
-        {#if showControls}<JobControls jobRef={job.jobRef} status={job.status} kind={job.kind} priority={job.priority} mode={controlsMode} onChanged={reload} onOutcome={said} />{/if}
+        {#if showControls}<JobControls jobRef={job.jobRef} status={job.status} version={job.version} descendantsMayRemain={descendantsMayRemain(lineage)} kind={job.kind} priority={job.priority} mode={controlsMode} onChanged={reload} onOutcome={said} />{/if}
         {#if showControls && (failedChild || !signalWait)}<div id="job-signals"><SignalDrawer jobRef={job.jobRef} suggestedName={signalWait ? (explanation?.activeWait?.name ?? '') : ''} onSent={reload} onOutcome={said} /></div>{/if}
         {#if canEnqueueNow}<a class="clone-action" href={routes.enqueue({ namespace: job.jobNamespace, jobName: job.jobName, from: job.jobRef })}><Icon name="copy" />Clone job</a>{/if}
 
@@ -230,7 +231,7 @@
         {:else if showControls && signalWait}
           <SignalDrawer jobRef={job.jobRef} suggestedName={explanation?.activeWait?.name ?? ''} inline={true} onSent={reload} />
         {:else if showControls}
-          <JobControls jobRef={job.jobRef} status={job.status} kind={job.kind} priority={job.priority} mode="primary" onChanged={reload} />
+          <JobControls jobRef={job.jobRef} status={job.status} version={job.version} kind={job.kind} priority={job.priority} mode="primary" onChanged={reload} />
         {/if}
       </div>
     </section>

@@ -1,6 +1,6 @@
 import { displayFormatter, statusClass, TERMINAL_STATUSES } from '../../format.ts';
 import { sameRef } from '../../lib/refs.ts';
-import type { JobLineageNode } from './types.ts';
+import type { JobLineage, JobLineageNode } from './types.ts';
 
 export type LineageFilter = 'all' | 'problems' | 'active';
 
@@ -30,6 +30,14 @@ export function lineageTone(status: string): string {
 
 export function isActiveChild(child: JobLineageNode): boolean {
   return !TERMINAL_STATUSES.includes(child.status);
+}
+
+/**
+ * Whether a job may have a descendant that has not finished: an active child, a child with children of its own,
+ * whose statuses the read does not carry, or more children than the read lists.
+ */
+export function descendantsMayRemain(lineage: JobLineage | null): boolean {
+  return !!lineage && (lineage.childrenHasMore || lineage.children.some((child) => child.hasChildren || isActiveChild(child)));
 }
 
 /** The name a job goes by in a lineage: the one its parent gave it, or its job name. */

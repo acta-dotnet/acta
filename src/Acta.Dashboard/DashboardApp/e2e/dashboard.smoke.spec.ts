@@ -4274,6 +4274,35 @@ test('a job paused from the Actions menu closes the menu over the Resume that ta
   await expect(status).toBeFocused();
 });
 
+test('a cancelled job with a child still running cancels its remaining descendants at the version the page read', async ({ page }) => {
+  await mockDashboard(page, { controls: true });
+  const row = { ...job, kind: 'ordinary', version: 7, status: 'cancelled', failureCount: 0 };
+  const children = [lineageChild(1, 'chapter-1', 'render-chapter', 'cancelled', 0.4, 1.0), lineageChild(2, 'chapter-2', 'render-chapter', 'executing', 0.4, 0.4)];
+  await routeJobDetail(page, row, { lineage: { job: row, ancestors: [], ancestorsHasMore: false, children, childrenHasMore: false, steps: [], stepsHasMore: false, activeWait: null } });
+  const sent: unknown[] = [];
+  await page.route(`**/api/v1/jobs/${jobRef}/cancel`, (route) => {
+    sent.push({ method: route.request().method(), body: route.request().postDataJSON() });
+    // The endpoint answers once its walk is over, so the page's next read shows the child cancelled.
+    children[1].status = 'cancelled';
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ action: 'already-in-state', status: 'cancelled', version: 7 }) });
+  });
+  await page.goto(`/#/jobs/${jobRef}?ns=billing`);
+
+  await page.locator('.detail-actions > summary').click();
+  const menu = page.locator('.detail-action-content');
+  await expect(menu.getByRole('button', { name: 'Cancel job' })).toHaveCount(0);
+  await menu.getByRole('button', { name: 'Cancel remaining descendants' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel remaining descendants' }).click();
+
+  const status = page.getByRole('region', { name: 'Job status' });
+  await expect(status).toContainText('Remaining descendants cancelled.');
+  expect(sent).toEqual([{ method: 'POST', body: { expectedVersion: 7, reasonMessage: null } }]);
+  // No descendant may remain now, so the action left the menu, which closed over it.
+  await expect(page.locator('.detail-actions')).not.toHaveAttribute('open');
+  await expect(status).toBeFocused();
+  await expect(menu.getByRole('button', { name: 'Cancel remaining descendants' })).toHaveCount(0);
+});
+
 test("a failed job's Actions menu leaves out the job actions section when its one control sits beside the state", async ({ page }) => {
   await mockDashboard(page, { controls: true });
   await page.goto(`/#/jobs/${jobRef}?ns=billing`);

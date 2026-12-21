@@ -4,9 +4,9 @@
 const title = (verb: string) => verb.charAt(0).toUpperCase() + verb.slice(1);
 
 // Job verbs at jobs/{jobRef}/{verb}: pause, resume, restart, cancel, reschedule, reprioritize,
-// signal, and clear-signal (DELETE jobs/{jobRef}/signals/{name}). The dashboard sends no expectedVersion, so a job
-// verb never answers version-conflict. Pause, cancel and the two signal verbs answer already-in-state, and the signal
-// verbs name the reason for a refusal.
+// signal, and clear-signal (DELETE jobs/{jobRef}/signals/{name}). Pause, cancel and the two signal verbs answer
+// already-in-state, and the signal verbs name the reason for a refusal. cancel-descendants is the cancel a Cancelled
+// job offers for its descendants, sent with expectedVersion, so it alone answers version-conflict.
 export function jobControlMessage(verb: string, action: string, reason?: string | null): string {
   switch (action) {
     case 'applied':
@@ -14,6 +14,7 @@ export function jobControlMessage(verb: string, action: string, reason?: string 
     case 'already-in-state':
       if (verb === 'pause') return 'The job is already paused.';
       if (verb === 'cancel') return 'The job is already cancelled.';
+      if (verb === 'cancel-descendants') return 'Remaining descendants cancelled.';
       return verb === 'clear-signal' ? 'The job holds no signal by that name.' : 'The signal already holds this value.';
     case 'rejected':
       if (verb === 'clear-signal')
@@ -28,9 +29,17 @@ export function jobControlMessage(verb: string, action: string, reason?: string 
       if (verb === 'reschedule')
         return "Reschedule rejected: the job's status does not allow it, its definition is retired, or its namespace is suspended.";
       return `${title(verb)} rejected: the job's current status does not allow it.`;
+    case 'version-conflict':
+      return 'Nothing was cancelled: the job changed after this page read it (version conflict).';
     default:
       return 'Job not found.';
   }
+}
+
+// Whether a job verb did what its operator asked. The endpoint answers cancel-descendants for the job itself, which
+// is already cancelled, and then cancels the descendants that are left, so that answer is its success.
+export function jobControlSucceeded(verb: string, action: string): boolean {
+  return action === 'applied' || (verb === 'cancel-descendants' && action === 'already-in-state');
 }
 
 // Schedule verbs at schedules/{ns}/{job}/{schedule}: pause, resume, trigger, and remove (DELETE on dynamic schedules).

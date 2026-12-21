@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { displayFormatter } from '../format.ts';
 import ControlDateEntryHarness from '../test/ControlDateEntryHarness.svelte';
+import JobControlsHarness from '../test/JobControlsHarness.svelte';
 import JobTimeline from './JobTimeline.svelte';
 import MetricCard from './MetricCard.svelte';
 import Pager from './Pager.svelte';
@@ -79,7 +80,7 @@ describe('invariant dashboard formatting', () => {
     const requests: CapturedRequest[] = [];
     vi.stubGlobal('fetch', mockControlFetch(requests));
     const user = userEvent.setup();
-    render(ControlDateEntryHarness, { kind: 'job' });
+    render(JobControlsHarness, { status: 'ready', version: 1 });
 
     await user.click(await screen.findByRole('button', { name: 'Change run time' }));
     const input = screen.getByLabelText(/Next run at/);

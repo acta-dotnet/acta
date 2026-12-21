@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { definitionControlMessage, jobControlMessage, outboxControlMessage, scheduleControlMessage } from './controlMessages.ts';
+import { definitionControlMessage, jobControlMessage, jobControlSucceeded, outboxControlMessage, scheduleControlMessage } from './controlMessages.ts';
 
 test('job verbs name the verb on apply and on a status rejection', () => {
   assert.equal(jobControlMessage('pause', 'applied'), 'Pause applied.');
@@ -11,6 +11,16 @@ test('job verbs name the verb on apply and on a status rejection', () => {
 test('a pause of a paused job and a cancel of a cancelled job say the job already is', () => {
   assert.equal(jobControlMessage('pause', 'already-in-state'), 'The job is already paused.');
   assert.equal(jobControlMessage('cancel', 'already-in-state'), 'The job is already cancelled.');
+});
+
+test("the cancel of a cancelled job's descendants reads already-in-state as done, and a conflict as nothing cancelled", () => {
+  assert.equal(jobControlMessage('cancel-descendants', 'already-in-state'), 'Remaining descendants cancelled.');
+  assert.equal(jobControlSucceeded('cancel-descendants', 'already-in-state'), true);
+  assert.equal(jobControlMessage('cancel-descendants', 'version-conflict'), 'Nothing was cancelled: the job changed after this page read it (version conflict).');
+  assert.equal(jobControlSucceeded('cancel-descendants', 'version-conflict'), false);
+  // Every other verb succeeds only when it applied: a cancel of a job already cancelled did not cancel it.
+  assert.equal(jobControlSucceeded('cancel', 'applied'), true);
+  assert.equal(jobControlSucceeded('cancel', 'already-in-state'), false);
 });
 
 test('the signal verbs word already-in-state and each refusal reason, never as a missing job', () => {

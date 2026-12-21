@@ -99,7 +99,7 @@
     try {
       const result = await mutation.mutateAsync({ action, reason, extra });
       // Rejected (e.g. the backend cleanly rejects a terminal-slot trigger) is a warning, never a
-      // false success or a hard error - same guard as JobControls' `result.action === 'applied'`.
+      // false success or a hard error.
       say(scheduleControlMessage(action, result.action, result.reason), result.action === 'applied' ? 'ok' : 'warn');
       if (result.action === 'applied') onChanged();
     } catch (e) {

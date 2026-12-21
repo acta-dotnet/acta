@@ -104,7 +104,7 @@
     try {
       const result = await mutation.mutateAsync({ alertRef, action, reason: note });
       // Only 'applied' is green; anything else (not-found, or a future non-applied action) is a warning,
-      // never a false success - same guard as JobControls' `result.action === 'applied' ? 'ok' : 'warn'`.
+      // never a false success.
       const applied = result.action === 'applied';
       message = applied ? (action === 'acknowledge' ? 'Acknowledged.' : 'Resolved.') : 'Alert not found.';
       messageKind = applied ? 'ok' : 'warn';
