@@ -208,6 +208,7 @@
         "806-testing-sleeps-and-timeouts",
         "803-first-job-tests",
         "804-continuous-synchronization-tests",
+        "807-testing-a-crash-after-a-reset",
         "805-tests-in-one-schema"
       ]
     },
@@ -444,6 +445,7 @@
     "227-database-step": "rundbstepasync database step transaction atomic exactly once balance stock deduct decrement business data rows same commit rollback dapper ado.net connection",
     "228-database-step-ef-core": "dbcontext step.db ef core entity framework efcore savechanges transaction atomic exactly once orm",
     "806-testing-sleeps-and-timeouts": "test sleep sleeps timer timeout wait time limit forcetimerdue forcewaittimeoutdue fast clock days skip advance",
+    "807-testing-a-crash-after-a-reset": "test crash kill worker dies lost attempt reset resetstateasync idempotency key charge twice double charge payment stripe recovery reclaim lease expire permanent job firing",
     "115-run-schedule-now": "trigger run now schedule manually immediately preview next occurrence fire adhoc demand force upcoming",
     "416-page-on-call": "page oncall acknowledge ack resolve stand down clear incident deduplication dedupe key critical alert pager",
     "417-metrics": "metrics meter opentelemetry otel monitoring counters histogram instruments telemetry measure observability duration latency addmeter meterlistener",

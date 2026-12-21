@@ -176,6 +176,8 @@
     "test a sleep": "806",
     "test a timeout": "806",
     "ForceTimerDueAsync": "806",
+    "test a crash": "807",
+    "test a crash after a reset": "807",
     "trigger a schedule now": "115",
     "trigger a schedule": "115",
     "run a schedule now": "115",

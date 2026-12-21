@@ -40,6 +40,9 @@ An effect that is meant to be attempted again, a charge after the card was repla
 - `ACTA0161` warns at build when a name a handler records, or the discriminator of `step.IdempotencyKeyFor`, is written with a value that can change between executions: `Guid.NewGuid()`, the clock, a random number, `ctx.ExecutionNumber` or `ctx.WorkerId`.
   A later execution then looks under another name, or sends another key.
   Only a value written into the argument itself is reported: a local is not followed, and a value a step or `GetOrSetVariableAsync` recorded is sound until `ResetStateAsync` clears it ([ACTA0161](./diagnostics.md#acta0161)).
+- The how-to [testing a crash after a reset](../learn/800-testing/807-testing-a-crash-after-a-reset/) loses an attempt after `ResetStateAsync` committed, runs the firing again, and counts what a fake payment provider received: two requests under one key, and one charge.
+  On 1.0.0 the same test fails, with two keys.
+  The developer guide's [testing a lost attempt](./developer-guide.md#testing-a-lost-attempt) shows the moves.
 
 ### Fixes
 

@@ -145,6 +145,7 @@
     <Project Path="800-testing/804-continuous-synchronization-tests/804-continuous-synchronization-tests.csproj" />
     <Project Path="800-testing/805-tests-in-one-schema/805-tests-in-one-schema.csproj" />
     <Project Path="800-testing/806-testing-sleeps-and-timeouts/806-testing-sleeps-and-timeouts.csproj" />
+    <Project Path="800-testing/807-testing-a-crash-after-a-reset/807-testing-a-crash-after-a-reset.csproj" />
   </Folder>
   <Folder Name="/900-runtime-and-tuning/">
     <Project Path="900-runtime-and-tuning/901-native-aot-json/901-native-aot-json.csproj" />

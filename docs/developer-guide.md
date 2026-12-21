@@ -1971,6 +1971,44 @@ Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job));
 A forced occurrence is admitted under the schedule's own misfire policy, and a paused schedule stays paused.
 A schedule bound to a calendar cannot be forced, since the admitter admits only the instants the calendar produces: advance the host's clock to one, or trigger the schedule immediately with `TriggerAsync`.
 
+### Testing a lost attempt
+
+A worker that dies leaves a lease nobody renews, and recovery hands its job to a new attempt.
+A test makes that happen at a line it chooses:
+
+1. The handler waits at a place the test controls: a service the handler takes, which does nothing in the application and waits in the test.
+2. The test starts `RunOnceAsync` without awaiting it, and waits until the handler has reached that place.
+3. `ExpireExecutionLeaseAsync(job)` ends the attempt's lease, and `RunRecoveryOnceAsync(namespace)` runs one recovery pass, which reports the job in `ReclaimedJobs` and, while the job has attempts left, leaves it `Ready`.
+4. The test lets the held handler go.
+   What that attempt reports is refused, since recovery took the job from it, and the next attempt runs the handler from the top.
+
+```csharp
+pause.HoldNext = true;
+var lost = host.RunOnceAsync(job, ct);                             // not awaited: this attempt is the one that is lost
+await pause.Reached.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);  // the handler stands at the chosen line
+
+await host.ExpireExecutionLeaseAsync(job, ct);
+Assert.Equal(1, (await host.RunRecoveryOnceAsync("billing", ct)).ReclaimedJobs);
+
+pause.Release.TrySetResult();
+var outcome = await lost;
+if (outcome == ActaRunStatus.NothingClaimed)
+{
+    outcome = await host.RunOnceAsync(job, ct);
+}
+Assert.Equal(ActaRunStatus.Succeeded, outcome);
+```
+
+The drive that was started first claims the reclaimed job itself once the lost attempt has ended, and answers `Succeeded`, or it claims nothing, and the second `RunOnceAsync` runs the new attempt.
+Recovery charges the lost attempt to the job's `MaxAttempts`, so a job lost on its last attempt ends `Failed`, and a permanent job `Idle` with a failed firing.
+
+Assert what the outside world saw.
+A step whose body ran in the lost attempt runs its body again when its record is gone: never written, or cleared by a reset.
+The body runs under the same idempotency key, so a fake provider that keeps a result under its key shows two requests and one effect.
+An at-most-once step whose start is still recorded is the exception: its body does not run again.
+
+Runnable versions: [`learn/800-testing/807-testing-a-crash-after-a-reset`](../learn/800-testing/807-testing-a-crash-after-a-reset/) loses an attempt after `ResetStateAsync` and counts what a payment provider received, and [`learn/800-testing/804-continuous-synchronization-tests`](../learn/800-testing/804-continuous-synchronization-tests/) loses one between two batches of a synchronization.
+
 ### Testing orchestration: signals
 
 A handler that waits on a durable signal parks the job; the test releases it and drives the next tick:
