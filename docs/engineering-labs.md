@@ -39,7 +39,7 @@ These labs, in order, cover the model end to end:
 | [`310-operator-restart`](../learn/300-failure-and-recovery/310-operator-restart/) | Restart that preserves evidence without pretending to be exactly-once. |
 | [`901-native-aot-json`](../learn/900-runtime-and-tuning/901-native-aot-json/) | Jobs under Native AOT with source-generated JSON. |
 
-Beyond the labs, [`learn/`](../learn/) holds a runnable how-to for most tasks, from fundamentals through runtime tuning (the outbox is covered by the guides, not yet by a how-to); [the how-tos](#the-how-tos) below says how they are numbered and run.
+Beyond the labs, [`learn/`](../learn/) holds a runnable how-to for most tasks, from fundamentals through runtime tuning; [the how-tos](#the-how-tos) below says how they are numbered and run.
 
 ## Engine-room proofs
 

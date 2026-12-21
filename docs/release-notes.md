@@ -2,6 +2,7 @@
 
 ## 1.0.0
 
+Tagged 2026-12-21.
 1.0.0 is the first release that is not a candidate, and its packages install without `--prerelease`.
 It freezes the data model: the schema, the persisted codes, the stored names, and the stored serialized contracts.
 From here a schema change ships as an additive migration and the baseline is never re-cut, so every later upgrade is a migration on the database you have ([freeze policy](./compatibility-and-support.md#freeze-policy)).
@@ -63,6 +64,8 @@ The work is drained while the release candidate still runs, so the order matters
    On SQLite drop the tables and views of step 1 by name; a file that holds nothing but the ledger can be set aside for a new one.
    On PostgreSQL and SQL Server a ledger schema that holds nothing of yours, and that nothing of yours depends on, goes whole.
    On PostgreSQL `DROP SCHEMA ... CASCADE` takes a view or a foreign key of yours that depends on the ledger with it, and SQL Server drops a schema only once its objects are gone.
+   So on PostgreSQL run the drop inside a transaction and read its notice before you commit: each `drop cascades to` line names an object the drop takes, up to a hundred of them, with the rest in the server log.
+   A line that names something outside the ledger's schema is yours: roll back, and decide what becomes of it before the ledger goes.
    The grants made on a dropped schema go with it, so make them again ([Migration ownership](./operator-guide.md#migration-ownership)): on SQL Server once `jobs migrate` has created the schema, and on PostgreSQL create the schema yourself first where the deploy login may not.
    A schema that holds more, as it does when `Schema` names a schema of your application, stays: drop the objects Acta's script creates there by name ([`schema-pg.sql`](./reference/schema-pg.sql), [`schema-mssql.sql`](./reference/schema-mssql.sql)) and leave the rest.
    The scripts name every table, view, routine, sequence and type rc.17 created; rc.15 and rc.16 also created the routine `complete_job_step`, and an older candidate's own script, at its tag, names what it created.
@@ -241,6 +244,58 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
 - Dashboard: the Actions menu closes when the action you confirmed leaves it.
   After a suspend or a pause the menu stayed open over the Resume button that had taken the action's place beside the state.
   It now closes, and focus moves to the state.
+- SQL Server with `READ_COMMITTED_SNAPSHOT` off: the dashboard's reads and the recovery pass no longer wait on an application's open enqueue.
+  The jobs list, the events list, a job's page, `ExplainJob` and the recovery pass's read of stale child latches joined other jobs by key with no seek hint, so on a small `jobs` table the plan scanned and stopped at the uncommitted row until its transaction ended.
+  Each join now seeks by its key, and the stale-latch read starts from the pending latches.
+
+### Evidence
+
+The engine was certified with one Acta Verify release run on PostgreSQL, SQL Server, and SQLite, on `a070530c3`, reported in [`docs/reference/benchmark.md`](./reference/benchmark.md) and on [useacta.net/benchmark](https://useacta.net/benchmark).
+The tagged commit adds to it documentation and text, named in the release record below; it changes nothing the engine or Acta Verify runs.
+A first run, the same night on `b30311940`, passed as well.
+Beside it one case of the conformance suite failed on CockroachDB, on the test's own premise: an enqueue of a child may pass its parent's cancel when CockroachDB queues the waiters again, and the child then ends cancelled by the cancel's walk.
+`a070530c3` corrects that test and nothing else, and the gates and the whole run were repeated on it.
+
+- **Result.** PASS in 4 h 52 min: every correctness, fault, and chaos scenario on every database, and every trial's ledger.
+  Of the suite's 398 cases, 379 passed, and the other 19 do not apply to their database, each for a written reason.
+  The verdict rests on correctness alone; the speeds below are measurements of this machine.
+- **Chaos certification.** On the shipped lease timings, 1,000,000 jobs on PostgreSQL and on SQL Server with a worker killed every 5 s: 84 busy kills reclaimed on PostgreSQL and 81 on SQL Server.
+  SQLite passed at 10,000 jobs, with 31 busy kills reclaimed.
+- **Throughput.** Four PostgreSQL workers polling held 38,100/s offered for 60 s and again for 120 s, completing 38,100 fully executed, durably completed jobs per second with p99 1.7 s.
+  One worker, woken in process, completed 24,200 a second with p99 722 ms.
+  SQL Server completed 14,999 a second on four workers (p99 941 ms) and 19,600 on one (p99 1.9 s); SQLite completed 536 on one worker with p99 35 ms.
+  Eight workers over four namespaces completed 38,100 a second on PostgreSQL and 16,461 on SQL Server.
+  PostgreSQL's four-worker figure and SQL Server's one-worker figure held for 120 s at the highest rate that had held for 60 s; each other figure is the highest rate held for 120 s, below a rate that held for 60 s and missed at 120.
+- **Drain.** Eight workers over two namespaces drained a backlog of 1,000,000 jobs at 121,920 a second on PostgreSQL and 78,614 on SQL Server (the steady rate on the database clock); one SQLite worker drained 100,000 at 7,008.
+  Over four namespaces the eight drained at 145,198 on PostgreSQL and 107,614 on SQL Server.
+- **Compared with rc.17.** `acta-verify compare` set this run beside rc.17's, from the same machine and on the same measurement version, and read "regression".
+  One reading was run again on both releases, back to back, each alone on a fresh server: SQL Server's hot lane, whose p99 at 100 jobs a second read 312 ms against rc.17's 49 ms.
+  It did not survive: rc.17 read 66 and 42 ms, and this release 42 and 44 ms.
+  A lane turn on SQL Server is about three durable commits, so its tail follows the log's flush wait, which moved between 0.7 and 2.3 ms a flush on this machine, at times inside one trial.
+  The other readings were measured once, are not rerun, and are accepted as read.
+  SQL Server on four workers completed 14,999 a second against 17,195: its ladder held 16,500 offered for 60 s where rc.17's held 19,100, and missed the 120 s window at 16,500 on p99, 2.1 s against the 2.0 s target, while eight workers over four namespaces held that rate for 120 s.
+  PostgreSQL's p99 at 38,100 a second read 1.7 s against 1.4 s, and its one worker's p99 at 20,000 a second 896 ms against 566 ms, on a ladder that reached 29,400 offered against 22,000.
+  PostgreSQL's enqueue in batches of 1,000 read p99 79 ms against 53 ms, and SQLite's operator queries during processing 35 ms against 19 ms.
+  A further group of p99s read 3 to 8 ms higher: SQL Server's one-job enqueue, fixed CPU work and future high-priority work, PostgreSQL's future high-priority work, and SQLite's controlled I/O, hot lane and hot concurrency key.
+  Faster: SQL Server's drain, 78,614 against 50,575, and its one worker, 19,600 against 12,100; PostgreSQL's drain, 121,920 against 105,075, and its one worker, 24,200 against 19,988; and SQLite's p99 at 536 a second, 35 ms against 135 ms.
+  The drains and throughputs on the other worker and namespace counts are new or changed scenarios, with no rc.17 reading beside them.
+- **CockroachDB and YugabyteDB.** The PostgreSQL conformance suite passed on one-node CockroachDB, 2,159 tests with 36 skipped, and on one-node YugabyteDB, 2,172 with 23 skipped.
+  On three nodes of each, a member was stopped while its jobs ran, twice, and the surviving nodes finished the work; failure and success stamps written through different nodes kept their order in all 60 pairs.
+  This release publishes no throughput for them.
+- **PostgreSQL and SQL Server versions.** The PostgreSQL conformance suite passed on 16, 17 and 19 as well as on 18, and the SQL Server suite on 2019 and 2025 as well as on 2022, with read-committed snapshot on and off; the release run and the benchmark are on PostgreSQL 18 and SQL Server 2022.
+  Those suites ran on PostgreSQL 16.16, 17.12 and 19.0, and on SQL Server 2019 CU32 (15.0.4500.2) and 2025 CU10 (17.0.5035.5).
+- **useacta.net.** The homepage states 38,100 fully executed, durably completed jobs per second on four PostgreSQL workers.
+  The benchmark report is a page of the site.
+- **Not done for this release.** The dashboard's manual accessibility pass (keyboard, a screen reader, zoom).
+  The worker crash recovery how-to needs two worker processes, which the how-to runner does not start; the chaos runs above kill workers and reclaim their jobs.
+- **Release record.** The run's bundle is `20261221T043956769Z-3aa2c169f06949f097263ba3c0ba8646`, and the `result.json` line of its `checksums.sha256` is `83a23428033310ec26e3a6afeb9e5a1569c1c52b8fb9a4cdb0937a61d310b3de`.
+  The three-node run is `20261221T115125511Z-3c96a225b3a142489907e28e0f207fea`, and its line is `ffd5101335cd5d04ea93605e93e3e6dae5e5f06d576e1d50108b3359f7d37ad3`.
+  Servers: PostgreSQL 18.6, SQL Server 2022 CU27 (16.0.4295.3), SQLite 3.54.0, CockroachDB 26.4.1, YugabyteDB 2026.1.3.1.
+  The gates on `a070530c3`, each passed: the build, the formatter, the generated-file check, the fast suite, the three conformance suites and SQL Server's with read-committed snapshot off, the EF Core suite, Verify's own tests, every other runnable how-to, the Native AOT publish, the package smoke test, and the dashboard's unit, build, size and browser smoke checks.
+  The tagged commit changes text only: this documentation and the site, and beside them the step tables of two tutorials and the words or picture of two share cards; it touches no code, test, or file the run reads.
+  With it in place the build, the formatter, the generated-file check and the fast suite passed again.
+  The first-run program of the README, the start page and `llms.txt` gains `j.AddCli()` in it, and was built and run as written on the rc.17 packages.
+  GitHub's checks had not run on this tree when these notes were written: none of it was pushed before the tag commit, and the packages are published from the tag only once every check is green on it.
 
 ## 1.0.0-rc.17
 

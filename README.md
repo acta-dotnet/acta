@@ -10,7 +10,7 @@ Start with a background job.
 Grow into durable workflows.
 Keep your database.
 
-[![CI](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml) [![NuGet](https://img.shields.io/nuget/vpre/Acta.svg?label=nuget)](https://www.nuget.org/packages/Acta) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE) [![Website](https://img.shields.io/badge/website-useacta.net-2fd6a8.svg)](https://useacta.net/)
+[![CI](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/acta-dotnet/acta/actions/workflows/ci.yml) [![NuGet](https://img.shields.io/nuget/v/Acta.svg?label=nuget)](https://www.nuget.org/packages/Acta) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE) [![Website](https://img.shields.io/badge/website-useacta.net-2fd6a8.svg)](https://useacta.net/)
 
 [Get started](https://useacta.net/start) | [Learn](https://useacta.net/learn) | [Features](https://useacta.net/features) | [Documentation](./docs/README.md) | [For AI assistants](https://useacta.net/llms.txt)
 
@@ -98,6 +98,7 @@ builder.Services.AddActa(j =>
         sqlite.MigrateOnStartup = true;   // local development only; in production a deploy step runs "jobs migrate"
     });
     j.AddWorker<ShippingJobs>();
+    j.AddCli();   // lets you ask the app about a job: dotnet run -- jobs explain <job-ref>
 });
 
 var app = builder.Build();

@@ -1450,6 +1450,8 @@ If a producer staged an `acta_outbox` row and no Acta job appeared, check the re
 - A row the relay could not deliver is quarantined in place (`outbox_status_code = 90`) and excluded from claims.
   The pass still succeeds, and one critical alert for the namespace (deduplication key `sys.outbox.quarantine`, kind `Condition`) stays open while the source holds quarantined rows and is delivered again every `AlertReminderInterval`: acknowledge it rather than resolve it, since a pass that finds rows and no open alert opens it again, and the first pass that finds none resolves it.
   Requeue or discard it through `IJobs.Outbox`, `POST /outbox/{jobNamespace}/requeue` or `/discard`, or the dashboard's outbox panel; the [quarantine SQL recipes](#quarantined-outbox-rows) are the unaudited fallback.
+  A quarantined row has left its lane, so the rows staged behind it went on: a requeued row is delivered after the ones that passed it, and holds back only the rows of its lane that are still pending.
+  Nothing restores that order, so where the handlers depend on it, look at what the later rows' jobs did before you requeue.
   A command that names its rows in `jobRefs` changes those rows and no other.
   A requeue without `jobRefs`, or a discard with `"all": true`, takes every row quarantined when the relay pass applies it, which can be more rows than when it was sent.
   The pass writes one event on the relay job, `outbox.requeued` or `outbox.discarded`, with the reason, the count of rows it changed, and at most ten of their refs; list the rows first when the full set matters, since a discarded row is gone.
@@ -1852,15 +1854,15 @@ SELECT job_ref, namespace_name, job_name, idempotency_key, failure_count, failur
  ORDER BY created_at_utc;
 ```
 
-Requeue a quarantined row: reset it to Pending, clear the failure budget, make it immediately eligible on the database clock, and clear the claim and error fields.
-Requeue only after fixing the underlying cause (for example deploying the missing job definition).
+Requeue a quarantined row as the audited requeue does: back to Pending, the failure budget reset, and due now on the database clock.
+`failure_message` stays, as the evidence of what quarantined the row, and a quarantined row holds no claim to clear.
+Requeue only after fixing the underlying cause (for example deploying the missing job definition), and read [what a requeue does to a lane's order](#an-outbox-row-is-not-reaching-acta) first.
 
 **PostgreSQL**:
 
 ```sql
 UPDATE acta_outbox
-   SET outbox_status_code = 10, failure_count = 0, next_attempt_at_utc = now(),
-       claim_token = NULL, claim_until_utc = NULL, failure_message = NULL
+   SET outbox_status_code = 10, failure_count = 0, next_attempt_at_utc = now()
  WHERE outbox_status_code = 90
    AND job_ref = :job_ref;
 ```
@@ -1869,8 +1871,7 @@ UPDATE acta_outbox
 
 ```sql
 UPDATE acta_outbox
-   SET outbox_status_code = 10, failure_count = 0, next_attempt_at_utc = SYSUTCDATETIME(),
-       claim_token = NULL, claim_until_utc = NULL, failure_message = NULL
+   SET outbox_status_code = 10, failure_count = 0, next_attempt_at_utc = SYSUTCDATETIME()
  WHERE outbox_status_code = 90
    AND job_ref = @job_ref;
 ```
@@ -1879,8 +1880,7 @@ UPDATE acta_outbox
 
 ```sql
 UPDATE acta_outbox
-   SET outbox_status_code = 10, failure_count = 0, next_attempt_at_utc = strftime('%Y-%m-%d %H:%M:%f', 'now'),
-       claim_token = NULL, claim_until_utc = NULL, failure_message = NULL
+   SET outbox_status_code = 10, failure_count = 0, next_attempt_at_utc = strftime('%Y-%m-%d %H:%M:%f', 'now')
  WHERE outbox_status_code = 90
    AND job_ref = :job_ref;
 ```

@@ -15,7 +15,7 @@ The loop is the whole agent. One turn asks the model, runs the tools it asked fo
 The AI decides what to do. Acta ensures that the work is durably executed, and three lines do that part:
 
 - `ctx.RunStepAsync($"model-{turn}", ...)` makes the model call a step. Its response is written to a row in your database before the handler reads it. When the handler runs again, the step does not call the model: it returns the stored response. You are not billed again, and the agent carries on from the decision it already made.
-- `ctx.RunStepAsync($"tool-{n}", ...)` makes each tool call a step in the same way. The step hands its body `step.IdempotencyKey`, a key that stays the same for as long as the step's row does, across a crash and a restart. The tools pass it to the payment provider.
+- `ctx.RunStepAsync($"tool-{n}", ...)` makes each tool call a step in the same way. The step hands its body `step.IdempotencyKey`, a key made from the job and the step's name, so it is the same every time the step runs, across a crash and a restart. The tools pass it to the payment provider.
 - `ctx.WaitSignalAsync($"approve-{n}")` stops before a refund until a person approves it. The job is stored as waiting. It holds no worker, no thread and no timer in memory.
 
 The handler keeps nothing of its own. `chat` is a local list, and after a crash the loop builds it again from the recorded steps, line for line.
@@ -46,7 +46,7 @@ The person approves while no worker exists. The approval is one call, `RaiseSign
 
 This is the kill that costs money. The provider has accepted the refund, and worker 3 dies before the step `tool-3-1` is recorded.
 
-Worker 4 finds that `tool-3-1` started and never finished, so it runs the step again and asks the provider for the refund a second time. Here the rows alone are not enough: Acta cannot know whether a call left the building before the process died. What it does is hand the second call the first call's key, so the provider can tell a repeat from a new request:
+Worker 4 finds no result for `tool-3-1`: a step's row is written when the step succeeds, and this one never got that far. So it runs the step again and asks the provider for the refund a second time. Here the rows alone are not enough: Acta cannot know whether a call left the building before the process died. What it does is hand the second call the first call's key, so the provider can tell a repeat from a new request:
 
 <!-- learn: The provider refunds once for each key -->
 
@@ -106,25 +106,24 @@ The model in this program is a stand-in that gives the same four answers on ever
 >
 > ```sql
 > SELECT step_name,
->        started_execution_number AS started,
->        recorded_execution_number AS recorded
+>        recorded_execution_number AS execution
 > FROM acta_steps_view
-> ORDER BY started, step_name;
+> ORDER BY execution, step_name;
 > ```
 >
 > Or read it here. This is what the query returns:
 >
-> | step_name | started | recorded |
-> | --- | --- | --- |
-> | model-1 | 1 | 1 |
-> | tool-1-1 | 1 | 2 |
-> | model-2 | 2 | 2 |
-> | model-3 | 2 | 2 |
-> | tool-2-1 | 2 | 2 |
-> | tool-3-1 | 3 | 4 |
-> | model-4 | 4 | 4 |
+> | step_name | execution |
+> | --- | --- |
+> | model-1 | 1 |
+> | model-2 | 2 |
+> | model-3 | 2 |
+> | tool-1-1 | 2 |
+> | tool-2-1 | 2 |
+> | model-4 | 4 |
+> | tool-3-1 | 4 |
 >
-> An execution is one run of the handler, and there were four, one in each worker. `model-1` was recorded in execution 1 and read back in the three after it. `tool-3-1` started in execution 3 and was recorded in execution 4: those are the two refund requests, and the provider's key made them one refund. Add the column `result_text` to read what each step returned: the model's four answers and the three tool results, as JSON. On PostgreSQL and SQL Server the view is `acta.steps_view`, and the same query runs in psql or SSMS.
+> An execution is one run of the handler, and there were four, one in each worker; `execution` is the one that recorded the step. `model-1` was recorded in execution 1 and read back in the three after it. Execution 3 recorded nothing: it sent the refund request and was killed before `tool-3-1` was recorded, and execution 4 asked again and recorded it. Those are the two refund requests, and the provider's key made them one refund. Add the column `result_text` to read what each step returned: the model's four answers and the three tool results, as JSON. On PostgreSQL and SQL Server the view is `acta.steps_view`, and the same query runs in psql or SSMS.
 
 ## What Acta promises here, and what stays yours
 

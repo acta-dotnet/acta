@@ -76,7 +76,7 @@
 
     <section class="wrap">
       <div class="hiw" aria-label="The worker loop">
-        <b>register</b><i>heartbeat</i><b>claim due rows</b><i>lease</i><b>run handlers</b><i>renew</i><b>settle</b><i>repeat</i><b>the same ledger</b>
+        <b>register</b><i>heartbeat</i><b>claim due rows</b><i>lease</i><b>run handlers</b><i>renew</i><b>complete</b><i>repeat</i><b>the same ledger</b>
       </div>
 
       <figure class="walk fleet" id="fleet-figure" aria-labelledby="fleet-title">
@@ -93,7 +93,7 @@
             <div class="walk-worker fleet-worker"><div class="fleet-worker-name"><span class="fleet-beat"></span><span>W3</span><small>build 1</small></div><span class="fleet-worker-status">Registered · beat 1 s ago</span></div>
             <div class="walk-worker fleet-worker empty"><div class="fleet-worker-name"><span class="fleet-beat"></span><span>W4</span></div><span class="fleet-worker-status">Not started</span></div>
           </div>
-          <div class="fleet-bridge" aria-hidden="true"><span>claim + lease</span><span>heartbeat renews leases</span><span>settle · record steps</span></div>
+          <div class="fleet-bridge" aria-hidden="true"><span>claim + lease</span><span>heartbeat renews leases</span><span>complete · record steps</span></div>
           <div class="fleet-db">
             <div class="walk-label">Acta SQL ledger · PostgreSQL or SQL Server · namespace orders</div>
             <div class="walk-scroll" tabindex="0" aria-label="Job rows; horizontally scrollable on small screens">
@@ -134,7 +134,7 @@
         </div>
         <div>
           <b>Measured, under chaos</b>
-          <p>The project's latest release run used <em>24 worker processes of 64 executors each</em>, 1,536 executors on one database, with a worker killed every five seconds. <em>Every one of a million jobs finished</em>, and no step body ran twice in one attempt or again after its step had succeeded, checked afterwards from the database's own events, on PostgreSQL and on SQL Server. That a succeeded step is never run again is proven by the conformance suite, not by this run. What one run showed, not a capacity claim. <a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/release-notes.md#evidence">Release validation records</a></p>
+          <p>The project's latest release run used <em>24 worker processes of 64 executors each</em>, 1,536 executors on one database, with a worker killed every five seconds. <em>Every one of a million jobs finished</em>, and no step body ran twice in one attempt or again after its step had succeeded, checked afterwards from the database's own events, on PostgreSQL and on SQL Server. A kill between a step's success and the note that records it leaves that check nothing to read; the conformance suite holds that case. What one run showed, not a capacity claim. <a class="golink" href="https://github.com/acta-dotnet/acta/blob/main/docs/release-notes.md#evidence">Release validation records</a></p>
         </div>
       </div>
       <p class="also">Also: <a href="/engine">how one worker runs a job</a> <a href="/gates">order, concurrency, and rate</a></p>

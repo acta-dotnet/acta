@@ -93,32 +93,32 @@
       <p class="lede">Copy a prompt, paste it into your assistant, done. The assistant finds everything it needs from <code>useacta.net</code>; you never need to know how.</p>
       <div data-db="sqlite" class="prompt panel">
         <div class="panel-tab">Prompt · short form<button class="copy" type="button" data-copy-target="#prompt-short">Copy prompt</button></div>
-        <pre id="prompt-short">Use useacta.net to add Acta here.
+        <pre id="prompt-short">Read https://useacta.net/llms.txt and add Acta here.
 
 Create a worker, one job, and the dashboard. Job description: [what the job should do]
 
-Build and run it when finished. Run the job once and show me its job ref, its jobs explain output, and the dashboard URL.</pre>
+Build it, run the job once, and leave the app running. Show me its job ref, its jobs explain output, and the dashboard URL.</pre>
       </div>
       <div data-db="postgres" hidden class="prompt panel">
         <div class="panel-tab">Prompt · short form<button class="copy" type="button" data-copy-target="#prompt-short-postgres">Copy prompt</button></div>
-        <pre id="prompt-short-postgres">Use useacta.net to add Acta here, on PostgreSQL.
+        <pre id="prompt-short-postgres">Read https://useacta.net/llms.txt and add Acta here, on PostgreSQL.
 
 Create a worker, one job, and the dashboard. Job description: [what the job should do]
 
-Build and run it when finished. Run the job once and show me its job ref, its jobs explain output, and the dashboard URL.</pre>
+Build it, run the job once, and leave the app running. Show me its job ref, its jobs explain output, and the dashboard URL.</pre>
       </div>
       <div data-db="sqlserver" hidden class="prompt panel">
         <div class="panel-tab">Prompt · short form<button class="copy" type="button" data-copy-target="#prompt-short-sqlserver">Copy prompt</button></div>
-        <pre id="prompt-short-sqlserver">Use useacta.net to add Acta here, on SQL Server.
+        <pre id="prompt-short-sqlserver">Read https://useacta.net/llms.txt and add Acta here, on SQL Server.
 
 Create a worker, one job, and the dashboard. Job description: [what the job should do]
 
-Build and run it when finished. Run the job once and show me its job ref, its jobs explain output, and the dashboard URL.</pre>
+Build it, run the job once, and leave the app running. Show me its job ref, its jobs explain output, and the dashboard URL.</pre>
       </div>
       <p class="lede">Working in an existing codebase, or want the guardrails spelled out? The long form:</p>
       <div data-db="sqlite" class="prompt panel">
         <div class="panel-tab">Prompt · long form<button class="copy" type="button" data-copy-target="#prompt-long">Copy prompt</button></div>
-        <pre id="prompt-long">Add Acta to this project by following useacta.net.
+        <pre id="prompt-long">Add Acta to this project by following https://useacta.net/llms.txt.
 
 If this is an empty directory, create a minimal ASP.NET Core Acta app using SQLite, with one worker, one job, and the dashboard at /acta.
 
@@ -130,11 +130,11 @@ Create one job for this description: [describe the job here]
 
 Name the namespace for the work this app owns, and tell me the name you chose: it is permanent.
 
-Restore, build, start the app, and run the job once. Show me its job ref, its jobs explain output, and the dashboard URL. Only enable automatic migrations for local development.</pre>
+Restore, build, start the app, run the job once, and leave the app running. Show me its job ref, its jobs explain output, and the dashboard URL. Only enable automatic migrations for local development.</pre>
       </div>
       <div data-db="postgres" hidden class="prompt panel">
         <div class="panel-tab">Prompt · long form<button class="copy" type="button" data-copy-target="#prompt-long-postgres">Copy prompt</button></div>
-        <pre id="prompt-long-postgres">Add Acta to this project by following useacta.net.
+        <pre id="prompt-long-postgres">Add Acta to this project by following https://useacta.net/llms.txt.
 
 If this is an empty directory, create a minimal ASP.NET Core Acta app using PostgreSQL, with one worker, one job, and the dashboard at /acta.
 
@@ -146,11 +146,11 @@ Create one job for this description: [describe the job here]
 
 Name the namespace for the work this app owns, and tell me the name you chose: it is permanent.
 
-Restore, build, start the app, and run the job once. Show me its job ref, its jobs explain output, and the dashboard URL. Only enable automatic migrations for local development.</pre>
+Restore, build, start the app, run the job once, and leave the app running. Show me its job ref, its jobs explain output, and the dashboard URL. Only enable automatic migrations for local development.</pre>
       </div>
       <div data-db="sqlserver" hidden class="prompt panel">
         <div class="panel-tab">Prompt · long form<button class="copy" type="button" data-copy-target="#prompt-long-sqlserver">Copy prompt</button></div>
-        <pre id="prompt-long-sqlserver">Add Acta to this project by following useacta.net.
+        <pre id="prompt-long-sqlserver">Add Acta to this project by following https://useacta.net/llms.txt.
 
 If this is an empty directory, create a minimal ASP.NET Core Acta app using SQL Server, with one worker, one job, and the dashboard at /acta.
 
@@ -162,7 +162,7 @@ Create one job for this description: [describe the job here]
 
 Name the namespace for the work this app owns, and tell me the name you chose: it is permanent.
 
-Restore, build, start the app, and run the job once. Show me its job ref, its jobs explain output, and the dashboard URL. Only enable automatic migrations for local development.</pre>
+Restore, build, start the app, run the job once, and leave the app running. Show me its job ref, its jobs explain output, and the dashboard URL. Only enable automatic migrations for local development.</pre>
       </div>
     </section>
 
@@ -207,6 +207,7 @@ builder.Services.<span class="f">AddActa</span>(j =&gt;
         sqlite.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
     });
     j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();
+    j.<span class="f">AddCli</span>();   <span class="c">// lets you ask the app about a job: dotnet run -- jobs explain &lt;job-ref&gt;</span>
 });
 
 <span class="k">var</span> app = builder.<span class="f">Build</span>();
@@ -248,6 +249,7 @@ builder.Services.<span class="f">AddActa</span>(j =&gt;
         pg.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
     });
     j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();
+    j.<span class="f">AddCli</span>();   <span class="c">// lets you ask the app about a job: dotnet run -- jobs explain &lt;job-ref&gt;</span>
 });
 
 <span class="k">var</span> app = builder.<span class="f">Build</span>();
@@ -289,6 +291,7 @@ builder.Services.<span class="f">AddActa</span>(j =&gt;
         sql.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
     });
     j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();
+    j.<span class="f">AddCli</span>();   <span class="c">// lets you ask the app about a job: dotnet run -- jobs explain &lt;job-ref&gt;</span>
 });
 
 <span class="k">var</span> app = builder.<span class="f">Build</span>();

@@ -80,7 +80,7 @@
             <div class="panel-tab">Prompt · help with Acta<button class="copy" type="button" data-copy-target="#prompt-help">Copy prompt</button></div>
             <pre id="prompt-help">Read https://useacta.net/llms.txt and help me with my Acta problem. Work from that guide and my code, not from memory.
 
-- If a job is stuck or failed, run "jobs explain &lt;job-ref&gt; --json" through my app and tell me in plain words what it is doing.
+- If a job is stuck or failed, run "jobs explain &lt;job-ref&gt; --json" through my app and tell me in plain words what it is doing. First check that my app calls AddCli(): without it that command starts the app's workers, so ask me instead.
 - Reading is fine. Change nothing, in my code or in the database, without asking me first.
 - If it looks like a bug in Acta, write a GitHub issue for me: the Acta version, the .NET version, the database and its version, the smallest example that shows it, what I expected, and what happened. Leave out secrets and customer data.
 

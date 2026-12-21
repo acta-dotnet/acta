@@ -133,7 +133,7 @@
       "sub": "Paste one prompt. Your assistant reads useacta.net and builds the first durable job.",
       "site": "useacta.net/start",
       "say": "Skip the docs: your AI assistant read them. Copy one prompt from useacta.net/start, and the assistant adds Acta to the app with a worker, one job and the dashboard.",
-      "shows": "A prompt box reading Use useacta.net to add Acta here. Create a worker, one job, and the dashboard. An arrow points down to a first job marked Succeeded in green."
+      "shows": "A prompt box reading Read useacta.net/llms.txt and add Acta here. Create a worker, one job, and the dashboard. An arrow points down to a first job marked Succeeded in green."
     },
     {
       "slug": "parallel-child-jobs",
@@ -588,8 +588,8 @@
         "Lock-in?",
         "DROP SCHEMA acta."
       ],
-      "say": "Worried about lock-in? Everything Acta writes lives in its own schema in your database. On PostgreSQL you leave in one statement: DROP SCHEMA acta CASCADE.",
-      "sub": "Your data stays in your own database. On PostgreSQL, one statement.",
+      "say": "Worried about lock-in? Acta's ledger is one schema of plain tables in your own database. Leaving is dropping that schema, once nothing of yours depends on it.",
+      "sub": "Your data stays in your own database. One schema, yours to drop.",
       "shows": "A SQL prompt with DROP SCHEMA acta CASCADE; and the answer DROP SCHEMA in green."
     },
     {

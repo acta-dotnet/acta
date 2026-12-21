@@ -34,7 +34,7 @@ The second game as its execution record. The push goes out, the kill falls befor
 
 <!-- learn: game-2.svg -->
 
-Worker 2 finds that `push-fans` started and never finished, so it runs the step again and calls the gateway a second time. Here the rows alone are not enough: Acta cannot know whether a call left the building before the process died. What it does is hand the second call the first call's key. `step.IdempotencyKey` stays the same for as long as the step's row does, across a crash and a restart, so the other side can tell a repeat from a new request:
+Worker 2 finds no result for `push-fans`: a step's row is written when the step succeeds, and this one never got that far. So it runs the step again and calls the gateway a second time. Here the rows alone are not enough: Acta cannot know whether a call left the building before the process died. What it does is hand the second call the first call's key. `step.IdempotencyKey` is made from the job and the step's name, so it is the same every time the step runs, across a crash and a restart, and the other side can tell a repeat from a new request:
 
 <!-- learn: The gateway sends once for each key -->
 
@@ -79,22 +79,21 @@ Your game ids will differ; everything else should match. In the first game, work
 >
 > ```sql
 > SELECT step_name,
->        started_execution_number AS started,
->        recorded_execution_number AS recorded,
+>        recorded_execution_number AS execution,
 >        result_text AS result
 > FROM acta_steps_view
-> ORDER BY started, step_name;
+> ORDER BY execution, step_name;
 > ```
 >
 > Or read it here. This is what the query returns for the second game:
 >
-> | step_name | started | recorded | result |
-> | --- | --- | --- | --- |
-> | cut-highlight | 1 | 1 | `{"url":"https://clips.example/game-765c3e68/no-77.mp4"}` |
-> | push-fans | 1 | 2 | NULL |
-> | update-record-book | 2 | 2 | NULL |
+> | step_name | execution | result |
+> | --- | --- | --- |
+> | cut-highlight | 1 | `{"url":"https://clips.example/game-765c3e68/no-77.mp4"}` |
+> | push-fans | 2 | NULL |
+> | update-record-book | 2 | NULL |
 >
-> `push-fans` started in execution 1, where the kill fell, and was recorded in execution 2. The clip's address under `result` is what worker 2 got back without cutting a second clip. On PostgreSQL and SQL Server the view is `acta.steps_view`, and the same query runs in psql or SSMS.
+> `execution` is the attempt that recorded the step. `push-fans` left no row in execution 1, where the kill fell, and was recorded in execution 2; in the first game the same query shows it under execution 1. The clip's address under `result` is what worker 2 got back without cutting a second clip. On PostgreSQL and SQL Server the view is `acta.steps_view`, and the same query runs in psql or SSMS.
 
 ## What Acta promises here, and what stays yours
 

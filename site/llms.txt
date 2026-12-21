@@ -5,7 +5,7 @@
 > SQL Server, or SQLite database. There is no broker and no separate server to run.
 
 Describes Acta 1.0.0: the packages Acta.Sqlite, Acta.Postgres, Acta.SqlServer, Acta.Dashboard, and Acta.AspNetCore at that version.
-Verified 2026-12-20.
+Verified 2026-12-21.
 When this file and an installed package disagree, the package wins: the compiler and `<app> jobs help` outrank this file.
 In an existing app, read its resolved Acta version first and follow the docs at that tag, github.com/acta-dotnet/acta/tree/v<version>; do not upgrade the app to match an example.
 An upgrade made on purpose applies the "What a consumer must change" items of every release between the two versions, in `docs/release-notes.md`.
@@ -123,6 +123,7 @@ builder.Services.AddActa(j =>
         sqlite.MigrateOnStartup = true;   // local development only; in production a deploy step runs "jobs migrate"
     });
     j.AddWorker<ShippingJobs>();
+    j.AddCli();   // lets you ask the app about a job: dotnet run -- jobs explain <job-ref>
 });
 
 var app = builder.Build();
@@ -147,6 +148,8 @@ public static class ShippingHandlers
 ```
 
 `dotnet run`, then `curl -X POST http://localhost:<port>/orders/1042` on the port it printed: the app prints `Shipping order 1042` and the dashboard lists the job.
+With the app still running, `dotnet run --no-build -v q -- jobs explain <job-ref>` on the ref the endpoint answered says what the job did and what to do next.
+`j.AddCli()` is what makes the app answer it: without that call the same command line starts the workers again, and "Watch a job" below has the other verbs.
 Rules this sample carries:
 
 - `[Job("ship-order")]` is required and a strict catalog name: dotted kebab-case, `[a-z][a-z0-9-]*` segments joined by `.` (`billing.send-invoice`), no underscores, no trailing dash, at most 128 chars (same strict rule for `[JobNamespace]`, payload formats, `RateName`, `Calendar`, `Availability`, `AlertChannelName`, and ledger names).
