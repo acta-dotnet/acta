@@ -105,6 +105,38 @@ The `jobs_state` row stores current state and events explain transitions: the ma
 
 A **firing** is one scheduled occurrence of a recurring `[Schedule]`; the **execution** is the handler run that processes it (1:1 in steady state; misfire policy decides missed firings).
 
+## Architectural constraints
+
+A proposal is read against these constraints before anything else.
+Each one is stated here and argued where it is linked, and a proposal that needs one broken is a proposal to change this document, made before any code.
+
+- **One unit of executable work.**
+  Everything that is externally scheduled, claimed, retried, paused, cancelled, and audited as work is a job: a workflow, a recurring schedule's work, a coordinating parent, and the system's own scheduled maintenance ([the core principle](#the-core-principle)).
+  A second kind of work unit, with a table or a claim path of its own, is refused.
+- **One retry model.**
+  A handler's failure is retried in one place: a new attempt of its job, under the job's `MaxAttempts` and backoff.
+  A step retries through its job and has no budget or policy of its own ([Behavior](#behavior)).
+  An alert's delivery and an outbox row's relay are the engine's own deliveries, and each is tried again on its row's own count.
+- **One coordination authority, the relational database.**
+  Every decision about which worker runs what, in what order and when (a claim, a lease, a lock, a lane's order, a rate turn, a schedule's cursor) is a row changed in a transaction of the ledger's database.
+  Workers elect nothing and share no state ([the four claims](#the-four-claims)).
+  A wake-up and a claim watermark, which a worker keeps in memory, are hints: losing one costs time and never correctness.
+- **One durable execution path.**
+  Every job is claimed, run, and completed the same way, and every completion commits in a database transaction; no mode trades durability for speed ([Behavior](#behavior)).
+- **Identity independent of execution history.**
+  What names a durable effect (a step's idempotency key, a child's name, an occurrence's key) is made from what the effect is: the job, the name, the scheduled instant.
+  No execution number, reset count, or state of a stored row enters it, so a retry, a crash, a reset, or a deploy that keeps the name leaves it as it was ([the step's idempotency key](./developer-guide.md#the-steps-idempotency-key), [Storage and naming](#storage-and-naming)).
+  History decides whether a write lands, as an attempt's fence does, and never what a thing is called ([Behavior](#behavior)).
+- **No mandatory external infrastructure.**
+  Acta runs inside the application's process against the database it already has.
+  Nothing it does needs a broker, a sidecar, a cluster of its own, or a service run beside the application ([what Acta is not](#what-acta-is-not)).
+- **No persistence cost for an unused capability.**
+  A capability adds no row and no statement to the path of a job that does not use it.
+  A lane's row, a concurrency lock, and a step's stored start exist only for the jobs that asked for them, and the `sys.outbox` job only in a namespace that registered a relay ([Behavior](#behavior), [transaction and retry ownership](./sql-internals.md#transaction-and-retry-ownership), [the substrate-generality principle](#substrate-generality-principle)).
+- **Every correctness guarantee has executable verification.**
+  A guarantee is written together with what proves it: a conformance spec on every provider it holds for ([conformance contracts](./reference/conformance-contracts.md)), a diagnostic at build, a CI gate, or a scenario of the release validation ([evidence behind the claims](./compatibility-and-support.md#evidence-behind-the-claims)).
+  What cannot be verified in one of those ways is not promised ([Invariants](#invariants)).
+
 ## Settled decisions
 
 Every load-bearing decision, one line each, the call plus its reason.
