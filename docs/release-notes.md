@@ -66,6 +66,9 @@ An effect that is meant to be attempted again, a charge after the card was repla
 - A cancel that answers a version conflict no longer cancels the job's descendants.
   Given an `expectedVersion` that a Cancelled job had moved past, the call answered the conflict and still cancelled every descendant that had not finished.
   The fix is in the host that runs the cancel: a dashboard that reaches another application's ledger through that application's API has it once that application runs 1.0.1.
+- The dashboard's message for a refused restart names the causes it left out or misnamed: a job past its `Strict` deadline, a schedule that was removed, and a retired definition where it said a retired schedule.
+- The test host no longer advises advancing a clock it does not expose.
+  `ForceScheduleDueAsync` on a schedule bound to a calendar, and the developer guide beside it, now point to `TriggerAsync` alone.
 
 ## 1.0.0
 

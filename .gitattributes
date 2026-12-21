@@ -1,4 +1,6 @@
-site/llms.txt text eol=lf
+# Text in the generated reference and the site is LF in every checkout.
+docs/reference/** text=auto eol=lf
+site/** text=auto eol=lf
 # Versioned benchmark inputs have byte-stable hashes on every platform.
 tools/Acta.Verify/Protocol/** text eol=lf
 tools/Acta.Verify/Scenarios/** text eol=lf

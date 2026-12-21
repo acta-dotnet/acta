@@ -533,8 +533,8 @@ jobs:
   # Provenance policy: package identity is established by Trusted Publishing (the OIDC exchange ties
   # the upload to this repo/workflow/environment), SHA-pinned actions (enforced above), and the
   # retained `packages` artifact of the tag run, whose run URL and commit connect the published
-  # bytes to the reviewed source. Author signing and SBOM generation are deliberately deferred until
-  # after 0.3.0-alpha.1; nuget.org repository-signs all packages on ingestion regardless.
+  # bytes to the reviewed source. Author signing and SBOM generation are deliberately deferred;
+  # nuget.org repository-signs all packages on ingestion regardless.
   publish-nuget:
     name: Publish to nuget.org
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

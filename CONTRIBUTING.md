@@ -438,7 +438,7 @@ The how-to pages are generated too, but git ignores them, so they have no row he
 | `docs/reference/calendar-definition.schema.json` (mirrored at `site/schemas/calendar-definition-v1.json`) | Hand-maintained JSON Schema, contract-tested against `CalendarDefinition` and OpenAPI by `CalendarDefinitionSchemaTests` |
 | `tests/Acta.Tests/Contracts/PublicApiSurface.approved.txt` | `ACTA_EMIT_API=1 dotnet test tests/Acta.Tests --filter PublicApiContractTests` |
 | `docs/reference/benchmark.md` and `site/benchmark.html` | `acta-verify publish <run-directory> [--rerun <run-directory>]... --to docs/reference/benchmark.md`; the title and the lines above the verdict are then written by hand, and publishing the record onto itself renders the site page again |
-| `site/share/` and the cards of `site/support.html` | `node tools/share-cards/share-cards.mjs`, from the words in `tools/share-cards/cards.json` and the drawings beside them; `--pages` leaves the pictures as they are |
+| `site/share/` and the cards of `site/share.html` | `node tools/share-cards/share-cards.mjs`, from the words in `tools/share-cards/cards.json` and the drawings beside them; `--pages` leaves the pictures as they are |
 | The persisted-code hash in `PersistedCodeContractTests` | re-pin by hand |
 
 `site/learn/first-project.html` is written by hand, the one page under `site/learn/` git holds.
@@ -1082,6 +1082,7 @@ The rest is this checklist.
 - Run the sequence in [Before opening a PR](#before-opening-a-pr) in Release.
   Write MSBuild properties as `-p:`, never `/p:`: Git Bash rewrites a leading slash into a path, and the build then compiles nothing and still exits 0.
 - The release diff holds no edit to a shipped migration and no destructive statement, renumbered code, reused retired id, or closed-family `255`.
+- The release names its analyzer rules: the rows of `src/Acta.Generators/AnalyzerReleases.Unshipped.md` move under a `## Release <version>` heading in `AnalyzerReleases.Shipped.md`.
 - The release records what it ships: run `dotnet run --project tools/Acta.Emit -- schema release`, commit `schema-released.json`, and see `dotnet run --project tools/Acta.Emit -- check --release` pass ([What a release shipped](#what-a-release-shipped)).
 - A completion write that keeps failing while the heartbeat renews the lease settles on the same worker once the database returns: `CompleteAndClockChaosSpec`, `WorkerCrashRecoveryChaosSpec`, and `WorkerFinalizerTests`.
 - A completion that commits and loses its response is reconciled, not rerun, and never advances a permanent job twice: `CompleteAndClockChaosSpec`.

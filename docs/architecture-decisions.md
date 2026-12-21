@@ -37,7 +37,7 @@ Acta does not provide:
   The substrate is typed tables (`checkpoints` discriminated by kind with typed columns, plus `steps`), not an untyped graph.
 - guaranteed exactly-once effects against arbitrary external systems.
   No durable executor can make a card network, email provider, webhook receiver, and SQL database share one exactly-once commit.
-  Acta gives you at-least-once jobs, checkpointed durable steps, idempotency keys, a check before a step repeats, and at-most-once steps (`atMostOnce: true`); applications still own external side-effect safety.
+  Acta gives you at-least-once jobs, checkpointed durable steps, idempotency keys, and at-most-once steps (`atMostOnce: true`); applications still own external side-effect safety.
 
 ## The four claims
 

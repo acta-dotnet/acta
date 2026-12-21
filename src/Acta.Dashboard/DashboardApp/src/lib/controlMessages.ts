@@ -25,7 +25,7 @@ export function jobControlMessage(verb: string, action: string, reason?: string 
       if (verb === 'signal' && reason === 'value-differs')
         return 'Signal rejected: it already holds another value, and a signal keeps its first.';
       if (verb === 'restart')
-        return 'Restart rejected: the job is executing, a firing is still outstanding, an unfinished ancestor or descendant sits in its lane, or its schedule is full, orphaned or retired.';
+        return 'Restart rejected: the job is executing, it is past its Strict deadline, a firing is still outstanding, an unfinished ancestor or descendant sits in its lane, its schedule is full, orphaned or removed, or its definition is retired.';
       if (verb === 'reschedule')
         return "Reschedule rejected: the job's status does not allow it, its definition is retired, or its namespace is suspended.";
       return `${title(verb)} rejected: the job's current status does not allow it.`;

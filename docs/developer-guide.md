@@ -249,7 +249,7 @@ public async Task ImportFiles(JobContext ctx)
 A step retries through its job.
 A body that throws fails the attempt, which spends one of the job's `MaxAttempts` and waits out its `Backoff`; the retry replays the steps that already succeeded and runs this one again.
 A wait, sleep, or child wait inside an ordinary step body works: the resume runs the body again up to the wait, which returns what it already has, and nothing is charged.
-The body of a step with a check, like an at-most-once body, refuses a wait.
+An at-most-once body refuses a wait.
 
 #### Compensating on the last attempt
 
@@ -1045,7 +1045,7 @@ How-to `215-map-wait-children` shows both.
 An attempt has one cancellation token, not a logical-job token: the handler's `ct`, also `ctx.CancellationToken`.
 It can cancel due to external cancellation, timeout, worker shutdown, a lost lease or lock, or a `ctx` write refused because another execution now holds the job.
 No call on `ctx` takes a token: each is cancelled with the attempt.
-A step body, a check, a lock action and a variable factory take none either and use `ct`.
+A step body, a lock action and a variable factory take none either and use `ct`.
 A body that needs a shorter limit links its own source from `ct`, and a wait that needs one takes its `timeout`.
 When a step body or a variable factory returns, Acta records its result even if the attempt was cancelled while it ran, as long as the attempt still holds the job, and a later replay reuses the recorded result.
 
@@ -1715,7 +1715,7 @@ await ctx.RunStepAsync("charge-card", step => payments.ChargeAsync(invoice, step
 await ctx.RunStepAsync("charge", step => payments.ChargeAsync(invoice, step.IdempotencyKey, ct));
 ```
 
-- The generator reads each step, signal, timer, variable, and child name passed as a constant or an interpolated string (a hole is written `{}`), in the handler, in the methods of the same project it hands its `JobContext` to, and in those of an object constructed with the context, and each step's guard (`atMostOnce: true`, a check).
+- The generator reads each step, signal, timer, variable, and child name passed as a constant or an interpolated string (a hole is written `{}`), in the handler, in the methods of the same project it hands its `JobContext` to, and in those of an object constructed with the context, and each step's guard (`atMostOnce: true`).
   A definition stores them as its `manifest`.
 - The deploy reports a name the build adds, a name it removes, and a step whose guard changed.
   A removal is drift: under `ContractDriftMode.Warn` the deploy goes on and logs a warning, and under `Fail` it is refused until it runs with `--force`.
@@ -1972,7 +1972,7 @@ Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job));
 ```
 
 A forced occurrence is admitted under the schedule's own misfire policy, and a paused schedule stays paused.
-A schedule bound to a calendar cannot be forced, since the admitter admits only the instants the calendar produces: advance the host's clock to one, or trigger the schedule immediately with `TriggerAsync`.
+A schedule bound to a calendar cannot be forced, since the admitter admits only the instants the calendar allows: trigger the schedule immediately with `TriggerAsync`.
 
 ### Testing a lost attempt
 
@@ -2106,7 +2106,7 @@ A test stays independent when everything it drives and reads is something it cre
   Shared fakes then need per-test-scoped state since the class's facts share one instance.
 - Disposal does not drop the schema.
   Throwaway schemas accumulate in the test database; recycle the database periodically, or pin `ActaTestHostOptions.Schema` to a fixed name and reset it yourself.
-- Fakes and clocks go in `ConfigureServices`.
+- Fakes go in `ConfigureServices`.
   It runs after `AddActa`, so it can replace anything the runtime registered as well as register your handler classes' dependencies.
 - At-least-once still applies.
   The test host runs the production pipeline; a handler that is not idempotent fails in tests the same way it would in production.

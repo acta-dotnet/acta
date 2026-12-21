@@ -35,7 +35,7 @@ test('the signal verbs word already-in-state and each refusal reason, never as a
 
 test('a rejected restart names every cause the restart statement has', () => {
   const message = jobControlMessage('restart', 'rejected');
-  for (const cause of ['is executing', 'firing is still outstanding', 'ancestor or descendant sits in its lane', 'full, orphaned or retired']) {
+  for (const cause of ['is executing', 'past its Strict deadline', 'firing is still outstanding', 'ancestor or descendant sits in its lane', 'schedule is full, orphaned or removed', 'definition is retired']) {
     assert.ok(message.includes(cause), cause);
   }
 });

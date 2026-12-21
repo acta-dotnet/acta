@@ -164,8 +164,8 @@ public sealed record JobDescriptor(
 
     /// <summary>
     /// The durable names the handler records, as its build read them: canonical JSON listing each step, signal, timer,
-    /// variable, and child name (an interpolation hole written <c>{}</c>, a step's guard <c>at-most-once</c>,
-    /// <c>check</c>, or <c>unknown</c>) and the kinds the build could not read in full. An unchanged handler yields the
+    /// variable, and child name (an interpolation hole written <c>{}</c>, a step's guard <c>at-most-once</c> or
+    /// <c>unknown</c>) and the kinds the build could not read in full. An unchanged handler yields the
     /// same text byte for byte. Null when no generator collected the handler, as for a hand-built descriptor, which
     /// leaves every kind unknown.
     /// </summary>
