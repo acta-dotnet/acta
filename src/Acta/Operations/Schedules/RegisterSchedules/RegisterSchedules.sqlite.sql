@@ -17,6 +17,23 @@ WHERE
         END
     );
 
+-- The slot's event recording is the definition row's effective recording, so an override committed after this
+-- worker read its catalog stands.
+UPDATE {{schema}}.jobs AS j
+SET
+    input_format_id = json_extract(d.value, '$.input_format_id'),
+    input = CASE
+        WHEN json_extract(d.value, '$.input_format_id') <> 0 /* JobPayloadFormat.None */
+            THEN COALESCE(substr(@p_inputs, json_extract(d.value, '$.input_at'), json_extract(d.value, '$.input_length')), X'')
+    END,
+    event_recording_code = jd.event_recording_code_effective
+FROM json_each(@p_definitions) d
+INNER JOIN {{schema}}.definitions jd ON jd.definition_id = json_extract(d.value, '$.definition_id')
+WHERE
+    j.definition_id = json_extract(d.value, '$.definition_id')
+    AND j.job_kind_code = 20 /* JobKind.Permanent */
+    AND json_extract(d.value, '$.scheduled_delivery_code') = 10 /* ScheduledDelivery.Permanent */;
+
 INSERT INTO {{schema}}.jobs (
     job_kind_code,
     job_ref,
@@ -44,20 +61,22 @@ SELECT
             THEN COALESCE(substr(@p_inputs, json_extract(d.value, '$.input_at'), json_extract(d.value, '$.input_length')), X'')
     END,
     NULL,
-    -- The slot's event recording is the definition row's effective recording, so an override committed after this
-    -- worker read its catalog stands.
     jd.event_recording_code_effective,
     {{now}}
 FROM json_each(@p_definitions) d
 INNER JOIN {{schema}}.definitions jd ON jd.definition_id = json_extract(d.value, '$.definition_id')
--- A PerOccurrence definition has no slot: each admitted occurrence is a root of its own.
-WHERE json_extract(d.value, '$.scheduled_delivery_code') = 10 /* ScheduledDelivery.Permanent */
+WHERE
+    -- A PerOccurrence definition has no slot: each admitted occurrence is a root of its own.
+    json_extract(d.value, '$.scheduled_delivery_code') = 10 /* ScheduledDelivery.Permanent */
+    -- Only when the slot is absent: the conflict clause alone takes a jobs.job_id on every deploy for a slot already
+    -- there.
+    AND NOT EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs AS j
+        WHERE j.definition_id = json_extract(d.value, '$.definition_id') AND j.job_kind_code = 20 /* JobKind.Permanent */
+    )
 ORDER BY json_extract(d.value, '$.definition_id')
-ON CONFLICT (definition_id) WHERE job_kind_code = 20 /* JobKind.Permanent */
-DO UPDATE SET
-    input_format_id = excluded.input_format_id,
-    input = excluded.input,
-    event_recording_code = excluded.event_recording_code;
+ON CONFLICT (definition_id) WHERE job_kind_code = 20 /* JobKind.Permanent */ DO NOTHING;
 
 DROP TABLE IF EXISTS temp._reg_slots;
 
@@ -338,7 +357,15 @@ SELECT
     {{now}},
     0
 FROM temp._reg_schedules src
-WHERE true
+-- Only when the schedule is absent: the conflict clause alone takes a schedules.schedule_id on every deploy for a
+-- schedule already there.
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM {{schema}}.schedules AS tgt
+    WHERE
+        tgt.definition_id = src.definition_id
+        AND tgt.schedule_name = src.schedule_name
+)
 ON CONFLICT (definition_id, schedule_name) DO NOTHING;
 
 INSERT INTO {{schema}}.schedules_state (

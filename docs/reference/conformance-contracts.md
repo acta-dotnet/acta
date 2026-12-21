@@ -347,6 +347,16 @@
   - A start under MigrateOnStartup with Fail and a removed name throws ContractDriftException and writes nothing
   - When the second of two namespaces is refused, the first one writes nothing either
 
+### A deploy draws an id only for a row it adds
+- **Contract:** A deploy draws a definition or schedule id only for a row it inserts, and two deploys of one namespace at once leave one row for each definition and schedule.
+- **Guarantees:**
+  - A deploy of jobs that are already deployed draws no id, as the same build and as the next version
+  - A deploy that changes one job and adds another draws ids for the added job alone
+  - The same new jobs deployed from two hosts at once land once, and the second deploy draws no id
+  - Jobs that are already deployed, deployed again from two hosts at once, are left as they were
+  - Two versions that change the same jobs, deployed at once, leave the jobs of one of them and never a mix
+  - A deploy that waits while another adds the same jobs and rolls back adds them itself
+
 ### Definition override bind matrix: all 13 fields
 - **Contract:** All 13 override fields bind to their own column, COALESCE recomputes each effective, and null clears the override to fall back to base.
 - **Guarantees:**

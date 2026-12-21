@@ -53,6 +53,9 @@ An effect that is meant to be attempted again, a charge after the card was repla
   Such an attempt runs again from the top, finds no step recorded, and runs its steps again; each now sends the key it first sent, where 1.0.0 sent a new one and the provider acted twice, also when the steps were named by the firing.
 - A late record is still refused after a reset.
   The count of a job's state resets stays in the database as what it also was, the fence of a step's record: `record_job_step` stores a record only while the count is the one its body began under, which two facts of `RecordJobStepSpec` hold on every provider.
+- A deploy no longer uses up ids for what is already deployed.
+  On every database but SQL Server, each deploy drew a 32-bit schedule id for every schedule its build declares that was already there, and a deploy that added or changed one job drew a definition id for every job its build declares.
+  A deploy now draws a definition or schedule id only for a row it adds, and no job id for a permanent job that is already there.
 
 ## 1.0.0
 

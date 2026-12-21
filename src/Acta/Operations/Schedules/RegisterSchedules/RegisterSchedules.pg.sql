@@ -29,56 +29,74 @@ SELECT FROM set_config('acta.register_schedules_input_changed', ARRAY(
     WHERE j.input_format_id <> d.input_format_id OR j.input IS DISTINCT FROM d.input
 )::text, true);
 
-WITH defs AS (
-    SELECT *
-    FROM unnest(
-        @p_d_job_ref, @p_d_definition_id, @p_d_input_format_id, @p_d_input, @p_d_scheduled_delivery_code)
+/* The slot's event recording is the definition row's effective recording, so an override committed after this
+   worker read its catalog stands. */
+/* It is read under the schedule lock. */
+UPDATE {{schema}}.jobs AS j
+SET
+    input_format_id = d.input_format_id,
+    input = d.input,
+    event_recording_code = jd.event_recording_code_effective
+FROM unnest(@p_d_definition_id, @p_d_input_format_id, @p_d_input, @p_d_scheduled_delivery_code)
+    AS d(definition_id, input_format_id, input, scheduled_delivery_code)
+INNER JOIN {{schema}}.definitions AS jd ON jd.definition_id = d.definition_id
+WHERE
+    j.definition_id = d.definition_id
+    AND j.job_kind_code = 20 /* JobKind.Permanent */
+    AND d.scheduled_delivery_code = 10 /* ScheduledDelivery.Permanent */;
+
+INSERT INTO {{schema}}.jobs (
+    job_kind_code,
+    job_ref,
+    lineage_root_job_id,
+    parent_job_id,
+    correlation_key,
+    namespace_id,
+    definition_id,
+    input_format_id,
+    input,
+    concurrency_key,
+    event_recording_code,
+    created_at_utc)
+SELECT
+    20 /* JobKind.Permanent */,
+    d.job_ref,
+    NULL,
+    NULL,
+    NULL,
+    @p_namespace_id,
+    d.definition_id,
+    d.input_format_id,
+    d.input,
+    NULL,
+    jd.event_recording_code_effective,
+    statement_timestamp()
+FROM unnest(@p_d_job_ref, @p_d_definition_id, @p_d_input_format_id, @p_d_input, @p_d_scheduled_delivery_code)
     AS d(job_ref, definition_id, input_format_id, input, scheduled_delivery_code)
-),
-upserted AS (
-    INSERT INTO {{schema}}.jobs (
-        job_kind_code,
-        job_ref,
-        lineage_root_job_id,
-        parent_job_id,
-        correlation_key,
-        namespace_id,
-        definition_id,
-        input_format_id,
-        input,
-        concurrency_key,
-        event_recording_code,
-        created_at_utc)
-    SELECT
-        20 /* JobKind.Permanent */,
-        d.job_ref,
-        NULL,
-        NULL,
-        NULL,
-        @p_namespace_id,
-        d.definition_id,
-        d.input_format_id,
-        d.input,
-        NULL,
-        /* The slot's event recording is the definition row's effective recording, so an override committed after this
-           worker read its catalog stands. */
-        /* It is read under the schedule lock. */
-        jd.event_recording_code_effective,
-        statement_timestamp()
-    FROM defs AS d
-    INNER JOIN {{schema}}.definitions AS jd ON jd.definition_id = d.definition_id
+INNER JOIN {{schema}}.definitions AS jd ON jd.definition_id = d.definition_id
+WHERE
     -- A PerOccurrence definition has no slot: each admitted occurrence is a root of its own.
-    WHERE d.scheduled_delivery_code = 10 /* ScheduledDelivery.Permanent */
-    ORDER BY d.definition_id
-    ON CONFLICT (definition_id) WHERE job_kind_code = 20 /* JobKind.Permanent */
-    DO UPDATE SET
-        input_format_id = EXCLUDED.input_format_id,
-        input = EXCLUDED.input,
-        event_recording_code = EXCLUDED.event_recording_code
-    RETURNING {{schema}}.jobs.definition_id, {{schema}}.jobs.job_id AS slot_id
-)
+    d.scheduled_delivery_code = 10 /* ScheduledDelivery.Permanent */
+    -- Only when the slot is absent: the conflict clause alone takes a jobs.job_id on every deploy for a slot already
+    -- there.
+    AND NOT EXISTS (
+        SELECT 1
+        FROM {{schema}}.jobs AS j
+        WHERE j.definition_id = d.definition_id AND j.job_kind_code = 20 /* JobKind.Permanent */
+    )
+ORDER BY d.definition_id
+ON CONFLICT (definition_id) WHERE job_kind_code = 20 /* JobKind.Permanent */ DO NOTHING;
+
 -- The definition's slot, inserted by this call or found by its kind.
-SELECT FROM set_config('acta.register_schedules_slots', COALESCE((SELECT json_agg(u)::text FROM upserted u), '[]'), true);
+SELECT FROM set_config('acta.register_schedules_slots', COALESCE((
+    SELECT json_agg(u)::text
+    FROM (
+        SELECT j.definition_id, j.job_id AS slot_id
+        FROM unnest(@p_d_definition_id, @p_d_scheduled_delivery_code) AS d(definition_id, scheduled_delivery_code)
+        INNER JOIN {{schema}}.jobs AS j ON j.definition_id = d.definition_id AND j.job_kind_code = 20 /* JobKind.Permanent */
+        WHERE d.scheduled_delivery_code = 10 /* ScheduledDelivery.Permanent */
+    ) u
+), '[]'), true);
 
 INSERT INTO {{schema}}.jobs_state (
     job_id,
@@ -367,6 +385,15 @@ AS src(
 -- A PerOccurrence definition's schedules have no slot, so their job_id is NULL.
 LEFT JOIN json_to_recordset(current_setting('acta.register_schedules_slots')::json) AS sl (definition_id INT4, slot_id BIGINT)
     ON sl.definition_id = src.definition_id
+-- Only when the schedule is absent: the conflict clause alone takes a schedules.schedule_id on every deploy for a
+-- schedule already there.
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM {{schema}}.schedules AS tgt
+    WHERE
+        tgt.definition_id = src.definition_id
+        AND tgt.schedule_name = src.schedule_name
+)
 ON CONFLICT (definition_id, schedule_name) DO NOTHING;
 
 INSERT INTO {{schema}}.schedules_state (
