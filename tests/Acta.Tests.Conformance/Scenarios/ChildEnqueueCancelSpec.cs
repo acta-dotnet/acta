@@ -69,9 +69,23 @@ public sealed class ChildEnqueueCancelSpec : ActaRuntimeTestBase<ConformanceFixt
         await blocker.RollbackAsync(ct);
 
         Assert.Equal(ControlAction.Applied, (await cancel).Action);
-        var refused = await Assert.ThrowsAsync<EnqueueRejectedException>(() => enqueue);
-        Assert.Equal(EnqueueRejectionReason.ParentUnavailable, refused.Reason);
-        Assert.Empty(await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct));
+        var refusal = await Record.ExceptionAsync(() => enqueue);
+        var children = await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct);
+        // CockroachDB empties a row's wait queue when the row's range splits, so there the enqueue can pass the cancel:
+        // its children are stored, and the cancel's walk cancels them.
+        if (refusal is null && Db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer == PgServer.CockroachDb)
+        {
+            Assert.NotEmpty(children);
+            foreach (var child in children)
+            {
+                Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(child.Id, ct)).Status);
+            }
+
+            return;
+        }
+
+        Assert.Equal(EnqueueRejectionReason.ParentUnavailable, Assert.IsType<EnqueueRejectedException>(refusal).Reason);
+        Assert.Empty(children);
     }
 
     // The cancel's statement that locks the job's rows.
