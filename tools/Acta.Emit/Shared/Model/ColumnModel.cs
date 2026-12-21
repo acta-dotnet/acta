@@ -30,6 +30,9 @@ internal sealed class ColumnModel(DbColumnSpec spec, Type entityType, XmlDocSour
     public string? Generated => _spec.Generated;
     public bool IsGenerated => _spec.IsGenerated;
 
+    /// <summary>NOT NULL with no default and not generated, so every insert must fill it.</summary>
+    public bool NeedsValue => !IsGenerated && !IsNullable && Default == DbDefault.None;
+
     public PropertyInfo Property =>
         field ??= _entityType.GetProperty(_spec.ClrPropertyName, BindingFlags.Public | BindingFlags.Instance)
             ?? throw new InvalidOperationException($"Property '{_spec.ClrPropertyName}' not found on {_entityType.Name}.");

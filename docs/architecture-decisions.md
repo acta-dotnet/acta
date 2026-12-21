@@ -306,7 +306,7 @@ Reopening an entry means writing a proposal, not editing this file.
 ### Storage and naming
 
 - **The migration history is frozen from 1.0.0.**
-  Every schema change is an additive `M{datetime}_{name}` migration (new columns, tables, routine and view bodies): no renames, drops, retypes, or renumbered code values, and the baseline is never re-cut; `schema reset` remains only as a rebuild-and-compare check that the emitters still reproduce the committed baseline.
+  Every schema change is an additive `M{datetime}_{name}` migration (new columns, tables, routine and view bodies): no renames, drops, retypes, or renumbered code values, and the baseline is never re-cut: the repository's tool refuses `schema reset`, and `schema add --force` on a released migration's name.
   *Reason:* closing the stored, physical, and numeric vocabulary together is the 1.0 promise, and a migration a deployed database has run is history that cannot be folded away.
   The [freeze policy](./compatibility-and-support.md#freeze-policy) tables what a 1.x release may and may not change.
 - **Tag ownership is exact attachment.**

@@ -130,7 +130,7 @@ docker compose down -v        # WARNING: -v deletes BOTH database volumes (Postg
 docker compose up -d --wait
 ```
 
-**Not a database reset:** `dotnet run --project tools/Acta.Emit -- schema reset --force` deletes migration *source files* and the schema snapshot in the repository; it never touches a running database.
+**Not a database reset:** `dotnet run --project tools/Acta.Emit -- schema reset --force` deletes migration *source files* and the schema snapshot in the repository; it never touches a running database, and it is refused once a release has shipped.
 
 ## Test matrix
 
@@ -275,6 +275,7 @@ The table models in `src/Acta.SchemaModel/Entities/` are the authority for table
 - Every start checks the history, whether or not the host applies migrations: no readable history means not provisioned, a shipped migration with no row means run the script, and rows this build does not ship are tolerated, so an older worker starts against a newer database.
   It reads names, not bodies.
 - From 1.0.0 the history is frozen: a change ships as an additive migration that keeps a rolling deploy working, never a rename, drop, retype, or re-cut baseline ([freeze policy](./docs/compatibility-and-support.md#freeze-policy)).
+  The tool refuses the breaks it can read ([What a release shipped](#what-a-release-shipped)).
 
 Every statement carries its own existence guard, because the published schema script concatenates every migration and runs them all, so the guards are what let one file serve a fresh install and an upgrade:
 
@@ -296,13 +297,64 @@ Adding one:
 1. Change the source: a table model, a routine body beside its operation, or a view under `src/Acta/Schema/Views/`.
 2. Run `dotnet run --project tools/Acta.Emit -- schema add --name <snake_case_name>`.
    It writes the migration for every provider, saves `src/Acta.SchemaModel/schema-snapshot.json`, regenerates the reference docs and schema scripts, and prints a `WARNING` or `TODO` for what it will not guess: removed, renamed, or retyped columns, synthetic checks, backfills, and a routine or view that disappeared.
+   Where the change takes away something a release shipped, it names each break and writes nothing.
 3. Hand-edit every `WARNING` and `TODO`, keep the three dialects equivalent, and write `{{schema}}` for the schema prefix.
    A PostgreSQL view change may only append columns.
 4. Rebuild (migrations are embedded resources), run `dotnet run --project tools/Acta.Emit -- check`, and commit the migrations with the snapshot and the regenerated docs.
 
 To redo a migration that has not shipped, `git checkout` the snapshot it was cut from and run `schema add --name <its name> --force`.
-`schema reset --force` deletes every migration, the snapshot, and the schema scripts; it never touches a database.
 `BaselineInstallSpec` applies the whole history to a fresh database and compares its tables and columns with the model, and each `*ProvisionScriptSpec` runs its published script twice, so a hand edit that drifts or loses a guard fails the suite.
+
+### What a release shipped
+
+A worker of every 1.x release runs on the database the newest release migrated, so what a release shipped stays as it shipped.
+`src/Acta.SchemaModel/schema-released.json` records it, as far as an earlier worker depends on it: each migration by its content hash, each table's key, columns and indexes, each routine's parameters and, on PostgreSQL, its result, and each SQL Server table type.
+`schema add`, `schema release` and `check` name each break and refuse the tree:
+
+| Released | Refused |
+| --- | --- |
+| Table | removed |
+| Column | removed; type, size, nullability, default, generated expression or case rule changed |
+| Primary key | changed |
+| Index | removed, on any provider that has it; made unique or not unique; its filter changed; its key columns changed, except that an index that is not unique may take more after them |
+| PostgreSQL routine | removed; parameters or result changed |
+| SQL Server routine | removed; parameters changed |
+| SQL Server table type | removed or changed |
+| Migration file | edited, removed or re-cut |
+| New column on a released table | `NOT NULL` with no default |
+
+A routine that needs another shape ships under a new name beside the old one, which stays for the workers that call it.
+A routine file creates one routine, under the file's name.
+An index is repaired in place within its row above: its included columns and its sort order are free, and one that is not unique may take key columns after the ones it has.
+What stays is what an earlier statement names: an index in a hint, on SQL Server with the key columns it seeks on, and a unique index's key columns and filter in a conflict clause.
+A storage setting that no statement depends on, an identity's cache size or a SQL Server fill factor, is not recorded and may be tuned.
+A refusal that is wrong for a change is cured in the rule, in `ReleasedContract`, where a reviewer reads it, and never in the file.
+
+The file cannot vouch for its own rewrite, so `check` and `schema release` also read the newest stable release tag that HEAD descends from, through git, which a branch cannot change.
+Every migration that tag holds stands in the tree unchanged, and the tag's own `schema-released.json`, which every tag from 1.0.1 holds, is kept the way the tree's is.
+A pre-release tag is never that tag.
+A stable tag on HEAD itself is not either while the paths the contract is read from hold no uncommitted change: that commit is the release being made, and it is checked against the release before it.
+A checkout without the tags stops the check: `git fetch --tags` cures it, with `--unshallow` in a shallow clone.
+
+`schema release` writes the file from the tree, once per release, in the candidate ([Releasing](#releasing)).
+A release records everything it ships, or what it added is unprotected in the next cycle.
+`check --release` therefore fails while the file differs from what the tree ships, and so does plain `check` on the commit a stable release tag points at, which stops the tag's own CI run before it publishes.
+`check` also fails while a migration that tag does not hold still carries a `WARNING` or `TODO` line.
+Once the file stands, `schema reset` is refused, and so is `schema add --force` on a released migration's name.
+
+The tool reads names and shapes, and the rest is the reviewer's:
+
+- What a migration's hand-written statements do: the tool reads the model and the routine files, never a migration's SQL.
+- A new check, unique index or foreign key that rejects a row an earlier worker writes.
+- A SQL Server routine's result columns.
+  PostgreSQL's are checked, and one C# reader reads both.
+- What a routine means: the same parameters with another effect.
+- What a repaired index does to the plan of an earlier statement that reads it.
+- A view's columns.
+  PostgreSQL itself refuses all but an appended column, and `OperatorViewSpec` pins the columns of all three dialects.
+- Persisted codes, whose every id and text `PersistedCodeContractTests` pins, and readers before writers for a new code.
+
+These rest on the release step that runs the previous release's worker against the new database ([After publishing](#after-publishing)).
 
 Persisted-code changes are family-scoped: annotated byte-backed enums are authoritative, and the rules for a family's name and ids are in [architecture decisions](./docs/architecture-decisions.md), "Codes".
 A code is only ever appended: never rename or renumber one, reuse a retired or reserved identity, assign `255` in a closed family, or derive behavior from numeric order outside the three ordered families.
@@ -379,6 +431,7 @@ The how-to pages are generated too, but git ignores them, so they have no row he
 | `docs/reference/data-model.md`, `code-families.md`, `schema-{pg,cockroach,mssql,sqlite}.sql` | `dotnet run --project tools/Acta.Emit -- docs` |
 | `docs/reference/how-tos.md`, the table of the how-tos | `dotnet run --project tools/Acta.Emit -- docs` |
 | Migrations and `src/Acta.SchemaModel/schema-snapshot.json` | `dotnet run --project tools/Acta.Emit -- schema add --name <n>` |
+| `src/Acta.SchemaModel/schema-released.json` | `dotnet run --project tools/Acta.Emit -- schema release`, once per release, in the candidate |
 | `docs/reference/conformance-contracts.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter DocsContractTests` |
 | `docs/reference/operations.md` | `ACTA_EMIT_DOCS=1 dotnet test tests/Acta.Tests --filter OperationsIndexTests` |
 | `docs/reference/openapi.json` and `docs/reference/openapi-3.0.json` | `ACTA_EMIT_OPENAPI=1 dotnet test tests/Acta.Tests --filter OpenApiContractTests` |
@@ -1029,6 +1082,7 @@ The rest is this checklist.
 - Run the sequence in [Before opening a PR](#before-opening-a-pr) in Release.
   Write MSBuild properties as `-p:`, never `/p:`: Git Bash rewrites a leading slash into a path, and the build then compiles nothing and still exits 0.
 - The release diff holds no edit to a shipped migration and no destructive statement, renumbered code, reused retired id, or closed-family `255`.
+- The release records what it ships: run `dotnet run --project tools/Acta.Emit -- schema release`, commit `schema-released.json`, and see `dotnet run --project tools/Acta.Emit -- check --release` pass ([What a release shipped](#what-a-release-shipped)).
 - A completion write that keeps failing while the heartbeat renews the lease settles on the same worker once the database returns: `CompleteAndClockChaosSpec`, `WorkerCrashRecoveryChaosSpec`, and `WorkerFinalizerTests`.
 - A completion that commits and loses its response is reconciled, not rerun, and never advances a permanent job twice: `CompleteAndClockChaosSpec`.
 - Recovery runs while every executor is busy, and one heartbeat takes each due pass: `RecoveryPassSpec`.

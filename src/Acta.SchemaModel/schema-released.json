@@ -1,0 +1,1956 @@
+{
+  "Migrations": {
+    "mssql": {
+      "M20261220125055_init": "9e97f4cb1b70bd8cac064647cd76a3ea443ca3a9ca8fbf668541bee89fde0ae2"
+    },
+    "pg": {
+      "M20261220125055_init": "6dc486178833908931c42b0c177a370268a32a0e23d8ae17018cbd19c49295a6"
+    },
+    "sqlite": {
+      "M20261220125055_init": "3b8944cbe9c64a4fd443e443ad1834ef83c58b05f58f667402a1afa2f27260d7"
+    }
+  },
+  "Tables": [
+    {
+      "Table": "alerts",
+      "PrimaryKey": "pk_alerts(alert_id)|manual=False",
+      "Columns": [
+        {
+          "Name": "alert_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "alert_ref",
+          "Signature": "Guid|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "job_id",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "job_ref",
+          "Signature": "Guid|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "alert_severity_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=alert-severity|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "alert_kind_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=alert-kind|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "title",
+          "Signature": "UnicodeString|512|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "alert_message",
+          "Signature": "UnicodeString|512|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "channel_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "deduplication_key",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "occurrence_count",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "last_projected_execution_number",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "resolved_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "acknowledged_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "delivery_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=alert-delivery-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "retry_count",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "retry_after_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_alerts_deduplication_key_identity",
+          "Signature": "I|cols=namespace_id,deduplication_key|inc=|desc=|filter=deduplication_key IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_alerts_delivery_due",
+          "Signature": "I|cols=namespace_id,delivery_status_code,retry_after_utc,alert_id|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_alerts_job",
+          "Signature": "I|cols=job_id,alert_id|inc=|desc=|filter=job_id IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_alerts_namespace_created",
+          "Signature": "I|cols=namespace_id,created_at_utc,alert_id|inc=|desc=created_at_utc,alert_id|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_alerts_namespace_unresolved",
+          "Signature": "I|cols=namespace_id,created_at_utc,alert_id|inc=|desc=created_at_utc,alert_id|filter=resolved_at_utc IS NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_alerts_deduplication_key",
+          "Signature": "U|cols=namespace_id,deduplication_key|inc=|desc=|filter=deduplication_key IS NOT NULL AND resolved_at_utc IS NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_alerts_ref",
+          "Signature": "U|cols=alert_ref|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "calendars",
+      "PrimaryKey": "pk_calendars(calendar_id)|manual=False",
+      "Columns": [
+        {
+          "Name": "calendar_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "calendar_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "version",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "calendar_role_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=calendar-role|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "definition_format_id",
+          "Signature": "Byte|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "definition",
+          "Signature": "BinaryPayload|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "content_hash",
+          "Signature": "AsciiString|64|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "calendar_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=calendar-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "published_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ux_calendars_current",
+          "Signature": "U|cols=namespace_id,calendar_name|inc=|desc=|filter=calendar_status_code = 20",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_calendars_namespace_name_version",
+          "Signature": "U|cols=namespace_id,calendar_name,version|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "checkpoints",
+      "PrimaryKey": "pk_checkpoints(job_id,checkpoint_kind_code,checkpoint_name)|manual=False",
+      "Columns": [
+        {
+          "Name": "job_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "checkpoint_kind_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=checkpoint-kind|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "checkpoint_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "checkpoint_status_code",
+          "Signature": "Byte|0|0|0|True|None||coded=True|codeKind=checkpoint-status|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "due_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "value_format_id",
+          "Signature": "Byte|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "value",
+          "Signature": "BinaryPayload|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "execution_number",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_checkpoints_pending_latches",
+          "Signature": "I|cols=job_id,checkpoint_name|inc=|desc=|filter=checkpoint_kind_code = 50 AND checkpoint_status_code = 10",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "definitions",
+      "PrimaryKey": "pk_definitions(definition_id)|manual=False",
+      "Columns": [
+        {
+          "Name": "definition_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "definition_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "definition_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=definition-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "definition_hash",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "created_deployment_version",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "input_type_name",
+          "Signature": "UnicodeString|512|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "input_format_id",
+          "Signature": "Byte|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "input_format_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "result_type_name",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "result_format_id",
+          "Signature": "Byte|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "result_format_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "tenant_requirement_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=tenant-requirement|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "manifest",
+          "Signature": "UnicodeString|-1|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "input_template_json",
+          "Signature": "UnicodeString|-1|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "job_priority_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=job-priority|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "job_priority_code_override",
+          "Signature": "Byte|0|0|0|True|None||coded=True|codeKind=job-priority|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "job_priority_code_effective",
+          "Signature": "Byte|0|0|0|False|None|COALESCE(job_priority_code_override, job_priority_code)|coded=True|codeKind=job-priority|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "max_attempts",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "max_attempts_override",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "max_attempts_effective",
+          "Signature": "Int32|0|0|0|False|None|COALESCE(max_attempts_override, max_attempts)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "concurrency_limit",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "concurrency_limit_override",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "concurrency_limit_effective",
+          "Signature": "Int32|0|0|0|True|None|COALESCE(concurrency_limit_override, concurrency_limit)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "rate_limit",
+          "Signature": "AsciiString|16|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "rate_limit_override",
+          "Signature": "AsciiString|16|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "rate_limit_effective",
+          "Signature": "AsciiString|16|0|0|True|None|COALESCE(rate_limit_override, rate_limit)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "rate_name",
+          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "lane_name",
+          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "backoff",
+          "Signature": "UnicodeString|64|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "backoff_override",
+          "Signature": "UnicodeString|64|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "backoff_effective",
+          "Signature": "UnicodeString|64|0|0|False|None|COALESCE(backoff_override, backoff)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "execution_timeout_seconds",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "execution_timeout_seconds_override",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "execution_timeout_seconds_effective",
+          "Signature": "Int32|0|0|0|False|None|COALESCE(execution_timeout_seconds_override, execution_timeout_seconds)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "deadline_seconds",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "deadline_seconds_override",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "deadline_seconds_effective",
+          "Signature": "Int32|0|0|0|False|None|COALESCE(deadline_seconds_override, deadline_seconds)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "deadline_behavior_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=deadline-behavior|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "deadline_behavior_code_override",
+          "Signature": "Byte|0|0|0|True|None||coded=True|codeKind=deadline-behavior|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "deadline_behavior_code_effective",
+          "Signature": "Byte|0|0|0|False|None|COALESCE(deadline_behavior_code_override, deadline_behavior_code)|coded=True|codeKind=deadline-behavior|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "retention_seconds",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "retention_seconds_override",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "retention_seconds_effective",
+          "Signature": "Int32|0|0|0|False|None|COALESCE(retention_seconds_override, retention_seconds)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "event_recording_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=event-recording|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "event_recording_code_override",
+          "Signature": "Byte|0|0|0|True|None||coded=True|codeKind=event-recording|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "event_recording_code_effective",
+          "Signature": "Byte|0|0|0|False|None|COALESCE(event_recording_code_override, event_recording_code)|coded=True|codeKind=event-recording|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "alert_profile_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=alert-profile|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "alert_profile_code_override",
+          "Signature": "Byte|0|0|0|True|None||coded=True|codeKind=alert-profile|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "alert_profile_code_effective",
+          "Signature": "Byte|0|0|0|False|None|COALESCE(alert_profile_code_override, alert_profile_code)|coded=True|codeKind=alert-profile|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "firing_failure_policy_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=firing-failure-policy|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "scheduled_delivery_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=scheduled-delivery|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "default_input_format_id",
+          "Signature": "Byte|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "default_input",
+          "Signature": "BinaryPayload|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "alert_channel_name",
+          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "alert_channel_name_override",
+          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "alert_channel_name_effective",
+          "Signature": "AsciiString|128|0|0|True|None|COALESCE(alert_channel_name_override, alert_channel_name)|coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "runbook_url",
+          "Signature": "AsciiString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "runbook_url_override",
+          "Signature": "AsciiString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "runbook_url_effective",
+          "Signature": "AsciiString|512|0|0|True|None|COALESCE(runbook_url_override, runbook_url)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "display_name",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "display_name_override",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "display_name_effective",
+          "Signature": "UnicodeString|128|0|0|True|None|COALESCE(display_name_override, display_name)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "description",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "description_override",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "description_effective",
+          "Signature": "UnicodeString|512|0|0|True|None|COALESCE(description_override, description)|coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ux_definitions_namespace_name",
+          "Signature": "U|cols=namespace_id,definition_name|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "deployments",
+      "PrimaryKey": "pk_deployments(namespace_id,deployment_version)|manual=False",
+      "Columns": [
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "deployment_version",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": []
+    },
+    {
+      "Table": "events",
+      "PrimaryKey": "pk_events(namespace_id,created_at_utc,event_id)|manual=False|identity=event_id",
+      "Columns": [
+        {
+          "Name": "event_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "worker_id",
+          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "entity_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=entity|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "entity_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "event_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=event|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "definition_id",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "tenant_id",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "lineage_root_job_id",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "execution_number",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "duration_ms",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "wait_ms",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "event_message",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "actor",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "details_format_id",
+          "Signature": "Byte|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "details",
+          "Signature": "BinaryPayload|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_events_alertable",
+          "Signature": "I|cols=namespace_id,created_at_utc,execution_number,event_id|inc=event_code|desc=|filter=entity_code = 4 AND (event_code IN (9, 10, 13) OR (event_code = 11 AND execution_number \u003E 1))|dialects=pg,sqlite",
+          "Providers": [
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_events_alertable_failures",
+          "Signature": "I|cols=namespace_id,created_at_utc,execution_number,event_id|inc=|desc=|filter=entity_code = 4 AND event_code IN (9, 10, 13)|dialects=mssql",
+          "Providers": [
+            "mssql"
+          ]
+        },
+        {
+          "Name": "ix_events_alertable_successes",
+          "Signature": "I|cols=namespace_id,created_at_utc,execution_number,event_id|inc=|desc=|filter=entity_code = 4 AND event_code = 11 AND execution_number \u003E 1|dialects=mssql",
+          "Providers": [
+            "mssql"
+          ]
+        },
+        {
+          "Name": "ix_events_duration",
+          "Signature": "I|cols=namespace_id,definition_id,created_at_utc|inc=event_code,duration_ms,wait_ms|desc=|filter=event_code IN (9, 11, 13) AND duration_ms IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_events_entity_timeline",
+          "Signature": "I|cols=entity_code,entity_id,created_at_utc,event_id|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_events_namespace_created",
+          "Signature": "I|cols=namespace_id,created_at_utc,event_id|inc=|desc=|filter=|omitWhenPkLeads=True",
+          "Providers": [
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_events_namespace_timeline",
+          "Signature": "I|cols=namespace_id,event_code,created_at_utc,event_id|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "jobs",
+      "PrimaryKey": "pk_jobs(job_id)|manual=False",
+      "Columns": [
+        {
+          "Name": "job_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False|identityRanged",
+          "NeedsValue": true
+        },
+        {
+          "Name": "job_ref",
+          "Signature": "Guid|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "job_kind_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=job-kind|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "definition_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "lineage_root_job_id",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "parent_job_id",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "tenant_id",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "schedule_id",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "idempotency_key",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "correlation_key",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "concurrency_key",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "input_format_id",
+          "Signature": "Byte|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "input",
+          "Signature": "BinaryPayload|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "event_recording_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=event-recording|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_jobs_correlation_key",
+          "Signature": "I|cols=correlation_key,created_at_utc,job_id|inc=|desc=|filter=correlation_key IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_jobs_namespace_created",
+          "Signature": "I|cols=namespace_id,created_at_utc,job_id|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_jobs_parent",
+          "Signature": "I|cols=parent_job_id|inc=|desc=|filter=parent_job_id IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_jobs_idempotency_key_child",
+          "Signature": "U|cols=parent_job_id,idempotency_key|inc=|desc=|filter=idempotency_key IS NOT NULL AND parent_job_id IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_jobs_idempotency_key_root",
+          "Signature": "U|cols=namespace_id,idempotency_key|inc=|desc=|filter=idempotency_key IS NOT NULL AND parent_job_id IS NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_jobs_ref",
+          "Signature": "U|cols=job_ref|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_jobs_slot",
+          "Signature": "U|cols=definition_id|inc=|desc=|filter=job_kind_code = 20",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "jobs_state",
+      "PrimaryKey": "pk_jobs_state(job_id)|manual=True",
+      "Columns": [
+        {
+          "Name": "job_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "lane_id",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "lane_position",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "job_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=job-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "job_priority_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=job-priority|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "next_run_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "execution_number",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "failure_count",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "leased_by_worker_id",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "lease_expires_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "retention_until_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False|sqlServerWholeSeconds",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "result_format_id",
+          "Signature": "Byte|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "result",
+          "Signature": "BinaryPayload|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_jobs_state_claim_ready",
+          "Signature": "I|cols=namespace_id,job_priority_code,next_run_at_utc,job_id,job_status_code|inc=|desc=job_priority_code|filter=job_status_code IN (10, 20) AND next_run_at_utc IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_jobs_state_failed",
+          "Signature": "I|cols=namespace_id,job_id|inc=|desc=|filter=job_status_code = 200",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_jobs_state_lane",
+          "Signature": "I|cols=lane_id,lane_position|inc=|desc=|filter=lane_id IS NOT NULL AND job_status_code IN (10, 15, 20, 30, 50)",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_jobs_state_retention",
+          "Signature": "I|cols=namespace_id,retention_until_utc,job_id|inc=|desc=|filter=retention_until_utc IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_jobs_state_worker_inflight",
+          "Signature": "I|cols=leased_by_worker_id,job_id|inc=|desc=|filter=leased_by_worker_id IS NOT NULL AND job_status_code = 50",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_jobs_state_lane_position",
+          "Signature": "U|cols=lane_id,lane_position|inc=|desc=|filter=lane_id IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "lanes",
+      "PrimaryKey": "pk_lanes(lane_id)|manual=False",
+      "Columns": [
+        {
+          "Name": "lane_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "lane_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "last_position",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_lanes_namespace",
+          "Signature": "I|cols=namespace_id,lane_id|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_lanes_namespace_name",
+          "Signature": "U|cols=namespace_id,lane_name|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "ledgers",
+      "PrimaryKey": "pk_ledgers(ledger_id)|manual=True",
+      "Columns": [
+        {
+          "Name": "ledger_id",
+          "Signature": "Int32|0|0|0|False|One||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "ledger_name",
+          "Signature": "AsciiString|16|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "display_name",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "description",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": []
+    },
+    {
+      "Table": "locks",
+      "PrimaryKey": "pk_locks(namespace_id,lock_kind_code,lock_key,slot)|manual=False",
+      "Columns": [
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "lock_kind_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=lock-kind|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "lock_key",
+          "Signature": "UnicodeString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "slot",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "job_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "expires_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "hold_token",
+          "Signature": "Guid|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "next_start_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_locks_reclaim_expired",
+          "Signature": "I|cols=expires_at_utc|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "namespaces",
+      "PrimaryKey": "pk_namespaces(namespace_id)|manual=False",
+      "Columns": [
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "owner_team",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "description",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "namespace_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=namespace-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "deployment_version",
+          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "recovery_due_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ux_namespaces_name",
+          "Signature": "U|cols=namespace_name|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "schedules",
+      "PrimaryKey": "pk_schedules(schedule_id)|manual=False",
+      "Columns": [
+        {
+          "Name": "schedule_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "job_id",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "definition_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "schedule_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "schedule_origin_code",
+          "Signature": "Byte|0|0|0|False|Ten||coded=True|codeKind=schedule-origin|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "expression",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "time_zone_id",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "expression_kind_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=schedule-expression-kind|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "misfire_strategy_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=misfire-strategy|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "interval_anchor_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "timing_fingerprint",
+          "Signature": "AsciiString|64|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "max_outstanding",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "full_behavior_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=schedule-full-behavior|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "expire_after_seconds",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "expire_action_code",
+          "Signature": "Byte|0|0|0|True|None||coded=True|codeKind=schedule-expire-action|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "availability_calendar_name",
+          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        },
+        {
+          "Name": "start_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "end_before_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "tenant_id",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "input_format_id",
+          "Signature": "Byte|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "input",
+          "Signature": "BinaryPayload|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "schedule_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=schedule-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "paused_until_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "description",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "pause_message",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_schedules_job",
+          "Signature": "I|cols=job_id,schedule_id|inc=|desc=|filter=job_id IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_schedules_tenant",
+          "Signature": "I|cols=tenant_id,namespace_id,schedule_id|inc=|desc=|filter=tenant_id IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_schedules_definition_name",
+          "Signature": "U|cols=definition_id,schedule_name|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "schedules_state",
+      "PrimaryKey": "pk_schedules_state(schedule_id)|manual=True",
+      "Columns": [
+        {
+          "Name": "schedule_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "next_occurrence_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "next_evaluation_at_utc",
+          "Signature": "UtcInstant|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "evaluation_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=schedule-evaluation-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "outstanding_count",
+          "Signature": "Int32|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_schedules_state_due",
+          "Signature": "I|cols=namespace_id,next_evaluation_at_utc,schedule_id|inc=|desc=|filter=next_evaluation_at_utc IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_schedules_state_namespace_next",
+          "Signature": "I|cols=namespace_id,next_occurrence_at_utc,schedule_id|inc=|desc=|filter=next_occurrence_at_utc IS NOT NULL",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "sequences",
+      "PrimaryKey": "pk_sequences(sequence_name)|manual=False",
+      "Columns": [
+        {
+          "Name": "sequence_name",
+          "Signature": "AsciiString|64|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "last_value",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        }
+      ],
+      "Indexes": []
+    },
+    {
+      "Table": "steps",
+      "PrimaryKey": "pk_steps(job_id,step_name)|manual=False",
+      "Columns": [
+        {
+          "Name": "job_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "step_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "step_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=step-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "failure_message",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "result_format_id",
+          "Signature": "Byte|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "result",
+          "Signature": "BinaryPayload|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "started_execution_number",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "recorded_execution_number",
+          "Signature": "Int64|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": []
+    },
+    {
+      "Table": "tags",
+      "PrimaryKey": "pk_tags(entity_code,entity_id,tag_name)|manual=False",
+      "Columns": [
+        {
+          "Name": "entity_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=entity|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "entity_id",
+          "Signature": "Int64|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "tag_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "tag_value",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "tag_value_search",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": []
+    },
+    {
+      "Table": "tenants",
+      "PrimaryKey": "pk_tenants(tenant_id)|manual=False",
+      "Columns": [
+        {
+          "Name": "tenant_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "tenant_name",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "tenant_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=tenant-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "display_name",
+          "Signature": "UnicodeString|128|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "description",
+          "Signature": "UnicodeString|512|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ux_tenants_name",
+          "Signature": "U|cols=tenant_name|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "Table": "workers",
+      "PrimaryKey": "pk_workers(worker_id)|manual=False",
+      "Columns": [
+        {
+          "Name": "worker_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "worker_ref",
+          "Signature": "Guid|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "namespace_id",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "worker_status_code",
+          "Signature": "Byte|0|0|0|False|None||coded=True|codeKind=worker-status|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "deployment_version",
+          "Signature": "AsciiString|128|0|0|False|None||coded=False|codeKind=|caseExact=True",
+          "NeedsValue": true
+        },
+        {
+          "Name": "host_name",
+          "Signature": "UnicodeString|256|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "engine_version",
+          "Signature": "AsciiString|128|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "dotnet_version",
+          "Signature": "AsciiString|64|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "process_id",
+          "Signature": "Int32|0|0|0|True|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "max_concurrent_executors",
+          "Signature": "Int32|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "last_seen_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "expires_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|None||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": true
+        },
+        {
+          "Name": "created_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "modified_at_utc",
+          "Signature": "UtcInstant|0|0|0|False|UtcNow||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        },
+        {
+          "Name": "version",
+          "Signature": "Int64|0|0|0|False|Zero||coded=False|codeKind=|caseExact=False",
+          "NeedsValue": false
+        }
+      ],
+      "Indexes": [
+        {
+          "Name": "ix_workers_namespace_last_seen",
+          "Signature": "I|cols=namespace_id,last_seen_at_utc,worker_id|inc=|desc=last_seen_at_utc,worker_id|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_workers_namespace_status_last_seen",
+          "Signature": "I|cols=namespace_id,worker_status_code,last_seen_at_utc|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ix_workers_status_last_seen",
+          "Signature": "I|cols=worker_status_code,last_seen_at_utc|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        },
+        {
+          "Name": "ux_workers_ref",
+          "Signature": "U|cols=worker_ref|inc=|desc=|filter=",
+          "Providers": [
+            "mssql",
+            "pg",
+            "sqlite"
+          ]
+        }
+      ]
+    }
+  ],
+  "Routines": {
+    "mssql": {
+      "access_job_checkpoint": "@p_action SMALLINT,@p_job_id BIGINT,@p_execution_number BIGINT,@p_leased_by_worker_id INT,@p_checkpoint_kind_code TINYINT,@p_checkpoint_name VARCHAR(128),@p_value_format_id TINYINT,@p_value VARBINARY(MAX)",
+      "arm_or_consume_job_sleep_timer": "@p_job_id BIGINT,@p_execution_number BIGINT,@p_leased_by_worker_id INT,@p_checkpoint_name VARCHAR(128),@p_delay_seconds INT = NULL,@p_resume_at_utc DATETIME2(3)= NULL",
+      "claim_jobs": "@p_namespace_id INT,@p_leased_by_worker_id INT,@p_claim_limit INT,@p_lease_ttl_seconds INT,@p_excluded_definition_ids NVARCHAR(MAX)= NULL,@p_claim_from_utc DATETIME2(3)= NULL,@p_claim_from_priority TINYINT = NULL",
+      "complete_executions": "@p_leased_by_worker_id INT,@p_batch {{schema}}.complete_executions READONLY,@p_plain BIT = 0",
+      "enqueue_job": "@p_job_ref UNIQUEIDENTIFIER = NULL,@p_namespace_name VARCHAR(128)= NULL,@p_job_name VARCHAR(128)= NULL,@p_idempotency_key NVARCHAR(128)= NULL,@p_correlation_key NVARCHAR(128)= NULL,@p_job_priority_code_override TINYINT = NULL,@p_input_format_id TINYINT = NULL,@p_input VARBINARY(MAX)= NULL,@p_concurrency_key NVARCHAR(128)= NULL,@p_next_run_at_utc DATETIME2(3)= NULL,@p_delay_seconds INT = NULL,@p_parent_job_id BIGINT = NULL,@p_tenant_name VARCHAR(128)= NULL,@p_tenant_override BIT = 0,@p_tags {{schema}}.enqueue_tags READONLY,@p_lane_name VARCHAR(128)= NULL,@p_parent_execution_number BIGINT = NULL,@p_parent_worker_id INT = NULL,@p_has_tags BIT = 1",
+      "enqueue_jobs": "@p_batch {{schema}}.enqueue_jobs READONLY,@p_tags {{schema}}.enqueue_tags READONLY,@p_has_tags BIT = 1,@p_parent_execution_number BIGINT = NULL,@p_parent_worker_id INT = NULL",
+      "extend_worker_leases": "@p_leased_by_worker_id INT,@p_lease_ttl_seconds INT,@p_draining BIT,@p_executions NVARCHAR(MAX),@p_locks NVARCHAR(MAX),@p_recovery_interval_seconds INT = NULL",
+      "raise_job_signal": "@p_job_id BIGINT,@p_checkpoint_kind_code TINYINT,@p_checkpoint_name VARCHAR(128),@p_value_format_id TINYINT,@p_value VARBINARY(MAX),@p_event_message NVARCHAR(512),@p_actor NVARCHAR(128),@p_details_format_id TINYINT,@p_details VARBINARY(MAX),@p_child_job_ref UNIQUEIDENTIFIER,@p_child_status TINYINT",
+      "reclaim_stuck_jobs": "@p_namespace_id INT,@p_batch_size INT,@p_after_worker_id INT,@p_after_job_id BIGINT",
+      "record_job_step": "@p_job_id BIGINT,@p_execution_number BIGINT,@p_leased_by_worker_id INT,@p_step_name VARCHAR(128),@p_succeeded BIT,@p_result_format_id TINYINT,@p_result VARBINARY(MAX),@p_failure_message NVARCHAR(512),@p_version BIGINT,@p_reset_count BIGINT",
+      "reserve_rate": "@p_namespace_id INT,@p_lock_key NVARCHAR(128),@p_job_id BIGINT,@p_rate_interval_ms INT,@p_rate_burst INT,@p_grace_seconds INT,@p_hold_token UNIQUEIDENTIFIER",
+      "start_job_step": "@p_job_id BIGINT,@p_execution_number BIGINT,@p_leased_by_worker_id INT,@p_step_name VARCHAR(128),@p_at_most_once BIT",
+      "wait_job_signal": "@p_job_id BIGINT,@p_execution_number BIGINT,@p_leased_by_worker_id INT,@p_checkpoint_kind_code TINYINT,@p_checkpoint_name VARCHAR(128),@p_timeout_seconds INT = NULL,@p_due_at_utc DATETIME2(3)= NULL"
+    },
+    "pg": {
+      "access_job_checkpoint": "(p_action SMALLINT,p_job_id BIGINT,p_execution_number BIGINT,p_leased_by_worker_id INT4,p_checkpoint_kind_code SMALLINT,p_checkpoint_name VARCHAR,p_value_format_id SMALLINT,p_value BYTEA)RETURNS TABLE(found INT4,value_format_id SMALLINT,value BYTEA,version BIGINT)",
+      "arm_or_consume_job_sleep_timer": "(p_job_id BIGINT,p_execution_number BIGINT,p_leased_by_worker_id INT4,p_checkpoint_name VARCHAR,p_delay_seconds INT4 DEFAULT NULL,p_resume_at_utc TIMESTAMPTZ DEFAULT NULL)RETURNS TABLE(outcome_code SMALLINT,due_at_utc TIMESTAMPTZ)",
+      "claim_jobs": "(p_namespace_id INT4,p_leased_by_worker_id INT4,p_claim_limit INT4,p_lease_ttl_seconds INT4,p_excluded_definition_ids INT4[] DEFAULT \u0027{}\u0027,p_claim_from_utc TIMESTAMPTZ DEFAULT NULL,p_claim_from_priority SMALLINT DEFAULT NULL,p_claim_lock_key INT4 DEFAULT NULL)RETURNS TABLE(job_id BIGINT,job_ref UUID,job_kind_code SMALLINT,definition_id INT4,parent_job_id BIGINT,tenant_id INT4,correlation_key VARCHAR,concurrency_key VARCHAR,input_format_id SMALLINT,input BYTEA,event_recording_code SMALLINT,lane_id BIGINT,job_priority_code SMALLINT,next_run_at_utc TIMESTAMPTZ,execution_number BIGINT,failure_count INT4,created_at_utc TIMESTAMPTZ,db_now TIMESTAMPTZ,next_ready_at_utc TIMESTAMPTZ)",
+      "complete_executions": "(p_leased_by_worker_id INT4,p_job_ids BIGINT[],p_execution_numbers BIGINT[],p_succeeded BOOLEAN[],p_result_format_ids SMALLINT[],p_results BYTEA[],p_event_codes SMALLINT[],p_reasons VARCHAR[],p_reason_facts VARCHAR[],p_event_messages VARCHAR[],p_duration_ms INT4[],p_wait_ms INT4[],p_failure_counts INT4[],p_retention_seconds INT4[],p_reschedule_event_codes SMALLINT[],p_reschedule_delay_seconds INT4[],p_reschedule_resume_at_utc TIMESTAMPTZ[],p_wait_signal_names VARCHAR[],p_handler_job_status_codes SMALLINT[],p_final_job_status_codes SMALLINT[],p_job_next_run_at_utc TIMESTAMPTZ[],p_has_schedule BOOLEAN[],p_definition_ids INT4[],p_tenant_ids INT4[],p_event_recording_codes SMALLINT[],p_alerts_enabled BOOLEAN[],p_plain BOOLEAN,p_schedule_lock_key INT4)RETURNS TABLE(job_id BIGINT,execution_number BIGINT,action SMALLINT,final_job_status_code SMALLINT,final_next_run_at_utc TIMESTAMPTZ,db_now TIMESTAMPTZ,parent_released SMALLINT,lane_promoted SMALLINT)",
+      "enqueue_job": "(p_job_ref UUID DEFAULT GEN_RANDOM_UUID(),p_namespace_name VARCHAR DEFAULT NULL,p_job_name VARCHAR DEFAULT NULL,p_idempotency_key VARCHAR DEFAULT NULL,p_correlation_key VARCHAR DEFAULT NULL,p_job_priority_code_override SMALLINT DEFAULT NULL,p_input_format_id SMALLINT DEFAULT NULL,p_input BYTEA DEFAULT NULL,p_concurrency_key VARCHAR DEFAULT NULL,p_next_run_at_utc TIMESTAMPTZ DEFAULT NULL,p_delay_seconds INT4 DEFAULT NULL,p_parent_job_id BIGINT DEFAULT NULL,p_tenant_name VARCHAR DEFAULT NULL,p_tenant_override BOOLEAN DEFAULT FALSE,p_tag_name VARCHAR [] DEFAULT NULL,p_tag_value VARCHAR [] DEFAULT NULL,p_tag_value_search VARCHAR [] DEFAULT NULL,p_lane_name VARCHAR DEFAULT NULL,p_parent_execution_number BIGINT DEFAULT NULL,p_parent_worker_id INT4 DEFAULT NULL)RETURNS TABLE(ordinal INT4,job_id BIGINT,job_ref UUID,action INT4)",
+      "enqueue_jobs": "(p_b_ordinal INT4 [],p_b_job_ref UUID [],p_b_namespace_name VARCHAR [],p_b_job_name VARCHAR [],p_b_idempotency_key VARCHAR [],p_b_correlation_key VARCHAR [],p_b_job_priority_code_override SMALLINT [],p_b_input_format_id SMALLINT [],p_b_input BYTEA [],p_b_concurrency_key VARCHAR [],p_b_next_run_at_utc TIMESTAMPTZ [],p_b_delay_seconds INT4 [],p_b_parent_job_id BIGINT [],p_b_tenant_name VARCHAR [],p_b_tenant_override BOOLEAN [],p_tag_ordinal INT4 [],p_tag_name VARCHAR [],p_tag_value VARCHAR [],p_tag_value_search VARCHAR [],p_b_lane_name VARCHAR [] DEFAULT NULL,p_plain BOOLEAN DEFAULT FALSE,p_parent_execution_number BIGINT DEFAULT NULL,p_parent_worker_id INT4 DEFAULT NULL)RETURNS TABLE(ordinal INT4,job_id BIGINT,job_ref UUID,action INT4)",
+      "extend_worker_leases": "(p_leased_by_worker_id INT4,p_lease_ttl_seconds INT4,p_draining BOOLEAN,p_job_ids BIGINT[],p_execution_numbers BIGINT[],p_lock_kind_codes SMALLINT [],p_lock_keys VARCHAR [],p_lock_slots BIGINT [],p_hold_tokens UUID[],p_recovery_interval_seconds INT4)RETURNS TABLE(job_id BIGINT,execution_number BIGINT,hold_token UUID,renewed BOOLEAN,definitions_modified_at_utc TIMESTAMPTZ,recovery_claimed BOOLEAN)",
+      "raise_job_signal": "(p_job_id BIGINT,p_checkpoint_kind_code SMALLINT,p_checkpoint_name VARCHAR,p_value_format_id SMALLINT,p_value BYTEA,p_event_message VARCHAR,p_actor VARCHAR,p_details_format_id SMALLINT,p_details BYTEA,p_child_job_ref UUID,p_child_status SMALLINT)RETURNS TABLE(action SMALLINT,status SMALLINT)",
+      "reclaim_stuck_jobs": "(p_namespace_id INT4,p_batch_size INT4,p_after_worker_id INT4,p_after_job_id BIGINT,p_schedule_lock_key INT4)RETURNS TABLE(job_id BIGINT,to_status SMALLINT,parent_job_id BIGINT,job_ref UUID,lane_repaired SMALLINT,after_worker_id INT4)",
+      "record_job_step": "(p_job_id BIGINT,p_execution_number BIGINT,p_leased_by_worker_id INT4,p_step_name VARCHAR,p_succeeded BOOLEAN,p_result_format_id SMALLINT,p_result BYTEA,p_failure_message VARCHAR,p_version BIGINT,p_reset_count BIGINT)RETURNS TABLE(outcome_code SMALLINT)",
+      "reserve_rate": "(p_namespace_id INT4,p_lock_key VARCHAR,p_job_id BIGINT,p_rate_interval_ms INT4,p_rate_burst INT4,p_grace_seconds INT4,p_hold_token UUID)RETURNS TABLE(resume_at_utc TIMESTAMPTZ,admitted BOOLEAN,wait_ms BIGINT)",
+      "start_job_step": "(p_job_id BIGINT,p_execution_number BIGINT,p_leased_by_worker_id INT4,p_step_name VARCHAR,p_at_most_once BOOLEAN)RETURNS TABLE(outcome_code SMALLINT,version BIGINT,result_format_id SMALLINT,result BYTEA,failure_message VARCHAR,started_execution_number BIGINT)",
+      "wait_job_signal": "(p_job_id BIGINT,p_execution_number BIGINT,p_leased_by_worker_id INT4,p_checkpoint_kind_code SMALLINT,p_checkpoint_name VARCHAR,p_timeout_seconds INT4 DEFAULT NULL,p_due_at_utc TIMESTAMPTZ DEFAULT NULL)RETURNS TABLE(outcome_code SMALLINT,value_format_id SMALLINT,value BYTEA)"
+    },
+    "sqlite": {}
+  },
+  "TableTypes": {
+    "complete_executions": "job_id BIGINT NOT NULL,execution_number BIGINT NOT NULL,succeeded BIT NOT NULL,result_format_id TINYINT NOT NULL,result VARBINARY(MAX)NULL,event_code TINYINT NOT NULL,reason VARCHAR(64)NULL,reason_facts VARCHAR(300)NULL,event_message NVARCHAR(512)NULL,duration_ms INT NULL,wait_ms INT NULL,failure_count INT NULL,retention_seconds INT NULL,reschedule_event_code TINYINT NULL,reschedule_delay_seconds INT NULL,reschedule_resume_at_utc DATETIME2(3)NULL,wait_signal_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,handler_job_status_code TINYINT NULL,final_job_status_code TINYINT NULL,job_next_run_at_utc DATETIME2(3)NULL,definition_id INT NOT NULL,tenant_id INT NULL,event_recording_code TINYINT NOT NULL,alerts_enabled BIT NOT NULL,PRIMARY KEY(job_id,execution_number)",
+    "enqueue_jobs": "ordinal INT NOT NULL,job_ref UNIQUEIDENTIFIER NOT NULL,namespace_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,job_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,idempotency_key NVARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,correlation_key NVARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,job_priority_code_override TINYINT NULL,input_format_id TINYINT NOT NULL,input VARBINARY(MAX)NULL,concurrency_key NVARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,next_run_at_utc DATETIME2(3)NULL,delay_seconds INT NULL,parent_job_id BIGINT NULL,tenant_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,tenant_override BIT NOT NULL,lane_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,PRIMARY KEY(ordinal)",
+    "enqueue_tags": "ordinal INT NOT NULL,tag_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,tag_value NVARCHAR(128)NULL,tag_value_search NVARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,PRIMARY KEY(ordinal,tag_name)",
+    "register_definitions": "definition_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,job_priority_code TINYINT NOT NULL,max_attempts INT NOT NULL,concurrency_limit INT NULL,rate_limit VARCHAR(16)NULL,rate_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,backoff NVARCHAR(64)NOT NULL,execution_timeout_seconds INT NOT NULL,deadline_seconds INT NOT NULL,deadline_behavior_code TINYINT NOT NULL,retention_seconds INT NOT NULL,input_type_name NVARCHAR(512)NOT NULL,result_type_name NVARCHAR(512)NULL,input_format_id TINYINT NOT NULL,input_format_name VARCHAR(128)NOT NULL,result_format_id TINYINT NOT NULL,result_format_name VARCHAR(128)NOT NULL,event_recording_code TINYINT NOT NULL,alert_profile_code TINYINT NOT NULL,firing_failure_policy_code TINYINT NOT NULL,scheduled_delivery_code TINYINT NOT NULL,alert_channel_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,runbook_url VARCHAR(512)NULL,display_name NVARCHAR(128)NULL,description NVARCHAR(512)NULL,definition_hash VARCHAR(128)NOT NULL,tenant_requirement_code TINYINT NOT NULL,lane_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,default_input_format_id TINYINT NOT NULL,default_input VARBINARY(MAX)NULL,manifest NVARCHAR(MAX)NOT NULL,input_template_json NVARCHAR(MAX)NULL,PRIMARY KEY(definition_name)",
+    "register_schedules": "definition_id INT NOT NULL,schedule_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,expression VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL,time_zone_id VARCHAR(128)NOT NULL,expression_kind_code TINYINT NOT NULL,misfire_strategy_code TINYINT NOT NULL,next_occurrence_at_utc DATETIME2(3)NULL,description NVARCHAR(512)NULL,interval_anchor_at_utc DATETIME2(3)NULL,timing_fingerprint VARCHAR(64)NOT NULL,max_outstanding INT NOT NULL,full_behavior_code TINYINT NOT NULL,expire_after_seconds INT NULL,expire_action_code TINYINT NULL,availability_calendar_name VARCHAR(128)COLLATE Latin1_General_100_BIN2_UTF8 NULL,start_at_utc DATETIME2(3)NULL,end_before_utc DATETIME2(3)NULL,PRIMARY KEY(definition_id,schedule_name)",
+    "register_slots": "definition_id INT NOT NULL PRIMARY KEY,job_ref UNIQUEIDENTIFIER NOT NULL,input_format_id TINYINT NOT NULL,input VARBINARY(MAX)NULL,scheduled_delivery_code TINYINT NOT NULL"
+  }
+}

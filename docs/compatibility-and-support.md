@@ -69,6 +69,8 @@ From 1.0.1 the derivation of a step's idempotency key is frozen as well, because
 | Breaking a stored serialized contract | Not allowed |
 | Changing how a step's idempotency key is derived | Not allowed, from 1.0.1 |
 
+The repository's own tool refuses the breaks it can read, holding the tree against the newest release tag, and the rest stays with review ([what a release shipped](../CONTRIBUTING.md#what-a-release-shipped)).
+
 An outbox table lives in the producer's database and records no version.
 The script that creates it changes nothing where the table exists, and a 1.x release that adds to the table does so with a script of the same kind, which the producer's own migrations run.
 

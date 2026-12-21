@@ -26,7 +26,7 @@ Become trusted infrastructure for persistent, autonomous, and outcome-driven app
 - At 1.0 the data model freezes, the schema and every stored code, and a 1.x database upgrades by migration alone.
 - The public API does not freeze with it; a change to it after 1.0 is minimal, or not made.
 - Every migration keeps rolling deploys working.
-- The compatibility guard lands first in 1.0.1 and checks every later release against the 1.0 contract.
+- The compatibility guard checks every release against what the releases before it shipped, starting from the 1.0 contract.
 - Each release carries one certification record anyone can reproduce: the suites, the chaos run, the ledger checks, the benchmark round.
 
 ### The fastest durable engine you never have to operate

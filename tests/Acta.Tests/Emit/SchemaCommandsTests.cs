@@ -1,6 +1,8 @@
 using Acta.Emit.Features.Migrations;
 using Acta.Emit.Features.Verify;
 using Acta.Emit.Shared;
+using Acta.Emit.Shared.Model;
+using Acta.Emit.Shared.Sql;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -14,6 +16,9 @@ public sealed class SchemaCommandsTests : IDisposable
     private static readonly DateTime First = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Second = new(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Third = new(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>The release tag of a repository that has released nothing: the commands need no git under a throwaway root.</summary>
+    private static readonly ReleaseBaseline NoRelease = new("v0.0.0", ReleasedContract.Empty, Complete: false);
 
     private readonly string _root;
 
@@ -181,11 +186,10 @@ public sealed class SchemaCommandsTests : IDisposable
     [Fact]
     public void A_routine_edit_fails_check_until_add_drafts_it_alone_into_the_next_migration()
     {
-        SchemaAddCommand.Run(name: null, repoRoot: _root, now: First);
-        var source = Path.Combine(_root, "src", "Acta", "Operations", "Execution", "StartJobStep", "StartJobStep.routine.pg.sql");
-        File.WriteAllText(source, File.ReadAllText(source).Replace("AS $$", "AS $$\n-- edited", StringComparison.Ordinal));
+        var release = ReleaseTheBaseline();
+        EditStartJobStep("AS $$", "AS $$\n-- edited");
 
-        Assert.Equal(1, CheckCommand.Run(_root));
+        Assert.Equal(1, Check(release));
         Assert.Equal(0, SchemaAddCommand.Run(name: "edit_start_step", repoRoot: _root, now: Second));
 
         var pg = File.ReadAllText(MigrationFiles.PathFor(_root, "pg", "M20260102000000_edit_start_step"));
@@ -198,19 +202,168 @@ public sealed class SchemaCommandsTests : IDisposable
             File.ReadAllText(MigrationFiles.PathFor(_root, "mssql", "M20260102000000_edit_start_step")),
             StringComparison.Ordinal
         );
-        Assert.Equal(0, CheckCommand.Run(_root));
+        Assert.Equal(0, Check(release));
     }
 
     [Fact]
     public void Check_passes_after_add_then_flags_a_snapshot_edited_by_hand()
     {
-        SchemaAddCommand.Run(name: null, repoRoot: _root, now: First);
-        Assert.Equal(0, CheckCommand.Run(_root));
+        var release = ReleaseTheBaseline();
+        Assert.Equal(0, Check(release));
 
         var path = SnapshotFile.Path(_root);
         var snapshot = SchemaSnapshot.Load(path);
         SchemaSnapshot.Save(snapshot with { Entities = snapshot.Entities.Take(1).ToList() }, path);
 
-        Assert.Equal(1, CheckCommand.Run(_root));
+        Assert.Equal(1, Check(release));
     }
+
+    [Fact]
+    public void Check_fails_while_the_released_file_is_missing_or_was_deleted()
+    {
+        SchemaAddCommand.Run(name: null, repoRoot: _root, now: First);
+        Assert.Equal(1, Check(NoRelease));
+
+        var release = ReleaseTheBaseline();
+        Assert.Equal(0, Check(release));
+        File.Delete(ReleasedContract.PathIn(_root));
+
+        Assert.Equal(1, Check(release));
+    }
+
+    [Fact]
+    public void Add_refuses_a_released_routine_whose_parameters_changed_and_writes_nothing()
+    {
+        ReleaseTheBaseline();
+        var snapshot = File.ReadAllText(SnapshotFile.Path(_root));
+        ChangeTheParametersOfStartJobStep();
+
+        Assert.Equal(1, SchemaAddCommand.Run(name: "change_start_step", repoRoot: _root, now: Second));
+
+        Assert.Equal(["M20260101000000_init"], MigrationFiles.Stems(_root, "pg"));
+        Assert.Equal(snapshot, File.ReadAllText(SnapshotFile.Path(_root)));
+    }
+
+    [Fact]
+    public void A_released_file_rewritten_together_with_the_break_is_caught_by_the_release_tag()
+    {
+        var release = ReleaseTheBaseline();
+        ChangeTheParametersOfStartJobStep();
+        File.WriteAllText(ReleasedContract.PathIn(_root), Shipping().ToJson());
+        Assert.Equal(0, SchemaAddCommand.Run(name: "change_start_step", repoRoot: _root, now: Second));
+
+        // The file now vouches for the change, so only the tag, which a branch cannot rewrite, still holds the release.
+        Assert.Empty(ReleaseGuard.Violations(_root, Shipping(), NoRelease));
+        Assert.Equal(
+            ["pg start_job_step: the released routine's parameters or result changed. Another shape ships under a new name beside it."],
+            ReleaseGuard.Violations(_root, Shipping(), release)
+        );
+        Assert.Equal(1, Check(release));
+        Assert.Equal(1, SchemaReleaseCommand.Run(_root, release));
+    }
+
+    [Fact]
+    public void A_released_migration_taken_out_of_the_file_and_the_tree_is_caught_by_the_release_tag()
+    {
+        var release = ReleaseTheBaseline();
+        var committed = ReleaseGuard.Committed(_root)!;
+        File.Delete(MigrationFiles.PathFor(_root, "sqlite", "M20260101000000_init"));
+        File.WriteAllText(
+            ReleasedContract.PathIn(_root),
+            (committed with { Migrations = committed.Migrations.Where(m => m.Key != "sqlite").ToDictionary() }).ToJson()
+        );
+
+        Assert.Empty(ReleaseGuard.Violations(_root, Shipping(), NoRelease));
+        Assert.Equal(["sqlite: the released migration M20260101000000_init is gone."], ReleaseGuard.Violations(_root, Shipping(), release));
+    }
+
+    [Fact]
+    public void No_forced_command_replaces_what_a_release_shipped()
+    {
+        ReleaseTheBaseline();
+        var init = MigrationFiles.PathFor(_root, "pg", "M20260101000000_init");
+        var released = File.ReadAllText(ReleasedContract.PathIn(_root));
+
+        Assert.Equal(2, SchemaAddCommand.Run(name: "init", repoRoot: _root, now: Second, force: true));
+        Assert.Equal(2, SchemaResetCommand.Run(force: true, repoRoot: _root));
+        Assert.True(File.Exists(init));
+
+        // A release over a tree that dropped a routine is refused, and the file stays as it was.
+        File.Delete(StartJobStepSource);
+        Assert.Equal(1, SchemaReleaseCommand.Run(_root, NoRelease));
+        Assert.Equal(released, File.ReadAllText(ReleasedContract.PathIn(_root)));
+    }
+
+    [Fact]
+    public void A_routine_file_that_creates_a_routine_under_another_name_stops_the_capture()
+    {
+        ReleaseTheBaseline();
+        File.Move(StartJobStepSource, StartJobStepSource.Replace("StartJobStep.routine", "BeginJobStep.routine", StringComparison.Ordinal));
+
+        // Read by file name alone, the routine would look removed and added, and the draft would ask for its drop.
+        Assert.Throws<InvalidOperationException>(() => Shipping());
+    }
+
+    [Fact]
+    public void An_addition_passes_check_and_a_release_asks_for_it_in_the_released_file()
+    {
+        var release = ReleaseTheBaseline();
+        var added = Path.Combine(_root, "src", "Acta", "Operations", "Execution", "StartJobStep", "StartJobStepAgain.routine.pg.sql");
+        File.WriteAllText(
+            added,
+            File.ReadAllText(StartJobStepSource).Replace("start_job_step(", "start_job_step_again(", StringComparison.Ordinal)
+        );
+        Assert.Equal(0, SchemaAddCommand.Run(name: "add_start_step_again", repoRoot: _root, now: Second));
+
+        Assert.Equal(0, Check(release));
+        Assert.Equal(1, Check(release, complete: true));
+        Assert.Equal(1, Check(release with { Complete = true }));
+
+        Assert.Equal(0, SchemaReleaseCommand.Run(_root, release));
+        Assert.Equal(0, Check(release, complete: true));
+    }
+
+    [Fact]
+    public void A_line_left_for_the_author_in_a_migration_no_release_holds_is_named()
+    {
+        var release = ReleaseTheBaseline();
+        EditStartJobStep("AS $$", "AS $$\n-- edited");
+        SchemaAddCommand.Run(name: "edit_start_step", repoRoot: _root, now: Second);
+        Assert.Empty(ReleaseGuard.Violations(_root, Shipping(), release));
+
+        File.AppendAllText(MigrationFiles.PathFor(_root, "pg", "M20260102000000_edit_start_step"), "\n-- TODO: backfill the new column.\n");
+        File.AppendAllText(MigrationFiles.PathFor(_root, "mssql", "M20260102000000_edit_start_step"), "\n-- WARNING: a column is gone.\n");
+        // A released file that already lists the migration does not vouch for it: the release tag does not hold it.
+        File.WriteAllText(ReleasedContract.PathIn(_root), Shipping().ToJson());
+
+        Assert.Equal(
+            [
+                "mssql M20260102000000_edit_start_step: a WARNING or TODO line is left. Write what it asks for, then delete the line.",
+                "pg M20260102000000_edit_start_step: a WARNING or TODO line is left. Write what it asks for, then delete the line.",
+            ],
+            ReleaseGuard.Violations(_root, Shipping(), release).Order()
+        );
+    }
+
+    private string StartJobStepSource =>
+        Path.Combine(_root, "src", "Acta", "Operations", "Execution", "StartJobStep", "StartJobStep.routine.pg.sql");
+
+    private int Check(ReleaseBaseline baseline, bool complete = false) => CheckCommand.Run(_root, baseline, complete);
+
+    /// <summary>What the throwaway tree ships now, as the commands capture it.</summary>
+    private ReleasedContract Shipping() => ReleasedContract.Capture(SchemaModel.Discover(), MigrationObjects.All(_root), _root);
+
+    /// <summary>Cuts the baseline and records it as released, and answers the release tag a first release leaves behind.</summary>
+    private ReleaseBaseline ReleaseTheBaseline()
+    {
+        SchemaAddCommand.Run(name: null, repoRoot: _root, now: First);
+        Assert.Equal(0, SchemaReleaseCommand.Run(_root, NoRelease));
+        return new ReleaseBaseline("v1.0.0", ReleaseGuard.Committed(_root)!, Complete: false);
+    }
+
+    private void ChangeTheParametersOfStartJobStep() =>
+        EditStartJobStep("p_at_most_once BOOLEAN", "p_at_most_once BOOLEAN,\n    p_note VARCHAR");
+
+    private void EditStartJobStep(string from, string to) =>
+        File.WriteAllText(StartJobStepSource, File.ReadAllText(StartJobStepSource).Replace(from, to, StringComparison.Ordinal));
 }

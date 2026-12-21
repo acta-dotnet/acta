@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Acta.Emit.Features.Docs;
+using Acta.Emit.Features.Migrations;
 using Acta.Tests.Conformance.Testing;
 using Xunit;
 
@@ -21,15 +22,9 @@ public sealed partial class PostgresObjectRedefinitionTests
         var defined = new List<(string Name, string Header, string File)>();
         foreach (var path in Directory.GetFiles(dir, "*.sql").Order(StringComparer.Ordinal))
         {
-            var sql = File.ReadAllText(path);
-            var routines = Routine().Matches(sql);
-
-            // A routine whose parameters and result end anywhere but a LANGUAGE or AS line would go unread.
-            Assert.Equal(RoutineStart().Count(sql), routines.Count);
+            // The reader the released contract uses, which stops at a routine it cannot read.
             defined.AddRange(
-                routines.Select(m =>
-                    (m.Groups["name"].Value, Whitespace().Replace(m.Groups["header"].Value, " ").Trim(), Path.GetFileName(path))
-                )
+                ReleasedContract.RoutineHeaders(File.ReadAllText(path)).Select(r => (r.Name, r.Header, Path.GetFileName(path)))
             );
         }
 
@@ -99,19 +94,7 @@ public sealed partial class PostgresObjectRedefinitionTests
         Assert.StartsWith("CREATE OR REPLACE FUNCTION {{schema}}.sample_fn(", unguardedSecond, StringComparison.Ordinal);
     }
 
-    [GeneratedRegex(
-        @"^CREATE OR REPLACE (?:FUNCTION|PROCEDURE) \{\{schema\}\}\.(?<name>\w+)(?<header>[\s\S]*?)^(?:LANGUAGE|AS)\b",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant
-    )]
-    private static partial Regex Routine();
-
-    [GeneratedRegex(@"^CREATE OR REPLACE (?:FUNCTION|PROCEDURE) ", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
-    private static partial Regex RoutineStart();
-
     // A guarded definition is an indented CREATE VIEW inside its DO block, so only an unguarded one starts a line.
     [GeneratedRegex(@"^CREATE OR REPLACE VIEW \w+\.(?<name>\w+)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex PublishedView();
-
-    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
-    private static partial Regex Whitespace();
 }

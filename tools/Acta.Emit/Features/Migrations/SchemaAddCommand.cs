@@ -9,7 +9,8 @@ namespace Acta.Emit.Features.Migrations;
 
 /// <summary>Emits the next migration <c>M{yyyyMMddHHmmss}_{name}</c> for every provider at one UTC instant: a delta
 /// where the provider already has migrations, a full baseline where it has none (the first cut, or a late-joining
-/// provider), then saves the snapshot and regenerates docs.</summary>
+/// provider), then saves the snapshot and regenerates docs. It writes nothing while the model breaks what a release
+/// shipped.</summary>
 internal static class SchemaAddCommand
 {
     internal static int Run(string? name, string? repoRoot = null, DateTime? now = null, bool force = false)
@@ -43,6 +44,12 @@ internal static class SchemaAddCommand
                 kv.Value.Where(s => MigrationFiles.NameOf(s) == name).Select(s => MigrationFiles.PathFor(repoRoot, kv.Key.Token, s))
             )
             .ToList();
+        var released = ReleaseGuard.Committed(repoRoot);
+        if (taken.Count > 0 && released?.HoldsMigration(name) == true)
+        {
+            Console.Error.WriteLine($"The migration '{name}' was released and is never replaced; a change ships under a new name.");
+            return 2;
+        }
         if (taken.Count > 0 && !force)
         {
             Console.Error.WriteLine(
@@ -56,6 +63,13 @@ internal static class SchemaAddCommand
         var live = SchemaModel.Discover();
         var objects = MigrationObjects.All(repoRoot);
         var to = SchemaSnapshot.Capture(live, objects);
+        if (
+            released is not null
+            && ReleaseGuard.Report(ReleasedContract.Violations(released, ReleasedContract.Capture(live, objects, repoRoot))) > 0
+        )
+        {
+            return 1;
+        }
 
         var snapshotPath = SnapshotFile.Path(repoRoot);
         var committed = File.Exists(snapshotPath) ? SchemaSnapshot.Load(snapshotPath) : null;
@@ -161,7 +175,7 @@ internal static class MigrationDeltaEmitter
                     $"-- TODO: add the synthetic ck_{table}_{col.Name} 0..255 range constraint for this {col.Kind} column (see the baseline)."
                 );
             }
-            if (!col.IsGenerated && !col.IsNullable && col.Default == DbDefault.None)
+            if (col.NeedsValue)
             {
                 sb.AppendLine(
                     CultureInfo.InvariantCulture,

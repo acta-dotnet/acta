@@ -839,12 +839,13 @@ A body edit is a migration: `schema add` drafts the changed body into the next o
 A bootstrap that finds a newer migration in the database applies nothing, and the published script refuses such a database.
 Embedded query changes require no migration.
 
-A routine whose signature changes carries its own cleanup, because `CREATE OR REPLACE` neither replaces across arities nor changes a return type.
-A retired arity is dropped after the create; a changed return type must be dropped before it.
-The routine layer therefore reinstalls onto a database from the previous release.
+A released routine keeps its name, its parameters and, on PostgreSQL, its result: a worker of an earlier release calls it by them.
+A routine that needs another shape ships under a new name beside the old one, and no migration drops a released routine.
+`Acta.Emit` refuses a tree whose routine file is gone or declares another header ([what a release shipped](../CONTRIBUTING.md#what-a-release-shipped)).
+A body edit therefore installs onto a database of any earlier 1.x release by `CREATE OR REPLACE` or `CREATE OR ALTER` alone.
 Reprovisioning is required only where a table definition moved, which happened only before 1.0.0 and cannot happen again under the frozen baseline ([freeze policy](./compatibility-and-support.md#freeze-policy)).
 From 1.0 onward, an inline operation may be promoted to a routine deliberately.
-A routine may become inline SQL in a 1.x release if the old routine stays installed for one more release, so workers of the previous version keep running during a rolling deploy, and it is dropped in the release after.
+A routine may become inline SQL in a 1.x release, and the routine stays installed for the workers that still call it.
 
 During a rolling deployment all workers share the installed routine body.
 N+1 provisioning changes the implementation that N workers invoke, and a rollback never reinstalls N's bodies over N+1's: N workers keep running on N+1's routines, because a bootstrap applies only the migrations the database lacks and the published script refuses a database a newer release upgraded.

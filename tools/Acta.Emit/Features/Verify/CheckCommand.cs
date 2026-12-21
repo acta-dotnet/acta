@@ -10,17 +10,23 @@ namespace Acta.Emit.Features.Verify;
 
 /// <summary>
 /// Drift gate. Verifies the generated reference docs are current, that the how-tos emit and their table is the one
-/// emitted, and that the committed snapshot still
-/// equals the live model (i.e. no entity, routine, or view change is missing a `schema add`). Migration SQL
+/// emitted, that the committed snapshot still
+/// equals the live model (i.e. no entity, routine, or view change is missing a `schema add`), and that the tree
+/// breaks nothing a release shipped. Migration SQL
 /// is hand-edited history and is not compared against the model; the round-trip conformance test is what
 /// proves the applied history reconstructs it.
 /// </summary>
 internal static class CheckCommand
 {
-    internal static int Run(string? repoRoot = null)
+    /// <summary>
+    /// <paramref name="release"/> also asks that the released file hold everything the tree ships, which a stable
+    /// release tag at HEAD asks by itself.
+    /// </summary>
+    internal static int Run(string? repoRoot = null, ReleaseBaseline? baseline = null, bool release = false)
     {
         repoRoot ??= RepoRoot.Find();
         var model = SchemaModel.Discover();
+        var objects = MigrationObjects.All(repoRoot);
         var drifted = 0;
 
         (string Path, string Expected)[] artifacts =
@@ -59,7 +65,7 @@ internal static class CheckCommand
         }
         else
         {
-            var live = SchemaSnapshot.Capture(model, MigrationObjects.All(repoRoot));
+            var live = SchemaSnapshot.Capture(model, objects);
             var committed = SchemaSnapshot.Load(snapshotPath);
             if (Canon(live) != Canon(committed))
             {
@@ -82,6 +88,29 @@ internal static class CheckCommand
             {
                 Console.WriteLine("  ok:      snapshot == model, routines, and views");
             }
+        }
+
+        var releasedPath = ReleasedContract.PathIn(repoRoot);
+        if (ReleaseGuard.Committed(repoRoot) is not { } released)
+        {
+            Console.Error.WriteLine($"  MISSING: {releasedPath}: it records what the releases shipped, and no change deletes it.");
+            drifted++;
+        }
+        else
+        {
+            baseline ??= ReleaseBaseline.FromGit(repoRoot);
+            var shipping = ReleasedContract.Capture(model, objects, repoRoot);
+            var broken = ReleaseGuard.Report(ReleaseGuard.Violations(repoRoot, shipping, baseline));
+            if (broken == 0 && (release || baseline.Complete) && released.ToJson() != shipping.ToJson())
+            {
+                Console.Error.WriteLine($"  DRIFT:   {releasedPath} lacks something this release ships: run `schema release`.");
+                broken++;
+            }
+            if (broken == 0)
+            {
+                Console.WriteLine($"  ok:      nothing released is broken (against {baseline.Tag})");
+            }
+            drifted += broken;
         }
 
         if (drifted > 0)

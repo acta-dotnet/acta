@@ -11,8 +11,10 @@ namespace Acta.Emit.Features.Migrations;
 /// </summary>
 internal static partial class MigrationFiles
 {
-    private static string Dir(string repoRoot, string token) =>
-        Path.Combine(repoRoot, "src", ProviderCatalog.ByToken(token).Project, "Migrations");
+    /// <summary>A provider's migrations folder from the repository root, as git names it.</summary>
+    internal static string Folder(string token) => $"src/{ProviderCatalog.ByToken(token).Project}/Migrations";
+
+    private static string Dir(string repoRoot, string token) => Path.Combine([repoRoot, .. Folder(token).Split('/')]);
 
     /// <summary>A provider's migration stems in apply order, which is ordinal order.</summary>
     internal static IReadOnlyList<string> Stems(string repoRoot, string token)

@@ -20,8 +20,7 @@ internal sealed record SchemaSnapshot(
         var entities = model
             .Entities.Select(e => new EntitySnapshot(
                 e.TableName,
-                $"{e.PrimaryKey.Name}({string.Join(",", e.PrimaryKey.Columns)})|manual={e.PrimaryKey.Manual}"
-                    + (e.PrimaryKey.Identity is { } identity ? $"|identity={identity}" : ""),
+                PrimaryKeySignature(e),
                 e.Columns.Select(c => new ColumnSnapshot(c.Name, ColumnSignature(c))).ToList(),
                 e.Indexes.Select(i => new IndexSnapshot(i.Name, IndexSignature(i))).OrderBy(i => i.Name, StringComparer.Ordinal).ToList(),
                 e.Checks.Select(c => new CheckSnapshot(c.Name, c.Sql)).OrderBy(c => c.Name, StringComparer.Ordinal).ToList(),
@@ -55,18 +54,25 @@ internal sealed record SchemaSnapshot(
         JsonSerializer.Deserialize(File.ReadAllText(path), SchemaSnapshotJsonContext.Default.SchemaSnapshot)
         ?? throw new InvalidOperationException($"Empty or invalid schema snapshot at {path}.");
 
-    // Coded identity is IsCoded and the stable CodeKind, never EnumTypeName, so a CLR enum rename is not drift;
-    // member ids are not schema, since no column constrains its code values. The literal 0|0 holds the places of a
-    // column's precision and scale, which the model no longer has, so the committed signatures stay unchanged; inc= is
-    // empty for an index without included columns. An identity cache, identity ranges and whole seconds are signed only
-    // where set.
-    private static string ColumnSignature(ColumnModel c) =>
+    internal static string PrimaryKeySignature(EntityModel e) =>
+        $"{e.PrimaryKey.Name}({string.Join(",", e.PrimaryKey.Columns)})|manual={e.PrimaryKey.Manual}"
+        + (e.PrimaryKey.Identity is { } identity ? $"|identity={identity}" : "");
+
+    /// <summary>
+    /// Coded identity is IsCoded and the stable CodeKind, never EnumTypeName, so a CLR enum rename is not drift; member
+    /// ids are not schema, since no column constrains its code values. The literal 0|0 holds the places of a column's
+    /// precision and scale, which the model no longer has. An identity cache, identity ranges and whole seconds are
+    /// signed only where set, and a later part is added the same way: <see cref="ReleasedContract"/> holds these
+    /// strings from release to release.
+    /// </summary>
+    internal static string ColumnSignature(ColumnModel c) =>
         $"{c.Kind}|{c.Size}|0|0|{c.IsNullable}|{c.Default}|{c.Generated}|coded={c.IsCoded}|codeKind={c.CodeKind}|caseExact={c.CaseExact}"
         + (c.IdentityCache > 0 ? $"|identityCache={c.IdentityCache}" : "")
         + (c.IdentityRanged ? "|identityRanged" : "")
         + (c.SqlServerWholeSeconds ? "|sqlServerWholeSeconds" : "");
 
-    private static string IndexSignature(DbIndexSpec i) =>
+    /// <summary>Parts are signed as <see cref="ColumnSignature"/> signs them; inc= is empty for an index without included columns.</summary>
+    internal static string IndexSignature(DbIndexSpec i) =>
         $"{(i.IsUnique ? "U" : "I")}|cols={string.Join(",", i.Columns)}"
         + $"|inc={(i.Include is null ? "" : string.Join(",", i.Include))}"
         + $"|desc={(i.Descending is null ? "" : string.Join(",", i.Descending))}"
