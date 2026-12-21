@@ -251,7 +251,7 @@ Its long bullets are now a sentence and sub-points each, with no word changed, s
 ### Evidence
 
 The engine was certified with one Acta Verify release run on PostgreSQL, SQL Server, and SQLite, on `a070530c3`, reported in [`docs/reference/benchmark.md`](./reference/benchmark.md) and on [useacta.net/benchmark](https://useacta.net/benchmark).
-The tagged commit adds to it documentation and text, named in the release record below; it changes nothing the engine or Acta Verify runs.
+The two commits after it add documentation, text and one corrected unit test, named in the release record below; they change nothing the engine or Acta Verify runs.
 A first run, the same night on `b30311940`, passed as well.
 Beside it one case of the conformance suite failed on CockroachDB, on the test's own premise: an enqueue of a child may pass its parent's cancel when CockroachDB queues the waiters again, and the child then ends cancelled by the cancel's walk.
 `a070530c3` corrects that test and nothing else, and the gates and the whole run were repeated on it.
@@ -292,10 +292,16 @@ Beside it one case of the conformance suite failed on CockroachDB, on the test's
   The three-node run is `20261221T115125511Z-3c96a225b3a142489907e28e0f207fea`, and its line is `ffd5101335cd5d04ea93605e93e3e6dae5e5f06d576e1d50108b3359f7d37ad3`.
   Servers: PostgreSQL 18.6, SQL Server 2022 CU27 (16.0.4295.3), SQLite 3.54.0, CockroachDB 26.4.1, YugabyteDB 2026.1.3.1.
   The gates on `a070530c3`, each passed: the build, the formatter, the generated-file check, the fast suite, the three conformance suites and SQL Server's with read-committed snapshot off, the EF Core suite, Verify's own tests, every other runnable how-to, the Native AOT publish, the package smoke test, and the dashboard's unit, build, size and browser smoke checks.
-  The tagged commit changes text only: this documentation and the site, and beside them the step tables of two tutorials and the words or picture of two share cards; it touches no code, test, or file the run reads.
-  With it in place the build, the formatter, the generated-file check and the fast suite passed again.
+  Two commits follow `a070530c3`, and neither touches the engine, a tool, or a file the run reads.
+  The first changes text only: this documentation and the site, and beside them the step tables of two tutorials and the words or picture of two share cards.
+  The second corrects one unit test, one host name, and one page name in the contributing guide's release checklist.
+  The test, that a completion landing during the read wakes the waiter, let its recorded sleep end by the loop's poll delay, so a slow machine failed it while the engine answered correctly; the sleep now ends by the wake or by a 30-second guard.
+  The start page's PostgreSQL connection string and the contributor setup name `127.0.0.1` in place of `localhost`.
+  On the release machine, a Windows one, `localhost` reached a PostgreSQL container that Docker Desktop published on every address over IPv6, through a relay that held each request above 8 KB for 44 ms, and a connect by that name to a container published on `127.0.0.1` alone took 2 seconds.
+  With both in place the build, the formatter, the generated-file check and the fast suite passed again.
   The first-run program of the README, the start page and `llms.txt` gains `j.AddCli()` in it, and was built and run as written on the rc.17 packages.
-  GitHub's checks had not run on this tree when these notes were written: none of it was pushed before the tag commit, and the packages are published from the tag only once every check is green on it.
+  GitHub's checks passed on the first commit; one job then failed on that unit test under the first `v1.0.0` tag, which was withdrawn with nothing published.
+  They had not run on the second commit when these notes were written, and the packages are published from the tag only once every check is green on it.
 
 ## 1.0.0-rc.17
 

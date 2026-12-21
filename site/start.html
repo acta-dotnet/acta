@@ -245,7 +245,7 @@ builder.Services.<span class="f">AddActa</span>(j =&gt;
 {
     j.<span class="f">UsePostgres</span>(pg =&gt;
     {
-        pg.ConnectionString = <span class="s">"Host=localhost;Database=shipping;Username=postgres;Password=your-password"</span>;
+        pg.ConnectionString = <span class="s">"Host=127.0.0.1;Database=shipping;Username=postgres;Password=your-password"</span>;
         pg.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
     });
     j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();

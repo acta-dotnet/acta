@@ -171,8 +171,15 @@ public sealed class CompletionWaitTests
         }
     }
 
+    /// <summary>
+    /// The in-process wakeup, recording how each sleep ended. A sleep here ends by its wake or by the guard, never by the
+    /// loop's poll delay: whether a wake lands inside that delay is the machine's speed, and a wake that found no waiter
+    /// leaves the sleep to the guard.
+    /// </summary>
     private sealed class RecordingWakeup : IWorkerWakeup
     {
+        private static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
+
         private readonly InProcessWakeup _inner = new();
 
         public ConcurrentQueue<WorkerWakeupWaitStatus> Results { get; } = [];
@@ -182,7 +189,7 @@ public sealed class CompletionWaitTests
 
         public async ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct)
         {
-            var status = await _inner.WaitAsync(channel, timeout, ct);
+            var status = await _inner.WaitAsync(channel, Guard, ct);
             Results.Enqueue(status);
             return status;
         }
