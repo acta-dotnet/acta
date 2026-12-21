@@ -347,6 +347,7 @@ A permanent job that calls `ctx.ResetStateAsync` runs its steps again at every f
 Name such a step by its firing, `$"charge.f{ctx.FiringId:N}"`, or by its period, `$"charge-{period}"`: each firing, or each period, then has a key of its own, and an attempt killed after its reset runs the step again under the key it first sent.
 A discriminator separates the effects of one body and does not make a recorded step run again: under one step name, `step.IdempotencyKeyFor($"{ctx.FiringId:N}")` sends a new key at each firing only when the job also resets its state.
 A charge per period can also be a `PerOccurrence` job, where every firing is a new job and so has new step keys.
+`ACTA0160` warns at build when the handler of a permanent job calls `ResetStateAsync` and a step of one fixed name there reads its key.
 Runnable version: [`learn/200-durable-execution/225-step-idempotency-key`](../learn/200-durable-execution/225-step-idempotency-key/).
 
 #### The key's derivation
@@ -1103,6 +1104,7 @@ Each id's help link, which the IDE shows on the diagnostic, opens its section of
 | `ACTA0157` | A bounded signal or child wait outcome (`SignalWaitOutcome`, `JobOutcome`, `ChildrenWaitOutcome`, `MapOutcome`) is discarded without inspecting timeout/failure (`_ = await ...` silences intentionally). |
 | `ACTA0158` | A `RunStepAsync` in a loop, or in a lambda handed to LINQ, `Parallel` or `ForEach`, whose name is the same on every pass (warning): only one pass's body takes effect. Put what tells the passes apart into the name. A step after which the loop always ends is not reported. |
 | `ACTA0159` | A type the project declares in its root namespace under the name of a generated manifest, such as a handler class `ShippingJobs` beside `[assembly: JobNamespace("shipping")]`. Rename the type; no manifest is generated. |
+| `ACTA0160` | A step of one fixed name that reads its idempotency key, in the handler of a `Permanent` job that calls `ResetStateAsync` (warning): every firing sends the first firing's key. Put the firing or the period into the name. |
 
 Placement on anything but a method (for example a request DTO) is rejected by `[AttributeUsage(AttributeTargets.Method)]` at compile time, not by a diagnostic.
 

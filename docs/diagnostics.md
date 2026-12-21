@@ -357,3 +357,34 @@ foreach (var line in order.Lines)
 await Task.WhenAll(order.Lines.Select(line =>
     ctx.RunStepAsync($"send-{line.Id}", step => mail.SendAsync(line, step.IdempotencyKey, ct))));
 ```
+
+## ACTA0160 <a id="acta0160"></a>
+
+**A step of one fixed name, in a permanent job that resets its state, is handed the same idempotency key at every firing.**
+A step's idempotency key is made from the job and the step's name.
+A `Permanent` job is one job for all its firings, and `ResetStateAsync` makes its steps run again at the next one.
+A step of one fixed name there hands its body the same key each time it runs, so a provider that still holds the key answers a later firing with the first firing's result and does nothing new.
+
+The rule reads one handler: the job declares `ScheduledDelivery.Permanent`, the handler calls `ResetStateAsync`, a `RunStepAsync` or `RunDbStepAsync` in it has a name that is a constant or an interpolation with no hole, and that step's body reads `step.IdempotencyKey`, or `step.IdempotencyKeyFor` with a constant.
+A reset or a step body in a method the handler calls is not read, and neither is a reset inside a lambda or a local function, or a discriminator built at run time.
+The handler's paths are not followed, so a step on a branch that ends the job before the reset is reported too.
+
+Put the firing or the period into the name.
+A constant discriminator changes nothing, since it is the same at every firing.
+
+```csharp
+[Job("charge-plan", ScheduledDelivery = ScheduledDelivery.Permanent)]
+[Schedule("monthly", "0 0 1 * *")]
+public async Task Handle(JobContext ctx, CancellationToken ct)
+{
+    // Reported: "charge" is one name, so every month is handed the key of the first.
+    await ctx.RunStepAsync("charge", step => payments.ChargeAsync(plan, step.IdempotencyKey, ct));
+    await ctx.ResetStateAsync();
+}
+```
+
+```csharp
+    // Each firing has a step, and so a key, of its own.
+    await ctx.RunStepAsync($"charge.f{ctx.FiringId:N}", step => payments.ChargeAsync(plan, step.IdempotencyKey, ct));
+    await ctx.ResetStateAsync();
+```

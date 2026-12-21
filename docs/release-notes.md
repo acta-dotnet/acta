@@ -34,6 +34,10 @@ A discriminator does not replace the name: `step.IdempotencyKeyFor(...)` separat
 A provider that keeps a failure under its key, as Stripe keeps a decline, now answers the restarted step with that failure.
 An effect that is meant to be attempted again, a charge after the card was replaced for one, takes a new step name or a new job ([the step's idempotency key](./developer-guide.md#the-steps-idempotency-key)).
 
+### Additions
+
+- `ACTA0160` warns at build when the handler of a `Permanent` job calls `ResetStateAsync` and a step of one fixed name there reads its idempotency key, plain or with a constant discriminator: every firing would send the first firing's key ([ACTA0160](./diagnostics.md#acta0160)).
+
 ### Fixes
 
 - A step's idempotency key no longer moves with the job's history.

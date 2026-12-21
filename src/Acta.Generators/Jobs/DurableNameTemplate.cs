@@ -51,6 +51,10 @@ internal static class DurableNameTemplate
         return text.ToString();
     }
 
+    /// <summary>The name's text when the source fixes all of it, or null when it has a hole or none of it is known.</summary>
+    public static string? ReadFixed(IOperation value) =>
+        Read(value) is { } text && text.IndexOf(Hole) < 0 && text.IndexOf(NumberHole) < 0 ? text : null;
+
     private static bool IsIntegral(SpecialType type) =>
         type
             is SpecialType.System_Byte

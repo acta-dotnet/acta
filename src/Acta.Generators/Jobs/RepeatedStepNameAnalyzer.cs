@@ -5,7 +5,6 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
-using static Acta.Generators.DurableNameTemplate;
 
 namespace Acta.Generators;
 
@@ -46,7 +45,7 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
 
         foreach (var argument in DurableNameCollector.NameArguments(invocation, jobContext))
         {
-            if (DurableNameTemplate.Read(argument.Value) is { } name && name.IndexOf(Hole) < 0 && name.IndexOf(NumberHole) < 0)
+            if (DurableNameTemplate.ReadFixed(argument.Value) is { } name)
             {
                 context.ReportDiagnostic(
                     Diagnostic.Create(
