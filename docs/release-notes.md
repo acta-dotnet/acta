@@ -48,6 +48,8 @@ An effect that is meant to be attempted again, a charge after the card was repla
   The action sends the version the page read, so a job restarted in the meantime is left alone, and the page says that it changed.
 - The dashboard's message after an input update adds that steps already recorded keep their results.
   It said only that the job runs with the new input on its next attempt, and a restart keeps every step that succeeded, so such a step returns what it computed from the old input.
+- `llms.txt` has **Watch a job**, and with it `jobs explain`, right after the first run, inside the part of a long page that a fetch tool keeps.
+  It also says what the generated manifest's namespace is: the project's `RootNamespace`, which is the project's name unless a project file sets it.
 
 ### Fixes
 

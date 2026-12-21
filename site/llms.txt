@@ -54,7 +54,7 @@ They are one model on one set of tables, not a product each:
 | A cap on how many run at once, or how often they start, held across every worker that runs them | `ConcurrencyLimit`, `ConcurrencyKey`, `RateLimit` | Choosing between a lane, a key, a limit, and a rate |
 | A job that exists only if the business write commits | `jobs.EnqueueAsync(transaction, ...)`, or `db.Enqueue` and `SaveChangesAsync` with EF Core | Wiring rules by situation |
 | Jobs that say which customer they are about, and a customer whose new work can be stopped | a tenant on the job, and `jobs.Tenants.SuspendAsync`; a tenant is not a security boundary | Tenants |
-| Services, regions, or customers with a database each | `j.AddLedger(name, l => l.UseApi(url))` puts another database's jobs on this host's dashboard and HTTP API; a line with a provider, such as `l.UsePostgres(cs)`, and `jobs.For(name)` reach it from C# | Wiring rules by situation |
+| Services, regions, or customers with a database each | `j.AddLedger(name, l => l.UseApi(url))` puts another database's jobs on this host's dashboard and HTTP API; a line with a provider, such as `l.UsePostgres(cs)`, and `jobs.For(name)` reach it from C# | Another application's ledger |
 | An answer to "why is this job stuck?" | `jobs explain`, the dashboard, the HTTP API, and SQL views over the rows | Watch a job |
 
 Choose something else, and tell the user why, when:
@@ -164,6 +164,7 @@ Rules this sample carries:
   A namespace is required: a project with jobs and no namespace fails the build with `ACTA0154`.
   A class may declare its own, `[JobNamespace("cards")]` on the class: its jobs and its nested classes' run in `cards`, in a manifest of their own, `CardsJobs`, with a worker of their own, `j.AddWorker<CardsJobs>()`, and a job name is unique within its namespace.
   The manifest is generated into the project's root namespace, so a `Program.cs` of top-level statements, which sit in the global namespace, needs `using Shipping;` to see it.
+  That root namespace is the project's `RootNamespace`: the project's name, with `_` for a space, unless a project file sets the property, as `dotnet new` does for a name with a dash in it (`order-service` gets `<RootNamespace>order_service</RootNamespace>`); a project file written by hand under such a name has to set it too.
   A type of your own with the manifest's name in that namespace is a build error (`ACTA0159`): name the handler class for what it holds, `ShippingHandlers`, not `ShippingJobs`.
 - `"shipping"` in `[assembly: JobNamespace("shipping")]` is the namespace, and it is permanent.
   It is the name the worker's jobs, schedules, idempotency keys, locks and rate meters are stored under, and the dashboard, the CLI, the HTTP API (`jobNamespace`) and SQL show it beside every job.
@@ -194,6 +195,55 @@ Rules this sample carries:
   - `JobLookup.ByIdempotencyKey(jobNamespace, key)` finds the job a key made.
 - Handlers resolve through DI: an instance class's constructor dependencies must be registered.
   One DI cannot build fails its job on the first attempt with `HandlerActivationException`, never retried, and the message names the missing service.
+
+## Watch a job
+
+A host that calls `j.AddCli()` inside `AddActa(...)` is also a control CLI: `<app> jobs <verb>` runs against the app's own configured database and exits, starting no worker, so it must run with the same configuration and environment as the app.
+Without that call the same command line starts the workers, and the host logs a warning that names the verb it ignored.
+With it the argument `jobs` is reserved for the CLI: a host started with `jobs` as its first argument, or its first after host switches such as `--environment Staging`, runs the verb as the host starts and exits, so an app's own launcher never passes `jobs` there.
+Code before `app.Run` still runs on that path; guard host-only startup work (seeding, your own files) with `if (!args.Contains("jobs"))`.
+Keep the job ref an enqueue returns (`job_...`); it is the job's public identity everywhere.
+On a named ledger it comes back as an address (`job_...@eu`), and what you store is its `Bare`.
+
+```bash
+dotnet run --no-build -v q -- jobs status  <job-ref> --json   # {"jobRef":"job_...","status":"succeeded"}
+dotnet run --no-build -v q -- jobs explain <job-ref> --json   # what happened and what to do next
+dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, newest first, --take <n> to bound it
+```
+
+- `-v q` keeps `dotnet run`'s own `Using launch settings from ...` line off stdout, so `--json` output pipes into `jq`; the launch profile, and with it the environment, still applies.
+- `explain` first for anything stuck, waiting, or failed: one read of the status, lease, worker, newest steps, checkpoints, and latest reason, with a headline and the next actions.
+- Without `--json` a verb answers in words.
+  This is `jobs explain` on a job that waits for a signal, from `learn/000-fundamentals/021-jobs-cli`; a failed job's answer names the reason of its last attempt the same way:
+
+  ```text
+  job_01a1e8e75db8773582acdff65aaba15c  jobs-cli/review-document
+  Suspended, waiting for signal "legal-approval".
+
+  Last activity:
+  - Last executed on worker wrk_01a1e8e75d937b5eb4f725fda6cf2418 (version 1.0.0).
+
+  Next actions:
+  - Raise signal "legal-approval".
+  - Cancel the job.
+  ```
+
+- The verbs run beside the running app, on SQLite too: a read opens the file read-only, a control verb is one short write that waits its turn, and none of them starts a worker, migrates, or deploys (`migrate`, `deploy` and `debug` are the verbs that do).
+- Exit codes: 0 found, applied, or already in state, 1 rejected or failed, 2 job not found, 64 usage error or a ref addressed to another ledger, 130 cancelled.
+- On SQLite the reads open the file read-only: before `jobs migrate` has run they create nothing, print ``not provisioned; run `<app> jobs migrate` ``, and exit 1.
+- `status`, `info`, `result`, `explain`, and `events` read.
+  `cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug` (runs the handler in this process), `deploy`, and `migrate` change things.
+  All but `deploy` and `migrate` record `--actor <name>` as the actor on the job's event, and the operating system's user name without it.
+- A `ready` job with a future due instant, or a `suspended` one, is healthy: it is waiting for its time or its signal, and `explain` names what it waits for.
+  A caller's wait timeout stops only the wait; the job keeps running.
+- The dashboard at `/acta` shows the same job, and `GET /acta/api/v1/jobs/{jobRef}` answers it as JSON; `GET /acta/api/v1/jobs/{jobRef}/detail` answers what the job page shows in one read, its explain included.
+  No read but `/input`, `/result` and `/checkpoints/{checkpointKind}/{checkpointName}/value` carries a payload's body; the others state its format and size.
+- Traces: add the activity source `Acta` to the app's OpenTelemetry tracing, `builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddSource("Acta"))`, and a job enqueued inside a request is part of that request's trace: `enqueue <job>`, under it one `execute <job>` for each attempt, and under an attempt one `step <name>` for each step whose body ran, each carrying `acta.job.ref`.
+  An enqueue that sets no correlation key stores its own span's traceparent as that key and a child inherits its parent's, so a job tree is one trace; a key you set is kept, and each attempt of that job then starts a trace of its own.
+  Nothing is made or stored until the source is listened to.
+- Health: `builder.Services.AddActaHealthChecks();` adds one check, `acta`, to .NET's health checks, which the app maps with `app.MapHealthChecks("/health")`.
+  It is Healthy while work moves; Degraded when a job is due and no worker is alive, the oldest due job has waited over a minute with nothing executing or over five minutes, or a schedule is more than five minutes overdue; Unhealthy when the database does not answer or a worker of this host stopped heartbeating.
+  Use it for readiness, never liveness: `AddActaHealthChecks(tags: ["ready"])`, and `failureStatus: HealthStatus.Degraded` keeps a web app serving while its jobs database is away.
 
 ## Wiring rules by situation
 
@@ -274,30 +324,6 @@ Rules this sample carries:
   - To retry your own transaction, follow EF Core's pattern: stage outside `strategy.ExecuteAsync`, save inside it with `SaveChangesAsync(acceptAllChangesOnSuccess: false)`, and call `ChangeTracker.AcceptAllChanges()` after it; the jobs are accepted when that transaction commits.
     After a save fails inside your own transaction, roll the transaction back before retrying.
 - An external outbox table comes from the producer's own migrations (`CreateOutboxScript()`) or `ApplyOutboxAsync`; Acta never creates it on its own.
-
-### Another application's ledger
-
-- Another application's ledger is a peer: `j.AddLedger("analytics", l => l.UsePostgres(analyticsConnectionString))` beside the host's own provider (`UseSqlServer` and `UseSqlite` likewise, each with an optional `schema:`), then `await jobs.For("analytics").EnqueueAsync(ReportJobs.Rebuild(day))`.
-  - `For` answers the whole `IJobs` on that ledger and keeps the operator of `jobs.As(...)`.
-  - The name is the peer ledger's name; any name not given to `AddLedger` throws `ArgumentException`, and a peer whose schema this build cannot read or whose ledger does not answer to the name throws `InvalidOperationException` at the first call that connects.
-  - The host never migrates, deploys to or runs workers on a peer; its refs come back as `job_...@analytics`; its workers find the job at their next poll; the CLI stays on the host's own ledger, and the HTTP API and the dashboard reach another ledger through a `UseApi` line alone.
-  - A line may give the ledger's API instead of, or beside, a provider: `j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api"))`; `For` takes only a line with a provider, a host with a `UseApi` line sets its own `o.LedgerName`, and no line carries the host's own name.
-  - `await jobs.Ledger.ListAsync(new ListLedgersQuery())` lists the host's own ledger first (`IsHome`), then its lines by name with their `ApiUrl`.
-  - Over HTTP a host whose ledger has a name answers only a request whose `X-Acta-Ledger` header names a ledger (`400` with `reasonCode` `ledger-required` without it, `ledger-mismatch` for a name it does not answer for): its own, or a `UseApi` line's, which it sends the request on to with the caller's `Authorization` header, after its own permission, controls and confirmation checks, and answers from (`502` `ledger-unreachable` when that ledger does not answer).
-  - `GET /v1/ledgers` lists the names and takes no header, and `GET /v1/capabilities` without one answers for the host.
-    A ledger with no name takes no header.
-  - `options.ConfigureLedgerRequest = (http, request) => ...` on `MapActa` or `MapActaApi` replaces the credential sent on.
-  - Under `RequirePermissions`, `builder.Services.AddAuthorization(o => o.AddActaScopePolicies())` defines the four policies from a token's scopes: `acta.read` holds read on every ledger, `acta.eu.read` on `eu` alone, admin covers control, enqueue and read, and control and enqueue each cover read.
-  - A host that selects no provider and gives every `AddLedger` line `UseApi` alone is a hub: with `MapActa` it serves the dashboard and the API over those ledgers, requires `X-Acta-Ledger` on every route but `GET /v1/ledgers` and `GET /v1/capabilities`, and runs no worker; in C# `jobs.Provider` is null and a call on its own ledger throws `LedgerRequiredException`.
-
-A ref of a named ledger, the host's own under `o.LedgerName` or a peer's from `jobs.For(...)`, prints as its address (`job_...@eu`).
-These rules follow from that, and none of them applies to an application with one database and no ledger name:
-
-| Instead of | Do | Because |
-| --- | --- | --- |
-| `==` between a bare ref (outbox staging, JSON payload) and an addressed ref | `a == b` works directly; inspect `.Ledger` / `.Bare` when ledger identity matters | `JobRef`, `AlertRef`, and `WorkerRef` compare by `Value` (UUID) alone |
-| storing or sending a ref of a named ledger as text (a column of your own, a message, a string variable) | `jobRef.Bare`, or `jobRef.Value` | text keeps the address (`job_...@eu`), and every other ledger refuses it |
-| `ctx.JobRef` as text in a name or a key on a named ledger (`$"lock-{ctx.JobRef}"` under `LedgerName`) | `ctx.JobRef.Bare` or `ctx.JobRef.Value:N` (`$"audit.{ctx.JobRef.Value:N}"`) | `@` on a named ledger's address is refused in names, and a key built from the printed ref changes when the database is named |
 
 ### SQLite's one writer
 
@@ -604,6 +630,30 @@ A job back more than fifteen minutes after its turn takes a new one.
 - A tenant is not a security boundary.
   Acta authorizes no caller by tenant: its reads filter by tenant only when asked, and its HTTP API and dashboard show every tenant to whoever holds the permission, so a tenant-facing app checks `TenantName` itself before it shows or controls a job.
 
+## Another application's ledger
+
+- Another application's ledger is a peer: `j.AddLedger("analytics", l => l.UsePostgres(analyticsConnectionString))` beside the host's own provider (`UseSqlServer` and `UseSqlite` likewise, each with an optional `schema:`), then `await jobs.For("analytics").EnqueueAsync(ReportJobs.Rebuild(day))`.
+  - `For` answers the whole `IJobs` on that ledger and keeps the operator of `jobs.As(...)`.
+  - The name is the peer ledger's name; any name not given to `AddLedger` throws `ArgumentException`, and a peer whose schema this build cannot read or whose ledger does not answer to the name throws `InvalidOperationException` at the first call that connects.
+  - The host never migrates, deploys to or runs workers on a peer; its refs come back as `job_...@analytics`; its workers find the job at their next poll; the CLI stays on the host's own ledger, and the HTTP API and the dashboard reach another ledger through a `UseApi` line alone.
+  - A line may give the ledger's API instead of, or beside, a provider: `j.AddLedger("us", l => l.UseApi("https://us.internal/acta/api"))`; `For` takes only a line with a provider, a host with a `UseApi` line sets its own `o.LedgerName`, and no line carries the host's own name.
+  - `await jobs.Ledger.ListAsync(new ListLedgersQuery())` lists the host's own ledger first (`IsHome`), then its lines by name with their `ApiUrl`.
+  - Over HTTP a host whose ledger has a name answers only a request whose `X-Acta-Ledger` header names a ledger (`400` with `reasonCode` `ledger-required` without it, `ledger-mismatch` for a name it does not answer for): its own, or a `UseApi` line's, which it sends the request on to with the caller's `Authorization` header, after its own permission, controls and confirmation checks, and answers from (`502` `ledger-unreachable` when that ledger does not answer).
+  - `GET /v1/ledgers` lists the names and takes no header, and `GET /v1/capabilities` without one answers for the host.
+    A ledger with no name takes no header.
+  - `options.ConfigureLedgerRequest = (http, request) => ...` on `MapActa` or `MapActaApi` replaces the credential sent on.
+  - Under `RequirePermissions`, `builder.Services.AddAuthorization(o => o.AddActaScopePolicies())` defines the four policies from a token's scopes: `acta.read` holds read on every ledger, `acta.eu.read` on `eu` alone, admin covers control, enqueue and read, and control and enqueue each cover read.
+  - A host that selects no provider and gives every `AddLedger` line `UseApi` alone is a hub: with `MapActa` it serves the dashboard and the API over those ledgers, requires `X-Acta-Ledger` on every route but `GET /v1/ledgers` and `GET /v1/capabilities`, and runs no worker; in C# `jobs.Provider` is null and a call on its own ledger throws `LedgerRequiredException`.
+
+A ref of a named ledger, the host's own under `o.LedgerName` or a peer's from `jobs.For(...)`, prints as its address (`job_...@eu`).
+These rules follow from that, and none of them applies to an application with one database and no ledger name:
+
+| Instead of | Do | Because |
+| --- | --- | --- |
+| `==` between a bare ref (outbox staging, JSON payload) and an addressed ref | `a == b` works directly; inspect `.Ledger` / `.Bare` when ledger identity matters | `JobRef`, `AlertRef`, and `WorkerRef` compare by `Value` (UUID) alone |
+| storing or sending a ref of a named ledger as text (a column of your own, a message, a string variable) | `jobRef.Bare`, or `jobRef.Value` | text keeps the address (`job_...@eu`), and every other ledger refuses it |
+| `ctx.JobRef` as text in a name or a key on a named ledger (`$"lock-{ctx.JobRef}"` under `LedgerName`) | `ctx.JobRef.Bare` or `ctx.JobRef.Value:N` (`$"audit.{ctx.JobRef.Value:N}"`) | `@` on a named ledger's address is refused in names, and a key built from the printed ref changes when the database is named |
+
 ## Payloads
 
 What a caller sends inline (inputs, variables, signal values) is capped at 1 MiB (`Advanced.MaxInlinePayloadBytes`).
@@ -661,55 +711,6 @@ Mark a member `required` when leaving it out must be refused, and give an enum a
   A reset does not change a step's idempotency key, so a step that sends its key and acts at every fire takes the fire or the period in its name as well: under one name every fire sends the first fire's key.
 - Children a permanent job starts stay until it has finished and is due, which an Idle one never is, since retention deletes a child only once its parent has finished and is due.
   For per-occurrence fan-out, use the default `PerOccurrence` delivery: each occurrence is then a root job of its own, and the children it starts drain with it.
-
-## Watch a job
-
-A host that calls `j.AddCli()` inside `AddActa(...)` is also a control CLI: `<app> jobs <verb>` runs against the app's own configured database and exits, starting no worker, so it must run with the same configuration and environment as the app.
-Without that call the same command line starts the workers, and the host logs a warning that names the verb it ignored.
-With it the argument `jobs` is reserved for the CLI: a host started with `jobs` as its first argument, or its first after host switches such as `--environment Staging`, runs the verb as the host starts and exits, so an app's own launcher never passes `jobs` there.
-Code before `app.Run` still runs on that path; guard host-only startup work (seeding, your own files) with `if (!args.Contains("jobs"))`.
-Keep the job ref an enqueue returns (`job_...`); it is the job's public identity everywhere.
-On a named ledger it comes back as an address (`job_...@eu`), and what you store is its `Bare`.
-
-```bash
-dotnet run --no-build -v q -- jobs status  <job-ref> --json   # {"jobRef":"job_...","status":"succeeded"}
-dotnet run --no-build -v q -- jobs explain <job-ref> --json   # what happened and what to do next
-dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, newest first, --take <n> to bound it
-```
-
-- `-v q` keeps `dotnet run`'s own `Using launch settings from ...` line off stdout, so `--json` output pipes into `jq`; the launch profile, and with it the environment, still applies.
-- `explain` first for anything stuck, waiting, or failed: one read of the status, lease, worker, newest steps, checkpoints, and latest reason, with a headline and the next actions.
-- Without `--json` a verb answers in words.
-  This is `jobs explain` on a job that waits for a signal, from `learn/000-fundamentals/021-jobs-cli`; a failed job's answer names the reason of its last attempt the same way:
-
-  ```text
-  job_01a1e8e75db8773582acdff65aaba15c  jobs-cli/review-document
-  Suspended, waiting for signal "legal-approval".
-
-  Last activity:
-  - Last executed on worker wrk_01a1e8e75d937b5eb4f725fda6cf2418 (version 1.0.0).
-
-  Next actions:
-  - Raise signal "legal-approval".
-  - Cancel the job.
-  ```
-
-- The verbs run beside the running app, on SQLite too: a read opens the file read-only, a control verb is one short write that waits its turn, and none of them starts a worker, migrates, or deploys (`migrate`, `deploy` and `debug` are the verbs that do).
-- Exit codes: 0 found, applied, or already in state, 1 rejected or failed, 2 job not found, 64 usage error or a ref addressed to another ledger, 130 cancelled.
-- On SQLite the reads open the file read-only: before `jobs migrate` has run they create nothing, print ``not provisioned; run `<app> jobs migrate` ``, and exit 1.
-- `status`, `info`, `result`, `explain`, and `events` read.
-  `cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug` (runs the handler in this process), `deploy`, and `migrate` change things.
-  All but `deploy` and `migrate` record `--actor <name>` as the actor on the job's event, and the operating system's user name without it.
-- A `ready` job with a future due instant, or a `suspended` one, is healthy: it is waiting for its time or its signal, and `explain` names what it waits for.
-  A caller's wait timeout stops only the wait; the job keeps running.
-- The dashboard at `/acta` shows the same job, and `GET /acta/api/v1/jobs/{jobRef}` answers it as JSON; `GET /acta/api/v1/jobs/{jobRef}/detail` answers what the job page shows in one read, its explain included.
-  No read but `/input`, `/result` and `/checkpoints/{checkpointKind}/{checkpointName}/value` carries a payload's body; the others state its format and size.
-- Traces: add the activity source `Acta` to the app's OpenTelemetry tracing, `builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddSource("Acta"))`, and a job enqueued inside a request is part of that request's trace: `enqueue <job>`, under it one `execute <job>` for each attempt, and under an attempt one `step <name>` for each step whose body ran, each carrying `acta.job.ref`.
-  An enqueue that sets no correlation key stores its own span's traceparent as that key and a child inherits its parent's, so a job tree is one trace; a key you set is kept, and each attempt of that job then starts a trace of its own.
-  Nothing is made or stored until the source is listened to.
-- Health: `builder.Services.AddActaHealthChecks();` adds one check, `acta`, to .NET's health checks, which the app maps with `app.MapHealthChecks("/health")`.
-  It is Healthy while work moves; Degraded when a job is due and no worker is alive, the oldest due job has waited over a minute with nothing executing or over five minutes, or a schedule is more than five minutes overdue; Unhealthy when the database does not answer or a worker of this host stopped heartbeating.
-  Use it for readiness, never liveness: `AddActaHealthChecks(tags: ["ready"])`, and `failureStatus: HealthStatus.Degraded` keeps a web app serving while its jobs database is away.
 
 ## Show jobs on your own screen
 
