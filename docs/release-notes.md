@@ -56,6 +56,9 @@ An effect that is meant to be attempted again, a charge after the card was repla
 - A deploy no longer uses up ids for what is already deployed.
   On every database but SQL Server, each deploy drew a 32-bit schedule id for every schedule its build declares that was already there, and a deploy that added or changed one job drew a definition id for every job its build declares.
   A deploy now draws a definition or schedule id only for a row it adds, and no job id for a permanent job that is already there.
+- A cancel that answers a version conflict no longer cancels the job's descendants.
+  Given an `expectedVersion` that a Cancelled job had moved past, the call answered the conflict and still cancelled every descendant that had not finished.
+  The fix is in the host that runs the cancel: a dashboard that reaches another application's ledger through that application's API has it once that application runs 1.0.1.
 
 ## 1.0.0
 

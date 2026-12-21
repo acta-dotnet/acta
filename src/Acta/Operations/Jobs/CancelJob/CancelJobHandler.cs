@@ -51,8 +51,9 @@ internal sealed class CancelJobHandler(
             await JobControl.WakeWorkersIfAsync(wakeup, released || row.LanePromoted, CancellationToken.None);
         }
 
-        // An already-cancelled job walks too, so cancelling it again resumes a walk a crash cut short.
-        if (row.Status == JobStatus.Cancelled)
+        // An already-cancelled job walks too, so cancelling it again resumes a walk a crash cut short. A version
+        // conflict walks nothing, also when the job it answers for is Cancelled.
+        if (row.Action is ControlAction.Applied or ControlAction.AlreadyInState)
         {
             await CancelDescendantsAsync(jobId, ParentCancelled, CancellationToken.None);
         }

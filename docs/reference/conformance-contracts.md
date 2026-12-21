@@ -851,6 +851,7 @@
   - Re-cancel of a Cancelled job is AlreadyInState and writes nothing, its retention_until_utc included
   - A cancel that does not apply hands no lane on, a stranded one included
   - A re-cancel of a Cancelled parent is AlreadyInState and cancels the child a cut-short walk left running
+  - A re-cancel of a Cancelled parent under another version is a VersionConflict and cancels no child
   - A descendant walk that outlives a restart of its root leaves the restarted job's new children alone
 
 ### An external cancel reaches the running handler's token via heartbeat

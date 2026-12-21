@@ -138,6 +138,34 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
     public async Task Recancel_finishes_a_walk_cut_short()
     {
         var ct = TestContext.Current.CancellationToken;
+        var (parentId, childId, _) = await CancelParentWithNoWalkAsync(ct);
+
+        var again = await Jobs.CancelAsync(JobLookup.ById(parentId), "finish the walk", ct: ct);
+
+        Assert.Equal(ControlAction.AlreadyInState, again.Action);
+        Assert.Equal(1, await CountEventsAsync(parentId, EventCode.JobCancelled, ct));
+        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(childId, ct)).Status);
+    }
+
+    [Fact(DisplayName = "A re-cancel of a Cancelled parent under another version is a VersionConflict and cancels no child")]
+    public async Task Recancel_under_another_version_walks_nothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (parentId, childId, version) = await CancelParentWithNoWalkAsync(ct);
+
+        var stale = await Jobs.CancelAsync(JobLookup.ById(parentId), "finish the walk", version - 1, ct);
+
+        Assert.Equal((ControlAction.VersionConflict, JobStatus.Cancelled), (stale.Action, stale.Status));
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(childId, ct)).Status);
+        Assert.Equal(0, await CountEventsAsync(childId, EventCode.JobCancelled, ct));
+    }
+
+    /// <summary>
+    /// A parent cancelled by a cancel that walked nothing, as a process that died after the cancel's commit leaves it:
+    /// the parent is Cancelled at the returned version and its child is still Ready.
+    /// </summary>
+    private async Task<(long ParentId, long ChildId, long? Version)> CancelParentWithNoWalkAsync(CancellationToken ct)
+    {
         var parentId = await EnqueueAsync(ct);
         var child = await Jobs.EnqueueAsync(
             new EnqueueJobRequest(
@@ -149,19 +177,13 @@ public sealed class CancelJobSpec : ActaRuntimeTestBase<ConformanceFixture, Jobs
             ),
             ct
         );
-
-        // The cancel by id runs no walk, so the child is left running as a process that died after the commit leaves it.
-        var first = await Services
+        // The cancel by id runs no walk.
+        var cancel = await Services
             .GetRequiredService<CancelJobHandler>()
             .CancelAsync(parentId, ControlInput("stop the tree"), fence: null, walkRootJobId: null, ct);
-        Assert.Equal(ControlAction.Applied, first.Action);
+        Assert.Equal(ControlAction.Applied, cancel.Action);
         Assert.Equal(JobStatus.Ready, (await ReadJobAsync(child.JobId, ct)).Status);
-
-        var again = await Jobs.CancelAsync(JobLookup.ById(parentId), "finish the walk", ct: ct);
-
-        Assert.Equal(ControlAction.AlreadyInState, again.Action);
-        Assert.Equal(1, await CountEventsAsync(parentId, EventCode.JobCancelled, ct));
-        Assert.Equal(JobStatus.Cancelled, (await ReadJobAsync(child.JobId, ct)).Status);
+        return (parentId, child.JobId, cancel.Version);
     }
 
     [Fact(DisplayName = "A descendant walk that outlives a restart of its root leaves the restarted job's new children alone")]
