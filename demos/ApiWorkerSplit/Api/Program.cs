@@ -4,7 +4,7 @@ using Acta.Demos.ApiWorkerSplit.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.UseActa(j => j.UseLocalDatabase(builder.Configuration));
+builder.Services.AddActa(j => j.UseLocalDatabase(builder.Configuration));
 
 var app = builder.Build();
 

@@ -11,7 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Acme Shop's own order store (App business records). Separate from Acta's execution state.
 builder.Services.AddSingleton<IOrderStore, InMemoryOrderStore>();
 
-builder.Services.UseActa(j => j.UseLocalDatabase(builder.Configuration));
+builder.Services.AddActa(j => j.UseLocalDatabase(builder.Configuration));
 
 var app = builder.Build();
 
