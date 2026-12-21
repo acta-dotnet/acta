@@ -388,3 +388,34 @@ public async Task Handle(JobContext ctx, CancellationToken ct)
     await ctx.RunStepAsync($"charge.f{ctx.FiringId:N}", step => payments.ChargeAsync(plan, step.IdempotencyKey, ct));
     await ctx.ResetStateAsync();
 ```
+
+## ACTA0161 <a id="acta0161"></a>
+
+**A name a handler records, or the discriminator of a step's key, holds a value that changes between executions.**
+A step, variable, signal, timer or child is found again by its name, and the handler runs from its top on every execution: after a retry, after a wait, after a crash.
+A name written with `Guid.NewGuid()`, the clock, a random number, `ctx.ExecutionNumber` or `ctx.WorkerId` can be another name on the next execution, which then finds nothing under it: a step's body runs again, a wait listens for a signal nobody raises.
+The discriminator of `step.IdempotencyKeyFor` is part of the key, so a body that runs again sends the provider a key it has not seen, and the provider acts a second time.
+
+Build a name from what stays the same for as long as the work it names is not done: the job's input, a loop's item, `ctx.FiringId` in a scheduled job.
+A value that has to be generated is generated once and recorded, by a step or by `GetOrSetVariableAsync`, and a later execution reads back the recorded one, until `ResetStateAsync` clears it.
+A discriminator is a fixed label for each effect of the body, or a value from the job's input.
+
+What is reported:
+
+- `Guid.NewGuid()` and `Guid.CreateVersion7()`;
+- the clock: `DateTime.Now`, `UtcNow` and `Today`, `DateTimeOffset.Now` and `UtcNow`, `GetUtcNow`, `GetLocalNow` and `GetTimestamp` of a `TimeProvider`, `Stopwatch.GetTimestamp`, `Environment.TickCount` and `TickCount64`;
+- a random number: a call on `Random` or `RandomNumberGenerator`, except on a `Random` created with a seed inside the name;
+- the context's own: `ExecutionNumber`, `IsLastAttempt`, `WorkerId`, `IsOverdue` and `TimeUntilDeadline`.
+
+Only a read written into the argument itself is reported.
+A local that holds such a value is not followed, and neither is a lambda inside the argument, so `var id = Guid.NewGuid();` followed by `$"charge-{id}"` is not reported.
+A value a call returns is not judged either, the context's calls included.
+
+```csharp
+// Reported: an execution that runs after this one looks for another step.
+await ctx.RunStepAsync($"charge-{Guid.NewGuid()}", step => payments.ChargeAsync(order, step.IdempotencyKey, ct));
+
+// Not reported: the id is made once, recorded, and read back by every later execution.
+var chargeId = await ctx.GetOrSetVariableAsync("charge-id", () => Guid.NewGuid());
+await ctx.RunStepAsync($"charge-{chargeId:N}", step => payments.ChargeAsync(order, step.IdempotencyKey, ct));
+```

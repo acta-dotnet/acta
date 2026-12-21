@@ -1105,6 +1105,7 @@ Each id's help link, which the IDE shows on the diagnostic, opens its section of
 | `ACTA0158` | A `RunStepAsync` in a loop, or in a lambda handed to LINQ, `Parallel` or `ForEach`, whose name is the same on every pass (warning): only one pass's body takes effect. Put what tells the passes apart into the name. A step after which the loop always ends is not reported. |
 | `ACTA0159` | A type the project declares in its root namespace under the name of a generated manifest, such as a handler class `ShippingJobs` beside `[assembly: JobNamespace("shipping")]`. Rename the type; no manifest is generated. |
 | `ACTA0160` | A step of one fixed name that reads its idempotency key, in the handler of a `Permanent` job that calls `ResetStateAsync` (warning): every firing sends the first firing's key. Put the firing or the period into the name. |
+| `ACTA0161` | A value that can change between executions (`Guid.NewGuid()`, the clock, a random number, `ctx.ExecutionNumber`, `ctx.WorkerId`) written into a name the handler records or into `IdempotencyKeyFor` (warning): a later execution does not find what an earlier one recorded, or sends another key. Use the input, `ctx.FiringId` in a scheduled job, or a value a step or a variable recorded. |
 
 Placement on anything but a method (for example a request DTO) is rejected by `[AttributeUsage(AttributeTargets.Method)]` at compile time, not by a diagnostic.
 
@@ -1676,6 +1677,8 @@ It compares the durable names the handler records too ([What a deploy checks](#w
 
 Names passed to durable handler APIs are keys into persisted state.
 Once a name can exist in a deployed database, keep it and its meaning stable for every retained job that may run, retry, resume, or restart.
+A name also stays the same from one execution to the next for as long as the work it names is not done: build it from the job's input, `ctx.FiringId` in a scheduled job, or a value a step or a variable recorded, never from a new GUID, the clock, a random number, `ctx.ExecutionNumber` or `ctx.WorkerId`.
+`ACTA0161` reports such a value at build where it is written into the name itself.
 
 | Handler API | On re-entry |
 | --- | --- |

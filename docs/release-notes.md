@@ -37,6 +37,9 @@ An effect that is meant to be attempted again, a charge after the card was repla
 ### Additions
 
 - `ACTA0160` warns at build when the handler of a `Permanent` job calls `ResetStateAsync` and a step of one fixed name there reads its idempotency key, plain or with a constant discriminator: every firing would send the first firing's key ([ACTA0160](./diagnostics.md#acta0160)).
+- `ACTA0161` warns at build when a name a handler records, or the discriminator of `step.IdempotencyKeyFor`, is written with a value that can change between executions: `Guid.NewGuid()`, the clock, a random number, `ctx.ExecutionNumber` or `ctx.WorkerId`.
+  A later execution then looks under another name, or sends another key.
+  Only a value written into the argument itself is reported: a local is not followed, and a value a step or `GetOrSetVariableAsync` recorded is sound until `ResetStateAsync` clears it ([ACTA0161](./diagnostics.md#acta0161)).
 
 ### Fixes
 

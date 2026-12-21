@@ -310,4 +310,14 @@ internal static partial class ManifestDiagnostics
         isEnabledByDefault: true,
         helpLinkUri: HelpBase + "acta0160"
     );
+
+    internal static readonly DiagnosticDescriptor UnstableDurableName = new(
+        id: "ACTA0161",
+        title: "A durable name or a key's discriminator holds a value that changes between executions",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0161"
+    );
 }

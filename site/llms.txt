@@ -328,6 +328,7 @@ That promise has three conditions:
 - Only step-wrapped work is skipped.
   Bare handler code between steps re-runs on every entry.
 - The name is the step's identity and a contract: a renamed step runs its body again in a job that recorded the old name, as a renamed signal, timer, variable or child is a different one.
+  For the same reason a name holds nothing that can change between executions: no `Guid.NewGuid()`, clock, random number, `ctx.ExecutionNumber` or `ctx.WorkerId` (`ACTA0161` warns at build when one is written into a name or into `IdempotencyKeyFor`); a generated id goes through `ctx.GetOrSetVariableAsync` or a step first, and is read back the same until the state is reset.
   Keep a deployed name; the deploy reports a rename (see the deploy rules above, and run `jobs deploy --dry-run` to see it first).
 
 A step retries through its job: a body that throws fails the attempt, the job's `MaxAttempts` and `Backoff` retry it (by default 15 attempts, backing off from a minute to a day, about 4.4 days in all), and the retry replays the steps that succeeded and runs this one again.
