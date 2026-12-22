@@ -58,7 +58,7 @@ internal static class UpsertScheduleEndpoint
                     Expression: body.Expression,
                     Calendar: body.Calendar,
                     TimeZoneId: body.TimeZoneId,
-                    MisfireStrategy: body.MisfireStrategy ?? MisfireStrategy.Skip,
+                    MisfireStrategy: body.MisfireStrategy ?? MisfireStrategy.CatchUpOnce,
                     MaxOutstanding: body.MaxOutstanding ?? 1,
                     FullBehavior: body.FullBehavior ?? ScheduleFullBehavior.Wait,
                     ExpireAfter: body.ExpireAfterSeconds is { } expireSeconds ? TimeSpan.FromSeconds(expireSeconds) : null,

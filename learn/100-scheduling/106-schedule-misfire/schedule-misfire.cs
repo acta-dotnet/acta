@@ -1,7 +1,7 @@
 // How to decide what happens to runs a schedule missed
 // Missed occurrences are a business decision, and `MisfireStrategy` on the schedule makes it. Three schedules miss
-// the same stretch while paused: `Skip`, the default, passes over them and fires only a latest one less than a minute
-// overdue, `CatchUpOnce` runs one firing that covers them all, and `CatchUpAll` runs every one in order.
+// the same stretch while paused: `Skip` passes over them and fires only a latest one less than a minute overdue,
+// `CatchUpOnce`, the default, runs one firing that covers them all, and `CatchUpAll` runs every one in order.
 using System.Collections.Concurrent;
 using Acta;
 using Acta.Labs;

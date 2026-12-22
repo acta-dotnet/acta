@@ -89,10 +89,10 @@ public sealed class ScheduleAttribute : Attribute
 
     /// <summary>
     /// Behavior when occurrences were missed during downtime, or held back by a full schedule under
-    /// <see cref="FullBehavior"/> <c>Wait</c>: skip them (the default), fire once for all of them, fire once as the latest
+    /// <see cref="FullBehavior"/> <c>Wait</c>: fire once for all of them (the default), skip them, fire once as the latest
     /// of them, or fire each in order. Each <see cref="MisfireStrategy"/> member says exactly what it does.
     /// </summary>
-    public MisfireStrategy MisfireStrategy { get; init; } = MisfireStrategy.Skip;
+    public MisfireStrategy MisfireStrategy { get; init; } = MisfireStrategy.CatchUpOnce;
 
     /// <summary>
     /// How many admitted occurrences of this schedule may be unsettled at once; opt-in Permanent definitions allow

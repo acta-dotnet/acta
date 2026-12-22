@@ -13,7 +13,8 @@ public sealed class SyncOrdersJob(ShopFeed shop, OrderStore store, CrashSignal c
 
     // learn: 1. Fire the job on a schedule
     // The schedule fires the one permanent job every five seconds. A firing does one bounded batch and returns, so
-    // between firings the job is `Idle` and holds no thread.
+    // between firings the job is `Idle` and holds no thread. A late firing has nothing to add, because the next one
+    // reads the watermark, so the schedule names `Skip` for the firings that came due while no worker ran.
     [Job(
         "sync-orders",
         ScheduledDelivery = ScheduledDelivery.Permanent,
@@ -21,7 +22,7 @@ public sealed class SyncOrdersJob(ShopFeed shop, OrderStore store, CrashSignal c
         Backoff = "2s",
         EventRecording = EventRecording.Audit
     )]
-    [Schedule("every-5s", "PT5S")]
+    [Schedule("every-5s", "PT5S", MisfireStrategy = MisfireStrategy.Skip)]
     // learn: end
     public async Task Sync(JobContext ctx, CancellationToken ct)
     {

@@ -5,6 +5,8 @@ namespace TestJobs;
 
 public readonly record struct RecurringPing;
 
+public readonly record struct RecurringPingUnderSkip;
+
 public sealed record RecurringPingResult(int Sequence);
 
 /// <summary>
@@ -76,4 +78,10 @@ public static class RecurringPingHandler
 
         return new RecurringPingResult(sequence);
     }
+
+    /// <summary>The same job on a schedule that names <see cref="MisfireStrategy.Skip"/>, for the facts about the skip.</summary>
+    [Job("recurring-ping-skip", EventRecording = EventRecording.Audit, MaxAttempts = 2, ScheduledDelivery = ScheduledDelivery.Permanent)]
+    [Schedule("every-5-minutes", "*/5 * * * *", MisfireStrategy = MisfireStrategy.Skip)]
+    public static Task<RecurringPingResult> RunUnderSkip(RecurringPingUnderSkip input, JobContext ctx, CancellationToken ct) =>
+        Run(default, ctx, ct);
 }

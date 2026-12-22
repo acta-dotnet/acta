@@ -74,7 +74,7 @@ public sealed class DynamicScheduleEndpointsTests
             {
               "expression": "0 9 * * *",
               "timeZoneId": "Europe/Ljubljana",
-              "misfireStrategy": "catch-up-once",
+              "misfireStrategy": "catch-up-all",
               "maxOutstanding": 3,
               "fullBehavior": "skip",
               "expireAfterSeconds": 600,
@@ -98,7 +98,7 @@ public sealed class DynamicScheduleEndpointsTests
         Assert.NotNull(captured);
         Assert.Equal("0 9 * * *", captured.Expression);
         Assert.Equal("Europe/Ljubljana", captured.TimeZoneId);
-        Assert.Equal(MisfireStrategy.CatchUpOnce, captured.MisfireStrategy);
+        Assert.Equal(MisfireStrategy.CatchUpAll, captured.MisfireStrategy);
         Assert.Equal(3, captured.MaxOutstanding);
         Assert.Equal(ScheduleFullBehavior.Skip, captured.FullBehavior);
         Assert.Equal(TimeSpan.FromSeconds(600), captured.ExpireAfter);
@@ -117,6 +117,28 @@ public sealed class DynamicScheduleEndpointsTests
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.Equal($"{Prefix}/billing/send-digest/acme-morning", second.Headers.Location?.ToString());
         Assert.Contains("\"created\":false", secondJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Put_without_a_misfire_strategy_takes_the_default_a_declaration_has()
+    {
+        var fakes = new FakeOperations();
+        UpsertScheduleRequest? captured = null;
+        var inner = fakes.Schedules.Upsert;
+        fakes.Schedules.Upsert = (schedule, req, actor, ct) =>
+        {
+            captured = req;
+            return inner(schedule, req, actor, ct);
+        };
+
+        var (app, client) = await StartWithControlsAsync(fakes);
+        await using var _ = app;
+        var ct = TestContext.Current.CancellationToken;
+
+        var response = await client.SendAsync(Put("/billing/send-digest/acme-morning", """{ "expression": "0 9 * * *" }"""), ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(new ScheduleAttribute("nightly", "PT5M").MisfireStrategy, captured!.MisfireStrategy);
     }
 
     [Fact]

@@ -49,8 +49,8 @@ queries are operator/learning surfaces; code should normally use `IJobs` and
 ## Break it
 
 Stop the process for more than a minute, restart it, and inspect how the misfire policy advances the
-cursors (this lab declares none, so the default `Skip` applies; a cursor less than a minute overdue at a
-start still fires). Lab [`106-schedule-misfire`](../106-schedule-misfire/) isolates the `Skip` versus
+cursors (this lab declares none, so the default `CatchUpOnce` applies: each schedule catches up once
+for what it missed, and the two share one firing). Lab [`106-schedule-misfire`](../106-schedule-misfire/) isolates the `Skip` versus
 `CatchUpOnce` decision.
 
 ## When not to use

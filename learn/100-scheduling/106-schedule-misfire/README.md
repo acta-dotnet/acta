@@ -20,7 +20,7 @@ and "skip ahead" have different business meanings and operational costs.
 
 ## Why this design
 
-Each schedule names its policy, and `Skip` is the default when it names none. A resume, like a deploy
+Each schedule names its policy, and `CatchUpOnce` is the default when it names none. A resume, like a deploy
 or a worker start, decides nothing: it keeps the cursor where it was, and the next admission pass applies the policy
 to the occurrences it finds already past. An occurrence less than a minute late still counts as on time.
 
@@ -81,5 +81,5 @@ financial occurrences that must never coalesce.
 
 ## Remember
 
-- `Skip`, the default, passes over missed occurrences, except the latest when it is less than a minute late. `CatchUpOnce` and `CatchUpLatest` make one firing of them, and `CatchUpAll` fires each in order.
+- `CatchUpOnce`, the default, makes one firing of the missed occurrences, and so does `CatchUpLatest`. `Skip` passes over them, except the latest when it is less than a minute late, and `CatchUpAll` fires each in order.
 - A job on a schedule runs across every deploy, for as long as the application lives. The names in `[Job("skip-report")]`, `[Job("catch-up-once-report")]` and `[Job("catch-up-all-report")]` are stored with every job. Treat them as permanent once jobs exist under them: a job stored under a name no handler carries stays Ready, and nothing runs it.

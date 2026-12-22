@@ -16089,7 +16089,7 @@
             "nullable": true
           },
           "misfireStrategy": {
-            "description": "How missed occurrences after downtime or a pause are handled; omitted defaults to skip.",
+            "description": "How missed occurrences after downtime or a pause are handled; omitted defaults to catch-up-once.",
             "type": "string",
             "nullable": true,
             "allOf": [

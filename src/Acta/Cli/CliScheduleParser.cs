@@ -44,7 +44,7 @@ internal static class CliScheduleParser
         string? expression = null;
         string? calendar = null;
         string? tz = null;
-        var misfire = MisfireStrategy.Skip;
+        var misfire = MisfireStrategy.CatchUpOnce;
         var maxOutstanding = 1;
         var full = ScheduleFullBehavior.Wait;
         TimeSpan? expireAfter = null;

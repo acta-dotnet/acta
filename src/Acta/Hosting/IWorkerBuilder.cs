@@ -82,9 +82,9 @@ public sealed class ScheduleOptions
     public string? TimeZoneId { get; set; } = "UTC";
 
     /// <summary>
-    /// How missed occurrences after downtime or a pause are handled. Defaults to <see cref="MisfireStrategy.Skip"/>.
+    /// How missed occurrences after downtime or a pause are handled. Defaults to <see cref="MisfireStrategy.CatchUpOnce"/>.
     /// </summary>
-    public MisfireStrategy MisfireStrategy { get; set; } = MisfireStrategy.Skip;
+    public MisfireStrategy MisfireStrategy { get; set; } = MisfireStrategy.CatchUpOnce;
 
     /// <summary>
     /// Maximum unsettled root jobs this schedule may hold at once. Defaults to 1; permanent delivery allows only 1.

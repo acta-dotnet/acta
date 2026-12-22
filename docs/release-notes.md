@@ -3,7 +3,8 @@
 ## 1.0.1
 
 1.0.1 changes how a step's idempotency key is made, and fixes that derivation for good.
-It changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.0 provisioned runs 1.0.1 as it is.
+A schedule that names no misfire strategy now catches up once, where it skipped.
+The release changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.0 provisioned runs 1.0.1 as it is.
 
 ### What a consumer must change
 
@@ -33,6 +34,14 @@ A discriminator does not replace the name: `step.IdempotencyKeyFor(...)` separat
 1.0.0 gave it a new key, because the restart removes the step's row.
 A provider that keeps a failure under its key, as Stripe keeps a decline, now answers the restarted step with that failure.
 An effect that is meant to be attempted again, a charge after the card was replaced for one, takes a new step name or a new job ([the step's idempotency key](./developer-guide.md#the-steps-idempotency-key)).
+
+**Name `MisfireStrategy.Skip` on a schedule that must not run late**: a schedule that names no strategy now catches up once.
+After downtime, a resume, the end of a timed pause, or a wait for capacity, such a schedule fires once for the occurrences it missed, with the earliest as the firing's occurrence and the latest as its `CoveredThroughUtc`.
+1.0.0 skipped them, except the latest when it was less than a minute late, so a restart across a nightly run lost that night's run.
+`CatchUpOnce` is now the default of `[Schedule]`, `ScheduleOptions`, a dynamic schedule's options, `jobs schedule upsert` and the HTTP upsert.
+A declared schedule that names no strategy moves to `catch-up-once` at the first deploy of a build compiled on 1.0.1; a dynamic schedule keeps the strategy it was stored with until it is upserted again without one.
+Two things follow: a resumed schedule fires at once when an occurrence passed while it was paused, and a job that runs more than a minute past its next occurrence runs again as soon as it settles, so one that always overruns its interval runs back to back.
+Where a late run is worse than none, a morning mail for one, name `Skip`, which runs an occurrence only while it is less than a minute late, or bound how late a run may be with `ExpireAfter` and `ExpireAction` ([catch-up, misfire, and expiration](./scheduling.md#catch-up-misfire-and-expiration)).
 
 ### Additions
 

@@ -2950,6 +2950,7 @@
   - A timed pause ends at its expiry, admits the occurrence due by then, returns to Active, and emits pause-expired
   - A timed pause that ends on a slot recorded below Audit still writes pause-expired, and no admission event
   - A timed pause whose window holds no occurrence ends at its expiry without admitting anything
+  - With no strategy named the occurrences inside a timed pause fire once at its expiry
   - Under Skip an occurrence inside a timed pause is skipped at its expiry, not admitted late
   - Under Skip an occurrence inside a timed pause stays skipped when the pause ends on a busy job that frees inside the grace
 

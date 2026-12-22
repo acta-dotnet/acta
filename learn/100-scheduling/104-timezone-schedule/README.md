@@ -4,7 +4,7 @@
 
 - A schedule is written by a deploy: `jobs migrate` or `jobs deploy` in production, the development start on your own machine. Once a namespace has been deployed that way, a new or changed schedule takes `jobs deploy`.
 - Each day runs as its own job by default (`PerOccurrence`). A job declared `ScheduledDelivery = ScheduledDelivery.Permanent` instead shares one job and keeps its step results from Monday to Tuesday unless it ends with `await ctx.ResetStateAsync()`: [start each firing of a recurring job clean](../../200-durable-execution/214-reset-state/).
-- An occurrence that comes due while no worker is up is skipped by default, except the latest one when it is less than a minute late. [Decide what happens to runs a schedule missed](../106-schedule-misfire/) shows the other choices.
+- The occurrences that come due while no worker is up run once, late, when a worker is back, unless the schedule says otherwise. [Decide what happens to runs a schedule missed](../106-schedule-misfire/) shows the other choices.
 - On the night the clocks change, a cron that names an hour they skip fires at the moment they jump, and one that names an hour they repeat fires once, in its first pass. An hour outside 01:00 to 03:00 local time meets neither in most zones.
 - A time zone id is an IANA zone id (such as `"Europe/Berlin"`) or `"UTC"`. Windows ids and `"localtime"` are refused, and an unresolvable id fails the deploy, so a typo never ships a schedule that fires at the wrong hour.
 - An interval such as `"PT15S"` or `"10s"` is a fixed gap between firings and takes no time zone.

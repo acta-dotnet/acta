@@ -13,7 +13,7 @@ public sealed class DynamicScheduleOptions
     public string? TimeZoneId { get; set; }
 
     /// <summary>How missed occurrences are handled after downtime or capacity waits.</summary>
-    public MisfireStrategy MisfireStrategy { get; set; } = MisfireStrategy.Skip;
+    public MisfireStrategy MisfireStrategy { get; set; } = MisfireStrategy.CatchUpOnce;
 
     /// <summary>Maximum concurrent unsettled occurrences; must be 1 for Permanent definitions.</summary>
     public int MaxOutstanding { get; set; } = 1;

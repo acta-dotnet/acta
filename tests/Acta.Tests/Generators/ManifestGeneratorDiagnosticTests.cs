@@ -2776,11 +2776,10 @@ public class ManifestGeneratorDiagnosticTests
             compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity >= DiagnosticSeverity.Warning)
         );
 
-    // MisfireStrategy default: an unset [Schedule] misfire emits Skip (forward-only, drop missed),
-    // matching the production scheduler's default; CatchUpOnce is opt-in.
+    // MisfireStrategy default: an unset [Schedule] misfire emits CatchUpOnce, as the attribute's own default reads.
 
     [Fact]
-    public void Schedule_without_Misfire_defaults_to_Skip()
+    public void Schedule_without_Misfire_defaults_to_CatchUpOnce()
     {
         var result = RunGenerator(
             """
@@ -2797,8 +2796,8 @@ public class ManifestGeneratorDiagnosticTests
         );
 
         var manifest = Assert.Single(result.GeneratedTrees).ToString();
-        Assert.Contains("MisfireStrategy: global::Acta.MisfireStrategy.Skip", manifest);
-        Assert.DoesNotContain("MisfireStrategy.CatchUpOnce", manifest);
+        Assert.Contains("MisfireStrategy: global::Acta.MisfireStrategy.CatchUpOnce", manifest);
+        Assert.DoesNotContain("MisfireStrategy.Skip", manifest);
     }
 
     [Fact]
@@ -2823,7 +2822,7 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Fact]
-    public void Schedule_with_explicit_CatchUpOnce_is_emitted()
+    public void Schedule_with_a_named_strategy_emits_it()
     {
         var result = RunGenerator(
             """
@@ -2833,14 +2832,14 @@ public class ManifestGeneratorDiagnosticTests
             public static class Handler
             {
                 [Job("catch-up-job")]
-                [Schedule("nightly", "0 0 * * *", MisfireStrategy = MisfireStrategy.CatchUpOnce)]
+                [Schedule("nightly", "0 0 * * *", MisfireStrategy = MisfireStrategy.CatchUpAll)]
                 public static void Run() { }
             }
             """
         );
 
         var manifest = Assert.Single(result.GeneratedTrees).ToString();
-        Assert.Contains("MisfireStrategy: global::Acta.MisfireStrategy.CatchUpOnce", manifest);
+        Assert.Contains("MisfireStrategy: global::Acta.MisfireStrategy.CatchUpAll", manifest);
     }
 
     // Deadline policy: [Job] Deadline and DeadlineBehavior flow through to the emitted descriptor

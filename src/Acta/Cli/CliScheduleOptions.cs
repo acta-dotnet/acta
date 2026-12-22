@@ -27,7 +27,7 @@ internal sealed class CliScheduleOptions
         string? Expression = null,
         string? Calendar = null,
         string? TimeZoneId = null,
-        MisfireStrategy MisfireStrategy = MisfireStrategy.Skip,
+        MisfireStrategy MisfireStrategy = MisfireStrategy.CatchUpOnce,
         int MaxOutstanding = 1,
         ScheduleFullBehavior FullBehavior = ScheduleFullBehavior.Wait,
         TimeSpan? ExpireAfter = null,

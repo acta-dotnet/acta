@@ -59,7 +59,6 @@ builder.Services.AddActa(acta =>
             w.AddSchedule("reconcile-accounts", "nightly", config["Schedules:Reconcile:Cron"]!, o =>
             {
                 o.TimeZoneId = config["Schedules:Reconcile:TimeZone"]; // null falls back to "UTC"
-                o.MisfireStrategy = MisfireStrategy.CatchUpOnce;
                 o.Description = "Nightly account reconciliation";
             });
         }
@@ -81,7 +80,7 @@ builder.Services.AddActa(acta =>
 ```
 
 - `AddSchedule(jobName, scheduleName, expression, configure)` and `AddCalendarSchedule(jobName, scheduleName, calendarName, configure)` target a job in this worker's manifest by canonical kebab-case name (`scheduleName` takes data-name syntax); `AddSchedule<TInput>(...)` and `AddCalendarSchedule<TInput>(...)` resolve the unique job in this manifest taking `TInput` (and fail fast if zero or multiple jobs match).
-- `ScheduleOptions` carries the same settings and defaults as `[Schedule]` (`TimeZoneId = "UTC"`, `MisfireStrategy = Skip`, `MaxOutstanding = 1`, `FullBehavior = Wait`, `ExpireAfter` / `ExpireAction`, `Availability`, `StartAtUtc` / `EndBeforeUtc`, `Description`, `Environments`).
+- `ScheduleOptions` carries the same settings and defaults as `[Schedule]` (`TimeZoneId = "UTC"`, `MisfireStrategy = CatchUpOnce`, `MaxOutstanding = 1`, `FullBehavior = Wait`, `ExpireAfter` / `ExpireAction`, `Availability`, `StartAtUtc` / `EndBeforeUtc`, `Description`, `Environments`).
 - Code-registered schedules merge with `[Schedule]` attributes before catalog validation and obey every rule identically: schedule names must be unique per job across both sources, the target job's input must be zero-input, none-format, or default-constructible (source-generated with zero reflection and full Native AOT support), and omitting a previously registered schedule on a later deploy marks it `Orphaned` until re-added.
 
 ### Runtime dynamic schedules
@@ -98,7 +97,6 @@ await jobs.Schedules.UpsertAsync(
     {
         o.TimeZoneId = "Europe/Ljubljana";
         o.TenantName = "acme";
-        o.MisfireStrategy = MisfireStrategy.CatchUpOnce;
         o.Description = "Acme morning digest";
     },
     ct
@@ -198,13 +196,15 @@ A trigger is not deduplicated: a retry after a lost response admits a second job
 
 | Strategy | The missed occurrences | What fires |
 | --- | --- | --- |
-| `Skip` (default) | Skipped (`schedule.skipped`), except the latest when it is within the grace, a fixed minute | The latest, on time only |
-| `CatchUpOnce` | Coalesced into one firing: the earliest is the nominal occurrence, the latest its `CoveredThroughUtc` | One, at once |
+| `CatchUpOnce` (default) | Coalesced into one firing: the earliest is the nominal occurrence, the latest its `CoveredThroughUtc` | One, at once |
+| `Skip` | Skipped (`schedule.skipped`), except the latest when it is within the grace, a fixed minute | The latest, on time only |
 | `CatchUpLatest` | Coalesced into the latest; the earlier ones are audited as skipped | The latest, however late it is |
 | `CatchUpAll` | Kept | Each in order, one per settlement, within the schedule's capacity |
 
 Under `CatchUpAll` the schedule is due again the moment a firing is admitted: a permanent job parks until that firing settles and takes the next occurrence then, and a per-occurrence schedule admits one root per pass up to `MaxOutstanding`, then waits or skips by its `FullBehavior`.
 Ten missed hourly occurrences are one run under `CatchUpOnce` or `CatchUpLatest`, one run under `Skip` only if the tenth is still within the grace, and ten runs under `CatchUpAll`.
+A schedule that names no strategy catches up once, so a run the application expects is not lost to a restart.
+Where a late run is worse than none, a morning mail for one, name `Skip`, or bound how late a run may be with `ExpireAfter` and `ExpireAction`.
 
 The admission engine applies the strategy whenever it evaluates a stored occurrence that is already past: after downtime, when a paused schedule resumes, and when a timed pause ends.
 An occurrence less than a minute overdue still counts as due.

@@ -15,7 +15,7 @@ internal sealed class UpsertScheduleRequest : IControlRequest
     /// <summary>IANA time-zone id (e.g. "Europe/Ljubljana") or "UTC"; omitted or blank defaults to UTC.</summary>
     public string? TimeZoneId { get; init; }
 
-    /// <summary>How missed occurrences after downtime or a pause are handled; omitted defaults to skip.</summary>
+    /// <summary>How missed occurrences after downtime or a pause are handled; omitted defaults to catch-up-once.</summary>
     public MisfireStrategy? MisfireStrategy { get; init; }
 
     /// <summary>Maximum unsettled root jobs this schedule may hold at once; omitted defaults to 1.</summary>

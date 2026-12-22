@@ -16204,7 +16204,7 @@
                 "type": "null"
               }
             ],
-            "description": "How missed occurrences after downtime or a pause are handled; omitted defaults to skip."
+            "description": "How missed occurrences after downtime or a pause are handled; omitted defaults to catch-up-once."
           },
           "maxOutstanding": {
             "minimum": 1,

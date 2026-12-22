@@ -27,7 +27,7 @@ public sealed class CliScheduleTests
                 "--tz",
                 "Europe/Ljubljana",
                 "--misfire",
-                "catch-up-once",
+                "catch-up-all",
                 "--max-outstanding",
                 "3",
                 "--full",
@@ -68,7 +68,7 @@ public sealed class CliScheduleTests
         Assert.Equal("0 9 * * *", cmd.Schedule.Expression);
         Assert.Null(cmd.Schedule.Calendar);
         Assert.Equal("Europe/Ljubljana", cmd.Schedule.TimeZoneId);
-        Assert.Equal(MisfireStrategy.CatchUpOnce, cmd.Schedule.MisfireStrategy);
+        Assert.Equal(MisfireStrategy.CatchUpAll, cmd.Schedule.MisfireStrategy);
         Assert.Equal(3, cmd.Schedule.MaxOutstanding);
         Assert.Equal(ScheduleFullBehavior.Skip, cmd.Schedule.FullBehavior);
         Assert.Equal(TimeSpan.FromMinutes(10), cmd.Schedule.ExpireAfter);

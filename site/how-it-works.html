@@ -311,7 +311,7 @@
       <div class="panel rows">
         <div class="panel-tab">C# · the permanent job behind those rows</div>
         <pre><code>[<span class="t">Job</span>(<span class="s">"sync-orders"</span>, ScheduledDelivery = <span class="t">ScheduledDelivery</span>.Permanent)]
-[<span class="t">Schedule</span>(<span class="s">"every-5s"</span>, <span class="s">"PT5S"</span>)]
+[<span class="t">Schedule</span>(<span class="s">"every-5s"</span>, <span class="s">"PT5S"</span>, MisfireStrategy = <span class="t">MisfireStrategy</span>.Skip)]
 <span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Sync</span>(<span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
 {
     <span class="k">var</span> watermark = <span class="k">await</span> ctx.<span class="f">GetVariableOrDefaultAsync</span>(<span class="s">"watermark"</span>, <span class="n">0L</span>);

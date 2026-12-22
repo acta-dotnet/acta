@@ -47,8 +47,8 @@ internal static class ScheduleReader
             // generated descriptor so persistence never receives an empty time-zone sentinel.
             string? timeZone = "UTC";
             string? description = null;
-            byte misfireStrategyId = 10;
-            string? misfireStrategyName = "Skip";
+            byte misfireStrategyId = 20;
+            string? misfireStrategyName = "CatchUpOnce";
             var environments = ImmutableArray<string>.Empty;
             var maxOutstanding = 1;
             byte fullBehaviorId = 10;

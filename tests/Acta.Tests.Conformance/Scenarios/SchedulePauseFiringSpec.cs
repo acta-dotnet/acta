@@ -10,7 +10,8 @@ namespace Acta.Tests.Conformance.Scenarios;
 /// End-to-end firing behavior of schedule pause/resume on a live recurring slot: a paused schedule admits nothing,
 /// and a timed pause ends when the admitter reaches its expiry, flipping the schedule back to Active, clearing the
 /// pause, and emitting the pause-expired event. The end follows the misfire policy as of that instant: an occurrence
-/// at or after it is admitted, one inside the window is skipped under Skip, and an end with nothing due admits nothing.
+/// at or after it is admitted, the ones inside the window fire once where the schedule names no strategy and are
+/// skipped under Skip, and an end with nothing due admits nothing.
 /// </summary>
 [ConformanceSpec(
     "schedule.pause-firing",
@@ -18,13 +19,16 @@ namespace Acta.Tests.Conformance.Scenarios;
     Area = "Scheduling",
     Contract = "A paused schedule admits nothing, and a timed pause ends at its expiry by the misfire policy, admitting only an occurrence due by then."
 )]
-[Deploys("recurring-ping")]
+[Deploys("recurring-ping", "recurring-ping-skip")]
 public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<SchedulePauseFiringSpec>>
 {
     // Live schedule cursors are this spec's subject; the harness default would park them.
     protected override bool ParkScheduleSlots => false;
 
     private const string JobName = "recurring-ping";
+
+    // The same job with Skip stated; the facts on it run its slot alone, so the two never share a firing.
+    private const string SkipJobName = "recurring-ping-skip";
     private const string ScheduleName = "every-5-minutes";
 
     private FakeClock Clock { get; set; } = null!;
@@ -128,17 +132,47 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
     }
 
-    [Fact(DisplayName = "Under Skip an occurrence inside a timed pause is skipped at its expiry, not admitted late")]
-    public async Task Timed_pause_skips_an_occurrence_inside_its_window()
+    [Fact(DisplayName = "With no strategy named the occurrences inside a timed pause fire once at its expiry")]
+    public async Task Timed_pause_catches_up_once_for_its_window_by_default()
     {
         var ct = TestContext.Current.CancellationToken;
         RecurringPingHandler.Reset(TestNamespace);
         var slotId = await SlotIdAsync(ct);
 
+        // The pause covers two occurrences and ends ninety seconds after the second, past the grace of both.
+        var first = await ScheduleCursorAsync(slotId, ct);
+        var until = first.AddMinutes(5).AddSeconds(90);
+        Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(), untilUtc: until, ct: ct)).Action);
+
+        await AdmitAtAsync(until, ct);
+        Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
+        Assert.Equal(0, await CountEventsAsync(slotId, EventCode.ScheduleSkipped, ct));
+        Assert.Equal(first.AddMinutes(10), (await ScheduleAsync(Db, slotId, ct)).NextOccurrenceAtUtc);
+
+        // The one firing stands for both: its occurrence is the first, and it covers through the second.
+        var firing = await Db.From<CheckpointEntity>()
+            .Where(c => c.JobId == slotId && c.Kind == CheckpointKind.Firing)
+            .SingleOrDefaultAsync(ct);
+        Assert.NotNull(firing);
+        var covered = Assert.Single(FiringEnvelope.FromJson(firing.Value)!.Contributors);
+        Assert.Equal(first, covered.OccurrenceAtUtc);
+        Assert.Equal(first.AddMinutes(5), covered.CoveredThroughUtc);
+
+        Assert.NotEqual(RunOnceStatus.NothingClaimed, await Runtime.RunOnceAsync(slotId, ct));
+        Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
+    }
+
+    [Fact(DisplayName = "Under Skip an occurrence inside a timed pause is skipped at its expiry, not admitted late")]
+    public async Task Timed_pause_skips_an_occurrence_inside_its_window()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        RecurringPingHandler.Reset(TestNamespace);
+        var slotId = await SlotIdAsync(ct, SkipJobName);
+
         // The pause ends thirty seconds after the occurrence, inside the grace: only the pause can skip it.
         var missed = await ScheduleCursorAsync(slotId, ct);
         var until = missed.AddSeconds(30);
-        Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(), untilUtc: until, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(SkipJobName), untilUtc: until, ct: ct)).Action);
 
         await AdmitAtAsync(until, ct);
         Assert.Equal(JobStatus.Idle, (await ReadJobAsync(slotId, ct)).Status);
@@ -159,7 +193,7 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
     {
         var ct = TestContext.Current.CancellationToken;
         RecurringPingHandler.Reset(TestNamespace);
-        var slotId = await SlotIdAsync(ct);
+        var slotId = await SlotIdAsync(ct, SkipJobName);
 
         // The first occurrence is admitted and left outstanding, so the job is busy when the pause ends.
         var first = await ScheduleCursorAsync(slotId, ct);
@@ -167,7 +201,7 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(JobStatus.Ready, (await ReadJobAsync(slotId, ct)).Status);
         var missed = first.AddMinutes(5);
         var until = missed.AddSeconds(30);
-        Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(), untilUtc: until, ct: ct)).Action);
+        Assert.Equal(ControlAction.Applied, (await Schedules.PauseAsync(Lookup(SkipJobName), untilUtc: until, ct: ct)).Action);
 
         await AdmitAtAsync(until, ct);
         Assert.Equal(1, await CountEventsAsync(slotId, EventCode.ScheduleSkipped, ct));
@@ -181,9 +215,10 @@ public sealed class SchedulePauseFiringSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
     }
 
-    private ScheduleLookup Lookup() => new(TestNamespace, JobName, ScheduleName);
+    private ScheduleLookup Lookup(string jobName = JobName) => new(TestNamespace, jobName, ScheduleName);
 
-    private Task<long> SlotIdAsync(CancellationToken ct) => ScheduleTestOps.SlotIdAsync(Db, TestNamespace, JobName, ct);
+    private Task<long> SlotIdAsync(CancellationToken ct, string jobName = JobName) =>
+        ScheduleTestOps.SlotIdAsync(Db, TestNamespace, jobName, ct);
 
     private async Task<DateTime> ScheduleCursorAsync(long slotId, CancellationToken ct)
     {

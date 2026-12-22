@@ -264,8 +264,8 @@ Reopening an entry means writing a proposal, not editing this file.
   A schedule stores the names it binds and nothing about where they resolved; the admitter and a preview resolve a name to the namespace's current catalog family, else `sys`'s, and a publication retimes its bound schedules explicitly.
   *Reason:* a published version is the same on every worker, so two healthy workers on different builds compute the same occurrences under one name, and a publication moves the same schedules whichever host runs it.
 - **Misfire is a per-schedule strategy.**
-  `Skip` (default, forward-only), or an opt-in catch-up: `CatchUpOnce`, `CatchUpLatest`, or `CatchUpAll`.
-  *Reason:* forward-only avoids startup catch-up bursts; catch-up is opt-in.
+  `CatchUpOnce` (default), or `Skip`, `CatchUpLatest`, or `CatchUpAll`.
+  *Reason:* a missed run is work the application still expects, and one coalesced firing for each schedule bounds the burst after downtime; skipping, and replaying a backlog with `CatchUpAll`, are named by the schedule that wants them.
 - **`jobs.event_recording_code` is a per-job snapshot** copied from the definition at enqueue; unset defaults to `Audit`.
   *Reason:* hot-path read with no join.
 - **A step's status says how it failed.**
