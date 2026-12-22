@@ -59,6 +59,8 @@ Where a late run is worse than none, a morning mail for one, name `Skip`, which 
   It said only that the job runs with the new input on its next attempt, and a restart keeps every step that succeeded, so such a step returns what it computed from the old input.
 - `llms.txt` has **Watch a job**, and with it `jobs explain`, right after the first run, inside the part of a long page that a fetch tool keeps.
   It also says what the generated manifest's namespace is: the project's `RootNamespace`, which is the project's name unless a project file sets it.
+- The operator guide says which storage parameters Acta sets on its PostgreSQL tables and what holds vacuum back beside an open transaction, and has two queries that show whether vacuum keeps up and what holds it ([PostgreSQL vacuum health](./operator-guide.md#postgresql-vacuum-health)).
+  It no longer says that an open transaction does not slow a claim: a claim from its watermark starts past the dead entries, and the claim a worker makes from the head of the index walks them until vacuum can remove them.
 
 ### Fixes
 

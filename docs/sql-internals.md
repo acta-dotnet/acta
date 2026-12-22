@@ -591,6 +591,7 @@ A claim from the head takes each band's oldest unlocked rows first, so such a ro
 The margin keeps a commit up to 10 ms late within reach.
 A wider one would only spare a later commit that wait, while each claim behind a full one walks again the entries that the claims before it removed within the margin.
 A claim from the head walks every entry the claims before it removed, so a worker draining a backlog with nothing out of its watermark's reach claims from the head about once a second, while rows that do fall out of reach keep their wait at 150 ms.
+The watermark is an instant, so the rows of a band that share one due instant all lie within its reach: a claim among them walks the entries the claims before it removed there, as a claim from the head does.
 SQLite frees a removed entry at once, so there the watermark only keeps the claim alike.
 
 ### Claim lock

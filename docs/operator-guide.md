@@ -890,8 +890,19 @@ PostgreSQL:
 - Raise `max_wal_size` (for example to `8GB`) and `checkpoint_timeout` (to `15min`), and set `wal_compression = lz4`.
   At the 1 GB default a busy queue checkpoints every few seconds, and every checkpoint makes the next change to each page write a full page image to the WAL.
   All three reload without a restart.
-- Keep transactions short across the whole database, not only Acta's.
-  A claim starts past the dead index entries earlier claims left, so an open transaction no longer slows it, but vacuum cannot reclaim those rows until the oldest transaction that can still see them ends, and `jobs_state` grows meanwhile.
+- Keep transactions and queries short across the whole database, not only Acta's.
+  PostgreSQL removes a dead row only once no transaction and no running query in the database can still see it, and each job a claim takes and each job that completes leaves one in `jobs_state`.
+  A report that runs for two minutes keeps every row that dies in those two minutes, and while reports overlap there is no moment without such rows: vacuum stays that far behind.
+  A standby that sends `hot_standby_feedback`, a replication slot with an `xmin`, and a prepared transaction nobody finished hold them the same way.
+  A claim that starts at its watermark starts past the dead index entries earlier claims left.
+  The claim a busy worker makes from the head of the index, about once a second, walks them all, and the tables and their indexes grow until the holder ends ([claim watermark](./sql-internals.md#claim-watermark)).
+  Run long reports on a standby that does not send `hot_standby_feedback`, where they hold nothing on the primary.
+  On the reporting roles, `idle_in_transaction_session_timeout` ends a transaction someone left open, and `statement_timeout` bounds how long one report holds them.
+  [PostgreSQL vacuum health](#postgresql-vacuum-health) has the queries that show what is held and what can hold it.
+- Acta sets storage parameters on its busiest tables when a migration applies, on PostgreSQL alone: `autovacuum_vacuum_scale_factor = 0.02` and `autovacuum_vacuum_cost_limit = 2000` on `jobs_state`, `steps`, `checkpoints`, `lanes`, `locks`, `schedules_state` and `workers`, and `fillfactor = 80` on each of those but `jobs_state`.
+  It sets a parameter only on a table that carries none of that name, so a value a DBA chose stays.
+  Autovacuum takes a table once its dead rows pass `autovacuum_vacuum_threshold` plus that factor of its rows, which on a `jobs_state` of a hundred million retained jobs is about two million dead rows.
+  Where that is too late, shorten the retention of the jobs that come in volume (`JobRetention`), or set a lower factor on the table.
 - Prepared statements are a setting of the connection string, not of the server.
   Acta sends the same statements again and again, so by default it enables Npgsql auto-prepare with `Max Auto Prepare=64` when the connection string leaves `Max Auto Prepare` unset.
   Override the limit or disable it explicitly with `Max Auto Prepare=0` behind PgBouncer in transaction mode unless PgBouncer is 1.21 or later with `max_prepared_statements` set.
@@ -1821,6 +1832,49 @@ SELECT namespace_name, job_status, COUNT(*) AS jobs_to_purge, MIN(retention_unti
 `sys.retention` deletes expired terminal jobs and cascading substrate rows.
 Three kinds stay and still count here: a stopped permanent job whose definition is live (until the definition is retired), a job that still has children (the tree drains from the leaves), and a finished child whose direct parent or any non-permanent ancestor above it is unfinished or not yet due itself.
 Events and alerts age out on `Retention` ([Retention](#retention)).
+
+### PostgreSQL Vacuum Health
+
+These two read PostgreSQL's own statistics, not Acta's views, and apply to PostgreSQL alone.
+
+```sql
+SELECT relname, n_live_tup, n_dead_tup, last_autovacuum, last_autoanalyze,
+       pg_size_pretty(pg_total_relation_size(relid)) AS total_size
+  FROM pg_stat_user_tables
+ WHERE schemaname = 'acta'
+ ORDER BY n_dead_tup DESC;
+```
+
+`n_dead_tup` is an estimate, so read its course: on a busy `jobs_state` it climbs until autovacuum runs and falls back after.
+A count that only climbs while `last_autovacuum` keeps moving means that vacuum runs and does not keep up, most often because something can still see the rows.
+`VACUUM (VERBOSE) acta.jobs_state` says which: it reports the rows that are dead but not yet removable.
+The second query lists what can hold them:
+
+```sql
+SELECT 'session' AS holder, pid::text AS id, usename::text AS role, state, xact_start AS since,
+       GREATEST(age(backend_xid), age(backend_xmin)) AS xid_age
+  FROM pg_stat_activity
+ WHERE (backend_xid IS NOT NULL OR backend_xmin IS NOT NULL) AND datname = current_database() AND pid <> pg_backend_pid()
+UNION ALL
+SELECT 'standby', pid::text, usename::text, state, NULL, age(backend_xmin)
+  FROM pg_stat_replication
+ WHERE backend_xmin IS NOT NULL
+UNION ALL
+SELECT 'replication slot', slot_name::text, NULL, CASE WHEN active THEN 'active' ELSE 'inactive' END, NULL, age(xmin)
+  FROM pg_replication_slots
+ WHERE xmin IS NOT NULL
+UNION ALL
+SELECT 'prepared transaction', gid, owner::text, NULL, prepared, age(transaction)
+  FROM pg_prepared_xacts
+ WHERE database = current_database()
+ ORDER BY xid_age DESC
+ LIMIT 10;
+```
+
+Each row is something that can hold vacuum back, the one that reaches furthest back first, and `xid_age` counts the transactions since.
+A session counts by the transaction it has open as much as by the snapshot it reads from, so one left `idle in transaction` after a write is on the list.
+Run both as a role in `pg_read_all_stats`, which sees every session.
+[Database server settings](#database-server-settings) says what Acta sets on its tables and what to do about a holder.
 
 ### Tags
 
