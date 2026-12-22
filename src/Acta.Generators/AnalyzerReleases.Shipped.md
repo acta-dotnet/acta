@@ -34,3 +34,12 @@ ACTA0156 | Acta | Error | Two namespaces of one project whose manifest type name
 ACTA0157 | Acta | Warning | An awaited or unawaited wait, child, or map call whose outcome is discarded without checking or throwing
 ACTA0158 | Acta | Warning | A RunStepAsync in a loop or an iteration's lambda whose name is the same on every pass
 ACTA0159 | Acta | Error | A type the project declares in its root namespace under a generated manifest's name
+
+## Release 1.0.1
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+ACTA0160 | Acta | Warning | A step of one name that reads its idempotency key in a permanent job that resets its state
+ACTA0161 | Acta | Warning | A new GUID, the clock, a random number, the execution number or the worker id written into a durable name or a key discriminator
