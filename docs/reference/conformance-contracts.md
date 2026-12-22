@@ -2410,6 +2410,11 @@
   - Live EXECUTING lease is not reclaimed: the job stays Executing with no LeaseExpired event
   - A stale worker's sleep-timer consume is refused and leaves the reclaimed row and its timer alone
 
+### Reclaim leaves a job whose lease was renewed while it waited
+- **Contract:** A reclaim that read a job as stuck and then waited on the heartbeat renewing its lease leaves the job running under the renewed lease, with no failure charged.
+- **Guarantees:**
+  - A lease renewed while the reclaim waits on its worker's row is not reclaimed
+
 ### Reclaim waits out a retire before it settles a firing
 - **Contract:** A reclaim that settles a firing waits for a retire holding the schedule lock and pauses none of the retired definition's schedules.
 - **Guarantees:**

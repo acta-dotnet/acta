@@ -90,7 +90,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `ListChildJobsByName` | · | · | · | inline | · | `ListChildJobsByNameSpec` |
 | `ListJobChildLatches` | · | · | · | inline | · | `ListJobChildLatchesSpec` |
 | `ListStaleJobChildLatches` | · | · | · | inline | · | `ListStaleJobChildLatchesSpec` |
-| `ReclaimStuckJobs` | · | · | · | routine | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules`, `schedules_state`, `workers` | `ReclaimStuckJobsBatchSpec`, `ReclaimStuckJobsScheduleLockSpec`, `ReclaimStuckJobsSpec`, `ReclaimStuckJobsWaitTimeoutSpec` |
+| `ReclaimStuckJobs` | · | · | · | routine | `checkpoints`, `events`, `jobs_state`, `lanes`, `schedules`, `schedules_state`, `workers` | `ReclaimStuckJobsBatchSpec`, `ReclaimStuckJobsRenewalSpec`, `ReclaimStuckJobsScheduleLockSpec`, `ReclaimStuckJobsSpec`, `ReclaimStuckJobsWaitTimeoutSpec` |
 | `RecordJobNote` | · | · | · | inline | `events` | `RecordJobNoteSpec` |
 | `RecordJobStep` | · | · | · | routine | `steps` | `RecordJobStepSpec` |
 | `StartJobStep` | · | · | · | routine | `steps` | `StartJobStepRaceSpec`, `StartJobStepSpec` |
