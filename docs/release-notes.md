@@ -2,6 +2,7 @@
 
 ## 1.0.1
 
+Tagged 2026-12-22.
 1.0.1 changes how a step's idempotency key is made, and fixes that derivation for good.
 A schedule that names no misfire strategy now catches up once, where it skipped.
 The release changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.0 provisioned runs 1.0.1 as it is.
@@ -80,6 +81,30 @@ Where a late run is worse than none, a morning mail for one, name `Skip`, which 
 - The dashboard's message for a refused restart names the causes it left out or misnamed: a job past its `Strict` deadline, a schedule that was removed, and a retired definition where it said a retired schedule.
 - The test host no longer advises advancing a clock it does not expose.
   `ForceScheduleDueAsync` on a schedule bound to a calendar, and the developer guide beside it, now point to `TriggerAsync` alone.
+
+### Evidence
+
+1.0.1 has no Acta Verify release run on PostgreSQL, SQL Server and SQLite of its own, and 1.0.0's stands for it.
+The release ships no migration and changes no table, routine or view, and the statements it changes are a deploy's and the step list's, with a comment in the state reset's, so the SQL that claims, completes and recovers a job is the SQL that run certified and measured.
+What did change is held by the gates below, each run on `4413173e8`.
+Not measured on 1.0.1's binaries, then: the chaos certification and every throughput figure, which stay 1.0.0's.
+
+- **Gates.** Each passed on `4413173e8`: the Release build, the formatter, the generated-file check with `--release`, the fast suite, the three conformance suites, the EF Core suite, Verify's own tests, the how-tos' tests, every runnable how-to, the Native AOT publish, the package smoke test, and the dashboard's unit, build, size and browser smoke checks.
+- **CockroachDB and YugabyteDB.** The PostgreSQL conformance suite passed on one-node CockroachDB, 2,171 tests with 36 skipped, and on one-node YugabyteDB, 2,184 with 23 skipped.
+  YugabyteDB's first run failed one test on the server's limit, not on Acta: its test database still held the schemas of earlier runs, and the server refused one more table past its ceiling of tablets.
+  The suite passed whole on a fresh server.
+  On three nodes of each, a member was stopped while its jobs ran, twice, and the surviving nodes finished the work; failure and success stamps written through different nodes kept their order in all 60 pairs.
+- **Two versions on one database.** The API and worker demo, built on the 1.0.0 packages from nuget.org, installed an empty PostgreSQL database and ran ten jobs.
+  `jobs migrate` of the same demo, built on `4413173e8` with `AddCli()` added to its worker, then found the schema up to date and deployed the namespace, and a worker of that build started beside the 1.0.0 worker.
+  Sixty jobs enqueued through the 1.0.0 API all succeeded, 32 on the 1.0.0 worker and 28 on the other.
+  The demo's job runs no step, so this shows two builds sharing a database and nothing about a step's key across the upgrade, which changes as the first item of this release says.
+- **Not done for this release.** An Acta Verify release run on PostgreSQL, SQL Server and SQLite, as said above.
+  The dashboard's manual accessibility pass (keyboard, a screen reader, zoom).
+  The conformance suites on the other PostgreSQL and SQL Server versions, and the suites on the .NET 11 runtime, run in GitHub's checks alone.
+- **Release record.** The three-node run's bundle is `20261222T180951117Z-48fe9ab376cc4b14a11e2768e4ce532c`, and the `result.json` line of its `checksums.sha256` is `2750c0c6dbae551177910c17dce7bcd468382258e1932b4c8bf9de35b090b476`.
+  Servers: PostgreSQL 18.6, SQL Server 2022 CU27 (16.0.4295.3), SQLite 3.54.0, CockroachDB 26.4.1, YugabyteDB 2026.1.3.1.
+  Two commits follow `4413173e8`, and both hold documentation alone: the guidance on PostgreSQL's vacuum, and this evidence with the version on the site.
+  GitHub's checks had not run on this release's commits when these notes were written: they run on the tag, and the packages are published only once every check the publish job waits for is green.
 
 ## 1.0.0
 
