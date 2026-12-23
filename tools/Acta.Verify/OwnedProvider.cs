@@ -1407,6 +1407,39 @@ internal sealed class OwnedProvider : IAsyncDisposable
 
     public Task<DbConnection> OpenAsync(CancellationToken ct, bool pooling = true) => OpenDirectAsync(ConnectionString, ct, pooling);
 
+    /// <summary>
+    /// A PostgreSQL session whose transaction keeps one snapshot until the connection is disposed, as a long report
+    /// does. The query is what takes the snapshot: a transaction that has read nothing holds none.
+    /// </summary>
+    public async Task<DbConnection> HoldSnapshotAsync(CancellationToken ct)
+    {
+        var connection = await OpenAsync(ct, pooling: false);
+        try
+        {
+            await ExecuteAsync(
+                connection,
+                "SET idle_in_transaction_session_timeout = 0; BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT count(*) FROM pg_catalog.pg_class;",
+                ct
+            );
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Throws when the server ended the session <see cref="HoldSnapshotAsync"/> opened, which held nothing from then on.</summary>
+    public static Task ProveSnapshotHeldAsync(DbConnection snapshot, CancellationToken ct) => ExecuteAsync(snapshot, "SELECT 1;", ct);
+
+    private static async Task ExecuteAsync(DbConnection connection, string sql, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteScalarAsync(ct);
+    }
+
     /// <summary>Opens a connection to <paramref name="targetConnectionString"/> using this provider's storage dialect.</summary>
     public async Task<DbConnection> OpenDirectAsync(string targetConnectionString, CancellationToken ct, bool pooling = true)
     {

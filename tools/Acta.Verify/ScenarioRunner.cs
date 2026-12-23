@@ -66,7 +66,7 @@ public static class ScenarioRunner
     private static readonly Dictionary<string, string[]> FieldNames = new(StringComparer.Ordinal)
     {
         ["rate-ladder"] = [.. LoadFields, "headline", "rates", "seconds", "admission_only", "p99_ms", "settings"],
-        ["drain"] = [.. LoadFields, "headline", "jobs"],
+        ["drain"] = [.. LoadFields, "headline", "jobs", "settings"],
         ["competitive-parity"] = [.. LoadFields, "rates", "jobs", "seconds", "p99_ms", "settings"],
         ["overload"] = [.. LoadFields, "rates", "seconds", "p99_ms"],
         ["verify"] = ["work", "jobs", "lanes", "lane", "concurrency_key", "settings"],
@@ -82,6 +82,7 @@ public static class ScenarioRunner
     private static readonly Dictionary<string, string[]> SettingNames = new(StringComparer.Ordinal)
     {
         ["rate-ladder"] = ["background", "background_state", "queries_per_second"],
+        ["drain"] = ["hold_snapshot"],
         ["competitive-parity"] = ["drain_10ms_jobs", "unpaced_jobs", "unpaced_calls", "latency_seconds"],
         ["verify"] = ["send_signal", "signal_copies"],
         ["chaos"] = ["step_ms", "busy_kills"],
@@ -486,6 +487,7 @@ public static class ScenarioRunner
                     Segments = [],
                     Cohort = run.Scenario.Jobs[run.Provider],
                     WarmupSeconds = 0,
+                    HoldSnapshot = run.Scenario.SettingIsTrue("hold_snapshot", run.Provider),
                 },
                 run.Ct
             )

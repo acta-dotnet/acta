@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -84,7 +85,8 @@ public sealed class WorkerClaimerTests
 
     private static async Task<(IReadOnlyList<byte?> Bands, List<int> SleptAfterCall)> EmptyClaimFromAWatermarkTrialAsync(
         DateTime nextReadyAtUtc,
-        CancellationToken ct
+        CancellationToken ct,
+        ActaMetrics? metrics = null
     )
     {
         using var cts = new CancellationTokenSource();
@@ -111,12 +113,50 @@ public sealed class WorkerClaimerTests
                 sleptAfterCall.Add(Volatile.Read(ref calls));
             }
         });
-        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 1, wakeup: wakeup);
+        var (claimer, registry) = Claimer(
+            store,
+            new RecordingLogger(),
+            TimeSpan.FromMinutes(10),
+            executors: 1,
+            wakeup: wakeup,
+            metrics: metrics
+        );
 
         var run = claimer.RunAsync(cts.Token, cts.Token);
         registry.Remove(await registry.Claimed.Reader.ReadAsync(ct));
         await run.WaitAsync(TimeSpan.FromSeconds(30), ct);
         return (store.Bands, sleptAfterCall);
+    }
+
+    [Fact]
+    public async Task Each_claim_the_database_answered_records_its_duration_tagged_by_where_it_sought_from()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var metrics = new ActaMetrics();
+        var sought = new List<object?>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (ReferenceEquals(instrument.Meter, metrics.Meter) && instrument.Name == "acta.claims.duration")
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        // The claim loop is the one writer, and it has ended before a trial returns.
+        listener.SetMeasurementEventCallback<double>((_, _, tags, _) => sought.Add(tags.ToArray().Single(tag => tag.Key == "from").Value));
+        listener.Start();
+
+        // A second claim that starts after the head-claim interval seeks from the head, so a trial is repeated until one
+        // sought from the watermark.
+        var guard = Stopwatch.StartNew();
+        IReadOnlyList<byte?> bands;
+        do
+        {
+            sought.Clear();
+            (bands, _) = await EmptyClaimFromAWatermarkTrialAsync(HorizonNow.AddMinutes(1), ct, metrics);
+        } while (bands[1] is null && guard.Elapsed < TimeSpan.FromSeconds(30));
+
+        Assert.Equal(["head", "watermark", "head"], sought);
     }
 
     [Fact]
@@ -635,7 +675,8 @@ public sealed class WorkerClaimerTests
         TimeSpan safetyPoll,
         int executors = Executors,
         IWorkerWakeup? wakeup = null,
-        int? initialExecutors = null
+        int? initialExecutors = null,
+        ActaMetrics? metrics = null
     )
     {
         var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, new("default", []), []));
@@ -653,7 +694,7 @@ public sealed class WorkerClaimerTests
             },
         };
         var registry = new InFlightJobRegistry(options);
-        return (new WorkerClaimer(store.Execution(), options, context, registry, wakeup ?? new IdleWakeup(), log), registry);
+        return (new WorkerClaimer(store.Execution(), options, context, registry, wakeup ?? new IdleWakeup(), log, metrics), registry);
     }
 
     private static async Task WaitUntil(Func<bool> condition, TimeSpan timeout)

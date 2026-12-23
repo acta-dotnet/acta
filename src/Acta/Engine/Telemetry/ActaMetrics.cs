@@ -9,7 +9,7 @@ namespace Acta;
 /// <see cref="Acta.WorkerClaimer"/>, the scheduling decisions and lag of each <see cref="Acta.ScheduleAdmitter"/> pass,
 /// and the live in-flight count. Counters are additive, so no running totals are kept in process. Tag keys and values
 /// are the operator-facing metric surface, pinned by <c>ActaMetricsTests</c> and kept low-cardinality (namespace,
-/// job_name, outcome, reason, result, state, decision); the unbounded job id and execution number stay off metrics.
+/// job_name, outcome, reason, result, state, decision, from); the unbounded job id and execution number stay off metrics.
 /// </summary>
 internal sealed class ActaMetrics : IDisposable
 {
@@ -24,6 +24,7 @@ internal sealed class ActaMetrics : IDisposable
     private readonly Counter<long> _executions;
     private readonly Histogram<double> _executionDurationMs;
     private readonly Counter<long> _claims;
+    private readonly Histogram<double> _claimDurationMs;
     private readonly Counter<long> _steps;
     private readonly Counter<long> _lockReleaseFailures;
     private readonly Counter<long> _alertProjectionSkips;
@@ -66,6 +67,11 @@ internal sealed class ActaMetrics : IDisposable
         _executions = Meter.CreateCounter<long>("acta.executions", "{execution}", "Completed job executions, tagged by outcome.");
         _executionDurationMs = Meter.CreateHistogram<double>("acta.executions.duration", "ms", "Handler execution duration.");
         _claims = Meter.CreateCounter<long>("acta.claims", "{claim}", "Job claim attempts, tagged by result.");
+        _claimDurationMs = Meter.CreateHistogram<double>(
+            "acta.claims.duration",
+            "ms",
+            "Time one claim call took, tagged by from: head or watermark."
+        );
         _steps = Meter.CreateCounter<long>("acta.steps", "{step}", "Durable step outcomes, tagged by outcome.");
         _lockReleaseFailures = Meter.CreateCounter<long>(
             "acta.lock.release.failures",
@@ -197,6 +203,22 @@ internal sealed class ActaMetrics : IDisposable
         if (_claims.Enabled)
         {
             Add(_claims, count, new TagList { { "namespace", @namespace }, { "result", result } });
+        }
+    }
+
+    /// <summary>
+    /// The whole call, a wait for a pooled connection included. A claim from the head passes the index entries earlier
+    /// claims left, until vacuum takes them, and one from the watermark starts past them, so the two are read apart.
+    /// </summary>
+    public void RecordClaimDuration(string @namespace, bool fromWatermark, TimeSpan elapsed)
+    {
+        if (_claimDurationMs.Enabled)
+        {
+            Record(
+                _claimDurationMs,
+                elapsed.TotalMilliseconds,
+                new TagList { { "namespace", @namespace }, { "from", fromWatermark ? "watermark" : "head" } }
+            );
         }
     }
 

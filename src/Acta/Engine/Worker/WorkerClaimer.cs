@@ -134,7 +134,8 @@ internal sealed class WorkerClaimer(
                     }
                     claimFrom = NextClaimFrom(result.Jobs, permits);
                     var claimEnd = Stopwatch.GetTimestamp();
-                    var runway = _leaseRunway - Stopwatch.GetElapsedTime(claimedAt, claimEnd);
+                    var claimTook = Stopwatch.GetElapsedTime(claimedAt, claimEnd);
+                    var runway = _leaseRunway - claimTook;
                     var count = result.Jobs.Count;
                     for (var i = 0; i < count; i++)
                     {
@@ -144,6 +145,8 @@ internal sealed class WorkerClaimer(
                         registry.Claimed.Writer.TryWrite(entry);
                     }
 
+                    // Recorded after the hand-over: a listener runs inline, and a slow one would hold the jobs back.
+                    metrics?.RecordClaimDuration(ns, fromWatermark, claimTook);
                     if (count > 0)
                     {
                         metrics?.RecordClaim(ns, "claimed", count);

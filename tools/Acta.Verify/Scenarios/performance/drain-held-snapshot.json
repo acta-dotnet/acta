@@ -1,0 +1,13 @@
+{
+  "title": "Drain, one worker, under a held snapshot",
+  "question": "How fast does one worker drain a backlog while another session holds a snapshot open, so that vacuum can remove none of the rows the drain kills?",
+  "runner": "drain",
+  "calls": 8,
+  "jobs_per_call": 1000,
+  "jobs": {
+    "pg": 1000000
+  },
+  "settings": {
+    "hold_snapshot": true
+  }
+}

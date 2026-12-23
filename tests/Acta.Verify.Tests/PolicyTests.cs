@@ -19,9 +19,13 @@ public sealed class PolicyTests
             Protocol.Validate(plan);
             Assert.NotEmpty(plan.Scenarios);
         }
-        // `competitive-parity` is a standalone informational profile excluded from `--suite release`.
+        // `competitive-parity` and `drain-held-snapshot` are standalone informational profiles excluded from `--suite release`.
         Assert.Equal(
-            ScenarioFiles.All(null).Select(s => s.Id).Where(id => id != "competitive-parity").Order(StringComparer.Ordinal),
+            ScenarioFiles
+                .All(null)
+                .Select(s => s.Id)
+                .Where(id => id is not ("competitive-parity" or "drain-held-snapshot"))
+                .Order(StringComparer.Ordinal),
             Protocol.Plan("release", ["pg"], 1729).Scenarios.Select(s => s.Id).Order(StringComparer.Ordinal)
         );
         foreach (var name in ScenarioFiles.SuiteNames())

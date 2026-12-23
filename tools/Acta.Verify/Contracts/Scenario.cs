@@ -58,6 +58,9 @@ public sealed record Scenario(
     public double? SettingOrNull(string name, string provider) =>
         TryFor(name, provider, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
 
+    /// <summary>Whether the runner setting <paramref name="name"/> is written true for <paramref name="provider"/>.</summary>
+    public bool SettingIsTrue(string name, string provider) => TryFor(name, provider, out var value) && value.GetBoolean();
+
     /// <summary>The text the runner setting <paramref name="name"/> holds for <paramref name="provider"/>, or null when it writes none.</summary>
     public string? SettingText(string name, string provider) => TryFor(name, provider, out var value) ? value.GetString() : null;
 

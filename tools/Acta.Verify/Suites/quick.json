@@ -23,6 +23,11 @@
     "drain-one-worker": {
       "jobs": 1000
     },
+    "drain-held-snapshot": {
+      "jobs": {
+        "pg": 1000
+      }
+    },
     "throughput": {
       "rates": {
         "pg": [

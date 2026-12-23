@@ -51,7 +51,8 @@ internal sealed record LoadSpec(
     double OverloadRate = 0,
     Func<IJobs, OwnedProvider, ResourceSampler, CancellationToken, Task<int>>? PrepareBackground = null,
     Func<OwnedProvider, int, CancellationToken, Task<Check[]>>? CheckBackground = null,
-    bool PausesJobs = false
+    bool PausesJobs = false,
+    bool HoldSnapshot = false
 );
 
 /// <summary>
@@ -245,6 +246,8 @@ internal static class LoadTrial
                     systemJobIds = await reader.SystemJobIdsAsync(ct);
                     checkpointed = await state.CheckpointAsync(ct);
                 }
+                // Taken before the drain's first claim, so vacuum can remove none of the rows the drain kills.
+                await using var snapshot = spec.HoldSnapshot ? await state.HoldSnapshotAsync(ct) : null;
                 drainStart = Stopwatch.GetTimestamp();
                 if (spec.Mode != LoadMode.Stream)
                 {
@@ -263,6 +266,10 @@ internal static class LoadTrial
                     ct
                 );
                 drainEnded = Stopwatch.GetTimestamp();
+                if (snapshot is not null)
+                {
+                    await OwnedProvider.ProveSnapshotHeldAsync(snapshot, ct);
+                }
             }
             catch (OperationCanceledException) when (budgetExceeded && !ct.IsCancellationRequested) { }
             finally

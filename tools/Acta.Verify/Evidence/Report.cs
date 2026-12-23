@@ -261,7 +261,7 @@ public static partial class Report
                 (
                     Provider: p,
                     Drains: measured
-                        .Where(s => s.Runner == "drain" && ScenarioRunner.Unwritten(s, p) is null)
+                        .Where(s => s.Runner == "drain" && !s.SettingIsTrue("hold_snapshot", p) && ScenarioRunner.Unwritten(s, p) is null)
                         .ToLookup(s => (Namespaces: s.Namespaces[p], Workers: s.Workers[p]))
                 )
             )

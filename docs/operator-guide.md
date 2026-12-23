@@ -1033,6 +1033,7 @@ Each instrument declares its own unit: milliseconds for the timings, and seconds
 | `acta.executions` | execution | Completed job executions, tagged by outcome: succeeded, failed, rescheduled, slept, suspended, cancelled, or paused. |
 | `acta.executions.duration` | ms | Handler execution duration. |
 | `acta.claims` | claim | Claim attempts, tagged by result: claimed (counted per job) or nothing-claimed, which an idle poll records too. |
+| `acta.claims.duration` | ms | Time one claim call took, a wait for a pooled connection included, tagged by from: head, or watermark for a claim that starts where the full claim before it ended. Watch head while something holds PostgreSQL's vacuum back ([PostgreSQL Vacuum Health](#postgresql-vacuum-health)). |
 | `acta.steps` | step | Durable step outcomes, tagged by outcome: succeeded (the body ran), reused (answered from its record), failed, or interrupted. Measured on the handler's own flow. |
 | `acta.jobs.inflight` | job | Jobs this process holds, tagged by state: claimed, executing, or finalizing. |
 | `acta.completions.batch` | completion | Completions the finalizer wrote in one call. |

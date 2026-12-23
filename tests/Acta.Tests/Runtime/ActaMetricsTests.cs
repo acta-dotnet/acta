@@ -203,6 +203,26 @@ public sealed class ActaMetricsTests
         Assert.Equal("signaled", Tags["result"]);
     }
 
+    [Theory]
+    [InlineData(false, "head")]
+    [InlineData(true, "watermark")]
+    public void RecordClaimDuration_records_milliseconds_tagged_by_where_the_claim_sought_from(bool fromWatermark, string from)
+    {
+        using var metrics = new ActaMetrics();
+
+        var (Value, Tags) = Assert.Single(
+            Collect<double>(metrics, "acta.claims.duration", () =>
+                metrics.RecordClaimDuration("billing", fromWatermark, TimeSpan.FromMilliseconds(12.5))
+            )
+        );
+
+        Assert.Equal(12.5, Value);
+        Assert.Equal(["from", "namespace"], Tags.Keys.Order());
+        Assert.Equal("billing", Tags["namespace"]);
+        Assert.Equal(from, Tags["from"]);
+        Assert.Equal("ms", CollectUnit(metrics, "acta.claims.duration"));
+    }
+
     [Fact]
     public void RecordLockReleaseFailure_increments_counter_with_bounded_tags()
     {
@@ -428,6 +448,7 @@ public sealed class ActaMetricsTests
 
         metrics.RecordExecution("billing", "send-receipt", "failed", "unhandled-exception", 12);
         metrics.RecordClaim("billing", "nothing-claimed");
+        metrics.RecordClaimDuration("billing", fromWatermark: false, TimeSpan.FromSeconds(1));
         metrics.RecordWakeupPublish("billing", "worker-namespace", "work-available");
         metrics.RecordWakeupPublishFailure("billing", "worker-namespace", "work-available", "TimeoutException");
         metrics.RecordWakeupWait("billing", "timed-out");
@@ -446,7 +467,7 @@ public sealed class ActaMetricsTests
         metrics.RecordSchedulePass("billing", TimeSpan.FromMilliseconds(5), 1);
         metrics.RecordFiringStartDelay("billing", "send-receipt", TimeSpan.FromMilliseconds(5));
 
-        Assert.Equal(21, calls);
+        Assert.Equal(22, calls);
     }
 
     // Captures every measurement the named instrument emits while act runs (or, for an observable
