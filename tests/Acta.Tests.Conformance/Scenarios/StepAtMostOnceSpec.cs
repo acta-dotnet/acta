@@ -37,29 +37,55 @@ internal static class AtMostOnceStepHandler
     /// <summary>How often the checkout step around the unknown charge ran its body, per job id.</summary>
     public static readonly ConcurrentDictionary<long, int> CheckoutInvocations = new();
 
-    /// <summary>An at-most-once checkout whose body runs the charge whose outcome is unknown.</summary>
-    public static Task RunNestedOutcomeUnknownAsync(JobContext ctx, CancellationToken ct) =>
+    /// <summary>
+    /// An at-most-once checkout whose body runs the charge whose outcome is unknown, and lets out what the charge threw or,
+    /// when it <paramref name="wraps"/>, an error of its own around it.
+    /// </summary>
+    public static Task RunNestedOutcomeUnknownAsync(JobContext ctx, bool wraps) =>
         ctx.RunStepAsync(
             "checkout",
-            step =>
+            async step =>
             {
                 CheckoutInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
-                return RunOutcomeUnknownAsync(ctx, ct);
+                try
+                {
+                    await RunOutcomeUnknownAsync(ctx, CaptureTimedOut());
+                }
+                catch (StepInterruptedException ex) when (wraps)
+                {
+                    throw new InvalidOperationException("The checkout failed.", ex);
+                }
             },
             atMostOnce: true
         );
 
-    /// <summary>A charge whose call timed out after the request left, so the body cannot tell whether it went through.</summary>
-    public static Task RunOutcomeUnknownAsync(JobContext ctx, CancellationToken ct) =>
-        ctx.RunStepAsync(
-            StepName,
-            step =>
-            {
-                BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
-                throw new OutcomeUnknownException("The capture timed out after the request left.", new TimeoutException());
-            },
-            atMostOnce: true
-        );
+    /// <summary>A capture that timed out after the request left, so its caller cannot tell whether it went through.</summary>
+    public static OutcomeUnknownException CaptureTimedOut() => new("The capture timed out after the request left.", new TimeoutException());
+
+    /// <summary>What an unknown charge's body threw, and the inner exception of what its step's call threw, per job id.</summary>
+    public static readonly ConcurrentDictionary<long, (Exception Thrown, Exception? Kept)> UnknownCharges = new();
+
+    /// <summary>A charge whose body throws <paramref name="thrown"/>, which is or carries an unknown outcome.</summary>
+    public static async Task RunOutcomeUnknownAsync(JobContext ctx, Exception thrown)
+    {
+        try
+        {
+            await ctx.RunStepAsync(
+                StepName,
+                step =>
+                {
+                    BodyInvocations.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
+                    throw thrown;
+                },
+                atMostOnce: true
+            );
+        }
+        catch (StepInterruptedException ex)
+        {
+            UnknownCharges[ctx.JobId] = (thrown, ex.InnerException);
+            throw;
+        }
+    }
 
     /// <summary>A charge whose first run ends the job with <paramref name="end"/>, and whose next one goes through.</summary>
     public static Task RunEndedAsync(JobContext ctx, Func<Task> end) =>
@@ -136,7 +162,10 @@ public sealed class AtMostOnceStepManifest : IJobManifest
     public const string WaitInsideProbe = "at-most-once-wait-inside";
     public const string CarriedWaitProbe = "at-most-once-carried-wait";
     public const string OutcomeUnknownProbe = "at-most-once-outcome-unknown";
+    public const string WrappedUnknownProbe = "at-most-once-wrapped-unknown";
+    public const string UnknownBesideFailureProbe = "at-most-once-unknown-beside-failure";
     public const string NestedOutcomeUnknownProbe = "at-most-once-nested-outcome-unknown";
+    public const string NestedWrappedUnknownProbe = "at-most-once-nested-wrapped-unknown";
     public const string ThenOrdinaryProbe = "at-most-once-then-ordinary";
     public const string FailInsideProbe = "at-most-once-fail-inside";
     public const string CancelInsideProbe = "at-most-once-cancel-inside";
@@ -147,8 +176,23 @@ public sealed class AtMostOnceStepManifest : IJobManifest
             "default",
             [
                 Probe(UncaughtProbe, AtMostOnceStepHandler.RunUncaughtAsync),
-                Probe(OutcomeUnknownProbe, AtMostOnceStepHandler.RunOutcomeUnknownAsync),
-                Probe(NestedOutcomeUnknownProbe, AtMostOnceStepHandler.RunNestedOutcomeUnknownAsync),
+                UnknownProbe(OutcomeUnknownProbe, AtMostOnceStepHandler.CaptureTimedOut),
+                // An exception of Acta's own on the way in hides nothing.
+                UnknownProbe(WrappedUnknownProbe, () =>
+                    new InvalidOperationException(
+                        "The payment client failed.",
+                        new StepFailedException("capture", "the call failed", AtMostOnceStepHandler.CaptureTimedOut())
+                    )
+                ),
+                // The unknown is not the aggregate's first exception, the one its InnerException answers.
+                UnknownProbe(UnknownBesideFailureProbe, () =>
+                    new AggregateException(
+                        new InvalidOperationException("The receipt was refused."),
+                        AtMostOnceStepHandler.CaptureTimedOut()
+                    )
+                ),
+                Probe(NestedOutcomeUnknownProbe, (ctx, _) => AtMostOnceStepHandler.RunNestedOutcomeUnknownAsync(ctx, wraps: false)),
+                Probe(NestedWrappedUnknownProbe, (ctx, _) => AtMostOnceStepHandler.RunNestedOutcomeUnknownAsync(ctx, wraps: true)),
                 Probe(CaughtProbe, AtMostOnceStepHandler.RunCaughtAsync),
                 Probe(WaitInsideProbe, AtMostOnceStepHandler.RunWaitInsideAsync),
                 Probe(CarriedWaitProbe, AtMostOnceStepHandler.RunCarriedWaitAsync),
@@ -162,6 +206,9 @@ public sealed class AtMostOnceStepManifest : IJobManifest
                     })),
             ]
         );
+
+    private static JobDescriptor UnknownProbe(string name, Func<Exception> thrown) =>
+        Probe(name, (ctx, _) => AtMostOnceStepHandler.RunOutcomeUnknownAsync(ctx, thrown()));
 
     private static JobDescriptor Probe(string name, Func<JobContext, CancellationToken, Task> run) =>
         new(
@@ -298,20 +345,30 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Contains("reconcile", step.Explanation, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact(DisplayName = "A body that throws OutcomeUnknownException ends the step as a crash does, and a restart does not run it again")]
-    public async Task Outcome_unknown_ends_the_step_as_a_crash_does()
+    [Theory(
+        DisplayName = "A body that throws OutcomeUnknownException, bare, wrapped or in an aggregate, ends the step as a crash does, and a restart does not run it again"
+    )]
+    [InlineData(AtMostOnceStepManifest.OutcomeUnknownProbe)]
+    [InlineData(AtMostOnceStepManifest.WrappedUnknownProbe)]
+    [InlineData(AtMostOnceStepManifest.UnknownBesideFailureProbe)]
+    public async Task Outcome_unknown_ends_the_step_as_a_crash_does(string probe)
     {
         var ct = TestContext.Current.CancellationToken;
-        var enqueued = await Jobs.EnqueueAsync(
-            new EnqueueJobRequest(TestNamespace, AtMostOnceStepManifest.OutcomeUnknownProbe, JobPayload.None),
-            ct
-        );
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, probe, JobPayload.None), ct);
 
-        // The failure names the cause and fails the job at once, with no retry.
+        // The failure names the unknown outcome, not what carried it, and fails the job at once, with no retry.
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         var x = await Jobs.ExplainAsync(JobLookup.ById(enqueued.JobId), ct);
         Assert.Equal(JobStatus.Failed, x!.Status);
-        Assert.Contains("timed out after the request left", x.Reason);
+        Assert.StartsWith(
+            $"Step '{StepName}' could not tell whether its effect happened: The capture timed out after the request left. ",
+            x.Reason,
+            StringComparison.Ordinal
+        );
+
+        // What the body threw is kept whole.
+        var (thrown, kept) = AtMostOnceStepHandler.UnknownCharges[enqueued.JobId];
+        Assert.Same(thrown, kept);
 
         // A restart re-enters the step, which interrupts it, and the body stays at its one run.
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, "provider answered", ct: ct)).Action);
@@ -355,16 +412,23 @@ public sealed class StepAtMostOnceSpec : ActaRuntimeTestBase<ConformanceFixture,
         Assert.Equal(1, AtMostOnceStepHandler.BodyInvocations[enqueued.JobId]);
     }
 
-    [Fact(DisplayName = "An at-most-once step around one whose outcome is unknown stays started too, and a restart runs neither body")]
-    public async Task Outcome_unknown_inside_an_at_most_once_step_leaves_both_started()
+    [Theory(
+        DisplayName = "An at-most-once step around one whose outcome is unknown stays started too, wrapped or not, and a restart runs neither body"
+    )]
+    [InlineData(AtMostOnceStepManifest.NestedOutcomeUnknownProbe)]
+    [InlineData(AtMostOnceStepManifest.NestedWrappedUnknownProbe)]
+    public async Task Outcome_unknown_inside_an_at_most_once_step_leaves_both_started(string probe)
     {
         var ct = TestContext.Current.CancellationToken;
-        var enqueued = await Jobs.EnqueueAsync(
-            new EnqueueJobRequest(TestNamespace, AtMostOnceStepManifest.NestedOutcomeUnknownProbe, JobPayload.None),
-            ct
-        );
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, probe, JobPayload.None), ct);
 
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
+        var x = await Jobs.ExplainAsync(enqueued, ct);
+        Assert.StartsWith(
+            $"Step 'checkout' could not tell whether its effect happened: step '{StepName}' inside it could not either. ",
+            x!.Reason,
+            StringComparison.Ordinal
+        );
         Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(enqueued, "provider answered", ct: ct)).Action);
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
         Assert.Equal(1, AtMostOnceStepHandler.CheckoutInvocations[enqueued.JobId]);

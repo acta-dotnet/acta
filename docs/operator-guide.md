@@ -242,7 +242,7 @@ Rules the table cannot show:
 | Retry under the job's own policy | None: the policy retries a failed attempt by itself. `reschedule` brings a waiting retry forward, and `restart` gives a Failed job a new budget. |
 | Run again, keeping what already ran | `restart`: succeeded steps, signals, variables and children stay; failed steps run again, and the expired wait that ended the job waits again under a fresh bound, unless an instant bounded it, which it meets again at once. |
 | New work from a changed input | A new job, enqueued under a new idempotency key (`invoice-77.r2`) with the old job's correlation key, so every revision is found together. Its steps and children start fresh. |
-| Settle an interrupted external call first | An at-most-once step hands its handler the interrupted state to reconcile; `restart` runs a failed at-most-once step again, but never an interrupted one or one whose body threw `OutcomeUnknownException`. |
+| Settle an interrupted external call first | An at-most-once step hands its handler the interrupted state to reconcile; `restart` runs again an at-most-once step that is stored `failed`, and never one that is `interrupted` or still started (`pending`), which is where a body that threw `OutcomeUnknownException`, bare or inside another exception, leaves its step. |
 
 A restart of a parent leaves its failed children failed.
 The parent's handler decides what a failed child means: fail with it, compensate, or enqueue a replacement child under a new name.
@@ -1082,7 +1082,11 @@ The name matches in any case, and any other name listens to nothing without an e
   A batch's span carries `acta.job.count` in place of the ref, and the name and the namespace only when all its jobs share them.
   An attempt adds `acta.execution.number` and `acta.outcome`, one of the outcomes `acta.executions` counts, and a step adds `acta.step.name`.
   All but `acta.outcome` and an enqueue's `acta.job.ref` are set as the span starts, where a sampler reads them.
-- A failed attempt and a failed step have the status Error and record the exception.
+- A failed attempt has the status Error, with the message of its failure, and so has a step that an exception failed.
+  A step's span records that exception.
+  An attempt's span records the uncaught exception that failed it, unless Acta threw that for a step: an interruption, or a step that changed under its own attempt.
+  An attempt that failed any other way, as after `ctx.FailAsync`, an execution timeout or an input that could not be read, has the status alone.
+  A step whose body ended its job with `ctx.FailAsync` or `ctx.CancelAsync` has no status: the attempt's span says how the job ended.
 - Under a parent-based sampler, OpenTelemetry's default, an attempt follows the sampling decision of the trace that enqueued its job.
 - What a handler traces itself, an HTTP call or a query, sits under its attempt or its step.
 - The system jobs (`sys.outbox`, `sys.alerts`, `sys.retention`) make no attempt or step spans, and neither claims, heartbeats nor completion writes make any.

@@ -17,12 +17,15 @@ public sealed class StepInterruptedException : ActaException
     public StepInterruptedException(string stepName)
         : base($"Step '{stepName}' was interrupted before its outcome was recorded. {Reconcile}") => StepName = stepName;
 
-    /// <summary>A step whose body could not tell whether its effect happened, itself or through a step inside it.</summary>
-    internal StepInterruptedException(string stepName, Exception cause)
-        : base($"Step '{stepName}' could not tell whether its effect happened: {Why(cause)}. {Reconcile}", cause) => StepName = stepName;
+    /// <summary>
+    /// A step whose body could not tell whether its effect happened, itself or through a step inside it:
+    /// <paramref name="thrown"/> is what the body threw, and <paramref name="unknown"/> the unknown outcome it is or carries.
+    /// </summary>
+    internal StepInterruptedException(string stepName, Exception unknown, Exception thrown)
+        : base($"Step '{stepName}' could not tell whether its effect happened: {Why(unknown)}. {Reconcile}", thrown) => StepName = stepName;
 
-    private static string Why(Exception cause) =>
-        cause is StepInterruptedException inner ? $"step '{inner.StepName}' inside it could not either" : cause.Message.TrimEnd('.');
+    private static string Why(Exception unknown) =>
+        unknown is StepInterruptedException inner ? $"step '{inner.StepName}' inside it could not either" : unknown.Message.TrimEnd('.');
 
     /// <summary>The name of the step that was interrupted.</summary>
     public string StepName { get; }

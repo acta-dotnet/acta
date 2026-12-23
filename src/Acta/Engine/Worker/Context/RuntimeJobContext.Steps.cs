@@ -399,10 +399,10 @@ internal sealed partial class RuntimeJobContext
 
             // A body that cannot tell whether its effect happened, itself or through a step inside it, ends the step as a
             // crash does: left started, so no retry or restart runs the body again.
-            if (ex is OutcomeUnknownException or StepInterruptedException)
+            if (UnknownOutcomeIn(ex) is { } unknown)
             {
                 RecordStep("interrupted");
-                throw new StepInterruptedException(name, ex);
+                throw new StepInterruptedException(name, unknown, ex);
             }
 
             throw await RecordFailureAsync(name, start!.Version, resetCount, ex);
@@ -578,6 +578,19 @@ internal sealed partial class RuntimeJobContext
             return false;
         }
     }
+
+    /// <summary>
+    /// The unknown outcome <paramref name="ex"/> is or carries, or null: an inner exception at any depth, or any one an
+    /// aggregate holds, since a known failure beside it does not settle it. Unlike
+    /// <see cref="NonRetryableExceptions.WrappedControl"/>, it looks inside Acta's own exceptions too.
+    /// </summary>
+    private static Exception? UnknownOutcomeIn(Exception? ex) =>
+        ex switch
+        {
+            null or OutcomeUnknownException or StepInterruptedException => ex,
+            AggregateException aggregate => aggregate.InnerExceptions.Select(UnknownOutcomeIn).FirstOrDefault(found => found is not null),
+            _ => UnknownOutcomeIn(ex.InnerException),
+        };
 
     /// <summary>Records an at-most-once body's failure terminal and answers the exception its call throws.</summary>
     private async Task<StepFailedException> RecordFailureAsync(string name, long version, long resetCount, Exception cause)

@@ -126,7 +126,8 @@ public enum ActaRunStatus : byte
 
     /// <summary>
     /// A job ran and settled terminal <c>Failed</c>: its budget spent, a non-retryable exception, or <c>FailAsync</c>.
-    /// A permanent job's firing that fails terminally reports this too, returning the job to <c>Idle</c> unless <c>FailAsync</c> stopped it.
+    /// A permanent job's firing that fails terminally reports this too, returning the job to <c>Idle</c> unless <c>FailAsync</c>
+    /// or an uncaught <c>StepInterruptedException</c> stopped it.
     /// </summary>
     Failed = 4,
 

@@ -105,11 +105,11 @@ internal sealed class HandlerInvocation(
         }
         catch (StepInterruptedException interrupted)
         {
-            // An AtMostOnce step was re-entered before its outcome was recorded and the handler did
-            // not catch it. Land terminal Failed immediately via the same handler-status path as
-            // ctx.FailAsync: no retry (JobStepInterrupted is non-retryable), budget untouched, so the
-            // parent is never replayed back into the interrupted step. The distinct reason preserves
-            // the "outcome unknown" story for jobs explain / the timeline.
+            // An at-most-once step ended with its outcome unknown, re-entered before its record or on its body's
+            // word, and the handler did not catch it. Land terminal Failed immediately via the same handler-status
+            // path as ctx.FailAsync: no retry (JobStepInterrupted is non-retryable), budget untouched, so the parent
+            // is never replayed back into the interrupted step. The distinct reason preserves the "outcome unknown"
+            // story for jobs explain / the timeline.
             Debugger.BreakForUserUnhandledException(interrupted);
             completion = ExecutionCompletion.Terminal(
                 CompletionKind.Failed,

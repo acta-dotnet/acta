@@ -566,6 +566,13 @@ await ctx.RunStepAsync("charge-card", async step =>
 }, atMostOnce: true);
 ```
 
+Acta looks for `OutcomeUnknownException` in all that the body throws: the exception itself, an inner exception at any depth, and every exception an `AggregateException` holds.
+So the step also stays started when a client wraps the unknown outcome in an error of its own, or when an ordinary failure stands beside it.
+The `StepInterruptedException` of an at-most-once step inside the body counts the same way.
+A cancellation of the attempt that comes out of the body is not searched: it ends the attempt, and the step stays started as after any lost attempt.
+What the body does not throw is not seen: an awaited `Task.WhenAll` throws only the first fault, so give each such effect a step of its own.
+An unknown outcome that shared state throws again in another job, as an open circuit breaker does with the exception that opened it, leaves that job's step started too, and that job reconciles as after a crash.
+
 A wait, sleep, reschedule, pause, or child wait inside an at-most-once body throws `InvalidOperationException` at the call, before it writes anything: the resume would replay the job from the top and run the body again.
 Move the wait out of the step.
 
@@ -1919,7 +1926,7 @@ Its analyzer (xUnit1051) asks every call that takes a token for `TestContext.Cur
 |---------|---------|----------------------|
 | `Succeeded` | The handler finished normally | `Succeeded`; a permanent job returns to `Idle` until its next firing |
 | `Cancelled` | The job settled `Cancelled` (`CancelAsync`, strict deadline, or retired definition) | `Cancelled` |
-| `Failed` | The handler threw and the row settled terminally (attempts exhausted, `FailAsync`, or a [non-retryable exception](#exception-semantics)) | `Failed`; a permanent job returns to `Idle` with its firing settled `failed` (unless `FailAsync` stopped it) |
+| `Failed` | The handler threw and the row settled terminally (attempts exhausted, `FailAsync`, or a [non-retryable exception](#exception-semantics)) | `Failed`; a permanent job returns to `Idle` with its firing settled `failed` (unless `FailAsync` or an uncaught `StepInterruptedException` stopped it) |
 | `Retrying` | The attempt failed with retry budget remaining | `Ready` (forward-dated `NextRunAtUtc`, `FailureCount` incremented) |
 | `Suspended` | The handler parked on a durable sleep, signal wait, or child wait | `Suspended` (signal/child wait) or `Ready` with a pending timer (`SleepAsync`) |
 | `Paused` | The handler called `PauseAsync` | `Paused` |
