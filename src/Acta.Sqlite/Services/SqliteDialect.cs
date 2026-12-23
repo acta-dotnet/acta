@@ -214,7 +214,7 @@ internal sealed partial class SqliteDialect : ISqlDialect
         IReadOnlyList<LockToken> locks
     )
     {
-        AddText(command, "@p_executions", DbParams.JsonHeldExecutions(executions));
+        AddText(command, "@p_executions", DbParams.JsonExecutions(executions));
         AddText(command, "@p_locks", DbParams.JsonHeldLocks(locks));
     }
 

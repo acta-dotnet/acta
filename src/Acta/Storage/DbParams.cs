@@ -114,7 +114,7 @@ internal static class DbParams
     /// Executions as JSON array text (<c>[{"job_id":1,"execution_number":2}]</c>) for the SQL that expands them with
     /// OPENJSON, json_each or json_to_recordset.
     /// </summary>
-    public static string JsonHeldExecutions(IReadOnlyList<(long JobId, long ExecutionNumber)> executions)
+    public static string JsonExecutions(IReadOnlyList<(long JobId, long ExecutionNumber)> executions)
     {
         var text = new StringBuilder("[");
         for (var i = 0; i < executions.Count; i++)

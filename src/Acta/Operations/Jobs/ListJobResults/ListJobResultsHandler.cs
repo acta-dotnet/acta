@@ -19,7 +19,7 @@ internal sealed class ListJobResultsHandler(IDbSession session)
             "ListJobResults",
             cmd =>
             {
-                cmd.Add(session.Dialect, ActaSchema.Sql.ExecutionsJson, DbParams.JsonHeldExecutions(query.Executions));
+                cmd.Add(session.Dialect, ActaSchema.Sql.ExecutionsJson, DbParams.JsonExecutions(query.Executions));
                 cmd.Add(session.Dialect, ActaSchema.Sql.MaxResultBytes, MaxResultBytes);
             },
             ReadAsync,

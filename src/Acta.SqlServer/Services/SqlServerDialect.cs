@@ -133,7 +133,7 @@ internal sealed class SqlServerDialect : ISqlDialect
     )
     {
         var sql = (SqlCommand)command;
-        AddScalar(sql, "@p_executions", SqlDbType.NVarChar, DbParams.JsonHeldExecutions(executions));
+        AddScalar(sql, "@p_executions", SqlDbType.NVarChar, DbParams.JsonExecutions(executions));
         AddScalar(sql, "@p_locks", SqlDbType.NVarChar, DbParams.JsonHeldLocks(locks));
     }
 
