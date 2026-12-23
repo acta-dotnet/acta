@@ -75,6 +75,19 @@ internal sealed class StoreFaultPlan
 
     public int TakeStepCommitFault() => Interlocked.Exchange(ref _stepCommit, 0);
 
+    private int _stepRecord;
+
+    /// <summary>
+    /// Lets the next step's record run and then loses its answer: an ordinary record has landed, and one on a database
+    /// step's transaction rolls back with it.
+    /// </summary>
+    public void LoseStepRecordAnswerOnce() => Interlocked.Exchange(ref _stepRecord, 1);
+
+    /// <summary>Fails the next step's record, a database step's on its transaction too, before it reaches the database.</summary>
+    public void FailStepRecordOnce() => Interlocked.Exchange(ref _stepRecord, 2);
+
+    public int TakeStepRecordFault() => Interlocked.Exchange(ref _stepRecord, 0);
+
     /// <summary>Fails the next database clock read with a provider error.</summary>
     public void ThrowGetUtcNowOnce() => Interlocked.Exchange(ref _throwGetUtcNow, 1);
 
@@ -143,7 +156,8 @@ internal sealed class StoreFaultPlan
 
 /// <summary>
 /// The real session with the chaos hooks on the execution calls they stage: before and after the completion
-/// write, after a claim, and around the start write. Every other call passes straight through.
+/// write, after a claim, around a database step's commit, and around a step's record. Every other call passes
+/// straight through.
 /// </summary>
 internal sealed class FaultInjectingSession(IDbSession inner, ISqlDialect dialect, StoreFaultPlan plan) : IDbSession
 {
@@ -213,10 +227,22 @@ internal sealed class FaultInjectingSession(IDbSession inner, ISqlDialect dialec
         Action<DbCommand> bind,
         Func<DbDataReader, T> mapRow,
         CancellationToken ct
-    ) => inner.ExecuteInTransactionAsync(transaction, command, bind, mapRow, ct);
+    ) => AroundStepRecordAsync(command, () => inner.ExecuteInTransactionAsync(transaction, command, bind, mapRow, ct));
 
     public Task<T?> ExecuteSingleAsync<T>(StoreCommand command, Action<DbCommand> bind, Func<DbDataReader, T> mapRow, CancellationToken ct)
-        where T : class => inner.ExecuteSingleAsync(command, bind, mapRow, ct);
+        where T : class => AroundStepRecordAsync(command, () => inner.ExecuteSingleAsync(command, bind, mapRow, ct));
+
+    private async Task<T> AroundStepRecordAsync<T>(StoreCommand command, Func<Task<T>> send)
+    {
+        var fault = command.Operation == "RecordJobStep" ? plan.TakeStepRecordFault() : 0;
+        if (fault == 2)
+        {
+            throw new InjectedProviderError("before the step's record");
+        }
+
+        var answer = await send();
+        return fault == 1 ? throw new InjectedProviderError("after the step's record") : answer;
+    }
 
     public Task ExecuteAsync(StoreCommand command, Action<DbCommand> bind, CancellationToken ct) => inner.ExecuteAsync(command, bind, ct);
 

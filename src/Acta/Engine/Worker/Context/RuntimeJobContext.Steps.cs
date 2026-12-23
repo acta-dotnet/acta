@@ -451,16 +451,31 @@ internal sealed partial class RuntimeJobContext
         );
         // The body has returned, so its effect is a fact: an attempt-level cancel must not lose the record, while
         // a hard host stop still bounds shutdown. The fence still refuses an attempt that no longer holds the job.
-        var success = db?.Opened is { } transaction
-            ? await CommitDbStepAsync(name, command, db, transaction)
-            : await RecordJobStepAsync(command, HardStopToken);
+        RecordJobStepResponse success;
+        if (db?.Opened is { } transaction)
+        {
+            success = await CommitDbStepAsync(name, command, db, transaction);
+        }
+        else
+        {
+            // Remembered before the record is sent: when its answer is lost, a handler that calls the step again is
+            // answered what was stored, and the body does not run a second time.
+            if (start is null)
+            {
+                RememberStored(name, resetCount);
+            }
+
+            success = await RecordJobStepAsync(command, HardStopToken);
+        }
 
         if (success.Outcome == RecordJobStepOutcomeCode.StaleVersion)
         {
             throw new StepOwnershipLostException(name);
         }
 
-        if (start is null)
+        // A step recorded on its own transaction is remembered once the commit has answered: a record that fails there
+        // rolls back with the body's writes, and a commit that throws refuses every later call.
+        if (start is null && db?.Opened is not null)
         {
             RememberStored(name, resetCount);
         }
@@ -476,8 +491,9 @@ internal sealed partial class RuntimeJobContext
     }
 
     /// <summary>
-    /// The step has a row now, from its start or from its record: a later call for its name in this execution asks
-    /// <c>start_job_step</c>, whatever kind of step it is. Dropped when a reset has cleared the rows since.
+    /// The step has a row, from its start or its record, or a record now on its way may store one: a later call for
+    /// its name in this execution asks <c>start_job_step</c>, whatever kind of step it is. Dropped when a reset has
+    /// cleared the rows since.
     /// </summary>
     private void RememberStored(string name, long resetCount)
     {

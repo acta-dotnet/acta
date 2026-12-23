@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using Acta;
 
 namespace TestJobs;
@@ -40,6 +41,29 @@ public static class JobStepProbes
             await Task.CompletedTask;
         });
         await ctx.SetVariableAsync("step.ran", true);
+    }
+
+    /// <summary>What <c>job-step-called-again</c> returns when its second call of the step answered.</summary>
+    public const string CalledAgain = "ok, called again";
+
+    // A handler that calls its step again when the call fails on the database, as a retry wrapper around a step does.
+    [Job("job-step-called-again")]
+    public static async Task<string> StepCalledAgain(JobContext ctx, CancellationToken ct)
+    {
+        try
+        {
+            return await Compute();
+        }
+        catch (DbException)
+        {
+            return $"{await Compute()}, called again";
+        }
+
+        Task<string> Compute() => ctx.RunStepAsync("compute", step =>
+            {
+                RecordInvocation(ctx.JobId);
+                return Task.FromResult("ok");
+            });
     }
 
     // Replay: the step runs, then the handler waits on a signal. After the signal is raised the

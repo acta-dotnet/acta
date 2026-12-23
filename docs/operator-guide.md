@@ -1744,6 +1744,7 @@ SELECT job_id, job_ref, namespace_name, definition_name, step_name, step_status,
 ```
 
 An ordinary step is one row, written when it succeeds: `recorded_execution_number` is the execution that recorded it, and `started_execution_number` is null.
+The exception is an ordinary step whose record failed and left no row, and whose handler then calls it again in the same execution: that call writes the row as it starts, so the row also names the execution that started it.
 The row of an at-most-once step, and of a step whose call says `recordStart: true`, is written when the step starts: `started_execution_number` is that execution, and never changes, and `recorded_execution_number` is null while the step is `pending`.
 A step's idempotency key is not a column: `IJobs.ListStepsAsync`, `GET /jobs/{jobRef}/steps` and the dashboard report it.
 

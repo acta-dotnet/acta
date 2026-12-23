@@ -50,6 +50,12 @@ public sealed class DbStepProbes(IJobs jobs)
     /// <summary>The handler waits for the signal "proceed" after the step.</summary>
     public const string Replay = "replay";
 
+    /// <summary>The handler calls the step again when the call fails on the database.</summary>
+    public const string CallAgain = "call-again";
+
+    /// <summary>The handler calls the step a second time once the first call returned.</summary>
+    public const string Twice = "twice";
+
     /// <summary>The handler catches a commit whose outcome is unknown, sets <see cref="AfterUnknownVariable"/> and returns.</summary>
     public const string CatchUnknown = "catch-unknown";
 
@@ -89,6 +95,10 @@ public sealed class DbStepProbes(IJobs jobs)
         {
             saved = await RunStepAsync(run, ctx, ct);
         }
+        catch (DbException) when (run.Then == CallAgain)
+        {
+            saved = await RunStepAsync(run, ctx, ct);
+        }
         catch (OutcomeUnknownException) when (run.Then == CatchUnknown)
         {
             // The handler swallows the unknown commit and goes on. Its context refuses, and the attempt still ends.
@@ -99,6 +109,11 @@ public sealed class DbStepProbes(IJobs jobs)
             catch (OutcomeUnknownException) { }
 
             return "caught";
+        }
+
+        if (run.Then == Twice)
+        {
+            saved = await RunStepAsync(run, ctx, ct);
         }
 
         if (run.Then == Replay)

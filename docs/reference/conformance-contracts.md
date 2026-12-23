@@ -3356,6 +3356,14 @@
   - Restarting a job whose step failed runs the step body again
   - Re-entering a failed step throws StepFailedException without invoking the body
 
+### A step called again in the same attempt follows what was stored
+- **Contract:** A step called again in the same attempt returns a stored result without running its body, and runs the body again when nothing was stored.
+- **Guarantees:**
+  - A record that landed and lost its answer is not repeated: the second call returns the stored result, and the body ran once
+  - A record that left no row is made again: the second call stores the step's start, runs the body and records its result
+  - A database step whose record failed on its transaction stored nothing: the second call asks no start, and the step is one write
+  - A database step that committed is not repeated: called a second time, it returns the stored result, and the body ran once
+
 ### RunDbStepAsync commits the body's writes with the step's record
 - **Contract:** A database step's writes on its transaction are stored with its record or not at all, and a context call in its body is refused.
 - **Guarantees:**
