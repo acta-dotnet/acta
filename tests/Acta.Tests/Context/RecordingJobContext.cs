@@ -34,6 +34,9 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
     /// <summary>The lookup each child result read handed down, in order.</summary>
     public List<JobLookup> ChildResultReads { get; } = [];
 
+    /// <summary>The execution a child's latch names, by the child's name; none names no execution, as a latch written before the field did.</summary>
+    public Func<string, long?>? LatchExecution { get; init; }
+
     /// <summary>Alerts raised through <c>AlertAsync</c>, in order.</summary>
     public List<(AlertSeverity Severity, string Title, string Message, string? ChannelName, string? DeduplicationKey)> Alerts { get; } = [];
 
@@ -110,7 +113,7 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
         Events.Add($"wait:{childName}");
 
         var status = seeded is not null && seeded.TryGetValue(childName, out var s) ? s : JobStatus.Succeeded;
-        return Task.FromResult(new SignalCheckpointState(0, ChildOutcomeEnvelope.Write(status, executionNumber: null)));
+        return Task.FromResult(new SignalCheckpointState(0, ChildOutcomeEnvelope.Write(status, LatchExecution?.Invoke(childName))));
     }
 
     private static T Unsupported<T>() =>

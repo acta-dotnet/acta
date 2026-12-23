@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -173,13 +174,38 @@ public abstract partial class JobContext
     {
         var (keys, started, waits) = await FanOutAsync(groupName, items, itemKey, child, timeout, configure);
         var outcomes = new MapItemOutcome<TKey, TResult>[keys.Length];
-        for (var i = 0; i < keys.Length; i++)
+        for (var from = 0; from < keys.Length; from += ResultReadSize)
         {
-            outcomes[i] = new MapItemOutcome<TKey, TResult>(keys[i], await LandAsync<TResult>(started[i], waits[i]));
+            var to = Math.Min(from + ResultReadSize, keys.Length);
+            var executions = new List<(long JobId, long ExecutionNumber)>(to - from);
+            for (var i = from; i < to; i++)
+            {
+                if (waits[i] is { Outcome.Succeeded: true, ExecutionNumber: { } executionNumber })
+                {
+                    executions.Add((started[i].JobId, executionNumber));
+                }
+            }
+
+            var results =
+                executions.Count == 0
+                    ? ReadOnlyDictionary<long, TResult>.Empty
+                    : await ReadChildResultsCoreAsync<TResult>(executions, CancellationToken);
+            for (var i = from; i < to; i++)
+            {
+                outcomes[i] = new MapItemOutcome<TKey, TResult>(
+                    keys[i],
+                    results.TryGetValue(started[i].JobId, out var value)
+                        ? JobOutcome<TResult>.Landed(started[i].JobId, started[i].JobRef, value)
+                        : await LandAsync<TResult>(started[i], waits[i])
+                );
+            }
         }
 
         return new MapOutcome<TKey, TResult>(outcomes);
     }
+
+    /// <summary>How many children's results a typed map asks for in one read.</summary>
+    private const int ResultReadSize = 128;
 
     /// <summary>The map's children, named from their keys, started in item order, and waited on as one group.</summary>
     [DebuggerDisableUserUnhandledExceptions]

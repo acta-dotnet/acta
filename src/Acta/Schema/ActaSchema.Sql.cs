@@ -42,6 +42,15 @@ internal static partial class ActaSchema
         public static readonly DbValueSpec<string> JobRefsJson = new("p_job_refs", DbKind.UnicodeString, -1);
 
         /// <summary>
+        /// The executions a read answers the results of, as a JSON array of job id and execution number. The operation
+        /// SQL parses it provider-locally.
+        /// </summary>
+        public static readonly DbValueSpec<string> ExecutionsJson = new("p_executions", DbKind.UnicodeString, -1);
+
+        /// <summary>The largest result, in bytes, a read of several results answers.</summary>
+        public static readonly DbValueSpec<int> MaxResultBytes = new("p_max_result_bytes", DbKind.Int32);
+
+        /// <summary>
         /// start_job_step at-most-once switch: when true, a re-entered pending step is terminalized
         /// Interrupted rather than re-invoked. Passed in each call; never persisted on the row.
         /// </summary>

@@ -247,6 +247,7 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<GetJobIdByIdempotencyKeyHandler>();
         services.TryAddSingleton<GetJobIdByRefHandler>();
         services.TryAddSingleton<ListJobsByRefHandler>();
+        services.TryAddSingleton<ListJobResultsHandler>();
         services.TryAddSingleton<GetJobIdBySlotHandler>();
         services.TryAddSingleton<RestartJobHandler>();
         services.TryAddSingleton<ResumeJobHandler>();

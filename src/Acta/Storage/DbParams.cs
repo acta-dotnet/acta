@@ -111,8 +111,8 @@ internal static class DbParams
     }
 
     /// <summary>
-    /// The held executions as JSON array text (<c>[{"job_id":1,"execution_number":2}]</c>) for the dialects whose
-    /// lease renewal expands them with OPENJSON or json_each.
+    /// Executions as JSON array text (<c>[{"job_id":1,"execution_number":2}]</c>) for the SQL that expands them with
+    /// OPENJSON, json_each or json_to_recordset.
     /// </summary>
     public static string JsonHeldExecutions(IReadOnlyList<(long JobId, long ExecutionNumber)> executions)
     {

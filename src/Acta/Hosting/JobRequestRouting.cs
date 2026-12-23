@@ -120,19 +120,23 @@ internal sealed class JobRequestRouting(
     /// <summary>A payload a typed read returns, decoded through the serializer of its own format.</summary>
     public T? Decode<T>(JobPayload payload) => serializers.Resolve(payload.Format.Id).Deserialize<T>(payload);
 
+    /// <summary><see cref="TryDecodeResult{TResult}(string, string, byte, ReadOnlyMemory{byte})"/> of a row; none when there is no row.</summary>
+    public (bool Found, TResult? Value) TryDecodeResult<TResult>(GetJobResultRow? row) =>
+        row is null ? (false, default) : TryDecodeResult<TResult>(row.JobNamespace, row.JobName, row.FormatId, row.Data);
+
     /// <summary>
     /// A stored result read as <typeparamref name="TResult"/>, refused when its job produces another type. Found only when
     /// it decodes to a value: a format that decodes to null holds none, since null stores nothing.
     /// </summary>
-    public (bool Found, TResult? Value) TryDecodeResult<TResult>(GetJobResultRow? row)
+    public (bool Found, TResult? Value) TryDecodeResult<TResult>(
+        string jobNamespace,
+        string jobName,
+        byte formatId,
+        ReadOnlyMemory<byte> data
+    )
     {
-        if (row is null)
-        {
-            return (false, default);
-        }
-
-        EnsureResultType<TResult>(row.JobNamespace, row.JobName);
-        return Decode<TResult>(row.Payload) is { } value ? (true, value) : (false, default);
+        EnsureResultType<TResult>(jobNamespace, jobName);
+        return Decode<TResult>(JobPayload.Trusted(JobPayloadFormat.ForId(formatId), data)) is { } value ? (true, value) : (false, default);
     }
 
     /// <summary>

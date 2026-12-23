@@ -161,4 +161,9 @@ internal sealed partial class RuntimeJobContext
         var (success, now) = await jobOperations.ReadSuccessAsync<TResult>(child.JobId, child.JobRef, executionNumber, ct);
         return (success, now?.JobName);
     }
+
+    private protected override Task<IReadOnlyDictionary<long, TResult>> ReadChildResultsCoreAsync<TResult>(
+        IReadOnlyList<(long JobId, long ExecutionNumber)> executions,
+        CancellationToken ct
+    ) => jobOperations.ListJobResultsAsync<TResult>(executions, ct);
 }

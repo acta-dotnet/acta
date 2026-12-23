@@ -35,6 +35,7 @@ internal sealed class JobsOperations(
     ClearJobSignalHandler clearJobSignal,
     ResetJobStateHandler resetJobState,
     ListJobsByRefHandler listJobsByRef,
+    ListJobResultsHandler listJobResults,
     IDbSession session,
     AlertsOperations alerts,
     CalendarsOperations calendars,
@@ -433,6 +434,28 @@ internal sealed class JobsOperations(
 
     internal Task<ListJobsByRefResponse> ListJobsByRefAsync(IReadOnlyList<Guid> jobRefs, CancellationToken ct) =>
         listJobsByRef.HandleAsync(new ListJobsByRefQuery(jobRefs), ct);
+
+    /// <summary>
+    /// The results the executions stored, read as <typeparamref name="TResult"/> and keyed by job id. An execution whose
+    /// result the read does not answer, or decodes to no value, is absent.
+    /// </summary>
+    internal async Task<IReadOnlyDictionary<long, TResult>> ListJobResultsAsync<TResult>(
+        IReadOnlyList<(long JobId, long ExecutionNumber)> executions,
+        CancellationToken ct
+    )
+        where TResult : notnull
+    {
+        var stored = (await listJobResults.HandleAsync(new ListJobResultsQuery(executions), ct)).Results;
+        var results = new Dictionary<long, TResult>(stored.Count);
+        foreach (var result in stored)
+        {
+            if (routing.TryDecodeResult<TResult>(result.JobNamespace, result.JobName, result.FormatId, result.Data) is (true, { } value))
+            {
+                results[result.JobId] = value;
+            }
+        }
+        return results;
+    }
 
     private async Task<JobHandle<TResult>> HandleAsync<TResult>(EnqueueJobRequest request, CancellationToken ct)
         where TResult : notnull

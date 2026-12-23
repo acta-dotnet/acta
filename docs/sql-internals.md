@@ -297,6 +297,7 @@ Statistics compiled while a table was small price a scan below a seek per row, a
 - The same routines look up each job's namespace and definition through `ux_namespaces_name` and `ux_definitions_namespace_name`.
   They run in the caller's transaction, and at repeatable read or serializable every row a read touches stays share-locked until the caller commits, so a lookup that scanned `namespaces` held every namespace's row and deadlocked with deploys writing theirs.
 - A map's replay reads its children as `enqueue_jobs` probes, a join's inner side under the list it passes: `ListChildJobsByName` names both columns of `ux_jobs_idempotency_key_child`.
+  A typed map then reads its children's results from the executions it passes: `ListJobResults` forces the join order from that list and seeks `jobs_state`, `jobs`, `namespaces` and `definitions` by key.
 - The job delete's candidate read seeks `ix_jobs_state_retention` from its cursor and its lock seeks `jobs_state` and `jobs` by key, and the event delete's read seeks `pk_events` on SQL Server and PostgreSQL (`(namespace_id, created_at_utc, event_id)`) and `ix_events_namespace_created` on SQLite from its pass's position, and deletes each event by its key.
 - The outbox claim, its lease recovery and lane check, the relay's finalizes, the backlog count, and the operator's quarantine reads, requeue, and discard seek without naming an index, because the producer owns that table's DDL.
   A scan of the producer's table would also wait on every row a producer transaction still holds uncommitted.
@@ -334,6 +335,7 @@ So `complete_executions` reads `jobs`, `jobs_state` and `checkpoints` only by ke
 Written as joins, a plan built while the tables were empty starts from the table instead of the batch: it hashes all of `jobs_state`, or walks every child latch in `checkpoints`, once per batch, until the next autoanalyze.
 The target of an `UPDATE` cannot be written that way; each is joined by its key to rows the statement already holds.
 `enqueue_jobs` locks and reads a batch's parents the same way, and both enqueue routines walk a laned child's ancestors by one probe a level.
+`ListJobResults` reads the result of each execution a typed map passes the same way.
 A read keyed by one parameter is left a plain join: both of its sides are single-row lookups.
 
 The shared migrations hold no `DO` block, and CockroachDB rejects a function setting.

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 
 namespace Acta;
@@ -297,4 +298,14 @@ public abstract partial class JobContext
         await ReadChildResultCoreAsync<TResult>(child, executionNumber, ct) is (true, { } value)
             ? (JobOutcome<TResult>.Landed(child.JobId, child.JobRef, value), null)
             : (null, null);
+
+    /// <summary>
+    /// Subclass sink: the results the children's executions stored, by job id, in one read. A child the answer leaves out
+    /// is read alone through <see cref="ReadChildSuccessCoreAsync{TResult}"/>, and the default answers none.
+    /// </summary>
+    private protected virtual Task<IReadOnlyDictionary<long, TResult>> ReadChildResultsCoreAsync<TResult>(
+        IReadOnlyList<(long JobId, long ExecutionNumber)> executions,
+        CancellationToken ct
+    )
+        where TResult : notnull => Task.FromResult<IReadOnlyDictionary<long, TResult>>(ReadOnlyDictionary<long, TResult>.Empty);
 }

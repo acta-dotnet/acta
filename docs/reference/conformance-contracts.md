@@ -2464,6 +2464,12 @@
   - A handle on a purged job names its ref, and when the ref was minted, in each typed read and wait that throws
   - After a successful run the raw read answers the stored payload and both typed reads the deserialized result
 
+### ListJobResults answers what each named execution stored, up to its size limit
+- **Contract:** ListJobResults answers the result each given execution stored and leaves out one the job has left, one with no result or one over the limit, and one of no job.
+- **Guarantees:**
+  - Each execution answers the bytes it stored, empty ones too, whatever the order asked, and one with no result, a result over 32 KiB, another execution number or no job is absent
+  - A typed read of several results answers what the single typed read answers, and refuses another result type as it does
+
 ### Null stores nothing, and a typed outcome answers a success with no value
 - **Contract:** A handler returning null stores no result, and a typed wait, call, child call or map answers that success with no value.
 - **Guarantees:**
@@ -3751,6 +3757,7 @@
 | `ListEvents` | yes | yes | yes |
 | `ListJobCheckpoints` | yes | yes | yes |
 | `ListJobChildLatches` | yes | yes | yes |
+| `ListJobResults` | yes | yes | yes |
 | `ListJobSteps` | yes | yes | yes |
 | `ListJobs` | yes | yes | yes |
 | `ListJobsByRef` | yes | yes | yes |

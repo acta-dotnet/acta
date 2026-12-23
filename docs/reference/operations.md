@@ -117,6 +117,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `GetJobStepResultOrDefault` | `IJobs.GetStepResultOrDefaultAsync` | · | · | inline | · | `GetJobStepResultOrDefaultSpec` |
 | `GetJobVariableOrDefault` | `IJobs.GetVariableOrDefaultAsync` | · | · | inline | · | `GetJobVariableOrDefaultSpec` |
 | `ListJobCheckpoints` | `IJobs.ListCheckpointsAsync` | `GET /jobs/{jobRef}/checkpoints` (`listJobCheckpoints`, `acta.read`) | · | inline | · | `ListJobCheckpointsSpec` |
+| `ListJobResults` | · | · | · | inline | · | `ListJobResultsSpec` |
 | `ListJobSteps` | `IJobs.ListStepsAsync` | `GET /jobs/{jobRef}/steps` (`listJobSteps`, `acta.read`) | · | inline | · | `ListJobStepsSpec` |
 | `ListJobsByRef` | · | · | · | inline | · | `ListJobsByRefSpec` |
 | `PauseJob` | `IJobs.PauseAsync` | `POST /jobs/{jobRef}/pause` (`pauseJob`, `acta.control`) | `pause` | inline | `events`, `jobs_state`, `lanes` | `PauseJobSpec` |
