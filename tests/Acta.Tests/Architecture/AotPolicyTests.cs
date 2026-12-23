@@ -41,7 +41,8 @@ public sealed partial class AotPolicyTests
     [
         new("Assembly.GetTypes()", MyRegex(), Allow()),
         // The worker runtime reads AssemblyInformationalVersion from the entry assembly to stamp
-        // the worker's deployment version. This is one-time startup metadata, not hot-path dispatch.
+        // the worker's deployment version, and the provider registration reads a provider's through
+        // the same method. This is one-time startup metadata, not hot-path dispatch.
         new(
             "GetCustomAttribute",
             new Regex(@"\bGetCustomAttribute\b", RegexOptions.Compiled),

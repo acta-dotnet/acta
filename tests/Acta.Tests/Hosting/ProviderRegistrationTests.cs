@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -7,6 +8,54 @@ namespace Acta.Tests.Hosting;
 
 public sealed class ProviderRegistrationTests
 {
+    [Fact]
+    public void A_provider_of_another_version_than_the_engine_is_refused_naming_both()
+    {
+        // An assembly built as another version stands in for a provider package left behind.
+        var other = typeof(Assert).Assembly;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => ActaProviderRegistration.EnsureSameVersion(other));
+
+        Assert.Equal(
+            $"{other.GetName().Name} {Release(other)} cannot run with Acta {Release(typeof(ActaProviderRegistration).Assembly)}: "
+                + "reference the same version of every Acta package.",
+            exception.Message
+        );
+    }
+
+    [Theory]
+    [InlineData("1.0.2", "1.0.2")]
+    [InlineData("1.0.2+3905356191b6", "1.0.2")]
+    // Two builds of one checkout differ in the label once a commit came between them.
+    [InlineData("1.0.2-preview.17+3905356191b6", "1.0.2")]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void A_release_is_the_version_without_its_label_and_commit(string? informationalVersion, string? release) =>
+        Assert.Equal(release, ActaProviderRegistration.ReleaseOf(informationalVersion));
+
+    [Fact]
+    public void An_outbox_source_of_another_version_than_the_engine_is_refused_where_it_is_selected()
+    {
+        var source = new OutboxSourceBuilder("orders");
+        var dialect = DispatchProxy.Create<ISqlDialect, DialectOfAnotherVersion>();
+
+        Assert.Throws<InvalidOperationException>(() => source.SetStoreFactory(new OutboxSourceFactory("unused", dialect, "public")));
+
+        Assert.Null(source.StoreFactory);
+    }
+
+    /// <summary>A dialect that says it ships in an assembly built as another version than the engine.</summary>
+    public class DialectOfAnotherVersion : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod!.Name == $"get_{nameof(ISqlDialect.ProviderAssembly)}"
+                ? typeof(Assert).Assembly
+                : throw new NotSupportedException(targetMethod.Name);
+    }
+
+    private static string? Release(Assembly assembly) =>
+        ActaProviderRegistration.ReleaseOf(assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
+
     [Fact]
     public void Different_providers_fail_before_adding_a_mixed_graph()
     {

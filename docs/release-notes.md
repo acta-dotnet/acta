@@ -9,6 +9,10 @@ The release changes no table, routine, view or persisted code and ships no migra
 
 ### What a consumer must change
 
+**Upgrade every Acta package together**: a host now refuses to start when a provider package it selects (`Acta.Postgres`, `Acta.SqlServer`, `Acta.Sqlite`), for its ledger, a peer ledger or an outbox source, is of another version than `Acta`, with an exception that names both.
+A provider holds the SQL the engine runs and calls into it, so the two work only as the pair released together, yet a provider depends on its `Acta` version or a newer one, and a project that bumped one package ran a mix that nothing checked.
+With this release such a mix would break at run time: a 1.0.1 provider has no SQL for the read a typed map now makes, and on SQL Server and SQLite its heartbeat could no longer renew a lease ([coexisting with your application's packages](./operator-guide.md#coexisting-with-your-applications-packages)).
+
 **Under `ContractDriftMode.Fail`, deploy a build that drops `atMostOnce: true` from a step with `--force`, once no job holds a start of that step it never recorded**: a deploy that proves the guard is lost is now refused, with nothing written.
 A step row stores no guard: the running build's `atMostOnce` argument decides whether an attempt may start a step that an earlier attempt started and never recorded.
 A build that dropped the argument deployed with one line in the report, and a job whose earlier attempt had started the step, running or waiting for its retry, could then run it a second time.

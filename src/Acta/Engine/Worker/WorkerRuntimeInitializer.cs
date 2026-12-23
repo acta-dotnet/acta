@@ -234,10 +234,7 @@ internal sealed class WorkerRuntimeInitializer(
 
         // Host + deployment version stamp the append-only workers row, read once at startup, not on the hot path.
         var deploymentVersion = DeploymentVersionOf(options.Value);
-        var engineVersion = typeof(WorkerRuntimeInitializer)
-            .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-            ?.InformationalVersion
-            ?? "unknown";
+        var engineVersion = InformationalVersionOf(typeof(WorkerRuntimeInitializer).Assembly) ?? "unknown";
 
         // The registration's public ref is allocated here, not by the database: the workers row is
         // append-only, so this process's ref is fixed for the lifetime of the registration. The
@@ -287,6 +284,10 @@ internal sealed class WorkerRuntimeInitializer(
         }
     }
 
+    /// <summary>The informational version <paramref name="assembly"/> was built with, or null when it carries none.</summary>
+    internal static string? InformationalVersionOf(Assembly assembly) =>
+        assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+
     /// <summary>
     /// The version this process deploys and runs as: <see cref="JobsOptions.DeploymentVersion"/>, else the entry
     /// assembly's informational version, else <c>unknown</c>.
@@ -294,7 +295,7 @@ internal sealed class WorkerRuntimeInitializer(
     internal static string DeploymentVersionOf(JobsOptions options)
     {
         var version = options.DeploymentVersion
-            ?? Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? (Assembly.GetEntryAssembly() is { } entry ? InformationalVersionOf(entry) : null)
             ?? "unknown";
 
         // The version is compared as text and stored in ASCII columns of this length, where SQL Server would cut a longer

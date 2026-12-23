@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace Acta;
 
 /// <summary>
@@ -8,6 +10,9 @@ namespace Acta;
 /// </summary>
 internal sealed class OutboxSourceFactory(string connectionString, ISqlDialect dialect, string defaultSchema)
 {
+    /// <summary>The provider package whose SQL the source's session runs.</summary>
+    public Assembly ProviderAssembly => dialect.ProviderAssembly;
+
     public IDbSession Create(string? schema, string? table)
     {
         // options.Schema drives only routine dispatch, never reached on the inline-only outbox path; the catalog
@@ -17,7 +22,7 @@ internal sealed class OutboxSourceFactory(string connectionString, ISqlDialect d
         return new DbSession(
             options,
             dialect,
-            new SqlResourceCatalog(dialect.ProviderAssembly, dialect.DialectToken, schema, table ?? "acta_outbox")
+            new SqlResourceCatalog(ProviderAssembly, dialect.DialectToken, schema, table ?? "acta_outbox")
         );
     }
 }

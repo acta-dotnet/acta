@@ -841,6 +841,10 @@ An upper bound in package metadata would not actually protect you: NuGet demotes
 So the check runs at startup instead: the provider compares the major version of the driver actually loaded against the major Acta was tested with, and on a mismatch logs one warning naming both.
 The host keeps running, because a driver often moves when another library pulls in its next major; the warning tells an operator which version is running untested, and the conformance suite is what clears a new one.
 
+Acta's own packages are one version in a process.
+A provider package (`Acta.Postgres`, `Acta.SqlServer`, `Acta.Sqlite`) holds the SQL the engine runs and calls into it, so the two work only as the pair released together, and a provider depends on its `Acta` version or a newer one, which lets a project that bumps one package mix them.
+A host therefore refuses to start when a provider it selects, for its ledger, a peer ledger or an outbox source, is of another version than `Acta`, with an exception that names both: upgrade every Acta package in one step.
+
 ### Worker count and executor count
 
 Each `AddWorker<TManifest>()` starts one worker in a process, and that worker owns exactly one namespace; a process can run several.

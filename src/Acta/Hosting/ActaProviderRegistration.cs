@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -24,6 +25,7 @@ internal static class ActaProviderRegistration
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
+        EnsureSameVersion(typeof(TDialect).Assembly);
         Register<TDialect, TBootstrap>(builder.Services, provider, configure);
         return builder;
     }
@@ -42,6 +44,7 @@ internal static class ActaProviderRegistration
     {
         ArgumentNullException.ThrowIfNull(ledger);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        EnsureSameVersion(typeof(TDialect).Assembly);
         if (schema is not null)
         {
             SqlIdentifierSyntax.ValidateBareIdentifier(schema, nameof(schema));
@@ -132,6 +135,31 @@ internal static class ActaProviderRegistration
 
     private static string Describe(ServiceDescriptor descriptor) =>
         descriptor.ImplementationInstance is SelectedProvider info ? info.Provider.ToString() : "unknown";
+
+    /// <summary>
+    /// Refuses a provider package of another release than the engine's, where a ledger, a peer or an outbox source
+    /// selects it. A provider holds the SQL the engine runs and calls its internals, so the two work only as the pair
+    /// released together, and a project that upgrades one package alone gets the other's old one.
+    /// </summary>
+    internal static void EnsureSameVersion(Assembly provider)
+    {
+        var engine = typeof(ActaProviderRegistration).Assembly;
+        var theirs = ReleaseOf(WorkerRuntimeInitializer.InformationalVersionOf(provider));
+        var ours = ReleaseOf(WorkerRuntimeInitializer.InformationalVersionOf(engine));
+        if (theirs is not null && ours is not null && theirs != ours)
+        {
+            throw new InvalidOperationException(
+                $"{provider.GetName().Name} {theirs} cannot run with {engine.GetName().Name} {ours}: reference the same version of every Acta package."
+            );
+        }
+    }
+
+    /// <summary>
+    /// The release an informational version names, <c>1.0.2</c> of <c>1.0.2-preview.17+commit</c>, or null when it names
+    /// none. The label and the commit are left out: two builds of one checkout differ in them once a commit came between.
+    /// </summary>
+    internal static string? ReleaseOf(string? informationalVersion) =>
+        informationalVersion?.Split('-', '+')[0] is { Length: > 0 } release ? release : null;
 }
 
 /// <summary>

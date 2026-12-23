@@ -9,6 +9,7 @@ Verified 2026-12-22.
 When this file and an installed package disagree, the package wins: the compiler and `<app> jobs help` outrank this file.
 In an existing app, read its resolved Acta version first and follow the docs at that tag, github.com/acta-dotnet/acta/tree/v<version>; do not upgrade the app to match an example.
 An upgrade made on purpose applies the "What a consumer must change" items of every release between the two versions, in `docs/release-notes.md`.
+Every Acta package in a project is the same version: a host refuses to start when a provider package it selects (`Acta.Postgres`, `Acta.SqlServer`, `Acta.Sqlite`) is of another version than `Acta`.
 
 Acta is a durable job and workflow engine for .NET backed by the application's own SQL database (PostgreSQL, SQL Server, or embedded SQLite).
 One handler can record steps and variables, start child jobs and fan out with Map and WaitChildren, and wait for signals and timers without holding a worker; lanes keep per-entity order, and concurrency and rate limits hold across every worker.

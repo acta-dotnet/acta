@@ -23,6 +23,7 @@ internal sealed class OutboxSourceBuilder(string sourceName) : IOutboxSourceBuil
     internal void SetStoreFactory(OutboxSourceFactory factory)
     {
         ArgumentNullException.ThrowIfNull(factory);
+        ActaProviderRegistration.EnsureSameVersion(factory.ProviderAssembly);
         if (StoreFactory is not null)
         {
             throw new InvalidOperationException(
