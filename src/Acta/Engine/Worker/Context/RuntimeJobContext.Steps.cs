@@ -227,12 +227,12 @@ internal sealed partial class RuntimeJobContext
     }
 
     /// <summary>
-    /// Durable step orchestration: answer a recorded step, refuse a name already running, else run the body and record
-    /// the success. An ordinary step no row holds has no start, and the record is its one write; an at-most-once step,
-    /// a step asked to store its start, and any step with a row ask
-    /// <c>start_job_step</c> first (invoke, replay, failed, or interrupted). An ordinary body's failure propagates and
-    /// fails the attempt, so the job's retry runs it again; an at-most-once body's failure is recorded terminal first,
-    /// unless its outcome is unknown. A debugger stops on the failure once, where the attempt ends.
+    /// Durable step orchestration: answer a recorded step, refuse a name already running or a result type the JSON
+    /// serializer has no metadata for, else run the body and record the success. An ordinary step no row holds has no
+    /// start, and the record is its one write; an at-most-once step, a step asked to store its start, and any step
+    /// with a row ask <c>start_job_step</c> first (invoke, replay, failed, or interrupted). An ordinary body's failure
+    /// propagates and fails the attempt, so the job's retry runs it again; an at-most-once body's failure is recorded
+    /// terminal first, unless its outcome is unknown. A debugger stops on the failure once, where the attempt ends.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]
     private async Task<TResult> RunStepImplAsync<TResult>(
@@ -306,6 +306,21 @@ internal sealed partial class RuntimeJobContext
                             $"start_job_step returned an unknown outcome for job {JobRef.Bare}, step '{name}'."
                         );
                 }
+            }
+
+            // Asked before the step's span starts, which stands for a body that ran.
+            if (storeResult && JsonRefusal<TResult>() is { } refusal)
+            {
+                var reason = $"its body was not run: {refusal}";
+                if (atMostOnce)
+                {
+                    // Recorded as a body's failure is, so the step ends Failed rather than started, and a restart
+                    // runs it.
+                    throw await RecordFailureAsync(name, start!.Version, resetCount, new NotSupportedException(reason));
+                }
+
+                RecordStep("failed");
+                throw new StepFailedException(name, reason);
             }
 
             using var span = JobTrace.StartStep(JobRef, JobNamespace, JobName, name);
@@ -592,13 +607,13 @@ internal sealed partial class RuntimeJobContext
             _ => UnknownOutcomeIn(ex.InnerException),
         };
 
-    /// <summary>Records an at-most-once body's failure terminal and answers the exception its call throws.</summary>
+    /// <summary>Records an at-most-once step's failure terminal and answers the exception its call throws.</summary>
     private async Task<StepFailedException> RecordFailureAsync(string name, long version, long resetCount, Exception cause)
     {
         var message = FailureTextOf(cause).Truncate(ActaTextLimits.StepFailureMessage);
         var failure = await RecordJobStepAsync(
             new RecordJobStepCommand(Fence, name, Succeeded: false, ResultFormatId: 0, Result: null, message, version, resetCount),
-            // The body has thrown, and a cancel of the attempt must not lose that, as it must not lose a success.
+            // The step has failed, and a cancel of the attempt must not lose that, as it must not lose a success.
             HardStopToken
         );
 

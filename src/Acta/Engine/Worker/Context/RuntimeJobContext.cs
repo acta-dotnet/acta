@@ -194,6 +194,11 @@ internal sealed partial class RuntimeJobContext(
             return Deserialize<T>(existing);
         }
 
+        if (JsonRefusal<T>() is { } refusal)
+        {
+            throw new NotSupportedException($"Job {JobRef.Bare} ('{JobName}'): the factory of variable '{name}' was not run: {refusal}.");
+        }
+
         var value = await valueFactory();
         var payload = value is null ? JobPayload.None : JsonSerializer().Serialize(value);
         if (payload.IsNone || payload.IsJsonNull)
@@ -483,6 +488,33 @@ internal sealed partial class RuntimeJobContext(
             : serializers.Resolve(formatId);
 
     private IJobPayloadSerializer JsonSerializer() => Serializer(JobPayloadFormat.Json.Id);
+
+    /// <summary>
+    /// Why the JSON serializer has no metadata for <typeparamref name="T"/>, as for a type the context of a reflection-free
+    /// host lacks, or null: asked before the work that makes a value, which would take effect and lose it. Only Acta's own
+    /// JSON serializer can be asked; one the host registered is trusted.
+    /// </summary>
+    private string? JsonRefusal<T>()
+    {
+        if (!serializers.IsRegistered(JobPayloadFormat.Json.Id) || JsonSerializer() is not JsonJobPayloadSerializer json)
+        {
+            return null;
+        }
+
+        try
+        {
+            return json.Options.TryGetTypeInfo(typeof(T), out _)
+                ? null
+                : $"the JSON serializer has no metadata for '{typeof(T).FullName}'. Add the type to the JsonSerializerContext the "
+                    + "host registers with UseJsonPayloads";
+        }
+        catch (Exception)
+        {
+            // Metadata that cannot be built, as for a type with two properties of one JSON name, is the serializer's to report
+            // when it is given a value: a body that returns none is not refused for it.
+            return null;
+        }
+    }
 
     private T Deserialize<T>(CheckpointValue row)
     {

@@ -852,6 +852,7 @@ A scalar travels as its JSON value: `"hello"`, `42`, `true`.
 JSON has no NaN or Infinity, so serializing either throws at enqueue.
 Under reflection-free Native AOT, Acta supplies the metadata for the standard scalars; every other input or result type, an enum included, goes in the context passed to `UseJsonPayloads`, enums with `UseStringEnumConverter = true`.
 A host that starts without reflection checks every job's JSON input and result type and refuses to start, naming each one the context lacks; step, variable and signal types are checked when first used.
+A step whose result type the serializer has no metadata for is refused before its body runs, and a get-or-set variable before its factory.
 
 Acta stores JSON compact and with only the escapes JSON requires, so `Vončina's <b>` is stored as written and an operator view shows it that way.
 The `Encoder` and `WriteIndented` of the options or context you give Acta's JSON serializer do not apply to stored bytes: escaping and indentation are Acta's, and naming, converters and what is left out stay your options'. .NET writes a character outside the basic plane, an emoji for one, as its escape pair.

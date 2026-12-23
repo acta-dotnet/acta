@@ -111,8 +111,9 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
     /// <summary>
     /// Another build's process for a rolling-deploy spec: its own DI container, its own worker row, and its own
     /// manifest, against the shared schema and namespace. Its catalog is written only when the spec deploys it.
+    /// <paramref name="configure"/> adds what its host registers beside Acta.
     /// </summary>
-    protected ServiceProvider BuildProvider<TBuildManifest>(string tag)
+    protected ServiceProvider BuildProvider<TBuildManifest>(string tag, Action<IServiceCollection>? configure = null)
         where TBuildManifest : class, IJobManifest
     {
         var services = new ServiceCollection();
@@ -127,6 +128,7 @@ public abstract class ActaRuntimeTestBase<TFixture, TManifest> : ActaTestBase<TF
             });
         });
         services.Configure<JobsOptions>(o => o.Advanced.RunSystemJobs = false);
+        configure?.Invoke(services);
         return services.BuildServiceProvider(validateScopes: true);
     }
 

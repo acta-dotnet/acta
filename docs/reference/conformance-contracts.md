@@ -3358,6 +3358,14 @@
   - Restarting a job whose step failed runs the step body again
   - Re-entering a failed step throws StepFailedException without invoking the body
 
+### A type with no JSON metadata is refused before the work that makes it
+- **Contract:** A step or a get-or-set variable whose type Acta's JSON serializer has no metadata for is refused before the body or factory runs, and is not retried.
+- **Guarantees:**
+  - A step whose result type has no JSON metadata fails without a retry, names the type and does not run its body
+  - A step whose result type's JSON metadata cannot be built runs its body once and records a null result as none
+  - A restart runs a refused at-most-once step once a build has the metadata
+  - A get-or-set variable whose type has no JSON metadata fails without a retry and does not run its factory
+
 ### A step called again in the same attempt follows what was stored
 - **Contract:** A step called again in the same attempt returns a stored result without running its body, and runs the body again when nothing was stored.
 - **Guarantees:**
@@ -3526,6 +3534,7 @@
   - A child of a job that has no correlation key stores its own enqueue span's traceparent
   - A job enqueued with its own correlation key keeps it, and its attempt starts a trace of its own
   - A step that fails marks its span and its attempt's span Error, each with the exception
+  - A step refused because its result type has no JSON metadata leaves no span, and its attempt's span is Error
   - A batch is one span, named for the job its rows share, whose traceparent every row stores
   - A job staged in an outbox stores its caller's traceparent, and the relay's enqueue of it leaves no span of its own
   - A system job's attempt and its steps leave no span

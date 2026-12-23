@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Acta.Tests.Conformance.Contracts;
+using Acta.Tests.Conformance.Scenarios;
 using Acta.Tests.Conformance.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Acta.Tests.Conformance.Engine.Telemetry;
@@ -133,6 +135,26 @@ public sealed class JobTraceSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal("failed", execute.GetTagItem("acta.outcome"));
         Assert.Equal(ActivityStatusCode.Error, execute.Status);
         Assert.Contains(execute.Events, e => e.Name == "exception");
+    }
+
+    [Theory(DisplayName = "A step refused because its result type has no JSON metadata leaves no span, and its attempt's span is Error")]
+    [InlineData(JsonMetadataManifest.StepProbe)]
+    [InlineData(JsonMetadataManifest.AtMostOnceProbe)]
+    public async Task A_refused_step_leaves_no_span(string probe)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var build = BuildProvider<JsonMetadataManifest>("no-metadata", JsonMetadataProbes.AddSerializer);
+        var runtime = build.GetServices<WorkerRuntime>().Single();
+        await CatalogTestOps.DeployAndStartAsync(build, runtime, ct);
+        using var spans = new Spans();
+
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, probe, JobPayload.None), ct);
+        Assert.Equal(RunOnceStatus.Failed, await runtime.RunOnceAsync(job, ct));
+
+        Assert.Empty(spans.Named("step charge"));
+        var execute = spans.Single($"execute {probe}");
+        Assert.Equal(ActivityStatusCode.Error, execute.Status);
+        Assert.Contains("its body was not run", execute.StatusDescription, StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "A batch is one span, named for the job its rows share, whose traceparent every row stores")]

@@ -697,6 +697,13 @@ dotnet_diagnostic.CA1031.severity = none
 [src/Acta/Engine/Worker/HandlerInvocation.cs]
 dotnet_diagnostic.CA1031.severity = none
 
+# CA1031: one catch around the question whether a type has JSON metadata, asked before a step body or a
+# variable factory runs. The resolver can be the host's own and may throw anything. Escaping would leave an
+# at-most-once step started although its body never ran, and no restart would run it; what was thrown is the
+# serializer's to report when it is given a value.
+[src/Acta/Engine/Worker/Context/RuntimeJobContext.cs]
+dotnet_diagnostic.CA1031.severity = none
+
 # CA1031: best-effort release of the concurrency-key lease, on a path that runs after the attempt's
 # outcome is already decided. Escaping would replace that outcome with a cleanup failure, reporting a
 # job that ran correctly as failed. Recorded through RecordLockReleaseFailure; the lease TTL reclaims
