@@ -2863,6 +2863,7 @@
 - **Contract:** A permanent slot fires on one stable id: admission advances the cursor, the attempt runs the firing, and the slot returns to Idle with one result per firing.
 - **Guarantees:**
   - One stable slot id fires repeatedly, returning to Idle and tracking execution_number
+  - A job enqueued for the slot's definition is an ordinary job beside the slot: it runs with no triggering schedule, and the slot, its cursor and its next firing are as before
   - Admission advances the schedule's cursor one period, and the Idle slot carries no cursor of its own
   - Handler sees the triggering schedule name in the due set
   - Audit recording emits the admission and the succeeded attempt

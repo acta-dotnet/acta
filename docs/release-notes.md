@@ -44,6 +44,7 @@ See Additions for what to write in its place.
 - Acta Verify has the scenario that shows that effect, `drain-held-snapshot`: the one-worker drain on PostgreSQL while another session keeps a snapshot open from before the first claim.
   It runs by name and is in no suite.
 - A deploy under `ContractDriftMode.Warn`, and a forced one, logs a warning that names each step that lost its at-most-once guard.
+- Enqueueing the definition of a `Permanent` job is now a tested promise: it creates an ordinary job beside the permanent one and leaves the permanent job and its schedule as they were, which serves a one-off run with its own input ([trigger, pause, resume, and preview](./scheduling.md#trigger-pause-resume-and-preview)).
 
 ### Fixes
 

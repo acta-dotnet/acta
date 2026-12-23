@@ -56,6 +56,32 @@ public sealed class ScheduleFiresOnTickSpec : ActaRuntimeTestBase<ConformanceFix
         Assert.Equal(3, slot!.ExecutionNumber);
     }
 
+    [Fact(
+        DisplayName = "A job enqueued for the slot's definition is an ordinary job beside the slot: it runs with no triggering schedule, and the slot, its cursor and its next firing are as before"
+    )]
+    public async Task Job_enqueued_for_the_definition_runs_beside_the_slot()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        RecurringPingHandler.Reset(TestNamespace);
+        var slotId = await SlotIdAsync(ct);
+        var cursor = await ScheduleCursorAsync(slotId, ct);
+
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, JobName, JobPayload.Json(new RecurringPing())), ct);
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
+
+        var beside = await ReadJobAsync(enqueued.JobId, ct);
+        Assert.Equal((JobKind.Ordinary, JobStatus.Succeeded), (beside.Job.Kind, beside.Status));
+        Assert.Empty(Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace)));
+        var slot = await ReadJobAsync(slotId, ct);
+        Assert.Equal((JobStatus.Idle, 0L, cursor), (slot.Status, slot.ExecutionNumber, await ScheduleCursorAsync(slotId, ct)));
+
+        await FireOnceAsync(slotId, ct);
+
+        slot = await ReadJobAsync(slotId, ct);
+        Assert.Equal((JobStatus.Idle, 1L), (slot.Status, slot.ExecutionNumber));
+        Assert.Equal([ScheduleName], RecurringPingHandler.TriggersFor(TestNamespace)[1]);
+    }
+
     [Fact(DisplayName = "Admission advances the schedule's cursor one period, and the Idle slot carries no cursor of its own")]
     public async Task Admission_advances_the_schedule_cursor_one_period()
     {

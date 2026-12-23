@@ -417,6 +417,10 @@ await jobs.Schedules.ResumeAsync(nightly, reasonMessage: "maintenance complete")
 - Pausing the permanent job (`IJobs.PauseAsync`) stops all its schedules until an operator resumes, restarts, or cancels it; worker restarts and deploys leave it paused, and trigger-now is rejected.
 - A permanent job whose schedules are all paused or removed sits `Idle` with nothing due until a schedule offers a run.
 - Rescheduling a permanent job (`IJobs.RescheduleAsync`, the dashboard's Run now, or `POST /jobs/{jobRef}/reschedule` with no instant) runs it now: an `Idle` one, or a Paused one with no firing outstanding, takes a manual firing at the instant, the same firing a schedule trigger admits and rejected the same way in a suspended namespace, and returns to `Idle` when it settles; one mid-firing keeps its firing and moves its instant.
+- Enqueueing a permanent job's definition (`jobs.EnqueueAsync(new SyncOrders { Since = yesterday })`) does not fire the permanent job: it creates an ordinary job beside it.
+  That job runs as any enqueued job does, with the input given, with no triggering schedule and no `ctx.FiringId`, and with a retry budget and variables of its own, so it reads none of the permanent job's variables.
+  The permanent job, its schedules and its state are untouched, and the two may run at the same time; the definition's concurrency limit and rate count both, so under a limit of one they take turns.
+  Use it for a one-off run with its own input, and reschedule the permanent job itself to take a firing now.
 - Cancelling a permanent job ends it until a restart.
   Retention keeps it while its definition is live ([retention](./operator-guide.md#retention)); once the definition is retired and retention has deleted the job, a deploy that declares the definition again registers a new permanent job.
 - `[Job(FiringFailurePolicy = ...)]` decides what a firing that fails for good does to the schedule: `Continue` (the default) leaves it scheduled, so the next occurrence fires; `Pause` pauses with the pause message `Paused by the firing failure policy: the last firing failed for good.`, each resumable on its own.
