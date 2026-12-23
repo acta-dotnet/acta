@@ -115,13 +115,13 @@ public sealed class ReclaimStuckJobsBatchSpec : ActaRuntimeTestBase<ConformanceF
         Assert.Empty(await ExecutingAsync(ns, ct));
     }
 
-    // More stuck jobs than a call reads, as a crash leaves them, under two workers. The first holds a batch and two
-    // more, so the walk goes on inside one worker's rows; the later holds three, so it crosses to the next worker's.
-    // Answers the first worker and each worker's jobs, in id order.
+    // More stuck jobs than a call reads, as a crash leaves them, under two workers, first and later as the walk reads
+    // them. The first holds a batch and two more, so the walk goes on inside one worker's rows; the later holds three,
+    // so it crosses to the next worker's. Answers the first worker and each worker's jobs, in id order.
     private async Task<(int Worker, long[] First, long[] Later)> StrandMoreThanABatchAsync(int ns, CancellationToken ct)
     {
-        var worker = await ChaosSpecHelpers.WorkerIdAsync(Db, ns, ct);
-        var (_, laterWorker) = await WorkerTestOps.StartAsync(
+        var registered = await ChaosSpecHelpers.WorkerIdAsync(Db, ns, ct);
+        var (_, started) = await WorkerTestOps.StartAsync(
             Services,
             TestNamespace,
             "test",
@@ -134,7 +134,8 @@ public sealed class ReclaimStuckJobsBatchSpec : ActaRuntimeTestBase<ConformanceF
             1,
             ct
         );
-        Assert.True(laterWorker > worker);
+        // The walk reads by worker id, and a worker started later need not have the higher one.
+        var (worker, laterWorker) = (Math.Min(registered, started), Math.Max(registered, started));
         var first = await StrandAsync(ns, worker, ReclaimStuckJobsCommand.BatchSize + Extra, ct);
         var later = await StrandAsync(ns, laterWorker, Late, ct);
         return (worker, first, later);

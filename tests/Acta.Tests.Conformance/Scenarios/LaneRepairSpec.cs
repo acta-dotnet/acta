@@ -22,6 +22,11 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
 {
     private readonly RecordingWakeup _wakeups = new();
 
+    // A pass draws its start over the range of the namespace's lane ids and leaves out the lanes just before it, so a
+    // lane before a wide gap in the ids is left out often. On a server no other class's lanes open such a gap here; on
+    // SQLite this class shares its schema all the same.
+    protected override bool OwnSchema => true;
+
     protected override void ConfigureServices(IServiceCollection services, string testNamespace)
     {
         // Registered ahead of AddActa's TryAddSingleton, so the pass publishes through the recorder.
@@ -98,52 +103,23 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     {
         var ct = TestContext.Current.CancellationToken;
         // More stranded lanes than the pass visits, so its whole window is stranded and only the cap binds.
-        const int Lanes = 1100;
-        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
-        var enqueued = new List<EnqueueJobResponse>();
-        // Each chunk holds whole lanes, head before follower.
-        foreach (
-            var chunk in Enumerable
-                .Range(0, Lanes)
-                .SelectMany(i => new[] { Step($"cap-{i}", "head"), Step($"cap-{i}", "follower") })
-                .Chunk(1000)
-        )
-        {
-            enqueued.AddRange((await Jobs.EnqueueJobsAsync(chunk, ct)).Jobs);
-        }
-        // Every head hand-set to Succeeded, so every lane is stranded behind a Blocked follower.
-        await JobStateStaging.UpdateAsync(
-            Db,
-            enqueued.Where((_, i) => i % 2 == 0).Select(head => head.JobId),
-            "job_status_code = 100 /* JobStatus.Succeeded */",
-            ct
-        );
+        var followers = await StrandAsync("cap", 1100, ct);
 
-        await Services.GetRequiredService<RecoveryPass>().RunAsync(ns, TestNamespace, releasedWorkerIds: null, ct);
+        await PassAsync(ct);
 
-        // The followers are read by key, a hundred a statement: a count by namespace can scan the shared table and, with
-        // SQL Server's snapshot isolation off, wait behind rows the specs beside this one hold.
-        var ready = 0;
-        foreach (var chunk in enqueued.Where((_, i) => i % 2 == 1).Select(follower => follower.JobId).Chunk(100))
-        {
-            List<long> followers = [.. chunk];
-            ready += await Db.From<JobStateEntity>().Where(r => followers.Contains(r.Id) && r.Status == JobStatus.Ready).CountAsync(ct);
-        }
-
-        Assert.Equal(100, ready);
+        Assert.Equal(100, await CountReadyAsync(followers, ct));
     }
 
     [Fact(DisplayName = "A pass starts among its own namespace's lanes, however far another namespace's lane ids reach")]
     public async Task A_pass_starts_among_its_own_namespaces_lanes()
     {
         var ct = TestContext.Current.CancellationToken;
-        // One lane more than a pass visits. The stranded one is enqueued last, so its id is the namespace's highest.
-        await Jobs.EnqueueJobsAsync([.. Enumerable.Range(0, 1000).Select(i => Step($"own-{i}", "head"))], ct);
-        var head = await StepAsync("stranded", "head", ct);
-        var follower = await StepAsync("stranded", "follower", ct);
-        await SetStatusAsync(head, JobStatus.Succeeded, ct);
+        // One lane more than a pass visits, every one stranded, so no lane's place among the ids matters.
+        const int Lanes = 1001;
+        var followers = await StrandAsync("own", Lanes, ct);
         // Another namespace's lane, far below in id. A start drawn over every namespace's ids would fall below this
-        // namespace's lanes, and the walk from there reads its first thousand and never the last.
+        // namespace's lanes at all but one pass in many millions, and the walk from there reads the same thousand each
+        // time, never the one past them.
         var far = await new ActaTestSeeder(Db).SeedJobNamespaceAsync(Unique("far"), "test", ct);
         var insert = "INSERT INTO {schema}.lanes (lane_id, namespace_id, lane_name) VALUES (@p_lane_id, @p_namespace_id, 'far')";
         await Db.ExecuteRawAsync(
@@ -151,17 +127,57 @@ public sealed class LaneRepairSpec : ActaRuntimeTestBase<ConformanceFixture, Job
                 ? $"SET IDENTITY_INSERT {{schema}}.lanes ON; {insert}; SET IDENTITY_INSERT {{schema}}.lanes OFF;"
                 : insert,
             ct,
-            ("@p_lane_id", -1_000_000_000_000 - head.JobId),
+            ("@p_lane_id", -1_000_000_000_000 - followers[0]),
             ("@p_namespace_id", far)
         );
 
-        // A pass misses the last lane only when its start is the first lane's own id, one draw in a thousand and one.
-        for (var pass = 0; pass < 3 && await StatusAsync(follower, ct) == JobStatus.Blocked; pass++)
+        // A pass repairs at most a hundred lanes, so ten leave one or more. A pass's walk of a thousand leaves a lane
+        // out only when its start falls past that lane's id and no further than the next lane's, or, for the highest
+        // lane, on the lowest id.
+        var ready = 0;
+        for (var pass = 0; pass < 60 && ready < Lanes; pass++)
         {
             await PassAsync(ct);
+            ready = await CountReadyAsync(followers, ct);
         }
 
-        Assert.Equal(JobStatus.Ready, await StatusAsync(follower, ct));
+        Assert.Equal(Lanes, ready);
+    }
+
+    // Lanes of two members each, every head hand-set to Succeeded, so every lane is stranded behind a Blocked follower.
+    // Answers the followers.
+    private async Task<List<long>> StrandAsync(string prefix, int lanes, CancellationToken ct)
+    {
+        var enqueued = new List<EnqueueJobResponse>();
+        // Each chunk holds whole lanes, head before follower.
+        foreach (
+            var chunk in Enumerable
+                .Range(0, lanes)
+                .SelectMany(i => new[] { Step($"{prefix}-{i}", "head"), Step($"{prefix}-{i}", "follower") })
+                .Chunk(1000)
+        )
+        {
+            enqueued.AddRange((await Jobs.EnqueueJobsAsync(chunk, ct)).Jobs);
+        }
+        await JobStateStaging.UpdateAsync(
+            Db,
+            enqueued.Where((_, i) => i % 2 == 0).Select(head => head.JobId),
+            "job_status_code = 100 /* JobStatus.Succeeded */",
+            ct
+        );
+        return [.. enqueued.Where((_, i) => i % 2 == 1).Select(follower => follower.JobId)];
+    }
+
+    // The followers are counted by key, a hundred a statement.
+    private async Task<int> CountReadyAsync(IEnumerable<long> followers, CancellationToken ct)
+    {
+        var ready = 0;
+        foreach (var chunk in followers.Chunk(100))
+        {
+            List<long> ids = [.. chunk];
+            ready += await Db.From<JobStateEntity>().Where(r => ids.Contains(r.Id) && r.Status == JobStatus.Ready).CountAsync(ct);
+        }
+        return ready;
     }
 
     private Task PassAsync(CancellationToken ct) =>

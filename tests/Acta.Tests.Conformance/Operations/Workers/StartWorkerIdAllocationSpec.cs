@@ -14,10 +14,9 @@ namespace Acta.Tests.Conformance.Operations.Workers;
 /// </summary>
 /// <remarks>
 /// Asserted as density on most providers, so an id handed out with no row is a burned id; on YugabyteDB,
-/// whose 100-value session sequence cache drops unused ids on pooled connection resets, the spec also reads
-/// the sequence's <c>last_value</c> across the restarts to prove they drew nothing. On servers the class runs
-/// on a schema of its own; on SQLite it shares the file where one stray deletion occurs, so the density gate
-/// requires fewer holes than restarts.
+/// which hands each connection a hundred ids at a time, the spec reads the sequence's <c>last_value</c>
+/// across the restarts in its place. On servers the class runs on a schema of its own; on SQLite it shares
+/// the file where one stray deletion occurs, so the density gate requires fewer holes than restarts.
 /// </remarks>
 [ConformanceSpec(
     "worker.start.id-allocation",
@@ -53,28 +52,24 @@ public sealed class StartWorkerIdAllocationSpec : ActaStorageTestBase<Conformanc
 
         if (isYugabyte)
         {
-            // YugabyteDB enforces a 100-value session sequence cache, so pooled connection resets drop unused
-            // cached values between first and second even when restarts burn zero ids. Checking the sequence
-            // directly proves the restarts drew nothing.
-            var sequenceAfterRestarts = await ReadNamespaceSequenceLastValueAsync(ct);
-            Assert.Equal(sequenceBeforeRestarts, sequenceAfterRestarts);
+            // Two namespaces' ids say nothing here of what was drawn between them: each connection draws from a
+            // hundred of its own. The sequence moves when a connection takes a hundred, so it shows a restart that
+            // drew on a connection holding none; one that drew from a hundred already held is PostgreSQL's to show,
+            // on the same statement.
+            Assert.Equal(sequenceBeforeRestarts, await ReadNamespaceSequenceLastValueAsync(ct));
+            return;
         }
 
         var (secondId, _) = await WorkerTestOps.StartAsync(Services, second, "team-a", "desc", "host-last", "v1", null, null, 4100, 4, ct);
 
-        Assert.True(secondId > firstId, $"the second namespace got id {secondId}, at or below the first namespace's {firstId}");
-
-        if (isYugabyte && secondId > sequenceBeforeRestarts)
-        {
-            return;
-        }
-
-        var span = secondId - firstId + 1;
-        var occupied = await Db.From<NamespaceEntity>().Where(n => n.Id >= firstId && n.Id <= secondId).CountAsync(ct);
+        // Counted between the two namespaces' ids, whichever is the higher.
+        var (low, high) = (Math.Min(firstId, secondId), Math.Max(firstId, secondId));
+        var span = high - low + 1;
+        var occupied = await Db.From<NamespaceEntity>().Where(n => n.Id >= low && n.Id <= high).CountAsync(ct);
         var holes = span - occupied;
         Assert.True(
             holes < Restarts,
-            $"ids {firstId}..{secondId} span {span} values but only {occupied} carry a namespace row: "
+            $"ids {low}..{high} span {span} values but only {occupied} carry a namespace row: "
                 + $"{holes} id(s) were allocated without creating a namespace, which is what {Restarts} "
                 + "restarts of an existing namespace must never do"
         );

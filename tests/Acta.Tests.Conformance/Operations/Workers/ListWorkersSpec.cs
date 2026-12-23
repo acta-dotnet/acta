@@ -61,8 +61,10 @@ public sealed class ListWorkersSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
     {
         var ct = TestContext.Current.CancellationToken;
 
-        await WorkerTestOps.StartAsync(Services, TestNamespace, "test", null, "host-b", "v2", "engine-b", ".NET test", 1002, 8, ct);
-        await WorkerTestOps.StartAsync(Services, TestNamespace, "test", null, "host-c", "v3", "engine-c", ".NET test", 1003, 16, ct);
+        Task<(int NamespaceId, int WorkerId)> StartAsync(string host, string engine, int executors) =>
+            WorkerTestOps.StartAsync(Services, TestNamespace, "test", null, host, "v2", engine, ".NET test", 1002, executors, ct);
+        var b = (await StartAsync("host-b", "engine-b", 8)).WorkerId;
+        var c = (await StartAsync("host-c", "engine-c", 16)).WorkerId;
 
         var page = await Services
             .GetRequiredService<IJobs>()
@@ -72,11 +74,14 @@ public sealed class ListWorkersSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         Assert.Equal(2, rows.Count);
         Assert.True(page.TotalCount >= 3, $"expected filter-wide total of at least 3, saw {page.TotalCount}");
 
-        var newest = rows[0];
-        Assert.Equal("engine-c", newest.EngineVersion);
-        Assert.Equal(".NET test", newest.DotnetVersion);
-        Assert.Equal(1003, newest.ProcessId);
-        Assert.Equal(16, newest.MaxConcurrentExecutors);
+        // The namespace's third worker is the fixture's own, so a page of two shows at least one of the two started
+        // here. Which one is the sort's to say: starts in one instant are ordered by their ids.
+        var shown = rows.First(r => r.WorkerId == b || r.WorkerId == c);
+        var (engine, executors) = shown.WorkerId == b ? ("engine-b", 8) : ("engine-c", 16);
+        Assert.Equal(engine, shown.EngineVersion);
+        Assert.Equal(".NET test", shown.DotnetVersion);
+        Assert.Equal(1002, shown.ProcessId);
+        Assert.Equal(executors, shown.MaxConcurrentExecutors);
 
         for (var i = 1; i < rows.Count; i++)
         {
