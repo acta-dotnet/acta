@@ -29,6 +29,11 @@ internal sealed class ManualTimeProvider : TimeProvider
         }
     }
 
+    /// <summary>Timestamps are the clock's ticks, so an elapsed time measured on this provider moves only when a test moves it.</summary>
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override long GetTimestamp() => GetUtcNow().Ticks;
+
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         var timer = new FakeTimer(this, callback, state);
@@ -37,12 +42,23 @@ internal sealed class ManualTimeProvider : TimeProvider
     }
 
     /// <summary>Moves the clock forward and fires every timer the move made due, in one pass.</summary>
-    public void Advance(TimeSpan delta)
+    public void Advance(TimeSpan delta) => MoveTo(now => now + delta);
+
+    /// <summary>Moves the clock to the earliest armed timer and fires it. Answers false, and moves nothing, when none is armed.</summary>
+    public bool AdvanceToNextTimer() => MoveTo(_ => _timers.Min(t => t.DueAtUtc));
+
+    /// <summary>Picks the new time and takes the timers it makes due under one lock, so no other move falls between the two.</summary>
+    private bool MoveTo(Func<DateTimeOffset, DateTimeOffset?> pick)
     {
         FakeTimer[] due;
         lock (_gate)
         {
-            _now += delta;
+            if (pick(_now) is not { } to)
+            {
+                return false;
+            }
+
+            _now = to > _now ? to : _now;
             due = [.. _timers.Where(t => t.DueAtUtc is { } at && at <= _now)];
             foreach (var timer in due)
             {
@@ -54,6 +70,8 @@ internal sealed class ManualTimeProvider : TimeProvider
         {
             timer.Fire();
         }
+
+        return true;
     }
 
     private void Arm(FakeTimer timer, TimeSpan dueTime, TimeSpan period)

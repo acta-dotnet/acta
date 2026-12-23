@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -23,6 +25,8 @@ namespace Acta.Tests.Runtime;
 public sealed class RenewalLoopFailureArmTests
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan Unit = Interval / 20;
+    private static readonly Exception Outage = new InvalidOperationException("synthetic database outage");
     private const int LeaseTtlSeconds = 80;
 
     private static IOptions<JobsOptions> LoopOptions() =>
@@ -129,6 +133,160 @@ public sealed class RenewalLoopFailureArmTests
         Assert.False(running.IsCompleted);
         await cts.CancelAsync();
         await running.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Beats_start_on_the_quarter_while_the_store_does_not_answer_and_an_interval_after_an_answered_start()
+    {
+        var catalogChanged = new ExtendWorkerLeasesRow(
+            JobId: null,
+            ExecutionNumber: null,
+            HoldToken: null,
+            Renewed: false,
+            DateTime.UtcNow
+        );
+        (int Took, object? Answer, int StartsAt)[] calls =
+        [
+            (2, Outage, 0),
+            (6, Outage, 5), // a quarter after the unanswered beat started, not after it ended
+            (0, null, 11), // at once after a call that outlasted its quarter
+            (0, Outage, 31), // an interval after the answered beat started
+            (32, Outage, 36), // on the quarters counted from the last answered start, not from the loop's
+            (0, Outage, 68), // at once after a call that outlasted the interval
+            (30, null, 71), // back on those quarters, where the beat three intervals on is
+            (1, catalogChanged, 101), // at once after an answered call that outlasted the interval
+            (0, null, 121), // an interval after a beat that renewed and then failed to read the catalog
+        ];
+
+        var (starts, log) = await PaceAsync(timersLateBy: 0, [.. calls.Select(call => (call.Took, call.Answer))]);
+
+        Assert.Equal(calls.Select(call => call.StartsAt), starts);
+        Assert.Contains("heartbeat tick failed", Assert.Single(log.Errors).Message, StringComparison.Ordinal);
+    }
+
+    // A beat that woke early counts from the instant it was due, and one that woke late from when it started.
+    [Theory]
+    [InlineData(-1, new[] { 0, 4, 9, 29 })]
+    [InlineData(6, new[] { 0, 11, 21, 47 })]
+    public async Task A_pause_that_ends_early_or_late_brings_no_second_beat(int timersLateBy, int[] startsAt)
+    {
+        var (starts, _) = await PaceAsync(timersLateBy, (0, Outage), (0, Outage), (0, null), (0, null));
+
+        Assert.Equal(startsAt, starts);
+    }
+
+    [Fact]
+    public async Task A_store_that_fails_without_yielding_does_not_hold_the_caller_that_started_the_loop()
+    {
+        var clock = new ManualTimeProvider();
+        using var cts = new CancellationTokenSource();
+        using var returned = new ManualResetEventSlim();
+        var (calls, heldCaller) = (0, false);
+        var store = new ScriptedSession(_ =>
+        {
+            // Every call outlasts its pause, so no timer follows one. The second waits for the caller to hold the loop's task.
+            clock.Advance(Interval);
+            if (++calls == 2)
+            {
+                heldCaller = !returned.Wait(TimeSpan.FromSeconds(30));
+                cts.Cancel();
+            }
+
+            throw Outage;
+        });
+
+        var running = OnClock(clock, store, new RecordingLogger()).RunAsync(cts.Token);
+        returned.Set();
+        await running.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.False(heldCaller);
+    }
+
+    /// <summary>
+    /// Runs the loop against a store that takes each call's time on the test's clock and answers as scripted, and answers
+    /// when each call started. Time counts in twentieths of the interval: a quarter is five.
+    /// </summary>
+    private static async Task<(List<int> Starts, RecordingLogger Log)> PaceAsync(
+        int timersLateBy,
+        params (int Took, object? Answer)[] calls
+    )
+    {
+        var clock = new ManualTimeProvider();
+        var origin = clock.GetUtcNow();
+        using var cts = new CancellationTokenSource();
+        var log = new RecordingLogger();
+        List<int> starts = [];
+        var store = new ScriptedSession(_ =>
+        {
+            starts.Add((int)((clock.GetUtcNow() - origin) / Unit));
+            var (took, answer) = calls[starts.Count - 1];
+            clock.Advance(Unit * took);
+            if (starts.Count == calls.Length)
+            {
+                cts.Cancel();
+            }
+
+            return answer is Exception thrown ? throw thrown : answer;
+        });
+
+        // Each pause is ended as the loop arms it. The guard is for a loop that arms none and asks no more.
+        var running = OnClock(new LateTimers(clock, Unit * timersLateBy), store, log).RunAsync(cts.Token);
+        var guard = Stopwatch.StartNew();
+        while (!running.IsCompleted)
+        {
+            Assert.True(guard.Elapsed < TimeSpan.FromSeconds(30), "the loop neither paused nor ended.");
+            if (!clock.AdvanceToNextTimer())
+            {
+                await Task.Yield();
+            }
+        }
+
+        await running;
+        return (starts, log);
+    }
+
+    /// <summary>The test's clock with every timer firing <paramref name="late"/> after its time, or before it when negative, as a system timer can.</summary>
+    private sealed class LateTimers(ManualTimeProvider clock, TimeSpan late) : TimeProvider
+    {
+        public override long TimestampFrequency => clock.TimestampFrequency;
+
+        public override long GetTimestamp() => clock.GetTimestamp();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            clock.CreateTimer(callback, state, dueTime + late, period);
+    }
+
+    [Fact]
+    public async Task A_stop_during_the_pause_ends_the_loop_without_an_error()
+    {
+        // The clock never moves, so only the stop can end the pause.
+        var clock = new ManualTimeProvider();
+        var log = new RecordingLogger();
+        using var cts = new CancellationTokenSource();
+        var running = OnClock(clock, new ScriptedSession(_ => null), log).RunAsync(cts.Token);
+
+        await clock.FirstTimerArmed.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await cts.CancelAsync();
+        await running.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Empty(log.Errors);
+    }
+
+    private static WorkerHeartbeat OnClock(TimeProvider clock, ScriptedSession store, ILogger log)
+    {
+        // With a namespace, a renewal that answers a catalog stamp is followed by a catalog read, which no store answers.
+        var context = HeartbeatContext();
+        context.NamespaceId = 1;
+        return new(
+            store.Services().GetRequiredService<WorkersOperations>(),
+            ScriptedSession.Unreachable.GetRequiredService<DefinitionsOperations>(),
+            LoopOptions(),
+            context,
+            new InFlightJobRegistry(new JobsOptions()),
+            recoveryPass: null!,
+            log,
+            time: clock
+        );
     }
 
     private static WorkerContext HeartbeatContext()

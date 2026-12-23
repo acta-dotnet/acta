@@ -1111,7 +1111,7 @@ Set retention long enough for audit, incident response, and late restarts; the r
 | Surface | Failure shows as | Process | Action |
 | --- | --- | --- | --- |
 | Worker startup | A validation failure (options, clock skew, schedule time zone, alert routing in `Fail` mode) or a refusal (nothing deployed in the namespace, a version that has not deployed there, a declared job with no definition, or a configured ledger name the database's ledger does not answer to, which refuses a host with no worker too) throws from `StartAsync`. | Does not start. | Fix the configuration, run `jobs deploy`, or point the host at its own database, and restart. |
-| Claimer, executors, finalizer, heartbeat | An Error log under `Acta.WorkerRuntime` (`claim iteration failed`, `heartbeat tick failed`, `executor faulted on job`, `finalizer faulted`). | Backs off and keeps running; one bad job never stops a loop. | Investigate the logged cause, usually the database; no restart needed. |
+| Claimer, executors, finalizer, heartbeat | An Error log under `Acta.WorkerRuntime` (`claim iteration failed`, `heartbeat tick failed`, `executor faulted on job`, `finalizer faulted`). | Keeps running; one bad job never stops a loop. | Investigate the logged cause, usually the database; no restart needed. |
 | `sys.alerts`, `sys.retention`, `sys.outbox` | A failed pass is a job failure, retried after fifteen seconds, doubling to a minute, for up to fifteen attempts; the next scheduled pass then starts fresh. An alert transport fault logs a Warning, and that delivery retries. | Keeps running. | Usually none. |
 | CLI | Exit code 1 rejected, 2 not found, 64 usage, 130 cancelled. | Exits. | Read the code and stderr, then retry. |
 | Dashboard and API | An Error log under `Acta.AspNetCore` and a 503 for a database or network fault, 500 otherwise, 400 for bad input. | Keeps serving. | A run of 503s means the database is down. |
@@ -1247,6 +1247,9 @@ Pass a stable business idempotency key to the external system or reconcile its s
 ### …the database is unavailable?
 
 Workers cannot claim, heartbeat, checkpoint, or complete durable work without SQL.
+A heartbeat the database did not answer is asked again within a quarter of the interval, about 11 seconds at the default, or at once when the failed call itself took longer; the first one answered renews the worker's leases as any heartbeat does.
+A running attempt lasts through the outage until its worker cancels it unconfirmed: at the default, 112.5 s after the worker sent the last renewal the database answered.
+A handler that stops on that cancellation ends a failed attempt: the worker records it once the database answers, or recovery reclaims the job once its lease has lapsed, and the job retries as after any failure.
 A handler already inside an external call may still affect that external system before its next Acta write fails.
 After SQL returns, inspect expired leases and let recovery reconcile them; do not assume database recovery also reversed external effects.
 

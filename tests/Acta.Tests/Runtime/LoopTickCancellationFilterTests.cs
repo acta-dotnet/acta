@@ -44,7 +44,7 @@ public sealed class LoopTickCancellationFilterTests
         using var cts = new CancellationTokenSource();
         var runTask = heartbeat.RunAsync(cts.Token);
 
-        // The immediate first tick and at least one PeriodicTimer tick each catch the throw and warn.
+        // The immediate first tick and at least one later tick each catch the throw and warn.
         await WaitUntil(
             () => logger.Entries.Count(e => e.Level == LogLevel.Warning && e.Message.Contains("could not extend worker leases")) >= 2,
             TimeSpan.FromSeconds(30)

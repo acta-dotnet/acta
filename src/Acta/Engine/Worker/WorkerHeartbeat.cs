@@ -6,11 +6,11 @@ namespace Acta;
 
 /// <summary>
 /// The worker heartbeat loop. Every <see cref="JobsAdvancedOptions.HeartbeatInterval"/> one call stamps <c>last_seen_at_utc</c>
-/// and renews every lock hold and execution lease this process holds, so a leased row nothing holds lapses to recovery;
-/// it re-arms a renewed attempt's deadline, cancels one the refresh drops, and re-overlays a changed catalog, and a
-/// call that throws moves no deadline. The same call takes the namespace's recovery pass when it is due, moving it one
-/// lease on, and this worker runs <see cref="RecoveryPass"/> beside the loop: one worker per pass, a busy worker still
-/// sweeps, and one that dies mid-pass holds nothing back.
+/// and renews every lock hold and execution lease this process holds, so a leased row nothing holds lapses to recovery; it
+/// re-arms a renewed attempt's deadline, cancels one the refresh drops, and re-overlays a changed catalog. A renewal the
+/// store does not answer moves no deadline and is asked again within a quarter of the interval. The same call takes the
+/// namespace's recovery pass when it is due, moving it one lease on, and this worker runs <see cref="RecoveryPass"/> beside
+/// the loop: one worker per pass, a busy worker still sweeps, and one that dies mid-pass holds nothing back.
 /// </summary>
 internal sealed class WorkerHeartbeat(
     WorkersOperations workers,
@@ -20,9 +20,12 @@ internal sealed class WorkerHeartbeat(
     InFlightJobRegistry registry,
     RecoveryPass recoveryPass,
     ILogger log,
-    ActaMetrics? metrics = null
+    ActaMetrics? metrics = null,
+    TimeProvider? time = null
 )
 {
+    /// <summary>Paces the loop and nothing else: lease deadlines and <see cref="Silence"/> read <see cref="Stopwatch"/>.</summary>
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly TimeSpan _interval = options.Value.Advanced.HeartbeatInterval;
     private readonly int _leaseTtlSeconds = options.Value.Advanced.LeaseTtlSeconds;
     private readonly TimeSpan _leaseRunway = InFlightJob.LeaseRunway(options.Value);
@@ -72,13 +75,17 @@ internal sealed class WorkerHeartbeat(
         Volatile.Write(ref _answeredAt, Stopwatch.GetTimestamp());
         try
         {
-            using var timer = new PeriodicTimer(_interval);
-            // The first beat runs at once, so last_seen is stamped at startup: the timer first fires after one interval.
-            do
+            // The first beat runs at once, so last_seen is stamped at startup. Both instants count from the loop's start:
+            // when the beat under way started, and when the last one the store answered did.
+            var origin = _time.GetTimestamp();
+            var (startedAt, answeredAt) = (TimeSpan.Zero, TimeSpan.Zero);
+            while (true)
             {
+                // A beat that throws has renewed its leases, since a renewal that fails answers false.
+                var answered = true;
                 try
                 {
-                    await TickAsync(takeRecovery: true, ct);
+                    answered = await TickAsync(takeRecovery: true, ct);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -88,7 +95,31 @@ internal sealed class WorkerHeartbeat(
                 {
                     ActaLog.HeartbeatTickFailed(_log, ex);
                 }
-            } while (await timer.WaitForNextTickAsync(ct));
+
+                // An answered beat is followed by the next an interval after it started. While the store does not
+                // answer, a beat starts at every quarter of the interval counted from the last answered start: the
+                // first renewal after an outage comes sooner, and the beat an interval on is still started. A call
+                // that outlasts its pause is followed at once. The quarter rounds down: four that passed the interval
+                // would bring a second beat right after the one that starts it.
+                answeredAt = answered ? startedAt : answeredAt;
+                var period = answered ? _interval : TimeSpan.FromTicks(_interval.Ticks / 4);
+                var due = startedAt + period - TimeSpan.FromTicks((startedAt - answeredAt).Ticks % period.Ticks);
+                var pause = due - _time.GetElapsedTime(origin);
+                if (pause > TimeSpan.Zero)
+                {
+                    await Task.Delay(pause, _time, ct);
+                }
+                else
+                {
+                    // A store that fails without yielding would otherwise never return to the caller that started the loop.
+                    await Task.Yield();
+                }
+
+                // A timer can fire a little early. The beat then counts as started when it was due, or a second beat
+                // would follow it at that instant.
+                var now = _time.GetElapsedTime(origin);
+                startedAt = due > now ? due : now;
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

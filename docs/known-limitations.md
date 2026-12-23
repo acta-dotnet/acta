@@ -29,6 +29,7 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
 
 - **A failing completion write repeats until it lands or the worker stops**, logging Warning, then Error.
   A database outage longer than the lease lets recovery reclaim the job and run it again, finished or not.
+  A handler still running through the outage is cancelled 112.5 s, at the default, after the worker sent the last renewal the database answered, and an attempt that ends there is a failed one.
   A failing database stops intake instead of growing memory.
 - **A handler that ignores its cancellation token cannot be stopped.**
   It keeps its lease, its concurrency slot, and its locks until it returns, so the job and every job behind those keys wait for it; when it returns normally the job is recorded Succeeded, however late.
