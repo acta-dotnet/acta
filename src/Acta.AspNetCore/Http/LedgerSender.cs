@@ -163,12 +163,16 @@ internal static class LedgerSender
     /// The request target as the client wrote it, cut at the version segment: the mount before it and the rest from it on,
     /// percent-escapes and query kept. Null unless the path as written decodes to the path the server routed, so what is
     /// sent on names the route this host matched and checked: a dot segment, which the server removes, and a path a
-    /// middleware rewrote are refused.
+    /// middleware rewrote are refused. A <c>#</c> as written is refused too, since the request sent on would be cut there.
     /// </summary>
     internal static (string Mount, string Below)? Target(HttpContext http)
     {
         var request = http.Request;
         var raw = http.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
+        if (raw.Contains('#', StringComparison.Ordinal))
+        {
+            return null;
+        }
 
         // The absolute form names a scheme and a host first, and the path starts at the slash after them.
         if (raw is not ['/', ..] && raw.IndexOf("://", StringComparison.Ordinal) is > 0 and var scheme)

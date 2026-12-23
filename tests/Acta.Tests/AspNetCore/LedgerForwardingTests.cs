@@ -493,6 +493,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
     [InlineData("definitions/ledger-forward/%7Bx%7D%3B%40us")]
     [InlineData("jobs?jobNamespace=a%20b%2Fc&jobName=x+y%41&jobName=%26")]
     [InlineData("jobs/job_00000000000000000000000000%40us")]
+    [InlineData("definitions/ledger-forward/a%23b")]
     [InlineData("definitions/ledger-forward/a%5Cb")]
     [InlineData("definitions/ledger-forward/a\\b")]
     public async Task An_escaped_target_arrives_at_the_ledger_byte_for_byte(string below)
