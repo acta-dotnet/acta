@@ -330,8 +330,8 @@
 - **Guarantees:**
   - A dry run names the renamed step, changes no row in any table, logs no warning, and exits 0 under Warn
 
-### A deploy reports a job's changed durable names and refuses a removal under Fail
-- **Contract:** A deploy reports added, removed, and unchecked durable names, and under Fail refuses a proven removal, writing nothing, unless forced.
+### A deploy reports changed durable names; Fail refuses a removal or a lost guard
+- **Contract:** A deploy reports changed durable names, and under Fail refuses a proven removal or a lost at-most-once guard, writing nothing, unless forced.
 - **Guarantees:**
   - A deploy under Fail that removes a step prints the report, exits 1, and writes nothing
   - A dry run under Fail exits 1 and says the deploy would be refused
@@ -339,12 +339,13 @@
   - A changed input type under Fail is refused with nothing written, and --force deploys it
   - A changed input template under Fail is no drift: the deploy rewrites the definition and warns of nothing
   - --force deploys the removal under Fail, and the event holds forced and the name changes
+  - A step that lost its at-most-once guard is refused under Fail with nothing written, and --force deploys it with a warning
   - A rollback under Fail deploys the earlier build with --force alone
   - migrate under Fail exits 1 on a removal, and migrate --force deploys it
   - migrate --dry-run is a usage error
   - A second deploy of the same build writes no definition and bumps no version
   - A build that cannot read its step names says so and is not refused for the step it no longer lists
-  - A start under MigrateOnStartup with Fail and a removed name throws ContractDriftException and writes nothing
+  - A start under MigrateOnStartup with Fail and a removed name or a lost guard throws ContractDriftException and writes nothing
   - When the second of two namespaces is refused, the first one writes nothing either
 
 ### A deploy draws an id only for a row it adds

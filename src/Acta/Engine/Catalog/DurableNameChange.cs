@@ -24,4 +24,27 @@ internal sealed class DurableNameChange
     public const string Added = "added";
     public const string Removed = "removed";
     public const string Guard = "guard";
+
+    /// <summary>
+    /// Whether this change proves a step lost its at-most-once guard: the build calls it unguarded where every stored
+    /// call was guarded, or guards no call of it where a stored call was guarded. A step called with several guards holds
+    /// them joined by <c>/</c>, and a guard a manifest could not read, or a word this build does not know, proves nothing.
+    /// </summary>
+    public bool WeakensGuard
+    {
+        get
+        {
+            if (Change != Guard)
+            {
+                return false;
+            }
+
+            var (stored, build) = (StoredGuard!.Split('/'), BuildGuard!.Split('/'));
+            return (stored.All(g => g == "at-most-once") && build.Contains("none"))
+                || (stored.Contains("at-most-once") && build.All(g => g == "none"));
+        }
+    }
+
+    /// <summary>The word a report shows for this change: <see cref="Change"/>, or <c>weakened</c> for a lost guard.</summary>
+    public string Label => WeakensGuard ? "weakened" : Change;
 }

@@ -65,13 +65,76 @@ public sealed class DurableNameDriftTests
         Assert.True(drift.RemovalProven);
     }
 
-    [Fact]
-    public void A_changed_guard_is_reported_with_both_guards_and_proves_no_removal()
-    {
-        var drift = DurableNameDrift.Compare("job", Manifest(ChargeCard), Manifest("""{"kind":"step","name":"charge-card"}"""))!;
+    /// <summary>
+    /// Stored guards, then the build's. Any other pair is reported only: a guard a manifest could not read may be
+    /// either, so at-most-once to unknown proves nothing.
+    /// </summary>
+    private static readonly (string Stored, string Build)[] LostGuards =
+    [
+        ("at-most-once", "none"),
+        ("at-most-once", "none/at-most-once"),
+        ("at-most-once", "none/unknown"),
+        ("at-most-once", "none/at-most-once/unknown"),
+        ("none/at-most-once", "none"),
+        ("at-most-once/unknown", "none"),
+        ("none/at-most-once/unknown", "none"),
+    ];
 
-        var change = Assert.Single(drift.Changes);
-        Assert.Equal((DurableNameChange.Guard, "at-most-once", "none"), (change.Change, change.StoredGuard, change.BuildGuard));
+    public static TheoryData<string, string, bool> EveryPairOfGuards()
+    {
+        string[] sets =
+        [
+            "none",
+            "at-most-once",
+            "unknown",
+            "none/at-most-once",
+            "none/unknown",
+            "at-most-once/unknown",
+            "none/at-most-once/unknown",
+        ];
+        var pairs = new TheoryData<string, string, bool>();
+        foreach (var (stored, build) in sets.SelectMany(stored => sets.Select(build => (stored, build))))
+        {
+            pairs.Add(stored, build, LostGuards.Contains((stored, build)));
+        }
+
+        // A guard written twice counts once, and a word this build does not know proves nothing.
+        pairs.Add("at-most-once/at-most-once", "none/unknown", true);
+        pairs.Add("none/at-most-once", "none/none", true);
+        pairs.Add("at-most-once", "nonesuch", false);
+        pairs.Add("not-at-most-once", "none", false);
+
+        return pairs;
+    }
+
+    /// <summary>The step <c>charge-card</c> called once under each guard of <paramref name="guards"/>, in the manifest's order.</summary>
+    private static string ChargeCardUnder(string guards) =>
+        string.Join(
+            ",",
+            guards
+                .Split('/')
+                .Select(guard =>
+                    guard == "none"
+                        ? """{"kind":"step","name":"charge-card"}"""
+                        : $$"""{"guard":"{{guard}}","kind":"step","name":"charge-card"}"""
+                )
+        );
+
+    [Theory]
+    [MemberData(nameof(EveryPairOfGuards))]
+    public void Only_a_guard_change_that_proves_a_lost_guard_is_refusable(string stored, string build, bool lost)
+    {
+        var drift = DurableNameDrift.Compare("job", Manifest(ChargeCardUnder(stored)), Manifest(ChargeCardUnder(build)));
+
+        if (stored == build)
+        {
+            Assert.Null(drift);
+            return;
+        }
+
+        var change = Assert.Single(drift!.Changes);
+        Assert.Equal((DurableNameChange.Guard, stored, build), (change.Change, change.StoredGuard, change.BuildGuard));
+        Assert.Equal((lost, lost), (change.WeakensGuard, drift.Refusable));
         Assert.False(drift.RemovalProven);
     }
 
@@ -115,10 +178,22 @@ public sealed class DurableNameDriftTests
         Assert.Equal(["timer"], drift.Unknown);
     }
 
+    // The step's own entries prove the loss, whatever other step name the build could not read.
     [Fact]
-    public void A_stored_text_that_is_not_a_manifest_reads_as_every_kind_unknown_and_proves_nothing()
+    public void A_lost_guard_is_refusable_where_the_build_could_not_read_every_step_name()
     {
-        var drift = DurableNameDrift.Compare("job", DurableNameManifest.Parse("""{"manifest":2,"names":[]}"""), Manifest(Charge))!;
+        var drift = DurableNameDrift.Compare("job", Manifest(ChargeCard), Manifest(ChargeCardUnder("none"), "\"step\""))!;
+
+        Assert.True(drift.Refusable);
+        Assert.False(drift.RemovalProven);
+    }
+
+    [Theory]
+    [InlineData("""{"manifest":2,"names":[]}""")]
+    [InlineData("""{"manifest":1,"names":[{"guard":null,"kind":"step","name":"charge-card"}],"unknown":[]}""")]
+    public void A_stored_text_that_is_not_a_manifest_reads_as_every_kind_unknown_and_proves_nothing(string text)
+    {
+        var drift = DurableNameDrift.Compare("job", DurableNameManifest.Parse(text), Manifest(Charge))!;
 
         Assert.Equal(["added step charge"], Lines(drift));
         Assert.Equal(["child", "signal", "step", "timer", "variable"], drift.Unknown);
@@ -152,8 +227,13 @@ public sealed class DurableNameDriftTests
     {
         DurableNameDrift renamed = DurableNameDrift.Compare("send-invoice", Manifest(ChargeCard), Manifest(Charge))!;
         DurableNameDrift unknownOnly = DurableNameDrift.Compare("receipt", Manifest(ChargeCard), Manifest(ChargeCard, "\"timer\""))!;
+        DurableNameDrift unguarded = DurableNameDrift.Compare("refund", Manifest(ChargeCard), Manifest(ChargeCardUnder("none")))!;
+        DurableNameDrift guarded = DurableNameDrift.Compare("ship", Manifest(ChargeCardUnder("none")), Manifest(ChargeCard))!;
 
-        Assert.Equal("send-invoice: removed step charge-card, added step charge", DurableNameDrift.Summary([renamed, unknownOnly]));
+        Assert.Equal(
+            "send-invoice: removed step charge-card, added step charge; refund: weakened step charge-card; ship: guard step charge-card",
+            DurableNameDrift.Summary([renamed, unknownOnly, unguarded, guarded])
+        );
         Assert.Null(DurableNameDrift.Summary([unknownOnly]));
     }
 }

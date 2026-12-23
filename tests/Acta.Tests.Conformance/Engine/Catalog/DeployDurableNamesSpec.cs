@@ -42,6 +42,15 @@ public sealed class DurableNamesRenamedManifest : IJobManifest
     public static JobDescriptorManifest Descriptors { get; } = DurableNamesFirstManifest.With(Names);
 }
 
+/// <summary>The next release, which runs the step <c>charge-card</c> without its guard.</summary>
+public sealed class DurableNamesUnguardedManifest : IJobManifest
+{
+    public const string Names =
+        """{"manifest":1,"names":[{"kind":"signal","name":"approved"},{"kind":"step","name":"charge-card"}],"unknown":[]}""";
+
+    public static JobDescriptorManifest Descriptors { get; } = DurableNamesFirstManifest.With(Names);
+}
+
 /// <summary>A release that renames the step and builds another step's name wholly at run time, so it cannot read its steps.</summary>
 public sealed class DurableNamesUnreadManifest : IJobManifest
 {
@@ -194,14 +203,15 @@ public abstract class DeployDurableNamesBase : ActaStorageTestBase<ConformanceFi
 }
 
 /// <summary>
-/// The deploy compares a stored job's durable names with the build's: a removed name is drift that
-/// <see cref="ContractDriftMode.Fail"/> refuses and <c>--force</c> deploys, and a name the build could not read refuses nothing.
+/// The deploy compares a stored job's durable names with the build's: a removed name and a step that lost its
+/// at-most-once guard are drift that <see cref="ContractDriftMode.Fail"/> refuses and <c>--force</c> deploys, and a name
+/// the build could not read refuses nothing.
 /// </summary>
 [ConformanceSpec(
     "catalog.deploy-durable-names",
-    "A deploy reports a job's changed durable names and refuses a removal under Fail",
+    "A deploy reports changed durable names; Fail refuses a removal or a lost guard",
     Area = "Catalog",
-    Contract = "A deploy reports added, removed, and unchecked durable names, and under Fail refuses a proven removal, writing nothing, unless forced."
+    Contract = "A deploy reports changed durable names, and under Fail refuses a proven removal or a lost at-most-once guard, writing nothing, unless forced."
 )]
 public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
 {
@@ -356,6 +366,48 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
         );
     }
 
+    [Fact(
+        DisplayName = "A step that lost its at-most-once guard is refused under Fail with nothing written, and --force deploys it with a warning"
+    )]
+    public async Task A_lost_guard_under_fail_is_refused_until_forced()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Unique("names-unguarded");
+        Assert.Equal(0, (await RunAsync<DurableNamesFirstManifest>(ns, First, ContractDriftMode.Fail, ct, "deploy")).ExitCode);
+
+        var (exitCode, lines, _) = await RunAsync<DurableNamesUnguardedManifest>(ns, Second, ContractDriftMode.Fail, ct, "deploy");
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal(
+            [
+                $"  changed  {DurableNamesFirstManifest.Job}",
+                "    weakened step charge-card: at-most-once -> none",
+                "  0 jobs unchanged",
+                "  refused: contract drift under ContractDriftMode Fail",
+                "the deploy was refused, so nothing was written",
+                "use --force to deploy it",
+            ],
+            lines[2..]
+        );
+        Assert.Equal(DurableNamesFirstManifest.Names, (await ReadDefinitionAsync(ns, ct)).Manifest);
+        Assert.Empty(Warnings);
+
+        var forced = await RunAsync<DurableNamesUnguardedManifest>(ns, Second, ContractDriftMode.Fail, ct, "deploy", "--force");
+
+        Assert.True(forced.ExitCode == 0, forced.Error);
+        Assert.Equal(DurableNamesUnguardedManifest.Names, (await ReadDefinitionAsync(ns, ct)).Manifest);
+        var deployed = (await ReadDeployedEventsAsync(ns, ct))[^1];
+        Assert.Equal(
+            ("true", $"{DurableNamesFirstManifest.Job}: weakened step charge-card"),
+            (EventDetail(deployed, "forced"), EventDetail(deployed, "nameChanges"))
+        );
+        Assert.StartsWith(
+            $"At-most-once guard removed from steps of job ({DurableNamesFirstManifest.Job}) in namespace ({ns}): (charge-card).",
+            Assert.Single(Warnings, w => w.StartsWith("At-most-once guard removed", StringComparison.Ordinal)),
+            StringComparison.Ordinal
+        );
+    }
+
     [Fact(DisplayName = "A rollback under Fail deploys the earlier build with --force alone")]
     public async Task A_rollback_under_fail_needs_only_force()
     {
@@ -459,7 +511,9 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
         Assert.Equal(DurableNamesUnreadManifest.Names, (await ReadDefinitionAsync(ns, ct)).Manifest);
     }
 
-    [Fact(DisplayName = "A start under MigrateOnStartup with Fail and a removed name throws ContractDriftException and writes nothing")]
+    [Fact(
+        DisplayName = "A start under MigrateOnStartup with Fail and a removed name or a lost guard throws ContractDriftException and writes nothing"
+    )]
     public async Task A_start_under_migrate_on_startup_with_fail_throws()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -486,6 +540,17 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
         );
 
         Assert.Contains(DurableNamesFirstManifest.Job, thrown.Message, StringComparison.Ordinal);
+
+        await using var unguarded = Build(
+            j => j.OverrideNamespace<DurableNamesUnguardedManifest>(ns).AddWorker<DurableNamesUnguardedManifest>(),
+            Second,
+            ContractDriftMode.Fail
+        );
+        thrown = await Assert.ThrowsAsync<ContractDriftException>(() =>
+            unguarded.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct)
+        );
+
+        Assert.Contains($"for: {DurableNamesFirstManifest.Job}:", thrown.Message, StringComparison.Ordinal);
         var after = await ReadDefinitionAsync(ns, ct);
         Assert.Equal((before.Version, DurableNamesFirstManifest.Names), (after.Version, after.Manifest));
     }

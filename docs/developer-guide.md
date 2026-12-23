@@ -1352,7 +1352,7 @@ Invalid retention, executor counts, payload caps, alert settings, or lease/heart
 | `Advanced.MaxInlinePayloadBytes` | 1 MiB | cluster data | The cap on what a caller sends, for inline writes and the HTTP request body. A handler's or a step's result past it is stored with a warning, up to 16 MiB or this cap where it is set higher. |
 | `AlertFailureThreshold` | 3 | cluster data | Automatic failure count threshold for escalation. |
 | `AlertChannelValidationMode` | `Warn` | startup policy | `Off`, `Warn`, or `Fail` when definitions route to missing alert channels. |
-| `ContractDriftMode` | `Warn` | deploy policy | `Warn` or `Fail` when a deploy changes input or result contract columns or removes a durable name; `--force` deploys what `Fail` refuses. |
+| `ContractDriftMode` | `Warn` | deploy policy | `Warn` or `Fail` when a deploy changes input or result contract columns, removes a durable name, or drops a step's at-most-once guard; `--force` deploys what `Fail` refuses. |
 | `DeploymentVersion` | assembly informational version | per process | The version a deploy records and a worker starts as, written to `deployments` and `workers`; it must identify the build and differ across releases. |
 | `EnvironmentName` | `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Production` | per process | Matched against a `[Schedule]`'s `Environments`; a schedule without environments is deployed everywhere. |
 | `Advanced.AllowClockSkew` | `false` | startup policy | Downgrades excessive host/database clock skew from failure to warning. |
@@ -1718,11 +1718,13 @@ await ctx.RunStepAsync("charge", step => payments.ChargeAsync(invoice, step.Idem
 - The generator reads each step, signal, timer, variable, and child name passed as a constant or an interpolated string (a hole is written `{}`), in the handler, in the methods of the same project it hands its `JobContext` to, and in those of an object constructed with the context, and each step's guard (`atMostOnce: true`).
   A definition stores them as its `manifest`.
 - The deploy reports a name the build adds, a name it removes, and a step whose guard changed.
-  A removal is drift: under `ContractDriftMode.Warn` the deploy goes on and logs a warning, and under `Fail` it is refused until it runs with `--force`.
-  An added name or a changed guard is reported and never refused.
+  A removal is drift, and so is a step that lost its `atMostOnce: true`: a job in flight that started the step under the guard and recorded no outcome can run it again.
+  Under `ContractDriftMode.Warn` the deploy goes on and logs a warning, and under `Fail` it is refused until it runs with `--force`.
+  A guard is lost when the build calls the step unguarded where every call was guarded before, or guards no call of it any more; a guard written as anything but a constant cannot be read and proves nothing.
+  An added name or any other guard change is reported and never refused.
 - A name built wholly at run time, such as a step named by a variable, cannot be read, and its kind is unknown.
   When the context reaches code the generator does not follow (a method with no body in the project, a virtual or interface call, one more than eight calls deep) or is stored where it cannot follow it, every kind is unknown.
-  For each unknown kind the deploy says it could not establish compatibility for that job: unknown is never compatible and never a proof, so it refuses nothing there.
+  For each unknown kind the deploy says it could not establish compatibility for that job: unknown is never compatible and never a proof, so no removal is proven there.
 - Names recorded by code that obtains the context without being handed it, through `IJobContextAccessor` or a [pipeline behavior](#pipeline-behaviors), are invisible to the build: the deploy neither reads nor flags them.
   Pass the context to such code, or keep its names stable by hand.
 - Acta's own `sys.` jobs are not compared, and a definition the build no longer declares keeps what it stored.

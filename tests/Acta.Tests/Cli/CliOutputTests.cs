@@ -860,6 +860,7 @@ public class CliOutputTests
                     new(DurableNameChange.Removed, "step", "charge-card", "at-most-once", null),
                     new(DurableNameChange.Added, "step", "charge", null, "at-most-once"),
                     new(DurableNameChange.Guard, "step", "notify", "none", "check"),
+                    new(DurableNameChange.Guard, "step", "refund", "at-most-once", "none"),
                 ],
                 ["variable"],
                 true
@@ -879,6 +880,7 @@ public class CliOutputTests
                 "    removed  step charge-card",
                 "    added    step charge",
                 "    guard    step notify: none -> check",
+                "    weakened step refund: at-most-once -> none",
                 "    unknown  variable: not every name was read, so compatibility is not established",
                 "  12 jobs unchanged",
             ],
@@ -981,7 +983,8 @@ public class CliOutputTests
                 + "\"unchanged\":12,\"undeclared\":[],\"refused\":true,\"payloadChanges\":[],\"nameChanges\":["
                 + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"charge-card\",\"change\":\"removed\"},"
                 + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"charge\",\"change\":\"added\"},"
-                + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"notify\",\"change\":\"guard\",\"storedGuard\":\"none\",\"buildGuard\":\"check\"}],"
+                + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"notify\",\"change\":\"guard\",\"storedGuard\":\"none\",\"buildGuard\":\"check\"},"
+                + "{\"job\":\"send-invoice\",\"kind\":\"step\",\"name\":\"refund\",\"change\":\"guard\",\"storedGuard\":\"at-most-once\",\"buildGuard\":\"none\"}],"
                 + "\"unknown\":[{\"job\":\"send-invoice\",\"kinds\":[\"variable\"]}]}]}",
             w.ToString().Trim()
         );

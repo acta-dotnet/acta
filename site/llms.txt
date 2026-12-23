@@ -296,8 +296,8 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
   A schedule a deploy drops is orphaned and loses its pause, so to hold a permanent job across a rollback, pause the job, not the schedule.
 - A deploy is contract-aware.
   The build reads the durable names each handler records (step, signal, timer, variable and child names, constants or interpolations, `{}` for a hole, and each step's guard), each definition stores them, and the deploy compares: it reports each name added and removed (a rename is both), each changed step guard, and each kind it could not read in full.
-  - A name built wholly at run time leaves its kind unknown, which is never compatible and never a proof, so it refuses nothing; names recorded through `IJobContextAccessor` or a pipeline behavior are not seen at all.
-  - Under `JobsOptions.ContractDriftMode = Fail` a removed name, like a changed input or result type or payload format, refuses the deploy: every namespace stays as it was and the verb exits 1.
+  - A name built wholly at run time leaves its kind unknown, which is never compatible and never a proof, so no removal of that kind is refused; names recorded through `IJobContextAccessor` or a pipeline behavior are not seen at all.
+  - Under `JobsOptions.ContractDriftMode = Fail` a removed name or a step that lost its `atMostOnce: true`, like a changed input or result type or payload format, refuses the deploy: every namespace stays as it was and the verb exits 1.
     Under `Warn` (default) it deploys and logs a warning.
   - Acta's `sys.` jobs are not compared.
 - `<app> jobs deploy --dry-run` runs the real deploy and rolls it back: the same report, no committed change, no drift warning, and the exit code the deploy would have (0, or 1 when refused), so a pipeline runs it as the check before the release.

@@ -153,8 +153,8 @@ internal static partial class CliOutput
         {
             writer.WriteLine(
                 c.Change == DurableNameChange.Guard
-                    ? $"    guard    {c.Kind} {c.Name}: {c.StoredGuard} -> {c.BuildGuard}"
-                    : $"    {c.Change, -8} {c.Kind} {c.Name}"
+                    ? $"    {c.Label, -8} {c.Kind} {c.Name}: {c.StoredGuard} -> {c.BuildGuard}"
+                    : $"    {c.Label, -8} {c.Kind} {c.Name}"
             );
         }
         foreach (var kind in names.Unknown)

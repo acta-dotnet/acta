@@ -74,11 +74,12 @@ public sealed class JobsOptions
     public string? DeploymentVersion { get; set; }
 
     /// <summary>
-    /// What a deploy does when it changes a definition's contract columns (input or result type, payload format) or
+    /// What a deploy does when it changes a definition's contract columns (input or result type, payload format),
     /// removes a durable name its handler recorded (a step, signal, timer, variable, or child name; a rename removes the
-    /// old one). <c>Warn</c> (default) deploys and logs a warning; <c>Fail</c> refuses the deploy, writing nothing, unless
-    /// it runs with <c>--force</c>. A payload change never corrupts already-enqueued rows, which decode by their own
-    /// stored format id; a removed name repeats or loses the work a job in flight recorded under it.
+    /// old one), or takes the at-most-once guard from a step. <c>Warn</c> (default) deploys and logs a warning;
+    /// <c>Fail</c> refuses the deploy, writing nothing, unless it runs with <c>--force</c>. A payload change never
+    /// corrupts already-enqueued rows, which decode by their own stored format id; a removed name repeats or loses the
+    /// work a job in flight recorded under it, and a step without its guard can run again.
     /// </summary>
     public ContractDriftMode ContractDriftMode { get; set; } = ContractDriftMode.Warn;
 

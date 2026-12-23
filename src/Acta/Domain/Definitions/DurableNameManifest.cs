@@ -44,7 +44,7 @@ internal sealed class DurableNameManifest
             foreach (var entry in root.GetProperty("names").EnumerateArray())
             {
                 var key = (entry.GetProperty("kind").GetString()!, entry.GetProperty("name").GetString()!);
-                var guard = entry.TryGetProperty("guard", out var declared) ? declared.GetString()! : "none";
+                var guard = entry.TryGetProperty("guard", out var declared) ? declared.GetString() ?? throw new FormatException() : "none";
                 // A step name called with two guards keeps both, in the manifest's order, so a change to either shows.
                 guards[key] = guards.TryGetValue(key, out var other) ? $"{other}/{guard}" : guard;
             }

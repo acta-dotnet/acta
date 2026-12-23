@@ -542,6 +542,12 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
+        Message = "At-most-once guard removed from steps of job ({ActaJobName}) in namespace ({ActaNamespace}): ({ActaDetail}). A job in flight that started one of them and recorded no outcome can run it again."
+    )]
+    public static partial void StepGuardsWeakened(ILogger log, string actaJobName, string actaNamespace, string actaDetail);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
         Message = "Acta rate limiting: meter ({ActaDetail}) has participants at different effective rates in namespace ({ActaNamespace}); a meter whose participants disagree is retuned by overriding any participant."
     )]
     public static partial void MeterRatesDisagree(ILogger log, string actaDetail, string actaNamespace);

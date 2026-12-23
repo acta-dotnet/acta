@@ -777,14 +777,15 @@ use --force to deploy it
 - `payload` names a changed input or result type or payload format: enqueues from then on use the new contract.
 - `removed` and `added` name the step, signal, timer, variable, and child names the handler records ([durable names are a contract](./developer-guide.md#what-a-deploy-checks)).
   A rename is a removal and an addition, and a job in flight that recorded the old name finds nothing under the new one: a renamed step runs its effect again.
-  `guard` names a step whose guard changed, such as `at-most-once`.
+  `guard` names a step whose guard changed, with the stored guard and the build's, such as `none -> at-most-once`.
+  `weakened` names a step that lost its at-most-once guard.
 - `unknown` names a kind the build, or the build that deployed before it, could not read in full.
-  The deploy cannot establish compatibility there, and refuses nothing it cannot prove: a removal counts only where the build read the kind in full.
+  The deploy cannot establish compatibility there, and refuses nothing it cannot prove: a removal counts only where the build read the kind in full, and a guard that could not be read, shown as `unknown`, decides nothing.
 - `JobsOptions.ContractDriftMode` decides the rest.
-  Under `Warn`, the default, the deploy goes on and logs a warning for each changed payload contract and each job with a removed name, once, after it commits.
-  Under `Fail` a changed payload contract or a proven removal refuses the deploy: it writes nothing in any namespace, prints the report, and exits 1.
+  Under `Warn`, the default, the deploy goes on and logs a warning for each changed payload contract, each job with a removed name, and each job with a step that lost its guard, once, after it commits.
+  Under `Fail` a changed payload contract, a proven removal, or a lost guard refuses the deploy: it writes nothing in any namespace, prints the report, and exits 1.
 - `--force` deploys the drift `Fail` refuses, for that run only, on `deploy` and on `migrate`, as it deploys an older build.
-  A rollback under `Fail` is drift too, since the older build removes the names the newer one added, so the older build's `jobs deploy --force` alone deploys it.
+  A rollback under `Fail` is drift too, since the older build removes the names and drops the guards the newer one added, so the older build's `jobs deploy --force` alone deploys it.
 - A start under `MigrateOnStartup` with `Fail` throws `ContractDriftException` on the same drift and writes nothing.
   A worker start does not compare.
 - Acta's own `sys.` jobs are not compared.
@@ -820,8 +821,10 @@ While both builds run:
   Pause the job, not the schedule, to hold it across a rollback.
 - A schedule that holds a status, expression kind, misfire strategy, full behavior, or expire action the older build does not know is not that build's to admit: its workers leave the row alone and admit every other schedule.
   After a rollback no worker admits it, and it shows as overdue; the older build's `jobs deploy --force` puts its own declaration back, and `resume` clears a status it cannot read.
-- Under `ContractDriftMode.Fail` a deploy is refused while a stored payload contract differs from the build's own or the build removes a durable name ([Contract drift](#contract-drift)), and `--force` deploys it, a rollback included.
+- Under `ContractDriftMode.Fail` a deploy is refused while a stored payload contract differs from the build's own, the build removes a durable name, or a step loses its at-most-once guard ([Contract drift](#contract-drift)), and `--force` deploys it, a rollback included.
   A worker start does not check it.
+- A step's at-most-once guard is the running build's own argument, and the deploy check sees only what is deployed.
+  While workers of a build without the guard still run, or after a rollback to them, a step the guarded build started and never recorded can run again.
 - Migrations are forward-only and additive, and an older build never rewrites what a newer one migrated.
 
 Jobs of a definition only the withdrawn build carried stay `Ready` until a build with the handler returns or an operator retires the definition (`IJobs.Definitions.RetireAsync`, `POST /definitions/{namespace}/{name}/retire`, or the dashboard).

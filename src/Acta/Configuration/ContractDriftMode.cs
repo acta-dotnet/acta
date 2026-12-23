@@ -2,7 +2,8 @@ namespace Acta;
 
 /// <summary>
 /// What a deploy does when it would change a definition's contract columns (input or result type, payload format)
-/// relative to the stored row, or remove a durable name the stored definition's handler recorded.
+/// relative to the stored row, remove a durable name the stored definition's handler recorded, or take the at-most-once
+/// guard from a step it recorded.
 /// </summary>
 public enum ContractDriftMode : byte
 {

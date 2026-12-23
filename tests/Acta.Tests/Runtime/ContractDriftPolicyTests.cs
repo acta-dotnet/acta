@@ -14,11 +14,19 @@ public class ContractDriftPolicyTests
     private static DurableNameDrift Names(bool removalProven) =>
         new("job", [new(DurableNameChange.Removed, "step", "charge-card", "none", null)], [], removalProven);
 
+    private static readonly DurableNameDrift LostGuard = new(
+        "job",
+        [new(DurableNameChange.Guard, "step", "charge-card", "at-most-once", "none")],
+        [],
+        false
+    );
+
     [Fact]
-    public void Fail_mode_refuses_a_payload_change_and_a_proven_removal()
+    public void Fail_mode_refuses_a_payload_change_a_proven_removal_and_a_lost_guard()
     {
         Assert.True(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: false, [Drift], []));
         Assert.True(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: false, [], [Names(removalProven: true)]));
+        Assert.True(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: false, [], [LostGuard]));
     }
 
     [Fact]
@@ -31,8 +39,10 @@ public class ContractDriftPolicyTests
     [Fact]
     public void Warn_mode_and_force_refuse_nothing()
     {
-        Assert.False(ContractDriftPolicy.Refuses(ContractDriftMode.Warn, force: false, [Drift], [Names(removalProven: true)]));
-        Assert.False(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: true, [Drift], [Names(removalProven: true)]));
+        DurableNameDrift[] names = [Names(removalProven: true), LostGuard];
+
+        Assert.False(ContractDriftPolicy.Refuses(ContractDriftMode.Warn, force: false, [Drift], names));
+        Assert.False(ContractDriftPolicy.Refuses(ContractDriftMode.Fail, force: true, [Drift], names));
     }
 
     // The warning names each part of the contract that changed, with its stored and its new value, and no other part.
@@ -82,7 +92,28 @@ public class ContractDriftPolicyTests
         );
     }
 
-    // A name warning lists the removed names only: an added name or a changed guard repeats no work.
+    // A step that lost its guard gets a warning of its own, which names the steps and no other guard change.
+    [Fact]
+    public void A_guard_warning_lists_the_steps_that_lost_their_guard()
+    {
+        var logger = new RecordingLogger();
+        DurableNameDrift drift = new(
+            "send-invoice",
+            [
+                new(DurableNameChange.Guard, "step", "charge-card", "at-most-once", "none"),
+                new(DurableNameChange.Guard, "step", "refund", "none/at-most-once", "none"),
+                new(DurableNameChange.Guard, "step", "notify", "none", "at-most-once"),
+            ],
+            [],
+            false
+        );
+
+        ContractDriftPolicy.Warn(logger, "billing", [], [drift]);
+
+        Assert.Equal("charge-card, refund", Assert.Single(logger.Details));
+    }
+
+    // A name warning lists the removed names only: an added name or a guard that was not lost repeats no work.
     [Fact]
     public void A_name_warning_lists_the_removed_names()
     {

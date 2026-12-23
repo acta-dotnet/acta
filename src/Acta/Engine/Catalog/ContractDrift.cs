@@ -64,8 +64,9 @@ internal static class ContractDriftDetector
 
 /// <summary>
 /// Applies <see cref="ContractDriftMode"/> to the drift a deploy found in one namespace: under Fail a changed payload
-/// contract or a proven removal of a durable name refuses the deploy unless it is forced, and a deploy that commits drift
-/// warns of it. The payload warning is framed as live contract drift, not corruption of already-enqueued rows.
+/// contract, a proven removal of a durable name, or a step that lost its at-most-once guard refuses the deploy unless it
+/// is forced, and a deploy that commits drift warns of it. The payload warning is framed as live contract drift, not
+/// corruption of already-enqueued rows.
 /// </summary>
 internal static class ContractDriftPolicy
 {
@@ -74,7 +75,7 @@ internal static class ContractDriftPolicy
         bool force,
         IReadOnlyList<ContractDrift> payload,
         IReadOnlyList<DurableNameDrift> names
-    ) => mode == ContractDriftMode.Fail && !force && (payload.Count > 0 || names.Any(n => n.RemovalProven));
+    ) => mode == ContractDriftMode.Fail && !force && (payload.Count > 0 || names.Any(n => n.Refusable));
 
     /// <summary>Warns of each drift a deploy wrote in <paramref name="ns"/>.</summary>
     public static void Warn(ILogger log, string ns, IReadOnlyList<ContractDrift> payload, IReadOnlyList<DurableNameDrift> names)
@@ -95,6 +96,12 @@ internal static class ContractDriftPolicy
             if (removed.Count > 0)
             {
                 ActaLog.DurableNamesRemoved(log, drift.JobName, ns, string.Join(", ", removed));
+            }
+
+            var weakened = drift.Changes.Where(c => c.WeakensGuard).Select(c => c.Name).ToList();
+            if (weakened.Count > 0)
+            {
+                ActaLog.StepGuardsWeakened(log, drift.JobName, ns, string.Join(", ", weakened));
             }
         }
     }

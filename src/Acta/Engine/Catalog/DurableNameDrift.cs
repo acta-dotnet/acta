@@ -23,6 +23,9 @@ internal sealed class DurableNameDrift
         this.RemovalProven = RemovalProven;
     }
 
+    /// <summary>Whether <see cref="ContractDriftMode.Fail"/> refuses this drift.</summary>
+    public bool Refusable => RemovalProven || Changes.Any(c => c.WeakensGuard);
+
     /// <summary>
     /// The drift of each job of <paramref name="descriptors"/> that <paramref name="stored"/> holds a manifest text for,
     /// in name order. A <c>sys.</c> job is Acta's own and is not compared, and a job with the same names in both
@@ -108,7 +111,7 @@ internal sealed class DurableNameDrift
     {
         var jobs = drifts
             .Where(d => d.Changes.Count > 0)
-            .Select(d => $"{d.JobName}: {string.Join(", ", d.Changes.Select(c => $"{c.Change} {c.Kind} {c.Name}"))}")
+            .Select(d => $"{d.JobName}: {string.Join(", ", d.Changes.Select(c => $"{c.Label} {c.Kind} {c.Name}"))}")
             .ToList();
         return jobs.Count == 0 ? null : string.Join("; ", jobs);
     }
