@@ -145,14 +145,15 @@ internal sealed class WorkerClaimer(
                         registry.Claimed.Writer.TryWrite(entry);
                     }
 
-                    // Recorded after the hand-over: a listener runs inline, and a slow one would hold the jobs back.
+                    AdjustExecutors(fullClaim: count == asked && !drainCt.IsCancellationRequested, claimEnd);
+
+                    // Recorded last: a listener runs inline, and a slow one would hold the jobs back and count the
+                    // handlers that finish meanwhile into the rate the executors are sized by.
                     metrics?.RecordClaimDuration(ns, fromWatermark, claimTook);
                     if (count > 0)
                     {
                         metrics?.RecordClaim(ns, "claimed", count);
                     }
-
-                    AdjustExecutors(fullClaim: count == asked && !drainCt.IsCancellationRequested, claimEnd);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !stop.IsCancellationRequested)
                 {
