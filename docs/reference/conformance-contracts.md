@@ -3578,6 +3578,7 @@
   - The timer helper makes the parked job due
   - A helper given a ref no job carries throws instead of driving nothing
   - The wait-timeout helper expires a bounded wait and rejects an unbounded one
+  - A crash while a forced wait timeout resolves costs the job no attempt
   - The wait-timeout helper expires a bounded child wait by its latch name
   - The group wait-timeout helper expires a whole group and rejects a job without one
   - The schedule helpers make a slot's schedule due and admit its firing

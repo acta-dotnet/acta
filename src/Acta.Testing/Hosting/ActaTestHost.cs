@@ -96,6 +96,9 @@ public static class ActaTestHost
 
         private IDbSession Db => provider.GetRequiredService<IDbSession>();
 
+        /// <summary>The database's clock, which claims, waits and recovery compare with; a test cannot replace it.</summary>
+        private ClockOperations Clock => provider.GetRequiredService<ClockOperations>();
+
         public async Task<ActaRunStatus> RunOnceAsync(string jobNamespace, CancellationToken ct = default)
         {
             var runtime = ResolveRuntime(jobNamespace);
@@ -251,7 +254,7 @@ public static class ActaTestHost
                 return false;
             }
 
-            var now = await provider.GetRequiredService<ClockOperations>().GetUtcNowAsync(ct);
+            var now = await Clock.GetUtcNowAsync(ct);
             foreach (var namespaceId in namespaceIds)
             {
                 if (await TestStagingSql.CountDueReadyJobsAsync(Db, namespaceId, now, ct) > 0)
@@ -282,7 +285,7 @@ public static class ActaTestHost
         {
             var jobId = await JobIdAsync(job, ct);
             var current = await Jobs.GetAsync(JobLookup.ById(jobId), ct) ?? throw NoSuchJob(job);
-            var pastUtc = DateTime.UtcNow.AddMinutes(-1);
+            var pastUtc = await PastUtcAsync(ct);
 
             var waits = await TestStagingSql.ListPendingWaitsAsync(Db, jobId, ct);
             var boundedWait = waits
@@ -294,7 +297,7 @@ public static class ActaTestHost
             {
                 if (wait.Kind == CheckpointKind.Child && await WaitTimeoutStaging.ForceGroupWaitDueAsync(Db, jobId, pastUtc, ct) > 0)
                 {
-                    await MakeDueAsync(jobId, ct);
+                    await MakeDueAsync(jobId, pastUtc, ct);
                     return;
                 }
 
@@ -306,7 +309,7 @@ public static class ActaTestHost
                     );
                 }
 
-                await MakeDueAsync(jobId, ct);
+                await MakeDueAsync(jobId, pastUtc, ct);
                 return;
             }
 
@@ -332,7 +335,7 @@ public static class ActaTestHost
                     );
                 }
 
-                await MakeDueAsync(jobId, ct);
+                await MakeDueAsync(jobId, pastUtc, ct);
                 return;
             }
 
@@ -343,15 +346,21 @@ public static class ActaTestHost
                 );
             }
 
-            await MakeDueAsync(jobId, ct);
+            await MakeDueAsync(jobId, pastUtc, ct);
         }
 
         public async Task ForceJobDueAsync(JobLookup job, CancellationToken ct = default) =>
-            await MakeDueAsync(await JobIdAsync(job, ct), ct);
+            await MakeDueAsync(await JobIdAsync(job, ct), await PastUtcAsync(ct), ct);
 
-        private async Task MakeDueAsync(long jobId, CancellationToken ct)
+        /// <summary>
+        /// A helper that moves a checkpoint and its job reads this once and writes the one instant to both, as a suspend
+        /// does: recovery and resume know the signal or child wait a job is parked on by the two being equal.
+        /// </summary>
+        private async Task<DateTime> PastUtcAsync(CancellationToken ct) => (await Clock.GetUtcNowAsync(ct)).AddMinutes(-1);
+
+        private async Task MakeDueAsync(long jobId, DateTime pastUtc, CancellationToken ct)
         {
-            var affected = await TestStagingSql.SetJobNextRunAsync(Db, jobId, DateTime.UtcNow.AddMinutes(-1), ct);
+            var affected = await TestStagingSql.SetJobNextRunAsync(Db, jobId, pastUtc, ct);
             if (affected != 1)
             {
                 throw new InvalidOperationException($"ForceJobDueAsync expected one jobs_state row for job {jobId}, found {affected}.");
@@ -362,14 +371,8 @@ public static class ActaTestHost
         {
             var jobId = await JobIdAsync(job, ct);
             var timer = await FindPendingTimerAsync(jobId, name, ct);
-            var affected = await TestStagingSql.SetCheckpointDueAsync(
-                Db,
-                jobId,
-                CheckpointKind.Timer,
-                timer.CheckpointName,
-                DateTime.UtcNow.AddMinutes(-1),
-                ct
-            );
+            var pastUtc = await PastUtcAsync(ct);
+            var affected = await TestStagingSql.SetCheckpointDueAsync(Db, jobId, CheckpointKind.Timer, timer.CheckpointName, pastUtc, ct);
             if (affected != 1)
             {
                 throw new InvalidOperationException(
@@ -377,21 +380,15 @@ public static class ActaTestHost
                 );
             }
 
-            await MakeDueAsync(jobId, ct);
+            await MakeDueAsync(jobId, pastUtc, ct);
         }
 
         public async Task ForceWaitTimeoutDueAsync(JobLookup job, string? name = null, CancellationToken ct = default)
         {
             var jobId = await JobIdAsync(job, ct);
             var wait = await FindPendingWaitAsync(jobId, name, ct);
-            var affected = await TestStagingSql.SetCheckpointDueAsync(
-                Db,
-                jobId,
-                wait.Kind,
-                wait.CheckpointName,
-                DateTime.UtcNow.AddMinutes(-1),
-                ct
-            );
+            var pastUtc = await PastUtcAsync(ct);
+            var affected = await TestStagingSql.SetCheckpointDueAsync(Db, jobId, wait.Kind, wait.CheckpointName, pastUtc, ct);
             if (affected != 1)
             {
                 throw new InvalidOperationException(
@@ -401,13 +398,14 @@ public static class ActaTestHost
 
             // The deadline lives on the checkpoint, but claimability lives on the jobs_state row: both must move
             // or the job stays parked past its own expiration.
-            await MakeDueAsync(jobId, ct);
+            await MakeDueAsync(jobId, pastUtc, ct);
         }
 
         public async Task ForceGroupWaitTimeoutDueAsync(JobLookup job, CancellationToken ct = default)
         {
             var jobId = await JobIdAsync(job, ct);
-            var moved = await WaitTimeoutStaging.ForceGroupWaitDueAsync(Db, jobId, DateTime.UtcNow.AddMinutes(-1), ct);
+            var pastUtc = await PastUtcAsync(ct);
+            var moved = await WaitTimeoutStaging.ForceGroupWaitDueAsync(Db, jobId, pastUtc, ct);
             if (moved == 0)
             {
                 throw new InvalidOperationException(
@@ -415,13 +413,13 @@ public static class ActaTestHost
                 );
             }
 
-            await MakeDueAsync(jobId, ct);
+            await MakeDueAsync(jobId, pastUtc, ct);
         }
 
         public async Task ExpireExecutionLeaseAsync(JobLookup job, CancellationToken ct = default)
         {
             var jobId = await JobIdAsync(job, ct);
-            var affected = await TestStagingSql.SetJobLeaseExpiredAsync(Db, jobId, DateTime.UtcNow.AddMinutes(-5), ct);
+            var affected = await TestStagingSql.SetJobLeaseExpiredAsync(Db, jobId, (await Clock.GetUtcNowAsync(ct)).AddMinutes(-5), ct);
             if (affected != 1)
             {
                 throw new InvalidOperationException($"Job {jobId} does not currently have an execution lease to expire.");

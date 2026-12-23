@@ -43,6 +43,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
 
         // Every helper takes the job as IJobs does: the enqueue's handle, its ref, or a lookup.
         await host.ForceTimerDueAsync(sleep.JobRef, ct: ct);
+        await AssertDueTogetherAsync(host, sleep, CheckpointKind.Timer, ct);
         await RunUntilAsync(host, sleep, JobStatus.Succeeded, ct);
         Assert.Equal(CheckpointStatus.Consumed, Assert.Single(await CheckpointsAsync(host, sleep.JobId, CheckpointKind.Timer, ct)).Status);
     }
@@ -83,6 +84,30 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         await Assert.ThrowsAsync<InvalidOperationException>(() => host.ForceWaitTimeoutDueAsync(unbounded, ct: ct));
     }
 
+    [Fact(DisplayName = "A crash while a forced wait timeout resolves costs the job no attempt")]
+    public async Task A_crash_while_a_forced_timeout_resolves_costs_no_attempt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await StartHostAsync(ct);
+        var ns = host.Services.GetRequiredService<WorkerRuntime>().RegisteredNamespaceIds[TestNamespace];
+        var worker = await ChaosSpecHelpers.WorkerIdAsync(host.Services.GetRequiredService<IDbSession>(), ns, ct);
+
+        var job = await host.Jobs.EnqueueAsync(TestJobsManifest.JobWaitSignalOutcome(), ct: ct);
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(job, ct));
+        await host.ForceWaitTimeoutDueAsync(job, "go", ct);
+
+        // The lost worker's last write expired the wait; its attempt never ended.
+        var lost = await ChaosSpecHelpers.StrandExecutingAsync(host.Services, ns, worker, job.JobId, ct);
+        var resolved = await host
+            .Services.GetRequiredService<SignalsOperations>()
+            .WaitJobSignalAsync(lost, CheckpointKind.Signal, "go", timeoutSeconds: null, dueAtUtc: null, ct);
+        Assert.Equal(WaitJobSignalOutcomeCode.TimedOut, resolved.Outcome);
+        await SpecWaits.RepeatUntilAsync(() => host.RunRecoveryOnceAsync(TestNamespace, ct), pass => pass.ReclaimedJobs > 0, ct);
+
+        var reclaimed = (await host.Jobs.GetAsync(job, ct))!;
+        Assert.Equal((JobStatus.Suspended, 0), (reclaimed.Status, reclaimed.FailureCount));
+    }
+
     [Fact(DisplayName = "The wait-timeout helper expires a bounded child wait by its latch name")]
     public async Task Wait_timeout_helper_expires_a_child_wait()
     {
@@ -98,6 +123,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         Assert.NotNull(latch.DueAtUtc);
 
         await host.ForceWaitTimeoutDueAsync(parent, latch.CheckpointName, ct);
+        await AssertDueTogetherAsync(host, parent, CheckpointKind.Child, ct);
         await RunUntilAsync(host, parent, JobStatus.Succeeded, ct);
 
         Assert.True((await host.Jobs.GetResultAsync<ChildWaitReport>(JobLookup.ById(parent.JobId), ct)).TimedOut);
@@ -119,6 +145,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         // A group spends one stored deadline, so the helper takes no wait name; rewinding one latch by
         // hand would leave the deadline in the future and let the second member start over.
         await host.ForceGroupWaitTimeoutDueAsync(parent, ct);
+        await AssertDueTogetherAsync(host, parent, CheckpointKind.Child, ct);
         await RunUntilAsync(host, parent, JobStatus.Succeeded, ct);
 
         var report = await host.Jobs.GetResultAsync<ChildGroupReport>(JobLookup.ById(parent.JobId), ct);
@@ -181,12 +208,14 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         var sleep = await host.Jobs.EnqueueAsync(TestJobsManifest.JobSleepBasic(), ct: ct);
         Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(sleep, ct));
         await host.ForceDueAsync(sleep, ct);
+        await AssertDueTogetherAsync(host, sleep, CheckpointKind.Timer, ct);
         Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(sleep, ct));
 
         // 3. Bounded signal wait -> Suspended, ForceDueAsync, Succeeded (expired).
         var boundedSignal = await host.Jobs.EnqueueAsync(TestJobsManifest.JobWaitSignalOutcome(), ct: ct);
         Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(boundedSignal, ct));
         await host.ForceDueAsync(boundedSignal, ct);
+        await AssertDueTogetherAsync(host, boundedSignal, CheckpointKind.Signal, ct);
         await RunUntilAsync(host, boundedSignal, JobStatus.Succeeded, ct);
         Assert.Equal(
             CheckpointStatus.Expired,
@@ -210,6 +239,7 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         );
         Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(boundedGroup, ct));
         await host.ForceDueAsync(boundedGroup, ct);
+        await AssertDueTogetherAsync(host, boundedGroup, CheckpointKind.Child, ct);
         await RunUntilAsync(host, boundedGroup, JobStatus.Succeeded, ct);
         Assert.True((await host.Jobs.GetResultAsync<ChildGroupReport>(JobLookup.ById(boundedGroup.JobId), ct)).TimedOut);
 
@@ -292,6 +322,17 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
             }
             await host.RunOnceAsync(job, ct);
         }
+    }
+
+    /// <summary>
+    /// A suspend writes one due instant to the job and its checkpoint, a timer's too: recovery and resume know the signal
+    /// or child wait a job is parked on by the two being equal.
+    /// </summary>
+    private static async Task AssertDueTogetherAsync(IActaTestHost host, EnqueueJobResponse job, CheckpointKind kind, CancellationToken ct)
+    {
+        var due = (await host.Jobs.GetAsync(job, ct))!.NextRunAtUtc;
+        Assert.NotNull(due);
+        Assert.Equal(due, Assert.Single((await CheckpointsAsync(host, job.JobId, kind, ct)).Select(c => c.DueAtUtc).Distinct()));
     }
 
     private static async Task<IReadOnlyList<CheckpointEntity>> CheckpointsAsync(
