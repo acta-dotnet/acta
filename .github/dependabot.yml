@@ -1,8 +1,18 @@
-# Keeps the SHA-pinned actions in ci.yml current: dependabot bumps the pinned commit and its
-# version comment together, so pins never rot into stale (potentially vulnerable) action code.
+# NuGet is left out on purpose: the version a package ships with is the floor every application inherits.
 version: 2
 updates:
+  # Keeps the SHA-pinned actions in ci.yml current: dependabot bumps the pinned commit and its
+  # version comment together, so pins never rot into stale (potentially vulnerable) action code.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+  # The dashboard's packages arrive as one pull request, so one CI run judges them together.
+  - package-ecosystem: npm
+    directory: /src/Acta.Dashboard/DashboardApp
+    schedule:
+      interval: weekly
+    groups:
+      dashboard:
+        patterns:
+          - "*"
