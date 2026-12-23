@@ -2,7 +2,7 @@
 
 ## 1.0.2
 
-Unreleased.
+Tagged 2026-12-23.
 1.0.2 asks again soon after a heartbeat the database did not answer, so a short outage aborts fewer running attempts, refuses a deploy that takes the at-most-once guard off a step, and stops a resumed job from holding every step result in memory.
 A control exception that a catch wrapped, or that a handler blocked on, now fails the job at once.
 The release changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.1 provisioned runs 1.0.2 as it is.
@@ -89,6 +89,60 @@ An assembly built against an earlier release that names an old member fails when
   What sets it back to 0 is a success, a restart, and a permanent job's next firing, and the answers for a long workflow are a child job per stage or a higher `MaxAttempts` ([execution semantics](./developer-guide.md#execution-semantics)).
 - The message of a swallowed control exception names both of its causes.
   It ended with a catch clause to write, and a handler that raced a wait with `Task.WhenAny` has no catch.
+
+### Evidence
+
+The engine was certified with one Acta Verify release run on PostgreSQL, SQL Server, and SQLite, on `232a7cd53`, reported in [`docs/reference/benchmark.md`](./reference/benchmark.md) and on [useacta.net/benchmark](https://useacta.net/benchmark).
+The commit after it holds this evidence, that report and the figures and version on the site, and changes nothing the engine or Acta Verify runs.
+
+- **Result.** PASS in 4 h 47 min: every correctness, fault, and chaos scenario on every database, and every trial's ledger.
+  Of the suite's 396 cases, 377 passed, and the other 19 do not apply to their database, each for a written reason.
+  The verdict rests on correctness alone; the speeds below are measurements of this machine.
+- **Chaos certification.** On the shipped lease timings, 1,000,000 jobs on PostgreSQL and on SQL Server with a worker killed every 5 s: 84 busy kills reclaimed on PostgreSQL and 80 on SQL Server.
+  SQLite passed at 10,000 jobs, with 40 busy kills reclaimed.
+- **Throughput.** Four PostgreSQL workers polling completed 34,600 fully executed, durably completed jobs per second for 120 s, with p99 1.8 s.
+  Their ladder held 38,100/s offered for 60 s, the rate 1.0.0's run held for 120 s as well; this run's 120 s at that rate completed 38,330 a second with p99 4.2 s, over the 2.0 s target, so the figure is the step below.
+  One worker, woken in process, completed 25,400 a second with p99 1.1 s.
+  SQL Server completed 18,200 a second on four workers (p99 714 ms) and 18,700 on one (p99 1.6 s); SQLite completed 562 on one worker with p99 122 ms.
+  Eight workers over four namespaces completed 38,100 a second on PostgreSQL and 14,994 on SQL Server.
+  PostgreSQL's figures on four workers and on one, and SQL Server's over four namespaces, are the highest rate held for 120 s, below a rate that held for 60 s and missed at 120; each other figure held for 120 s at the highest rate that had held for 60 s.
+- **Drain.** Eight workers over two namespaces drained a backlog of 1,000,000 jobs at 119,072 a second on PostgreSQL and 77,629 on SQL Server (the steady rate on the database clock); one SQLite worker drained 100,000 at 7,003.
+  Over four namespaces the eight drained at 128,318 on PostgreSQL and 111,410 on SQL Server.
+- **Compared with 1.0.0.** `acta-verify compare` set this run beside 1.0.0's, the last release with a run of its own, from the same machine and on the same measurement version, and read "regression".
+  All 248 scenario runs the two share passed both times.
+  No reading was run again: each one below was measured once and is accepted as read.
+  PostgreSQL's payloads of 64 KB read p99 1.1 s against 107 ms at 1,000 jobs a second, with the median at 23 ms against 22.
+  The drive took 15 ms a write during that trial against 2.6 ms, and in 1.0.0's run the same fell on the payloads of 4 KB and the mixed ones, which now read 35 ms against 199 and 60 ms against 502.
+  PostgreSQL on four workers completed 34,600 a second against 38,100, as said above; its one worker's p99 at 28,000 a second read 1.8 s against 1.6 s, and over four namespaces its p99 at 38,100 a second read 1.9 s against 1.4 s, on a ladder that reached 38,100 offered against 42,000.
+  Two PostgreSQL drains read lower, four workers on one namespace by 16% and eight over four namespaces by 17%, beside three that read 20 to 40% higher.
+  SQL Server's one worker read p99 1.7 s against 906 ms at 18,700 a second, and its four workers 1.1 s against 1.0 s at 15,000.
+  Ten children and a join read p99 271 ms against 238 on SQL Server and 434 ms against 385 on SQLite.
+  A further group of p99s read 3 to 17 ms higher: on SQLite, fixed CPU work, payloads of 256 B and of 4 KB, and parked work and future high-priority work alongside; on PostgreSQL, a thousand lanes and parked work alongside; on SQL Server, payloads of 256 B and the hot concurrency key.
+  Faster: SQL Server on four workers, 18,200 a second against 14,999; SQLite's hundred persisted steps, p99 79 ms against 235, and its ten, 30 ms against 48; and SQL Server's one executor, p99 36 ms against 87.
+- **Gates.** The Release build, the formatter, the generated-file check with `--release`, the fast suite and Verify's own tests passed on the tag commit's tree.
+  The rest passed on `bf2e6d49d`, the last commit that changes what ships: the three conformance suites, the EF Core suite, the how-tos' tests, every runnable how-to, the Native AOT publish, the package smoke test, and the dashboard's unit, build, size and browser smoke checks.
+  Of the four commits between it and `232a7cd53`, one changes documentation, one adds the models below, and two change tests alone; the five specs those two touch passed again on SQLite, SQL Server, PostgreSQL and CockroachDB.
+- **CockroachDB and YugabyteDB.** The PostgreSQL conformance suite passed on one-node CockroachDB, 2,182 tests with 36 skipped, and on one-node YugabyteDB, 2,195 with 23 skipped.
+  YugabyteDB's first two runs failed one test each, on the test's own premise both times, and the two commits that change tests correct them.
+  An enqueue of a child may pass its parent's cancel on YugabyteDB as on CockroachDB, since it serves a row's waiters oldest transaction first as a rule and not as a promise, and the child then ends cancelled by the cancel's walk; the spec now accepts that there.
+  A row inserted later can get a lower id on YugabyteDB, which hands each connection a hundred sequence values at a time, and the lane repair fact took the lane it enqueued last for the one with the highest id; it and three older facts no longer read anything from which id is higher.
+  The suite then passed whole on a fresh server.
+  On three nodes of each, a member was stopped while its jobs ran, twice, and the surviving nodes finished the work; failure and success stamps written through different nodes kept their order in all 60 pairs.
+- **Two versions on one database.** The API and worker demo, built on the 1.0.1 packages, installed an empty PostgreSQL database and ran ten jobs, and a worker of the same demo built on packages packed from this release's source then started beside the 1.0.1 worker.
+  Sixty jobs enqueued through the 1.0.1 API all succeeded, on both workers.
+  Four slow jobs were running on the 1.0.1 worker when it was killed, and the other worker's recovery reclaimed and finished them; four were running on this release's worker when it was killed, and a 1.0.1 worker finished those.
+  Each of the eight sent its email once.
+  The demo's job runs no step, so this shows two builds sharing a database and each recovering the other's work, and nothing about a step across the upgrade.
+- **Models.** The lease, the wait and the step are modelled in TLA+ under `tests/TlaModels`, and every configuration reported what its expected result says: the engine's rules hold in the models of the engine as it is, and each staged defect is found.
+  One of them found the defect behind the fix above, an ordinary step whose record landed and whose answer was lost.
+- **useacta.net.** The homepage states 34,600 fully executed, durably completed jobs per second on four PostgreSQL workers.
+  The benchmark report is a page of the site.
+- **Not done for this release.** The dashboard's manual accessibility pass (keyboard, a screen reader, zoom).
+  The conformance suites on the other PostgreSQL and SQL Server versions, and the suites on the .NET 11 runtime, run in GitHub's checks alone.
+- **Release record.** The run's bundle is `20261223T155732953Z-a126a1dd0d3141f4b1803b5d2515ed7f`, and the `result.json` line of its `checksums.sha256` is `473ca58c6d183f78cc09392213881accf83be15ff0e01a3cd77140ce38be51dc`.
+  The three-node run is `20261223T153538478Z-d14890e1b63846fcb11383437d2661fe`, and its line is `4c17e9f94fdbaf1f619e075ce478953149949459f265f7db3bd6581c04a4ed86`.
+  Servers: PostgreSQL 18.6, SQL Server 2022 CU27 (16.0.4295.3), SQLite 3.54.0, CockroachDB 26.4.1, YugabyteDB 2026.1.3.1.
+  GitHub's checks had not run on this release's commits when these notes were written: they run on the tag, and the packages are published only once every check the publish job waits for is green.
 
 ## 1.0.1
 

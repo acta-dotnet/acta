@@ -82,132 +82,130 @@
     <header class="wrap page-head">
       <p class="record">Benchmark</p>
       <h1 class="PASS">Acta Verify: PASS</h1>
-      <p class="lede">The release suite on PostgreSQL, SQL Server, SQLite, commit <code>a070530c3</code>, started 2026-12-21 04:39 UTC, 4 h 52 min, on Intel(R) Core(TM) i9-14900K.</p>
+      <p class="lede">The release suite on PostgreSQL, SQL Server, SQLite, commit <code>232a7cd53</code>, started 2026-12-23 15:57 UTC, 4 h 47 min, on Intel(R) Core(TM) i9-14900K.</p>
     </header>
     <div class="wrap benchmark">
 <div class="table"><table>
 <tr><th></th><th>PostgreSQL</th><th>SQL Server</th><th>SQLite</th></tr>
 <tr><td>Correctness</td><td>pass</td><td>pass</td><td>pass</td></tr>
-<tr><td>Crash-recovery chaos</td><td>pass, 1,000,000 jobs, 84 busy kills reclaimed</td><td>pass, 1,000,000 jobs, 81 busy kills reclaimed</td><td>pass, 10,000 jobs, 31 busy kills reclaimed</td></tr>
-<tr><td>Ledger checks</td><td>pass, 140 trials checked</td><td>pass, 142 trials checked</td><td>pass, 110 trials checked</td></tr>
-<tr><td>Drain</td><td>121,920 jobs/s</td><td>78,614 jobs/s</td><td>7,008 jobs/s</td></tr>
-<tr><td>Throughput</td><td>38,100 jobs/s</td><td>14,999 jobs/s</td><td>536 jobs/s</td></tr>
-<tr><td>Throughput, one worker</td><td>24,200 jobs/s</td><td>19,600 jobs/s</td><td>not written</td></tr>
-<tr><td>Throughput, eight workers over four namespaces</td><td>38,100 jobs/s</td><td>16,461 jobs/s</td><td>not written</td></tr>
+<tr><td>Crash-recovery chaos</td><td>pass, 1,000,000 jobs, 84 busy kills reclaimed</td><td>pass, 1,000,000 jobs, 80 busy kills reclaimed</td><td>pass, 10,000 jobs, 40 busy kills reclaimed</td></tr>
+<tr><td>Ledger checks</td><td>pass, 139 trials checked</td><td>pass, 141 trials checked</td><td>pass, 110 trials checked</td></tr>
+<tr><td>Drain</td><td>119,072 jobs/s</td><td>77,629 jobs/s</td><td>7,003 jobs/s</td></tr>
+<tr><td>Throughput</td><td>34,600 jobs/s</td><td>18,200 jobs/s</td><td>562 jobs/s</td></tr>
+<tr><td>Throughput, one worker</td><td>25,400 jobs/s</td><td>18,700 jobs/s</td><td>not written</td></tr>
+<tr><td>Throughput, eight workers over four namespaces</td><td>38,100 jobs/s</td><td>14,994 jobs/s</td><td>not written</td></tr>
 </table></div>
-<blockquote><strong>38,100 fully executed, durably completed jobs per second</strong> on PostgreSQL: 4 workers polling for work, one job per enqueue call, up to 512 calls in flight, held 120 s at 38,100/s offered, p99 1.7 s, Intel(R) Core(TM) i9-14900K.</blockquote>
-<blockquote><strong>14,999 fully executed, durably completed jobs per second</strong> on SQL Server: 4 workers polling for work, one job per enqueue call, up to 256 calls in flight, held 120 s at 15,000/s offered, p99 941 ms, Intel(R) Core(TM) i9-14900K.</blockquote>
-<blockquote><strong>536 fully executed, durably completed jobs per second</strong> on SQLite: 1 worker, woken in process, one job per enqueue call, up to 8 calls in flight, held 120 s at 536/s offered, p99 35 ms, Intel(R) Core(TM) i9-14900K.</blockquote>
-<blockquote><strong>24,200 fully executed, durably completed jobs per second</strong> on PostgreSQL: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 24,200/s offered, p99 722 ms, Intel(R) Core(TM) i9-14900K.</blockquote>
-<blockquote><strong>19,600 fully executed, durably completed jobs per second</strong> on SQL Server: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 19,600/s offered, p99 1.9 s, Intel(R) Core(TM) i9-14900K.</blockquote>
-<blockquote><strong>38,100 fully executed, durably completed jobs per second</strong> on PostgreSQL: 8 workers polling for work, one job per enqueue call, up to 512 calls in flight, held 120 s at 38,100/s offered, p99 1.4 s, Intel(R) Core(TM) i9-14900K.</blockquote>
-<blockquote><strong>16,461 fully executed, durably completed jobs per second</strong> on SQL Server: 8 workers polling for work, one job per enqueue call, up to 256 calls in flight, held 120 s at 16,500/s offered, p99 1.3 s, Intel(R) Core(TM) i9-14900K.</blockquote>
+<blockquote><strong>34,600 fully executed, durably completed jobs per second</strong> on PostgreSQL: 4 workers polling for work, one job per enqueue call, up to 512 calls in flight, held 120 s at 34,600/s offered, p99 1.8 s, Intel(R) Core(TM) i9-14900K.</blockquote>
+<blockquote><strong>18,200 fully executed, durably completed jobs per second</strong> on SQL Server: 4 workers polling for work, one job per enqueue call, up to 256 calls in flight, held 120 s at 18,200/s offered, p99 714 ms, Intel(R) Core(TM) i9-14900K.</blockquote>
+<blockquote><strong>562 fully executed, durably completed jobs per second</strong> on SQLite: 1 worker, woken in process, one job per enqueue call, up to 8 calls in flight, held 120 s at 562/s offered, p99 122 ms, Intel(R) Core(TM) i9-14900K.</blockquote>
+<blockquote><strong>25,400 fully executed, durably completed jobs per second</strong> on PostgreSQL: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 25,400/s offered, p99 1.1 s, Intel(R) Core(TM) i9-14900K.</blockquote>
+<blockquote><strong>18,700 fully executed, durably completed jobs per second</strong> on SQL Server: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 18,700/s offered, p99 1.6 s, Intel(R) Core(TM) i9-14900K.</blockquote>
+<blockquote><strong>38,100 fully executed, durably completed jobs per second</strong> on PostgreSQL: 8 workers polling for work, one job per enqueue call, up to 512 calls in flight, held 120 s at 38,100/s offered, p99 1.9 s, Intel(R) Core(TM) i9-14900K.</blockquote>
+<blockquote><strong>14,994 fully executed, durably completed jobs per second</strong> on SQL Server: 8 workers polling for work, one job per enqueue call, up to 256 calls in flight, held 120 s at 15,000/s offered, p99 967 ms, Intel(R) Core(TM) i9-14900K.</blockquote>
 <h2>Performance</h2>
 <p>Speed is a number of the machine the run names and decides no verdict. Every job of every trial below was still reconciled, one by one, whether its rate held or not.</p>
 <h3>Drain by namespaces and workers</h3>
 <p>The steady rate of every drain below, by the topology it ran on.</p>
 <div class="table"><table>
 <tr><th>PostgreSQL</th><th>1 worker</th><th>2 workers</th><th>4 workers</th><th>8 workers</th></tr>
-<tr><td>1 namespace</td><td>73,948 jobs/s</td><td>58,381 jobs/s</td><td>91,717 jobs/s</td><td>53,804 jobs/s</td></tr>
-<tr><td>2 namespaces</td><td></td><td>115,636 jobs/s</td><td>92,609 jobs/s</td><td>121,920 jobs/s</td></tr>
-<tr><td>4 namespaces</td><td></td><td></td><td>116,289 jobs/s</td><td>145,198 jobs/s</td></tr>
+<tr><td>1 namespace</td><td>77,631 jobs/s</td><td>94,386 jobs/s</td><td>76,305 jobs/s</td><td>83,140 jobs/s</td></tr>
+<tr><td>2 namespaces</td><td></td><td>108,813 jobs/s</td><td>92,151 jobs/s</td><td>119,072 jobs/s</td></tr>
+<tr><td>4 namespaces</td><td></td><td></td><td>137,082 jobs/s</td><td>128,318 jobs/s</td></tr>
 </table></div>
 <div class="table"><table>
 <tr><th>SQL Server</th><th>1 worker</th><th>2 workers</th><th>4 workers</th><th>8 workers</th></tr>
-<tr><td>1 namespace</td><td>28,507 jobs/s</td><td>43,285 jobs/s</td><td>66,805 jobs/s</td><td>66,817 jobs/s</td></tr>
-<tr><td>2 namespaces</td><td></td><td>51,554 jobs/s</td><td>78,298 jobs/s</td><td>78,614 jobs/s</td></tr>
-<tr><td>4 namespaces</td><td></td><td></td><td>81,083 jobs/s</td><td>107,614 jobs/s</td></tr>
+<tr><td>1 namespace</td><td>27,187 jobs/s</td><td>42,430 jobs/s</td><td>64,769 jobs/s</td><td>62,900 jobs/s</td></tr>
+<tr><td>2 namespaces</td><td></td><td>52,124 jobs/s</td><td>81,336 jobs/s</td><td>77,629 jobs/s</td></tr>
+<tr><td>4 namespaces</td><td></td><td></td><td>83,715 jobs/s</td><td>111,410 jobs/s</td></tr>
 </table></div>
 <h3>Drain</h3>
 <p>How fast do eight workers over two namespaces run and durably complete a backlog enqueued before they start?</p>
 <p>Setup: workers: 8 on PostgreSQL, 8 on SQL Server, 1 on SQLite; namespaces: 2 on PostgreSQL, 2 on SQL Server, 1 on SQLite; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Jobs</th><th>Steady rate, database clock</th><th>Whole cohort</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000,000</td><td>121,920 jobs/s</td><td>10.2 s</td><td>4.02 / 19.8 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000,000</td><td>78,614 jobs/s</td><td>14.5 s</td><td>0.215 / 2.72 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>100,000</td><td>7,008 jobs/s</td><td>14.4 s</td><td>0.0396 / 0.0601 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000,000</td><td>119,072 jobs/s</td><td>10.8 s</td><td>1.25 / 6.45 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000,000</td><td>77,629 jobs/s</td><td>14.6 s</td><td>0.431 / 6.15 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>100,000</td><td>7,003 jobs/s</td><td>14.6 s</td><td>0.041 / 0.0624 ms</td><td>held</td></tr>
 </table></div>
 <h3>Sustained throughput</h3>
 <p>How many jobs per second, one per enqueue call, does Acta enqueue, run and durably complete with a flat backlog and p99 under 2 s?</p>
 <p>Setup: workers: 4 on PostgreSQL, 4 on SQL Server, 1 on SQLite; namespaces: 2 on PostgreSQL, 2 on SQL Server, 1 on SQLite; executors per worker: the product default; enqueue calls in flight: 512 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling on PostgreSQL, by polling on SQL Server, in process on SQLite; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>40,000</td><td>60 s</td><td>35,406</td><td>11.0 s</td><td>0.0989 / 0.6 ms</td><td>missed: backlog grew 5,961 jobs/s, 400 allowed</td></tr>
-<tr><td>PostgreSQL</td><td>31,500</td><td>60 s</td><td>31,606</td><td>1.1 s</td><td>0.0509 / 0.106 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>34,600</td><td>60 s</td><td>34,761</td><td>1.4 s</td><td>1.04 / 7.85 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>36,300</td><td>60 s</td><td>35,895</td><td>1.6 s</td><td>1.81 / 32.7 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>38,100</td><td>60 s</td><td>38,291</td><td>1.4 s</td><td>0.773 / 3.33 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>38,100</td><td>120 s</td><td>38,310</td><td>1.7 s</td><td>1.57 / 6.6 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>15,000</td><td>60 s</td><td>14,980</td><td>1.0 s</td><td>0.868 / 1.28 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>17,300</td><td>60 s</td><td>16,557</td><td>3.7 s</td><td>0.508 / 3.28 ms</td><td>missed: backlog grew 1,090 jobs/s, 173 allowed</td></tr>
-<tr><td>SQL Server</td><td>15,700</td><td>60 s</td><td>15,720</td><td>941 ms</td><td>0.422 / 1.06 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>16,500</td><td>60 s</td><td>16,497</td><td>916 ms</td><td>1.76 / 1 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>16,500</td><td>120 s</td><td>16,486</td><td>2.1 s</td><td>2.19 / 1.48 ms</td><td>missed: p99 2.1 s against a 2.0 s target</td></tr>
-<tr><td>SQL Server</td><td>15,000</td><td>120 s</td><td>14,999</td><td>941 ms</td><td>1.55 / 1.17 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>750</td><td>60 s</td><td>686</td><td>7.2 s</td><td>0.026 / 0.0315 ms</td><td>missed: backlog grew 65.2 jobs/s, 7.5 allowed</td></tr>
-<tr><td>SQLite</td><td>590</td><td>60 s</td><td>588</td><td>344 ms</td><td>0.031 / 0.0319 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>649</td><td>60 s</td><td>588</td><td>7.2 s</td><td>0.0312 / 0.0323 ms</td><td>missed: backlog grew 59.1 jobs/s, 6.49 allowed</td></tr>
-<tr><td>SQLite</td><td>619</td><td>60 s</td><td>603</td><td>2.0 s</td><td>0.0298 / 0.0322 ms</td><td>missed: backlog grew 13.3 jobs/s, 6.19 allowed</td></tr>
-<tr><td>SQLite</td><td>590</td><td>120 s</td><td>578</td><td>2.7 s</td><td>0.0314 / 0.0324 ms</td><td>missed: backlog grew 12.2 jobs/s, 5.9 allowed</td></tr>
-<tr><td>SQLite</td><td>536</td><td>120 s</td><td>536</td><td>35 ms</td><td>0.0308 / 0.0331 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>40,000</td><td>60 s</td><td>32,310</td><td>17.1 s</td><td>0.116 / 0.265 ms</td><td>missed: backlog grew 10,151 jobs/s, 400 allowed</td></tr>
+<tr><td>PostgreSQL</td><td>28,600</td><td>60 s</td><td>28,287</td><td>1.2 s</td><td>0.126 / 0.144 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>33,000</td><td>60 s</td><td>33,492</td><td>1.3 s</td><td>0.664 / 0.152 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>36,300</td><td>60 s</td><td>36,293</td><td>1.5 s</td><td>0.157 / 0.144 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>38,100</td><td>60 s</td><td>38,059</td><td>1.4 s</td><td>0.404 / 2.35 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>38,100</td><td>120 s</td><td>38,330</td><td>4.2 s</td><td>0.429 / 1.76 ms</td><td>missed: p99 4.2 s against a 2.0 s target</td></tr>
+<tr><td>PostgreSQL</td><td>34,600</td><td>120 s</td><td>34,610</td><td>1.8 s</td><td>1.02 / 1.72 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>15,000</td><td>60 s</td><td>14,841</td><td>1.1 s</td><td>1.81 / 7.98 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>17,300</td><td>60 s</td><td>17,248</td><td>1.1 s</td><td>0.108 / 0.538 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>23,100</td><td>60 s</td><td>19,310</td><td>14.6 s</td><td>0.963 / 1.86 ms</td><td>missed: backlog grew 4,636 jobs/s, 231 allowed</td></tr>
+<tr><td>SQL Server</td><td>20,000</td><td>60 s</td><td>18,849</td><td>5.9 s</td><td>1.75 / 1.6 ms</td><td>missed: backlog grew 1,326 jobs/s, 200 allowed</td></tr>
+<tr><td>SQL Server</td><td>18,200</td><td>60 s</td><td>18,275</td><td>177 ms</td><td>0.286 / 1.2 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>19,100</td><td>60 s</td><td>18,614</td><td>2.8 s</td><td>0.77 / 1.59 ms</td><td>missed: backlog grew 1,026 jobs/s, 191 allowed</td></tr>
+<tr><td>SQL Server</td><td>18,200</td><td>120 s</td><td>18,219</td><td>714 ms</td><td>0.98 / 1.86 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>750</td><td>60 s</td><td>604</td><td>15.8 s</td><td>0.0307 / 0.0322 ms</td><td>missed: backlog grew 153 jobs/s, 7.5 allowed</td></tr>
+<tr><td>SQLite</td><td>536</td><td>60 s</td><td>536</td><td>52 ms</td><td>0.0316 / 0.0324 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>619</td><td>60 s</td><td>596</td><td>2.8 s</td><td>0.0297 / 0.0331 ms</td><td>missed: backlog grew 21 jobs/s, 6.19 allowed</td></tr>
+<tr><td>SQLite</td><td>562</td><td>60 s</td><td>562</td><td>86 ms</td><td>0.0312 / 0.0319 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>590</td><td>60 s</td><td>582</td><td>1.1 s</td><td>0.0306 / 0.032 ms</td><td>missed: backlog grew 9.11 jobs/s, 5.9 allowed</td></tr>
+<tr><td>SQLite</td><td>562</td><td>120 s</td><td>562</td><td>122 ms</td><td>0.0312 / 0.0322 ms</td><td>held</td></tr>
 </table></div>
-<p>Result: PostgreSQL 38,100 jobs/s; SQL Server 14,999 jobs/s; SQLite 536 jobs/s.</p>
+<p>Result: PostgreSQL 34,600 jobs/s; SQL Server 18,200 jobs/s; SQLite 562 jobs/s.</p>
 <h3>Sustained throughput, one worker</h3>
 <p>How many jobs per second does one worker of default executors, in the process that enqueues, run and durably complete, one job per enqueue call, with a flat backlog and p99 under 2 s?</p>
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>20,000</td><td>60 s</td><td>19,807</td><td>896 ms</td><td>1.29 / 0.0473 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>23,100</td><td>60 s</td><td>23,198</td><td>1.0 s</td><td>0.314 / 5.62 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>30,800</td><td>60 s</td><td>30,082</td><td>3.1 s</td><td>0.51 / 2.5 ms</td><td>missed: backlog grew 1,025 jobs/s, 308 allowed</td></tr>
-<tr><td>PostgreSQL</td><td>26,700</td><td>60 s</td><td>27,417</td><td>1.2 s</td><td>0.438 / 1.87 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>28,000</td><td>60 s</td><td>28,756</td><td>1.6 s</td><td>0.427 / 2.77 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>29,400</td><td>60 s</td><td>29,688</td><td>1.6 s</td><td>0.458 / 3.8 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>29,400</td><td>120 s</td><td>27,740</td><td>9.7 s</td><td>0.499 / 1.62 ms</td><td>missed: backlog grew 1,993 jobs/s, 294 allowed</td></tr>
-<tr><td>PostgreSQL</td><td>26,700</td><td>120 s</td><td>26,445</td><td>3.4 s</td><td>0.966 / 7.79 ms</td><td>missed: backlog grew 777 jobs/s, 267 allowed</td></tr>
-<tr><td>PostgreSQL</td><td>24,200</td><td>120 s</td><td>24,375</td><td>722 ms</td><td>0.489 / 0.597 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>10,000</td><td>60 s</td><td>9,999</td><td>88 ms</td><td>0.0405 / 0.0736 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>11,500</td><td>60 s</td><td>11,500</td><td>115 ms</td><td>1.95 / 0.199 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>15,400</td><td>60 s</td><td>15,647</td><td>1.0 s</td><td>2.23 / 0.638 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>27,400</td><td>60 s</td><td>20,161</td><td>25.5 s</td><td>1.2 / 2.03 ms</td><td>missed: backlog grew 7,450 jobs/s, 274 allowed</td></tr>
-<tr><td>SQL Server</td><td>20,500</td><td>60 s</td><td>21,110</td><td>2.1 s</td><td>2.93 / 3.27 ms</td><td>missed: p99 2.1 s against a 2.0 s target</td></tr>
-<tr><td>SQL Server</td><td>17,800</td><td>60 s</td><td>18,185</td><td>1.2 s</td><td>1.48 / 2.97 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>18,700</td><td>60 s</td><td>19,044</td><td>906 ms</td><td>4.56 / 21 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>19,600</td><td>60 s</td><td>19,577</td><td>1.5 s</td><td>2.1 / 9.24 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>19,600</td><td>120 s</td><td>19,946</td><td>1.9 s</td><td>1.39 / 3.32 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>20,000</td><td>60 s</td><td>19,996</td><td>901 ms</td><td>0.456 / 7.94 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>23,100</td><td>60 s</td><td>23,060</td><td>1.3 s</td><td>1.33 / 11.3 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>30,800</td><td>60 s</td><td>30,298</td><td>2.5 s</td><td>0.642 / 0.101 ms</td><td>missed: backlog grew 951 jobs/s, 308 allowed</td></tr>
+<tr><td>PostgreSQL</td><td>26,700</td><td>60 s</td><td>26,919</td><td>1.5 s</td><td>1.55 / 0.37 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>28,000</td><td>60 s</td><td>28,717</td><td>1.8 s</td><td>1.05 / 0.142 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>29,400</td><td>60 s</td><td>27,815</td><td>3.5 s</td><td>4.03 / 35.2 ms</td><td>missed: backlog grew 1,465 jobs/s, 294 allowed</td></tr>
+<tr><td>PostgreSQL</td><td>28,000</td><td>120 s</td><td>27,395</td><td>4.8 s</td><td>2.02 / 3.66 ms</td><td>missed: backlog grew 745 jobs/s, 280 allowed</td></tr>
+<tr><td>PostgreSQL</td><td>25,400</td><td>120 s</td><td>25,711</td><td>1.1 s</td><td>0.365 / 0.651 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>10,000</td><td>60 s</td><td>9,999</td><td>81 ms</td><td>0.0391 / 0.0914 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>11,500</td><td>60 s</td><td>11,504</td><td>305 ms</td><td>2.33 / 5.92 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>15,400</td><td>60 s</td><td>15,640</td><td>648 ms</td><td>1.23 / 5.79 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>27,400</td><td>60 s</td><td>20,233</td><td>26.6 s</td><td>1.04 / 2.11 ms</td><td>missed: backlog grew 7,490 jobs/s, 274 allowed</td></tr>
+<tr><td>SQL Server</td><td>20,500</td><td>60 s</td><td>20,636</td><td>2.1 s</td><td>2 / 8.55 ms</td><td>missed: p99 2.1 s against a 2.0 s target</td></tr>
+<tr><td>SQL Server</td><td>17,800</td><td>60 s</td><td>18,336</td><td>1.4 s</td><td>1.68 / 11.7 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>18,700</td><td>60 s</td><td>19,350</td><td>1.7 s</td><td>1.21 / 2.43 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>19,600</td><td>60 s</td><td>20,337</td><td>2.0 s</td><td>2.16 / 2.63 ms</td><td>missed: p99 2.0 s against a 2.0 s target</td></tr>
+<tr><td>SQL Server</td><td>18,700</td><td>120 s</td><td>18,813</td><td>1.6 s</td><td>1.87 / 5.44 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td></td><td>The scenario writes no rate for sqlite.</td></tr>
 </table></div>
-<p>Result: PostgreSQL 24,200 jobs/s; SQL Server 19,600 jobs/s.</p>
+<p>Result: PostgreSQL 25,400 jobs/s; SQL Server 18,700 jobs/s.</p>
 <h3>Sustained throughput, eight workers over four namespaces</h3>
 <p>How many jobs per second, one per enqueue call, do eight workers over four namespaces run and durably complete with a flat backlog and p99 under 2 s?</p>
 <p>Setup: workers: 8; namespaces: 4; executors per worker: the product default; enqueue calls in flight: 512 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>40,000</td><td>60 s</td><td>39,559</td><td>1.7 s</td><td>0.0969 / 0.309 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>46,200</td><td>60 s</td><td>43,621</td><td>4.8 s</td><td>1.69 / 13.6 ms</td><td>missed: backlog grew 2,631 jobs/s, 462 allowed</td></tr>
-<tr><td>PostgreSQL</td><td>42,000</td><td>60 s</td><td>41,840</td><td>1.2 s</td><td>0.696 / 0.169 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>44,000</td><td>60 s</td><td>41,095</td><td>5.3 s</td><td>2.05 / 22.7 ms</td><td>missed: backlog grew 2,408 jobs/s, 440 allowed</td></tr>
-<tr><td>PostgreSQL</td><td>42,000</td><td>120 s</td><td>39,368</td><td>10.5 s</td><td>3.07 / 13.5 ms</td><td>missed: backlog grew 2,374 jobs/s, 420 allowed</td></tr>
-<tr><td>PostgreSQL</td><td>38,100</td><td>120 s</td><td>38,262</td><td>1.4 s</td><td>3.16 / 15.6 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>15,000</td><td>60 s</td><td>15,068</td><td>983 ms</td><td>0.818 / 2.64 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>17,300</td><td>60 s</td><td>17,328</td><td>1.3 s</td><td>0.704 / 3.17 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>23,100</td><td>60 s</td><td>17,708</td><td>20.7 s</td><td>0.793 / 3.36 ms</td><td>missed: backlog grew 4,955 jobs/s, 231 allowed</td></tr>
-<tr><td>SQL Server</td><td>20,000</td><td>60 s</td><td>19,050</td><td>4.5 s</td><td>0.559 / 2.24 ms</td><td>missed: backlog grew 1,203 jobs/s, 200 allowed</td></tr>
-<tr><td>SQL Server</td><td>18,200</td><td>60 s</td><td>18,116</td><td>1.7 s</td><td>0.626 / 2.57 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>19,100</td><td>60 s</td><td>18,754</td><td>2.5 s</td><td>0.571 / 2.27 ms</td><td>missed: p99 2.5 s against a 2.0 s target</td></tr>
-<tr><td>SQL Server</td><td>18,200</td><td>120 s</td><td>17,435</td><td>6.8 s</td><td>1.28 / 3.09 ms</td><td>missed: backlog grew 865 jobs/s, 182 allowed</td></tr>
-<tr><td>SQL Server</td><td>16,500</td><td>120 s</td><td>16,461</td><td>1.3 s</td><td>0.64 / 2.24 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>40,000</td><td>60 s</td><td>38,554</td><td>3.9 s</td><td>4.9 / 67.9 ms</td><td>missed: backlog grew 1,268 jobs/s, 400 allowed</td></tr>
+<tr><td>PostgreSQL</td><td>34,600</td><td>60 s</td><td>34,560</td><td>1.0 s</td><td>1.86 / 12.6 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>36,300</td><td>60 s</td><td>36,420</td><td>1.3 s</td><td>6.79 / 89.8 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>38,100</td><td>60 s</td><td>38,261</td><td>1.1 s</td><td>6.61 / 23.6 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>38,100</td><td>120 s</td><td>38,345</td><td>1.9 s</td><td>6.71 / 10.3 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>15,000</td><td>60 s</td><td>15,075</td><td>977 ms</td><td>2.01 / 2.34 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>17,300</td><td>60 s</td><td>16,615</td><td>3.1 s</td><td>0.773 / 2.35 ms</td><td>missed: backlog grew 693 jobs/s, 173 allowed</td></tr>
+<tr><td>SQL Server</td><td>15,700</td><td>60 s</td><td>15,577</td><td>1.3 s</td><td>0.498 / 1.84 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>16,500</td><td>60 s</td><td>16,457</td><td>962 ms</td><td>0.69 / 2.43 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>16,500</td><td>120 s</td><td>16,055</td><td>3.1 s</td><td>0.908 / 2.55 ms</td><td>missed: p99 3.1 s against a 2.0 s target</td></tr>
+<tr><td>SQL Server</td><td>15,000</td><td>120 s</td><td>14,994</td><td>967 ms</td><td>0.728 / 2.06 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td></td><td>The scenario writes no rate for sqlite.</td></tr>
 </table></div>
-<p>Result: PostgreSQL 38,100 jobs/s; SQL Server 16,461 jobs/s.</p>
+<p>Result: PostgreSQL 38,100 jobs/s; SQL Server 14,994 jobs/s.</p>
 <h3>Enqueue, one job per call</h3>
 <p>How fast are single-job enqueue calls acknowledged, each in its own transaction, before any worker runs?</p>
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>10,000</td><td>60 s</td><td>0</td><td>22 ms</td><td>0.0565 / 0.474 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>5,000</td><td>60 s</td><td>0</td><td>40 ms</td><td>1.51 / 0.0517 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>200</td><td>60 s</td><td>0</td><td>21 ms</td><td>0.0385 / 0.0445 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>10,000</td><td>60 s</td><td>0</td><td>22 ms</td><td>0.111 / 0.535 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>5,000</td><td>60 s</td><td>0</td><td>39 ms</td><td>0.989 / 0.0717 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>200</td><td>60 s</td><td>0</td><td>23 ms</td><td>0.0513 / 0.0565 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 10,000/s offered; SQL Server held 5,000/s offered; SQLite held 200/s offered.</p>
 <h3>Enqueue in batches of 100</h3>
@@ -215,9 +213,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 100; workers learn of new work: by polling; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>10,000</td><td>60 s</td><td>0</td><td>26 ms</td><td>2.71 / 11 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>5,000</td><td>60 s</td><td>0</td><td>42 ms</td><td>1.65 / 0.0587 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>5,000</td><td>60 s</td><td>0</td><td>26 ms</td><td>0.0343 / 0.0486 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>10,000</td><td>60 s</td><td>0</td><td>26 ms</td><td>1.74 / 0.0492 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>5,000</td><td>60 s</td><td>0</td><td>37 ms</td><td>0.926 / 0.0554 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>5,000</td><td>60 s</td><td>0</td><td>26 ms</td><td>0.0352 / 0.0471 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 10,000/s offered; SQL Server held 5,000/s offered; SQLite held 5,000/s offered.</p>
 <h3>Enqueue in batches of 1,000</h3>
@@ -225,9 +223,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1,000; workers learn of new work: by polling; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>20,000</td><td>60 s</td><td>0</td><td>79 ms</td><td>2.3 / 9.23 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>10,000</td><td>60 s</td><td>0</td><td>165 ms</td><td>1.04 / 0.187 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>10,000</td><td>60 s</td><td>0</td><td>49 ms</td><td>0.0392 / 0.099 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>20,000</td><td>60 s</td><td>0</td><td>78 ms</td><td>1.33 / 1.09 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>10,000</td><td>60 s</td><td>0</td><td>156 ms</td><td>0.743 / 0.0797 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>10,000</td><td>60 s</td><td>0</td><td>52 ms</td><td>0.0457 / 0.127 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 20,000/s offered; SQL Server held 10,000/s offered; SQLite held 10,000/s offered.</p>
 <h3>Drain, one worker</h3>
@@ -235,17 +233,17 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Jobs</th><th>Steady rate, database clock</th><th>Whole cohort</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000,000</td><td>73,948 jobs/s</td><td>15.2 s</td><td>0.139 / 0.414 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000,000</td><td>28,507 jobs/s</td><td>38 s</td><td>2.54 / 5.06 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>50,000</td><td>8,671 jobs/s</td><td>5.42 s</td><td>0.0319 / 0.0378 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000,000</td><td>77,631 jobs/s</td><td>16.2 s</td><td>0.436 / 1.94 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000,000</td><td>27,187 jobs/s</td><td>39.3 s</td><td>2.8 / 4.48 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>50,000</td><td>8,570 jobs/s</td><td>5.45 s</td><td>0.0438 / 0.122 ms</td><td>held</td></tr>
 </table></div>
 <h3>Drain, two workers on one namespace</h3>
 <p>How fast do two workers on one namespace drain a backlog enqueued before they start?</p>
 <p>Setup: workers: 2; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Jobs</th><th>Steady rate, database clock</th><th>Whole cohort</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000,000</td><td>58,381 jobs/s</td><td>19.3 s</td><td>8.82 / 43.4 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000,000</td><td>43,285 jobs/s</td><td>25.3 s</td><td>3.57 / 74.3 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000,000</td><td>94,386 jobs/s</td><td>13.6 s</td><td>8.66 / 53.7 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000,000</td><td>42,430 jobs/s</td><td>25.1 s</td><td>3.02 / 33.3 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td>The scenario writes no cohort for sqlite.</td></tr>
 </table></div>
 <h3>Drain, four workers on one namespace</h3>
@@ -253,8 +251,8 @@
 <p>Setup: workers: 4; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Jobs</th><th>Steady rate, database clock</th><th>Whole cohort</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000,000</td><td>91,717 jobs/s</td><td>12.6 s</td><td>0.232 / 1.45 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000,000</td><td>66,805 jobs/s</td><td>16.7 s</td><td>5.56 / 35.7 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000,000</td><td>76,305 jobs/s</td><td>15.2 s</td><td>0.882 / 4.65 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000,000</td><td>64,769 jobs/s</td><td>17.2 s</td><td>5.25 / 47.1 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td>The scenario writes no cohort for sqlite.</td></tr>
 </table></div>
 <h3>Drain, eight workers on one namespace</h3>
@@ -262,8 +260,8 @@
 <p>Setup: workers: 8; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Jobs</th><th>Steady rate, database clock</th><th>Whole cohort</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000,000</td><td>53,804 jobs/s</td><td>21 s</td><td>1.51 / 6.75 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000,000</td><td>66,817 jobs/s</td><td>16 s</td><td>5.57 / 134 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000,000</td><td>83,140 jobs/s</td><td>15.4 s</td><td>10.6 / 55.3 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000,000</td><td>62,900 jobs/s</td><td>17.1 s</td><td>5.53 / 61.8 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td>The scenario writes no cohort for sqlite.</td></tr>
 </table></div>
 <h3>Drain, two workers</h3>
@@ -271,8 +269,8 @@
 <p>Setup: workers: 2; namespaces: 2; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Jobs</th><th>Steady rate, database clock</th><th>Whole cohort</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000,000</td><td>115,636 jobs/s</td><td>10.9 s</td><td>8.89 / 42.2 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000,000</td><td>51,554 jobs/s</td><td>21.2 s</td><td>3.03 / 53.8 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000,000</td><td>108,813 jobs/s</td><td>11.4 s</td><td>0.367 / 1.36 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000,000</td><td>52,124 jobs/s</td><td>20.8 s</td><td>4.46 / 51.1 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td>The scenario writes no cohort for sqlite.</td></tr>
 </table></div>
 <h3>Drain, four workers</h3>
@@ -280,8 +278,8 @@
 <p>Setup: workers: 4; namespaces: 2; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Jobs</th><th>Steady rate, database clock</th><th>Whole cohort</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000,000</td><td>92,609 jobs/s</td><td>12.9 s</td><td>14.5 / 57 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000,000</td><td>78,298 jobs/s</td><td>14.6 s</td><td>5.09 / 55.3 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000,000</td><td>92,151 jobs/s</td><td>13.2 s</td><td>15.1 / 56.5 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000,000</td><td>81,336 jobs/s</td><td>14.1 s</td><td>6.13 / 78.6 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td>The scenario writes no cohort for sqlite.</td></tr>
 </table></div>
 <h3>Drain, four workers over four namespaces</h3>
@@ -289,8 +287,8 @@
 <p>Setup: workers: 4; namespaces: 4; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Jobs</th><th>Steady rate, database clock</th><th>Whole cohort</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000,000</td><td>116,289 jobs/s</td><td>10.1 s</td><td>11.7 / 44.5 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000,000</td><td>81,083 jobs/s</td><td>14.1 s</td><td>2.88 / 29.2 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000,000</td><td>137,082 jobs/s</td><td>8.42 s</td><td>0.0938 / 0.236 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000,000</td><td>83,715 jobs/s</td><td>13.6 s</td><td>6.01 / 63.3 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td>The scenario writes no cohort for sqlite.</td></tr>
 </table></div>
 <h3>Drain, eight workers over four namespaces</h3>
@@ -298,8 +296,8 @@
 <p>Setup: workers: 8; namespaces: 4; executors per worker: the product default; enqueue calls in flight: 8; jobs per call: 1,000.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Jobs</th><th>Steady rate, database clock</th><th>Whole cohort</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000,000</td><td>145,198 jobs/s</td><td>7.51 s</td><td>6.83 / 25.7 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000,000</td><td>107,614 jobs/s</td><td>11.1 s</td><td>4.69 / 32.4 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000,000</td><td>128,318 jobs/s</td><td>9.08 s</td><td>32.4 / 96.9 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000,000</td><td>111,410 jobs/s</td><td>10.2 s</td><td>6.33 / 64.2 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td>The scenario writes no cohort for sqlite.</td></tr>
 </table></div>
 <h3>Throughput, 32 executors</h3>
@@ -307,9 +305,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: 32; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>31 ms</td><td>0.106 / 0.0289 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>50 ms</td><td>2.99 / 0.32 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>160</td><td>60 s</td><td>160</td><td>47 ms</td><td>0.0332 / 0.036 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>30 ms</td><td>0.0771 / 0.0291 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>47 ms</td><td>1.59 / 0.211 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>160</td><td>60 s</td><td>160</td><td>44 ms</td><td>0.0326 / 0.037 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 160/s offered.</p>
 <h3>Three persisted steps</h3>
@@ -317,9 +315,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000</td><td>60 s</td><td>1,000</td><td>42 ms</td><td>0.042 / 0.233 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000</td><td>60 s</td><td>1,000</td><td>56 ms</td><td>0.0624 / 0.772 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>40</td><td>60 s</td><td>40</td><td>34 ms</td><td>0.0383 / 0.0407 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000</td><td>60 s</td><td>1,000</td><td>42 ms</td><td>0.0373 / 0.156 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000</td><td>60 s</td><td>1,000</td><td>60 ms</td><td>0.077 / 0.419 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>40</td><td>60 s</td><td>40</td><td>30 ms</td><td>0.036 / 0.038 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 1,000/s offered; SQL Server held 1,000/s offered; SQLite held 40/s offered.</p>
 <h3>Ten persisted steps</h3>
@@ -327,9 +325,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>500</td><td>60 s</td><td>500</td><td>69 ms</td><td>0.0354 / 0.0276 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>500</td><td>60 s</td><td>500</td><td>81 ms</td><td>0.0301 / 0.044 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>4</td><td>60 s</td><td>4</td><td>48 ms</td><td>0.0495 / 0.0504 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>500</td><td>60 s</td><td>500</td><td>68 ms</td><td>0.0339 / 0.0287 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>500</td><td>60 s</td><td>500</td><td>77 ms</td><td>0.0333 / 0.0832 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>4</td><td>60 s</td><td>4</td><td>30 ms</td><td>0.056 / 0.226 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 500/s offered; SQL Server held 500/s offered; SQLite held 4/s offered.</p>
 <h3>A hundred persisted steps</h3>
@@ -337,9 +335,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 10.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>50</td><td>60 s</td><td>50</td><td>431 ms</td><td>0.0296 / 0.0265 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>50</td><td>60 s</td><td>50</td><td>420 ms</td><td>0.0285 / 0.036 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>1</td><td>60 s</td><td>1</td><td>235 ms</td><td>0.12 / 0.327 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>50</td><td>60 s</td><td>50</td><td>431 ms</td><td>0.0293 / 0.0264 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>50</td><td>60 s</td><td>50</td><td>424 ms</td><td>0.0254 / 0.0385 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>1</td><td>60 s</td><td>1</td><td>79 ms</td><td>0.11 / 0.315 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 50/s offered; SQL Server held 50/s offered; SQLite held 1/s offered.</p>
 <h3>Transient failure and retry</h3>
@@ -347,9 +345,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 10.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>2.1 s</td><td>0.28 / 2.29 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>2.1 s</td><td>0.067 / 0.152 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>400</td><td>60 s</td><td>400</td><td>2.1 s</td><td>0.0284 / 0.03 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>2.1 s</td><td>0.675 / 7.25 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>2.1 s</td><td>0.0566 / 0.176 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>400</td><td>60 s</td><td>400</td><td>2.1 s</td><td>0.0289 / 0.0322 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 400/s offered.</p>
 <h3>Fixed CPU work</h3>
@@ -357,9 +355,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>4,000</td><td>60 s</td><td>4,000</td><td>36 ms</td><td>0.0537 / 0.0311 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>57 ms</td><td>0.0518 / 0.166 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>400</td><td>60 s</td><td>400</td><td>23 ms</td><td>0.0293 / 0.035 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>4,000</td><td>60 s</td><td>4,000</td><td>39 ms</td><td>0.0852 / 0.0322 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>54 ms</td><td>0.089 / 0.317 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>400</td><td>60 s</td><td>400</td><td>28 ms</td><td>0.0284 / 0.0288 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 4,000/s offered; SQL Server held 2,500/s offered; SQLite held 400/s offered.</p>
 <h3>Payloads of 256 B</h3>
@@ -367,9 +365,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>4,000</td><td>60 s</td><td>3,999</td><td>29 ms</td><td>0.113 / 0.0719 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>47 ms</td><td>0.0316 / 0.0566 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>120</td><td>60 s</td><td>120</td><td>20 ms</td><td>0.0364 / 0.0421 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>4,000</td><td>60 s</td><td>4,001</td><td>29 ms</td><td>0.0898 / 0.871 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>51 ms</td><td>0.033 / 0.0497 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>120</td><td>60 s</td><td>120</td><td>28 ms</td><td>0.0324 / 0.0349 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 4,000/s offered; SQL Server held 2,500/s offered; SQLite held 120/s offered.</p>
 <h3>Payloads of 4 KB</h3>
@@ -377,9 +375,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>199 ms</td><td>5.77 / 20.5 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>51 ms</td><td>0.381 / 1.06 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>320</td><td>60 s</td><td>320</td><td>18 ms</td><td>0.032 / 0.0327 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>35 ms</td><td>0.287 / 0.0382 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>43 ms</td><td>0.185 / 1.17 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>320</td><td>60 s</td><td>320</td><td>29 ms</td><td>0.0315 / 0.0325 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 320/s offered.</p>
 <h3>Payloads of 256 B, 4 KB and 64 KB mixed</h3>
@@ -387,9 +385,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>2,500</td><td>60 s</td><td>2,500</td><td>502 ms</td><td>9.53 / 50.1 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000</td><td>60 s</td><td>1,000</td><td>51 ms</td><td>2.66 / 23.6 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>400</td><td>60 s</td><td>400</td><td>26 ms</td><td>0.0296 / 0.0356 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>2,500</td><td>60 s</td><td>2,499</td><td>60 ms</td><td>1 / 0.274 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000</td><td>60 s</td><td>1,000</td><td>45 ms</td><td>0.208 / 0.869 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>400</td><td>60 s</td><td>400</td><td>26 ms</td><td>0.0299 / 0.0368 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 2,500/s offered; SQL Server held 1,000/s offered; SQLite held 400/s offered.</p>
 <h3>Payloads of 64 KB</h3>
@@ -397,9 +395,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1,000</td><td>60 s</td><td>1,000</td><td>107 ms</td><td>2.59 / 15 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>500</td><td>60 s</td><td>500</td><td>51 ms</td><td>1.46 / 5.74 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>120</td><td>60 s</td><td>120</td><td>102 ms</td><td>0.0361 / 0.0386 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1,000</td><td>60 s</td><td>999</td><td>1.1 s</td><td>15.2 / 22.1 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>500</td><td>60 s</td><td>500</td><td>55 ms</td><td>6.14 / 8.47 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>120</td><td>60 s</td><td>120</td><td>101 ms</td><td>0.0351 / 0.0382 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 1,000/s offered; SQL Server held 500/s offered; SQLite held 120/s offered.</p>
 <h3>A thousand lanes</h3>
@@ -407,9 +405,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>4,000</td><td>60 s</td><td>3,997</td><td>26 ms</td><td>0.165 / 1.63 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>52 ms</td><td>6.7 / 0.132 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>120</td><td>60 s</td><td>120</td><td>41 ms</td><td>0.0332 / 0.0348 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>4,000</td><td>60 s</td><td>4,000</td><td>31 ms</td><td>0.0361 / 0.0331 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>57 ms</td><td>4.73 / 0.124 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>120</td><td>60 s</td><td>120</td><td>36 ms</td><td>0.0328 / 0.0344 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 4,000/s offered; SQL Server held 2,500/s offered; SQLite held 120/s offered.</p>
 <h3>Operator queries during processing</h3>
@@ -417,9 +415,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>33 ms</td><td>0.308 / 0.0307 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>47 ms</td><td>0.073 / 0.145 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>320</td><td>60 s</td><td>320</td><td>35 ms</td><td>0.0335 / 0.0345 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>32 ms</td><td>0.292 / 0.0295 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>2,500</td><td>60 s</td><td>2,500</td><td>47 ms</td><td>0.257 / 0.179 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>320</td><td>60 s</td><td>320</td><td>36 ms</td><td>0.0324 / 0.0338 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 320/s offered.</p>
 <h3>Parked work alongside</h3>
@@ -427,9 +425,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>4,999</td><td>36 ms</td><td>0.26 / 1.14 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,500</td><td>60 s</td><td>1,500</td><td>48 ms</td><td>0.0566 / 0.15 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>400</td><td>60 s</td><td>400</td><td>23 ms</td><td>0.0333 / 0.0345 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>39 ms</td><td>0.0682 / 0.449 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,500</td><td>60 s</td><td>1,500</td><td>39 ms</td><td>0.0573 / 0.165 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>400</td><td>60 s</td><td>400</td><td>29 ms</td><td>0.0329 / 0.0337 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 5,000/s offered; SQL Server held 1,500/s offered; SQLite held 400/s offered.</p>
 <h3>Future high-priority work alongside</h3>
@@ -437,9 +435,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>34 ms</td><td>0.507 / 4.52 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1,000</td><td>60 s</td><td>1,000</td><td>40 ms</td><td>1.01 / 0.189 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>160</td><td>60 s</td><td>160</td><td>19 ms</td><td>0.0322 / 0.0331 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>5,000</td><td>60 s</td><td>5,000</td><td>30 ms</td><td>0.211 / 1.22 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1,000</td><td>60 s</td><td>1,000</td><td>40 ms</td><td>0.984 / 0.369 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>160</td><td>60 s</td><td>160</td><td>23 ms</td><td>0.0326 / 0.0338 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 5,000/s offered; SQL Server held 1,000/s offered; SQLite held 160/s offered.</p>
 <h3>Ten children and a join</h3>
@@ -447,9 +445,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 10.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>250</td><td>60 s</td><td>250</td><td>210 ms</td><td>0.147 / 0.0304 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>200</td><td>60 s</td><td>200</td><td>238 ms</td><td>0.149 / 0.752 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>24</td><td>60 s</td><td>23.9</td><td>385 ms</td><td>0.0238 / 0.0282 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>250</td><td>60 s</td><td>250</td><td>209 ms</td><td>0.161 / 2.13 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>200</td><td>60 s</td><td>200</td><td>271 ms</td><td>0.275 / 1.09 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>24</td><td>60 s</td><td>23.9</td><td>434 ms</td><td>0.0238 / 0.0283 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 250/s offered; SQL Server held 200/s offered; SQLite held 24/s offered.</p>
 <h3>Ten children and a join, two workers</h3>
@@ -457,8 +455,8 @@
 <p>Setup: workers: 2; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: by polling; p99 target: 10.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>250</td><td>60 s</td><td>250</td><td>243 ms</td><td>0.215 / 0.0335 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>200</td><td>60 s</td><td>200</td><td>251 ms</td><td>0.167 / 0.55 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>250</td><td>60 s</td><td>250</td><td>246 ms</td><td>0.0989 / 0.0347 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>200</td><td>60 s</td><td>200</td><td>266 ms</td><td>0.166 / 0.528 ms</td><td>held</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td></td><td>The scenario writes no rate for sqlite.</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 250/s offered; SQL Server held 200/s offered.</p>
@@ -467,9 +465,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>250</td><td>60 s</td><td>250</td><td>40 ms</td><td>0.0285 / 0.0312 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>200</td><td>60 s</td><td>200</td><td>58 ms</td><td>0.0269 / 0.0294 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>80</td><td>60 s</td><td>80</td><td>59 ms</td><td>0.0341 / 0.0353 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>250</td><td>60 s</td><td>250</td><td>38 ms</td><td>0.0316 / 0.031 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>200</td><td>60 s</td><td>200</td><td>59 ms</td><td>0.0401 / 0.0748 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>80</td><td>60 s</td><td>80</td><td>60 ms</td><td>0.034 / 0.0361 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 250/s offered; SQL Server held 200/s offered; SQLite held 80/s offered.</p>
 <h3>Short and long work mixed</h3>
@@ -477,9 +475,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>600</td><td>60 s</td><td>600</td><td>1.0 s</td><td>0.111 / 0.03 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>500</td><td>60 s</td><td>500</td><td>1.1 s</td><td>0.146 / 0.827 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>80</td><td>60 s</td><td>80</td><td>1.1 s</td><td>0.0236 / 0.0287 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>600</td><td>60 s</td><td>600</td><td>1.0 s</td><td>0.0905 / 0.0303 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>500</td><td>60 s</td><td>500</td><td>1.1 s</td><td>0.111 / 0.418 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>80</td><td>60 s</td><td>80</td><td>1.1 s</td><td>0.0248 / 0.0294 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 600/s offered; SQL Server held 500/s offered; SQLite held 80/s offered.</p>
 <h3>Throughput, one executor</h3>
@@ -487,9 +485,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: 1; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>150</td><td>60 s</td><td>150</td><td>29 ms</td><td>0.0232 / 0.0264 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>150</td><td>60 s</td><td>150</td><td>87 ms</td><td>0.0235 / 0.0239 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>100</td><td>60 s</td><td>100</td><td>30 ms</td><td>0.0316 / 0.0319 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>150</td><td>60 s</td><td>150</td><td>28 ms</td><td>0.0237 / 0.0308 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>150</td><td>60 s</td><td>150</td><td>36 ms</td><td>0.0228 / 0.0233 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>100</td><td>60 s</td><td>100</td><td>29 ms</td><td>0.0314 / 0.0356 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 150/s offered; SQL Server held 150/s offered; SQLite held 100/s offered.</p>
 <h3>One hot lane</h3>
@@ -497,9 +495,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>60</td><td>60 s</td><td>60</td><td>24 ms</td><td>0.0286 / 0.0301 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>100</td><td>60 s</td><td>100</td><td>312 ms</td><td>0.0276 / 0.032 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>80</td><td>60 s</td><td>80</td><td>30 ms</td><td>0.032 / 0.0342 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>60</td><td>60 s</td><td>60</td><td>24 ms</td><td>0.0275 / 0.0287 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>100</td><td>60 s</td><td>100</td><td>139 ms</td><td>0.0238 / 0.0255 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>80</td><td>60 s</td><td>80</td><td>31 ms</td><td>0.0325 / 0.0353 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 60/s offered; SQL Server held 100/s offered; SQLite held 80/s offered.</p>
 <h3>One hot concurrency key</h3>
@@ -507,9 +505,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 30.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>1</td><td>60 s</td><td>1</td><td>42 ms</td><td>0.507 / 2.85 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>1</td><td>60 s</td><td>1</td><td>45 ms</td><td>0.236 / 1.06 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>4</td><td>60 s</td><td>4</td><td>31 ms</td><td>0.061 / 0.0671 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>1</td><td>60 s</td><td>1</td><td>42 ms</td><td>0.338 / 1.12 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>1</td><td>60 s</td><td>1</td><td>62 ms</td><td>0.204 / 2.61 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>4</td><td>60 s</td><td>4</td><td>33 ms</td><td>0.0583 / 0.0622 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 1/s offered; SQL Server held 1/s offered; SQLite held 4/s offered.</p>
 <h3>Fifteen-minute endurance, every durable write</h3>
@@ -517,9 +515,9 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; workers learn of new work: in process; p99 target: 5.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>700</td><td>900 s</td><td>626</td><td>1.0 s</td><td>0.0417 / 0.204 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>350</td><td>900 s</td><td>313</td><td>1.0 s</td><td>0.13 / 0.544 ms</td><td>held</td></tr>
-<tr><td>SQLite</td><td>56</td><td>900 s</td><td>50.1</td><td>1.1 s</td><td>0.0286 / 0.0301 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>700</td><td>900 s</td><td>626</td><td>1.0 s</td><td>0.0384 / 0.129 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>350</td><td>900 s</td><td>313</td><td>1.0 s</td><td>0.13 / 0.552 ms</td><td>held</td></tr>
+<tr><td>SQLite</td><td>56</td><td>900 s</td><td>50.1</td><td>1.1 s</td><td>0.028 / 0.0298 ms</td><td>held</td></tr>
 </table></div>
 <p>Result: PostgreSQL held 700/s offered; SQL Server held 350/s offered; SQLite held 56/s offered.</p>
 <h3>Overload, then recovery</h3>
@@ -527,12 +525,12 @@
 <p>Setup: workers: 1; namespaces: 1; executors per worker: the product default; enqueue calls in flight: 256 on PostgreSQL, 256 on SQL Server, 8 on SQLite; jobs per call: 1; p99 target: 2.0 s.</p>
 <div class="table"><table>
 <tr><th>Database</th><th>Offered/s</th><th>Window</th><th>Completed/s</th><th>p99</th><th>Disk write, mean / p95</th><th>Result</th></tr>
-<tr><td>PostgreSQL</td><td>20,000</td><td>60 s</td><td>19,996</td><td>787 ms</td><td>2.37 / 0.211 ms</td><td>held</td></tr>
-<tr><td>PostgreSQL</td><td>40,000</td><td>60 s</td><td>32,267</td><td>25.3 s</td><td>2.36 / 0.373 ms</td><td>missed: backlog grew 8,788 jobs/s, 400 allowed</td></tr>
-<tr><td>PostgreSQL</td><td>96,800, then 3,227</td><td>60 s</td><td>18,822</td><td>23.0 s</td><td>3.83 / 0.0557 ms</td><td>pass: the backlog grew, then fell back in 25.8 s</td></tr>
-<tr><td>SQL Server</td><td>10,000</td><td>60 s</td><td>9,998</td><td>90 ms</td><td>0.062 / 0.124 ms</td><td>held</td></tr>
-<tr><td>SQL Server</td><td>20,000</td><td>60 s</td><td>19,804</td><td>3.0 s</td><td>1.39 / 3.09 ms</td><td>missed: backlog grew 415 jobs/s, 200 allowed</td></tr>
-<tr><td>SQL Server</td><td>59,413, then 1,980</td><td>60 s</td><td>11,552</td><td>15.5 s</td><td>1.33 / 0.209 ms</td><td>pass: the backlog grew, then fell back in 17.2 s</td></tr>
+<tr><td>PostgreSQL</td><td>20,000</td><td>60 s</td><td>19,995</td><td>817 ms</td><td>1.34 / 0.239 ms</td><td>held</td></tr>
+<tr><td>PostgreSQL</td><td>40,000</td><td>60 s</td><td>31,577</td><td>33.0 s</td><td>1.76 / 1.53 ms</td><td>missed: backlog grew 6,842 jobs/s, 400 allowed</td></tr>
+<tr><td>PostgreSQL</td><td>94,732, then 3,158</td><td>60 s</td><td>18,420</td><td>21.3 s</td><td>1.11 / 0.058 ms</td><td>pass: the backlog grew, then fell back in 23.8 s</td></tr>
+<tr><td>SQL Server</td><td>10,000</td><td>60 s</td><td>10,000</td><td>111 ms</td><td>0.0597 / 0.236 ms</td><td>held</td></tr>
+<tr><td>SQL Server</td><td>20,000</td><td>60 s</td><td>20,423</td><td>2.0 s</td><td>1.42 / 2.64 ms</td><td>missed: p99 2.0 s against a 2.0 s target</td></tr>
+<tr><td>SQL Server</td><td>61,269, then 2,042</td><td>60 s</td><td>11,913</td><td>15.5 s</td><td>6.09 / 0.191 ms</td><td>pass: the backlog grew, then fell back in 16.8 s</td></tr>
 <tr><td>SQLite</td><td></td><td></td><td></td><td></td><td></td><td>SQLite&#39;s one writer serves the enqueues and the worker alike, so an offer past what it absorbs queues in the caller, not in the database.</td></tr>
 </table></div>
 <h2>Correctness</h2>
@@ -601,29 +599,29 @@
 <h2>How this run was made</h2>
 <ul>
 <li>Command: <code>acta-verify release --db all</code>.</li>
-<li>Commit <code>a070530c301ae32596695ca40bcb49ba2f88d2c3</code>, measurement version 4, written standard <code>d62d93ea990b</code>.</li>
+<li>Commit <code>232a7cd53da40719be2d0f581ee02723ab48052b</code>, measurement version 4, written standard <code>1ca4719f78ce</code>.</li>
 <li>Machine: Intel(R) Core(TM) i9-14900K, 24 cores, 32 logical processors, Microsoft Windows 10.0.26300, .NET 10.0.16.</li>
 <li>Docker VM: 32 CPUs, 46.9 GB; measured containers capped at PostgreSQL 32031 MB, SQL Server 32031 MB.</li>
-<li>PostgreSQL: peak 262 database connections.</li>
-<li>SQL Server: peak 214 database connections.</li>
+<li>PostgreSQL: peak 263 database connections.</li>
+<li>SQL Server: peak 332 database connections.</li>
 <li>SQLite: peak 0 database connections.</li>
-<li>Wall time: performance on PostgreSQL 1 h 31 min, correctness on PostgreSQL 7 min, chaos on PostgreSQL 17 min, performance on SQL Server 1 h 30 min, correctness on SQL Server 11 min, chaos on SQL Server 28 min, performance on SQLite 51 min, correctness on SQLite 7 min, chaos on SQLite 7 min; correctness runs on every database at once, chaos one server at a time with SQLite beside them.</li>
-<li>Evidence: 40.5 MB of a 50 MB budget.</li>
+<li>Wall time: performance on PostgreSQL 1 h 29 min, correctness on PostgreSQL 7 min, chaos on PostgreSQL 17 min, performance on SQL Server 1 h 28 min, correctness on SQL Server 12 min, chaos on SQL Server 28 min, performance on SQLite 50 min, correctness on SQLite 7 min, chaos on SQLite 7 min; correctness runs on every database at once, chaos one server at a time with SQLite beside them.</li>
+<li>Evidence: 39.9 MB of a 50 MB budget.</li>
 <li>A rate holds when every scheduled arrival reached an outcome and none was refused, the backlog trend stayed within 1% of the rate, p99 stayed within the target, at most 0.1% of arrivals were picked up late by the harness, and every job reconciled. These are the rc.6 criteria.</li>
 <li>p99 runs from an arrival&#39;s scheduled instant to its job&#39;s durable completion, or to the enqueue call&#39;s answer in an enqueue-only scenario. A scenario that streams arrivals to one worker in one namespace runs that worker in the process that enqueues, as a single Acta host does: it shares that process&#39;s heap and thread pool and the enqueue calls&#39; connection pool, and each enqueue wakes it at once. A worker process claims again while its claims return jobs; after an empty claim it waits up to its 1 s safety poll.</li>
 </ul>
 <div class="table"><table>
 <tr><th>Disk, by phase and drive</th><th>Windows counters</th></tr>
-<tr><td>chaos | 0 c:</td><td>write 3.19 ms mean, 8.06 ms p95, 6 writes/s, 99% idle, 1381 samples</td></tr>
-<tr><td>chaos | 1 d:</td><td>write 0.18 ms mean, 0.54 ms p95, 1010 writes/s, 47% idle, 1381 samples</td></tr>
-<tr><td>correctness | 0 c:</td><td>write 3.31 ms mean, 7.60 ms p95, 13 writes/s, 99% idle, 357 samples</td></tr>
-<tr><td>correctness | 1 d:</td><td>write 0.29 ms mean, 1.41 ms p95, 437 writes/s, 90% idle, 357 samples</td></tr>
-<tr><td>mssql | 0 c:</td><td>write 3.61 ms mean, 8.05 ms p95, 14 writes/s, 99% idle, 2717 samples</td></tr>
-<tr><td>mssql | 1 d:</td><td>write 1.17 ms mean, 2.57 ms p95, 2068 writes/s, 33% idle, 2717 samples</td></tr>
-<tr><td>pg | 0 c:</td><td>write 3.47 ms mean, 7.99 ms p95, 21 writes/s, 99% idle, 2728 samples</td></tr>
-<tr><td>pg | 1 d:</td><td>write 1.38 ms mean, 2.71 ms p95, 1166 writes/s, 40% idle, 2728 samples</td></tr>
-<tr><td>sqlite | 0 c:</td><td>write 2.74 ms mean, 8.02 ms p95, 29 writes/s, 99% idle, 1539 samples</td></tr>
-<tr><td>sqlite | 1 d:</td><td>write 0.03 ms mean, 0.06 ms p95, 959 writes/s, 64% idle, 1539 samples</td></tr>
+<tr><td>chaos | 0 c:</td><td>write 3.32 ms mean, 8.24 ms p95, 7 writes/s, 99% idle, 1378 samples</td></tr>
+<tr><td>chaos | 1 d:</td><td>write 0.16 ms mean, 0.52 ms p95, 1007 writes/s, 47% idle, 1378 samples</td></tr>
+<tr><td>correctness | 0 c:</td><td>write 3.68 ms mean, 8.30 ms p95, 12 writes/s, 99% idle, 364 samples</td></tr>
+<tr><td>correctness | 1 d:</td><td>write 0.26 ms mean, 1.16 ms p95, 426 writes/s, 91% idle, 364 samples</td></tr>
+<tr><td>mssql | 0 c:</td><td>write 3.11 ms mean, 8.01 ms p95, 22 writes/s, 99% idle, 2644 samples</td></tr>
+<tr><td>mssql | 1 d:</td><td>write 1.06 ms mean, 2.43 ms p95, 2044 writes/s, 34% idle, 2644 samples</td></tr>
+<tr><td>pg | 0 c:</td><td>write 3.26 ms mean, 8.11 ms p95, 15 writes/s, 99% idle, 2674 samples</td></tr>
+<tr><td>pg | 1 d:</td><td>write 1.68 ms mean, 2.42 ms p95, 1125 writes/s, 41% idle, 2674 samples</td></tr>
+<tr><td>sqlite | 0 c:</td><td>write 3.19 ms mean, 8.19 ms p95, 7 writes/s, 99% idle, 1513 samples</td></tr>
+<tr><td>sqlite | 1 d:</td><td>write 0.04 ms mean, 0.06 ms p95, 944 writes/s, 64% idle, 1513 samples</td></tr>
 </table></div>
     </div>
   </main>
