@@ -90,6 +90,20 @@ public sealed class WorkerExecutorOutcomeTests
     }
 
     [Fact]
+    public async Task A_wrapped_reschedule_to_an_instant_is_named_by_its_own_call()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        await harness.RunAsync(static (ctx, ct) => Wrapped(() => ctx.RescheduleUntilAsync(DateTimeOffset.UtcNow.AddMinutes(1))));
+
+        Assert.StartsWith(
+            "InvalidOperationException wrapped the JobControlException that RescheduleUntilAsync threw",
+            harness.Completion.EventMessage,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public async Task A_handler_that_lets_its_reschedule_out_wrapped_fails_without_a_retry_naming_the_wrapper_and_the_call()
     {
         var harness = new WorkerExecutorHarness();
