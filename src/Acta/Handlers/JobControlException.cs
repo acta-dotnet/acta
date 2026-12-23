@@ -15,4 +15,10 @@ public abstract class JobControlException : ActaException
 
     /// <summary>Operator-readable reason, or <c>null</c> when none was given.</summary>
     public string? ReasonMessage { get; }
+
+    /// <summary>
+    /// The mark of the attempt whose context threw this, by which an attempt tells its own control-flow exceptions from
+    /// one another attempt threw. A mark and not the context, which an exception kept past its attempt would keep alive.
+    /// </summary>
+    internal object? Attempt { get; set; }
 }

@@ -56,8 +56,22 @@ public sealed class EndsJobTests
         var wrapper = new InvalidOperationException("wrapped", control);
 
         Assert.True(ctx.EndsJob(wrapper));
+        Assert.True(ctx.EndsJob(new AggregateException(control)));
         // A shared circuit breaker hands a job the exception another job's attempt opened it with.
         Assert.False(new RecordingJobContext().EndsJob(wrapper));
+    }
+
+    [Fact]
+    public void An_exception_around_another_attempts_control_does_not_end_a_job_that_threw_its_own()
+    {
+        var other = new RecordingJobContext();
+        var foreign = Assert.Throws<RescheduleJobException>(() => other.RescheduleAsync(TimeSpan.FromMinutes(1)).GetAwaiter().GetResult());
+        var ctx = new RecordingJobContext();
+        var own = Assert.Throws<RescheduleJobException>(() => ctx.RescheduleAsync(TimeSpan.FromMinutes(1)).GetAwaiter().GetResult());
+
+        Assert.False(ctx.EndsJob(new InvalidOperationException("The circuit is open.", foreign)));
+        Assert.False(ctx.EndsJob(new AggregateException(own, foreign)));
+        Assert.True(ctx.EndsJob(new AggregateException(own, own)));
     }
 
     [Fact]

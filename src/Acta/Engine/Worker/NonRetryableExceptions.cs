@@ -35,24 +35,25 @@ internal sealed class NonRetryableExceptions(Type[] declared)
                 or SignalValueContractMismatchException;
 
     /// <summary>
-    /// The control-flow exception <paramref name="ex"/> carries inside it, or null: its inner exception at any depth, or
-    /// for an aggregate one inside every exception it holds, so a real failure beside a suspended branch stays a failure.
-    /// An aggregate's list is asked before its <c>InnerException</c>, which is only the first of the list. An exception
-    /// Acta threw is its own verdict and wraps nothing. <see cref="JobContext.WrappedControl"/> is the question an
-    /// attempt asks.
+    /// The control-flow exception of <paramref name="attempt"/> that <paramref name="ex"/> carries inside it, or null: its
+    /// inner exception at any depth, or for an aggregate one inside every exception it holds, so a real failure, or
+    /// another attempt's control, beside a suspended branch stays a failure. An aggregate's list is asked before its
+    /// <c>InnerException</c>, which is only the first of the list. An exception Acta threw is its own verdict and wraps
+    /// nothing. <see cref="JobContext.WrappedControl"/> is the question an attempt asks.
     /// </summary>
-    internal static JobControlException? WrappedControl(Exception ex) => ex is JobControlException ? null : Carried(ex);
+    internal static JobControlException? WrappedControl(Exception ex, object attempt) =>
+        ex is JobControlException ? null : Carried(ex, attempt);
 
-    private static JobControlException? Carried(Exception? ex) =>
+    private static JobControlException? Carried(Exception? ex, object attempt) =>
         ex switch
         {
-            JobControlException control => control,
+            JobControlException control => ReferenceEquals(control.Attempt, attempt) ? control : null,
             null or ActaException => null,
             // The first is asked once, so nested aggregates cost one walk and not two to their depth.
-            AggregateException { InnerExceptions: { Count: > 0 } held } => held.Skip(1).All(e => Carried(e) is not null)
-                ? Carried(held[0])
+            AggregateException { InnerExceptions: { Count: > 0 } held } => held.Skip(1).All(e => Carried(e, attempt) is not null)
+                ? Carried(held[0], attempt)
                 : null,
-            _ => Carried(ex.InnerException),
+            _ => Carried(ex.InnerException, attempt),
         };
 
     /// <summary>

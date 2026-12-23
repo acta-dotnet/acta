@@ -185,12 +185,60 @@ public sealed class WorkerExecutorOutcomeTests
         Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
     }
 
+    [Fact]
+    public async Task Another_attempts_control_is_not_this_attempts_even_after_it_threw_its_own()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        var outcome = await harness.RunAsync(
+            static async (ctx, ct) =>
+            {
+                try
+                {
+                    await ctx.RescheduleAsync(TimeSpan.FromMinutes(1));
+                }
+                catch (JobControlException) { }
+
+                throw new InvalidOperationException("The circuit is open.", new RescheduleJobException(TimeSpan.FromMinutes(1)));
+            }
+        );
+
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
+        Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
+    }
+
+    [Fact]
+    public async Task A_handler_that_blocks_on_a_task_a_control_ended_fails_the_job_at_once()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        var outcome = await harness.RunAsync(
+            static (ctx, ct) =>
+            {
+                Task.Run(() => ctx.RescheduleAsync(TimeSpan.FromMinutes(1)), ct).Wait(ct);
+                return Task.CompletedTask;
+            }
+        );
+
+        Assert.Equal(RunOnceStatus.Failed, outcome);
+        Assert.Equal(EventReason.NonRetryableException, harness.Completion.Reason);
+        Assert.Contains(
+            "AggregateException wrapped the JobControlException that RescheduleAsync threw",
+            harness.Completion.EventMessage,
+            StringComparison.Ordinal
+        );
+    }
+
+    private static readonly object Attempt = new();
+
     public static TheoryData<Exception, JobControlException?> Wrappers
     {
         get
         {
-            var first = new SignalSuspendSignal("approved");
-            var second = new SuspendSignal("nap", DateTime.UnixEpoch, null);
+            var first = new SignalSuspendSignal("approved") { Attempt = Attempt };
+            var second = new SuspendSignal("nap", DateTime.UnixEpoch, null) { Attempt = Attempt };
+            var foreign = new SignalSuspendSignal("approved") { Attempt = new object() };
+            var unmarked = new SignalSuspendSignal("approved");
             var failure = new TimeoutException("no answer");
             var wrapper = new InvalidOperationException("once", first);
             return new()
@@ -209,6 +257,11 @@ public sealed class WorkerExecutorOutcomeTests
                 { new AggregateException(first, new AggregateException()), null },
                 { first, null },
                 { failure, null },
+                // Another attempt's control is none of this one's, alone or beside one that is.
+                { new InvalidOperationException("foreign", foreign), null },
+                { new InvalidOperationException("unmarked", unmarked), null },
+                { new AggregateException(first, foreign), null },
+                { new AggregateException(foreign, first), null },
                 // What Acta threw is its own verdict, at the top or inside a wrapper.
                 { new SwallowedControlException(first), null },
                 { new StepFailedException("charge", "declined", wrapper), null },
@@ -220,7 +273,7 @@ public sealed class WorkerExecutorOutcomeTests
     [Theory]
     [MemberData(nameof(Wrappers))]
     public void An_exception_wraps_a_control_when_every_path_inside_it_ends_at_one(Exception exception, JobControlException? wrapped) =>
-        Assert.Same(wrapped, NonRetryableExceptions.WrappedControl(exception));
+        Assert.Same(wrapped, NonRetryableExceptions.WrappedControl(exception, Attempt));
 
     [Fact]
     public async Task A_replayed_step_result_its_type_cannot_read_fails_the_job_at_once_naming_the_step()

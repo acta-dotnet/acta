@@ -122,11 +122,11 @@ public abstract partial class JobContext
 
     /// <summary>
     /// Whether <paramref name="exception"/>, left uncaught, ends this job with no further attempt: <see cref="FailAsync"/>
-    /// or <see cref="CancelAsync"/>, an expired wait, an interrupted or failed step, a non-retryable exception, or any other
-    /// error on the last attempt (<see cref="IsLastAttempt"/>). False for a wait, sleep, reschedule or pause, which end
-    /// only the attempt, for an exception of a cancelled attempt, where a compensation step could not run, and for any
-    /// exception once another execution holds the job. A catch that compensates filters on it:
-    /// <c>catch (Exception ex) when (ctx.EndsJob(ex)) { ...; throw; }</c>.
+    /// or <see cref="CancelAsync"/>, an expired wait, an interrupted or failed step, a non-retryable exception, one that wraps
+    /// this attempt's own control-flow exception, or any other error on the last attempt (<see cref="IsLastAttempt"/>). False
+    /// for a wait, sleep, reschedule or pause, which end only the attempt, for an exception of a cancelled attempt, where a
+    /// compensation step could not run, and for any exception once another execution holds the job. A catch that compensates
+    /// filters on it: <c>catch (Exception ex) when (ctx.EndsJob(ex)) { ...; throw; }</c>.
     /// </summary>
     public bool EndsJob(Exception exception)
     {
@@ -163,18 +163,22 @@ public abstract partial class JobContext
     /// </summary>
     internal JobControlException? ThrownControl => Volatile.Read(ref _thrownControl);
 
+    private readonly object _attempt = new();
+
     /// <summary>
-    /// The control-flow exception <paramref name="exception"/> wraps, when a call on this context threw one in the
-    /// attempt: left uncaught, it fails the job at once. An exception that carries the control of another attempt, as the
+    /// The control-flow exception <paramref name="exception"/> wraps, when calls on this context threw every one it
+    /// carries: left uncaught, it fails the job at once. An exception that carries the control of another attempt, as the
     /// one a shared circuit breaker keeps can, wraps none of this attempt's.
     /// </summary>
-    internal JobControlException? WrappedControl(Exception exception) =>
-        ThrownControl is null ? null : NonRetryableExceptions.WrappedControl(exception);
+    internal JobControlException? WrappedControl(Exception exception) => NonRetryableExceptions.WrappedControl(exception, _attempt);
 
-    /// <summary>Keeps the attempt's first control-flow exception and hands <paramref name="control"/> back to throw.</summary>
+    /// <summary>
+    /// Marks <paramref name="control"/> as this attempt's, keeps the attempt's first, and hands it back to throw.
+    /// </summary>
     private protected TControl Thrown<TControl>(TControl control)
         where TControl : JobControlException
     {
+        control.Attempt = _attempt;
         Interlocked.CompareExchange(ref _thrownControl, control, null);
         return control;
     }
