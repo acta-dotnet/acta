@@ -557,18 +557,20 @@ public static partial class Report
         string[] providers
     )
     {
-        var wholeSuite = plan.Suite.Scenarios.Count == plan.Scenarios.Count;
-        var planned = Protocol.KnownProviders.Where(plan.Providers.Contains).ToArray();
         var command =
             (
-                wholeSuite
+                plan.RunsWholeSuite
                     ? $"acta-verify {plan.SuiteName}"
                     : $"acta-verify run {string.Join(' ', plan.Scenarios.Select(s => s.Id))} --suite {plan.SuiteName}"
             )
-            + $" --db {(planned.SequenceEqual(Protocol.AllProviders) ? "all" : string.Join(",", planned))}"
-            + (plan.Seed == 1729 ? "" : $" --seed {plan.Seed}");
+            + $" --db {(plan.Providers.SequenceEqual(Protocol.AllProviders) ? "all" : string.Join(",", plan.Providers))}"
+            + (plan.Seed == 1729 ? "" : $" --seed {plan.Seed}")
+            + (plan.UseComposeServers ? " --use-compose-servers" : "");
         text.Append("## How this run was made\n\n");
-        text.Append(CultureInfo.InvariantCulture, $"- Command: `{command}`.\n");
+        text.Append(
+            CultureInfo.InvariantCulture,
+            $"- Command: `{command}`{(plan.UseExternalServer ? ", with `ACTA_VERIFY_PG` set" : "")}.\n"
+        );
         text.Append(
             CultureInfo.InvariantCulture,
             $"- Commit `{result.Provenance.SourceCommit}`{(result.Provenance.SourceDirty ? " with uncommitted changes" : "")}, measurement version {plan.MeasurementVersion}, written standard `{plan.ProtocolSha256[..12]}`.\n"
@@ -656,7 +658,7 @@ public static partial class Report
         {
             text.Append("\n| Disk, by phase and drive | Windows counters |\n|---|---|\n");
             // A key names its phase, or its database where one ran alone, and its drive: "pg | 1 d:".
-            var rerun = planned.Except(providers).ToArray();
+            var rerun = plan.Providers.Except(providers).ToArray();
             foreach (
                 var (key, value) in disk.Where(e => !e.Key.Split(' ').Intersect(rerun).Any())
                     .OrderBy(e => DiskPhaseRank(e.Key))

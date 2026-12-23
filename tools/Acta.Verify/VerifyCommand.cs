@@ -397,7 +397,7 @@ public static class VerifyCommand
         {
             return "ran another protocol or suite; a rerun must run the published run's protocol under its suite.";
         }
-        if (!Whole(plan, rerunPlan))
+        if (!plan.RunsWholeSuite || !rerunPlan.RunsWholeSuite)
         {
             return "or the run left out some of the suite; a rerun of the whole suite is what stands for a database.";
         }
@@ -426,10 +426,6 @@ public static class VerifyCommand
             ? $"stands for {failed.Provider}, where the run failed {failed.Id}; a rerun stands for a database's unfinished cases, never for a failure."
             : null;
     }
-
-    /// <summary>Whether a run and its rerun each ran their suite's scenarios, every one and no other.</summary>
-    private static bool Whole(RunPlan plan, RunPlan rerunPlan) =>
-        new[] { plan, rerunPlan }.All(p => p.Scenarios.Select(s => s.Id).ToHashSet(StringComparer.Ordinal).SetEquals(p.Suite.Scenarios));
 
     /// <summary>Whether two commits this repository holds have trees that differ only in Verify and the tests.</summary>
     private static async Task<bool> SameEngineAsync(string run, string rerun, CancellationToken ct)

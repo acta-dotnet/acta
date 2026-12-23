@@ -30,6 +30,10 @@ public sealed record RunPlan(
     [JsonIgnore]
     public double GeneratorLagToleranceMs => Policy("measurement", "generator_lag_tolerance_ms");
 
+    /// <summary>Whether the plan runs its suite's scenarios, every one and no other.</summary>
+    [JsonIgnore]
+    public bool RunsWholeSuite => Scenarios.Select(s => s.Id).ToHashSet(StringComparer.Ordinal).SetEquals(Suite.Scenarios);
+
     /// <summary>Reads the number <c>Protocol/verify.json</c> holds at <paramref name="path"/>.</summary>
     public double Policy(params string[] path)
     {

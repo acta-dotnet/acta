@@ -551,15 +551,7 @@ public sealed class RecoveryTests : IDisposable
     [Fact]
     public void The_report_names_an_external_server_by_its_description_and_else_by_its_host()
     {
-        string Rendered(Dictionary<string, string> specs)
-        {
-            var plan = Protocol.Plan("quick", ["pg"], 1729, ["three-steps"]);
-            var bundle = new EvidenceBundle(_root, plan.RunId);
-            bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
-            bundle.Write("environment.json", specs, VerifyJson.Default.DictionaryStringString);
-            Finish(bundle, "FAIL", []);
-            return Report.Markdown(bundle.DirectoryPath, BundleVerifier.Load(bundle.DirectoryPath));
-        }
+        string Rendered(Dictionary<string, string> specs) => this.Rendered(Protocol.Plan("quick", ["pg"], 1729, ["three-steps"]), specs);
 
         var described = Rendered(
             new() { ["correctness_pg_server_host"] = "db.internal", ["correctness_pg_server_description"] = "a managed server, 4 GiB" }
@@ -571,6 +563,55 @@ public sealed class RecoveryTests : IDisposable
         Assert.DoesNotContain("db.internal", described);
         Assert.Contains("- PostgreSQL ran on an external server, db.internal:", bare);
         Assert.DoesNotContain("external server", owned);
+    }
+
+    [Fact]
+    public void The_report_names_the_suite_only_when_the_run_ran_its_scenarios_and_no_other()
+    {
+        var suite = Protocol.Plan("quick", ["pg"], 1729).Suite.Scenarios;
+        string[] names = [.. suite.Skip(1), "drain"];
+
+        Assert.Contains("- Command: `acta-verify quick --db pg`.\n", Rendered(Protocol.Plan("quick", ["pg"], 1729), []));
+        Assert.Contains(
+            $"- Command: `acta-verify run {string.Join(' ', names)} --suite quick --db pg`.\n",
+            Rendered(Protocol.Plan("quick", ["pg"], 1729, names), [])
+        );
+    }
+
+    [Theory]
+    [InlineData("pg,mssql,sqlite", "all")]
+    [InlineData("sqlite,pg,mssql", "sqlite,pg,mssql")]
+    [InlineData("mssql,pg", "mssql,pg")]
+    public void The_report_names_the_databases_in_the_order_they_ran(string providers, string named) =>
+        Assert.Contains(
+            $"- Command: `acta-verify quick --db {named}`.\n",
+            Rendered(Protocol.Plan("quick", providers.Split(','), 1729), [])
+        );
+
+    [Fact]
+    public void The_report_says_when_the_command_named_the_compose_servers()
+    {
+        var plan = Protocol.Plan("quick", ["pg"], 1729) with { UseComposeServers = true };
+
+        Assert.Contains("- Command: `acta-verify quick --db pg --use-compose-servers`.\n", Rendered(plan, []));
+    }
+
+    [Fact]
+    public void The_report_says_when_the_command_ran_on_an_external_server()
+    {
+        var plan = Protocol.OnExternalServer(Protocol.Plan("quick", ["pg"], 1729));
+
+        Assert.Contains("- Command: `acta-verify quick --db pg`, with `ACTA_VERIFY_PG` set.\n", Rendered(plan, []));
+    }
+
+    /// <summary>The report of a finished run of <paramref name="plan"/> whose environment record holds <paramref name="specs"/>.</summary>
+    private string Rendered(RunPlan plan, Dictionary<string, string> specs)
+    {
+        var bundle = new EvidenceBundle(_root, plan.RunId);
+        bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
+        bundle.Write("environment.json", specs, VerifyJson.Default.DictionaryStringString);
+        Finish(bundle, "FAIL", []);
+        return Report.Markdown(bundle.DirectoryPath, BundleVerifier.Load(bundle.DirectoryPath));
     }
 
     private static void Finish(EvidenceBundle bundle, string status, IReadOnlyList<CaseResult> cases, bool harnessError = false)
