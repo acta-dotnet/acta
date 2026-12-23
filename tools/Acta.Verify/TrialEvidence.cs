@@ -35,7 +35,7 @@ public sealed record StorageFootprint(
     string Provider,
     long LiveBytes,
     long AllocatedBytes,
-    long WalOrLogBytes,
+    long? WalOrLogBytes,
     long DeadTuples,
     double? BloatRatio,
     IReadOnlyList<TableFootprint> Tables
@@ -56,11 +56,18 @@ public sealed record StorageFootprint(
                 "bytes",
                 Reason: "Allocated database storage (data + index + WAL/log files where applicable) at trial end."
             ),
-            ["database_wal_or_log_bytes"] = new(
-                WalOrLogBytes,
-                "bytes",
-                Reason: "WAL file size (SQLite) or active transaction log bytes (SQL Server / PostgreSQL) at trial end."
-            ),
+            ["database_wal_or_log_bytes"] = WalOrLogBytes is { } walOrLog
+                ? new(
+                    walOrLog,
+                    "bytes",
+                    Reason: "WAL file size (SQLite), used transaction log bytes (SQL Server), or the server's running count of WAL bytes written (PostgreSQL), at trial end."
+                )
+                : Metric.Missing(
+                    "bytes",
+                    Provider == "mssql"
+                        ? "The read of sys.dm_db_log_space_usage failed."
+                        : "The read of pg_stat_wal failed: PostgreSQL before 14 has no such view, and a role can lack the right to read it."
+                ),
             ["database_dead_tuples"] =
                 Provider == "pg"
                     ? new(DeadTuples, "tuples", Reason: "Sum of pg_stat_user_tables.n_dead_tup across the trial schema.")
@@ -165,18 +172,26 @@ internal static class StorageFootprintCollector
         }
 
         var dbSize = await ScalarInt64Async(connection, "SELECT pg_database_size(current_database());", ct);
-        long walBytes = 0;
-        try
-        {
-            walBytes = await ScalarInt64Async(connection, "SELECT wal_bytes FROM pg_stat_wal;", ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        var walBytes = await ReadWalBytesAsync(connection, ct);
 
         var liveBytes = tables.Sum(t => t.TotalBytes);
         var liveTuples = tables.Sum(t => t.LiveTuples);
         var deadTuples = tables.Sum(t => t.DeadTuples);
         double? bloat = liveTuples + deadTuples > 0 ? deadTuples / (double)(liveTuples + deadTuples) : 0.0;
         return new("pg", liveBytes, Math.Max(liveBytes, dbSize), walBytes, deadTuples, bloat, tables);
+    }
+
+    /// <summary>PostgreSQL's running count of WAL bytes, or null when the read fails.</summary>
+    internal static async Task<long?> ReadWalBytesAsync(DbConnection connection, CancellationToken ct)
+    {
+        try
+        {
+            return await ScalarInt64Async(connection, "SELECT wal_bytes FROM pg_stat_wal;", ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private static async Task<StorageFootprint> CaptureSqlServerAsync(OwnedProvider state, CancellationToken ct)
@@ -220,21 +235,25 @@ internal static class StorageFootprintCollector
             }
         }
 
-        long logBytes = 0;
-        try
-        {
-            logBytes = await ScalarInt64Async(
-                connection,
-                "SELECT CAST(used_log_space_in_bytes AS BIGINT) FROM sys.dm_db_log_space_usage;",
-                ct
-            );
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { }
+        var logBytes = await ReadLogBytesAsync(connection, ct);
 
         var liveBytes = tables.Sum(t => t.LiveBytes + t.IndexBytes);
         var allocatedBytes = tables.Sum(t => t.TotalBytes);
         double? bloat = allocatedBytes > 0 ? Math.Max(0L, allocatedBytes - liveBytes) / (double)allocatedBytes : 0.0;
         return new("mssql", liveBytes, allocatedBytes, logBytes, 0, bloat, tables);
+    }
+
+    /// <summary>SQL Server's used transaction log bytes, or null when the read fails.</summary>
+    internal static async Task<long?> ReadLogBytesAsync(DbConnection connection, CancellationToken ct)
+    {
+        try
+        {
+            return await ScalarInt64Async(connection, "SELECT CAST(used_log_space_in_bytes AS BIGINT) FROM sys.dm_db_log_space_usage;", ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private static async Task<long> ScalarInt64Async(DbConnection connection, string sql, CancellationToken ct)

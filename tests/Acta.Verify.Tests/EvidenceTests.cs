@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Acta.Verify;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Acta.Verify.Tests;
@@ -224,6 +225,53 @@ public sealed class EvidenceTests
         Assert.Equal(footprint.LiveBytes, roundTrip.LiveBytes);
         Assert.Equal(footprint.DeadTuples, roundTrip.DeadTuples);
         Assert.Single(roundTrip.Tables);
+    }
+
+    [Fact]
+    public async Task A_wal_figure_that_could_not_be_read_is_missing_and_not_zero()
+    {
+        // SQLite has no pg_stat_wal, so the read fails as it does on a PostgreSQL server without the view.
+        await using var db = new SqliteConnection("Data Source=:memory:");
+        await db.OpenAsync(TestContext.Current.CancellationToken);
+        var footprint = new StorageFootprint(
+            "pg",
+            LiveBytes: 8_000_000,
+            AllocatedBytes: 12_000_000,
+            WalOrLogBytes: await StorageFootprintCollector.ReadWalBytesAsync(db, TestContext.Current.CancellationToken),
+            DeadTuples: 250,
+            BloatRatio: 0.05,
+            []
+        );
+
+        var wal = footprint.ToMetrics(completedRoots: 1000)["database_wal_or_log_bytes"];
+        Assert.Null(wal.Value);
+        Assert.Equal("UNAVAILABLE", wal.Status);
+        Assert.Equal(
+            "The read of pg_stat_wal failed: PostgreSQL before 14 has no such view, and a role can lack the right to read it.",
+            wal.Reason
+        );
+    }
+
+    [Fact]
+    public async Task A_log_figure_that_could_not_be_read_is_missing_and_not_zero()
+    {
+        // SQLite has no sys.dm_db_log_space_usage, so the read fails as it does for a SQL Server login that may not read the view.
+        await using var db = new SqliteConnection("Data Source=:memory:");
+        await db.OpenAsync(TestContext.Current.CancellationToken);
+        var footprint = new StorageFootprint(
+            "mssql",
+            LiveBytes: 8_000_000,
+            AllocatedBytes: 12_000_000,
+            WalOrLogBytes: await StorageFootprintCollector.ReadLogBytesAsync(db, TestContext.Current.CancellationToken),
+            DeadTuples: 0,
+            BloatRatio: 0.05,
+            []
+        );
+
+        var log = footprint.ToMetrics(completedRoots: 1000)["database_wal_or_log_bytes"];
+        Assert.Null(log.Value);
+        Assert.Equal("UNAVAILABLE", log.Status);
+        Assert.Equal("The read of sys.dm_db_log_space_usage failed.", log.Reason);
     }
 
     [Fact]
