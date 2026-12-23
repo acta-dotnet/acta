@@ -81,8 +81,9 @@ public sealed class WorkerExecutorOutcomeTests
         foreach (var (control, described) in calls)
         {
             Assert.Equal(
-                $"The handler went on after {described} ended the attempt by throwing a JobControlException. Let it through: "
-                    + "catch (Exception ex) when (ex is not JobControlException).",
+                $"The handler went on after {described} ended the attempt by throwing a JobControlException. "
+                    + "Either a catch swallowed it, so let it through: catch (Exception ex) when (ex is not JobControlException). "
+                    + "Or the call's task was not awaited, as in a Task.WhenAny race, so await the call itself.",
                 new SwallowedControlException(control).Message
             );
         }

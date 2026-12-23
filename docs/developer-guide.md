@@ -251,6 +251,10 @@ A body that throws fails the attempt, which spends one of the job's `MaxAttempts
 A wait, sleep, or child wait inside an ordinary step body works: the resume runs the body again up to the wait, which returns what it already has, and nothing is charged.
 An at-most-once body refuses a wait.
 
+The budget is the job's, and `FailureCount` is what it has spent, whichever step threw.
+A sleep, a wait or a step that completed between two failures takes nothing back; only a success, a restart, and a permanent job's next firing set the count to 0.
+A long workflow whose stages should each get their own tries runs each stage as a child job, which has a budget of its own, or raises `MaxAttempts`.
+
 #### Compensating on the last attempt
 
 `ctx.IsLastAttempt` is true when a retryable failure of this attempt would end the job for good, or on a permanent job its current firing (the next firing starts with a fresh budget): the failures already charged leave no `MaxAttempts` budget for a retry, or the retry's backoff would land past a `Strict` deadline.

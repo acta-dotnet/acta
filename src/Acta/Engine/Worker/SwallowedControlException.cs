@@ -2,13 +2,15 @@ namespace Acta;
 
 /// <summary>
 /// A handler returned normally after a call on its context ended the attempt by throwing a control-flow exception: a
-/// wait, a sleep, or a control verb. The code after the catch that swallowed it ran as if the call had returned, so the
-/// attempt fails for good, since a retry would swallow it again. The swallowed exception is the inner one.
+/// wait, a sleep, or a control verb. No catch need be involved: <c>Task.WhenAny</c> hands back a faulted task without
+/// throwing. The code after the call ran as if it had returned, so the attempt fails for good, since a retry would do the
+/// same. The swallowed exception is the inner one.
 /// </summary>
 internal sealed class SwallowedControlException(JobControlException control)
     : ActaException(
-        $"The handler went on after {Describe(control)} ended the attempt by throwing a JobControlException. Let it through: "
-            + "catch (Exception ex) when (ex is not JobControlException).",
+        $"The handler went on after {Describe(control)} ended the attempt by throwing a JobControlException. "
+            + "Either a catch swallowed it, so let it through: catch (Exception ex) when (ex is not JobControlException). "
+            + "Or the call's task was not awaited, as in a Task.WhenAny race, so await the call itself.",
         control
     )
 {
