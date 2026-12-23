@@ -142,6 +142,7 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   A sustained high-priority flood defers the rest; put bulk work in its own namespace.
 - **A `ConcurrencyKey` excludes, it does not order.**
   Waiters are admitted in no order with no bound on the wait, and the exclusion lasts only as long as the lease.
+  A waiter that finds the key held is put a few seconds out and is not tried sooner when the holder ends early, so a backlog of short jobs on one key drains slowly; a lane hands over in the transaction that ends its head.
 - **Lanes order strictly, at a cost:**
   - a head that retries, waits, or is paused holds its lane, and a poison head holds it until its attempts run out or it is cancelled;
   - a lane advances past a head that failed for good or was cancelled;
@@ -161,6 +162,8 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   Wire compatibility is the application's.
 - **The durable-name check sees only the names the build can read.**
   A name built wholly at run time leaves its kind unknown, so the deploy says it could not check it and refuses nothing for it; a name recorded by code that obtains the context through `IJobContextAccessor` or a pipeline behavior is not seen at all ([What a deploy checks](./developer-guide.md#what-a-deploy-checks)).
+- **The at-most-once guard check proves only what the build shows.**
+  A guard the build could not read is reported and refuses nothing, a forced deploy takes the guard off a step whatever is inside it, and a worker start compares nothing, so a worker of a build without the guard, still running or rolled back to, starts the step as its own build says ([Contract drift](./operator-guide.md#contract-drift)).
 - **Retiring a definition cancels its parked jobs but not their descendants.**
 - **A recurring firing still running when its definition is retired is cancelled** unless it succeeds or spends its failure budget, which return the permanent job to `Idle` as usual.
   A cancelled permanent job stays cancelled after a deploy reactivates the definition, so restart it.

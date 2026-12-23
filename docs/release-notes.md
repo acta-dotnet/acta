@@ -1,5 +1,66 @@
 # Release notes
 
+## 1.0.2
+
+Unreleased.
+1.0.2 keeps running attempts through a database outage of about a minute, refuses a deploy that takes the at-most-once guard off a step, and stops a resumed job from holding its whole step history in memory.
+A control exception that a catch wrapped, or that a handler blocked on, now fails the job at once.
+The release changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.1 provisioned runs 1.0.2 as it is.
+
+### What a consumer must change
+
+**Deploy a step that drops `atMostOnce: true` with `--force`, once no job is inside it**: under `ContractDriftMode.Fail` a deploy that proves the guard is lost is now refused, with nothing written.
+A step row stores no guard: the running build's `atMostOnce` argument decides whether an attempt may start a step that an earlier attempt started and never recorded.
+A build that dropped the argument deployed with one line in the report, and a job in flight could then run the step a second time.
+The guard counts as lost when the build calls the step unguarded where every stored call was guarded, or guards no call of it any more; the report names such a step `weakened`.
+A host that migrates on startup throws `ContractDriftException` in place of starting, and under `Warn` the deploy goes through and logs one warning that names the steps.
+The check cannot see everything: a guard the build could not read proves nothing and is reported only, `--force` deploys whatever it is given, and a worker of a build without the guard that is still running, or rolled back to, starts the step as its own build says ([contract drift](./operator-guide.md#contract-drift)).
+
+**Await every wait, and let its control exception through**: an exception thrown around the control flow of a wait, a sleep, a reschedule or a pause now fails the job at once, with no retry.
+A catch, in a handler or in a behavior around it, that wrapped it (`throw new PlatformException("...", ex)`) made the attempt an unhandled failure, and the job retried, wrapped the same control again, and went on until its retry budget was spent.
+A handler that blocks on a wait with `.Wait()` or `.Result` gets an `AggregateException` around the control and fails at once as well, where it spent a retry on every wait.
+The stored message names the wrapper's type and the call it wrapped, and `ctx.EndsJob` answers true for such an exception.
+Only an exception around a control that a call on the attempt's own context threw counts, so an exception a shared circuit breaker kept from another job is retried as before, and so is a real failure beside a suspended branch in one aggregate.
+Filter the catch, `catch (Exception ex) when (ex is not JobControlException)`, and await the call ([ACTA0151](./diagnostics.md#acta0151)).
+
+**Give a wait its own timeout where a build treats warnings as errors**: `ACTA0162` is new and warns on `Task.WhenAny` over a durable wait, so a project that builds with `TreatWarningsAsErrors` stops building where it races one.
+The warning is right about the code: see Additions for what to write.
+
+### Additions
+
+- `ACTA0162` warns at build when `Task.WhenAny` is given a durable wait of a job's context: `SleepAsync`, `SleepUntilAsync`, `WaitSignalAsync`, `WaitChildAsync`, `CallChildAsync`, `WaitChildrenAsync` or `MapAsync`.
+  A wait that is still pending ends the attempt by throwing, so its task finishes at once, and the task the race hands back says nothing about what happened first: the job parks on that one wait, or fails because the handler went on after it.
+  For a deadline give the wait its timeout, as in `WaitSignalAsync(name, timeout)`, and for the first of several events wait for one signal whose value says which happened.
+  Only a wait written in the argument, or held in a local that is declared with it and written nowhere else, is reported ([ACTA0162](./diagnostics.md#acta0162)).
+- `acta.claims.duration` is a histogram of the time one claim call took, in milliseconds, tagged by namespace and by `from`: `head`, or `watermark` for a claim that starts where the full claim before it ended.
+  A claim from the head passes the index entries earlier claims left until vacuum takes them, so it is the reading to watch while something holds PostgreSQL's vacuum back ([PostgreSQL vacuum health](./operator-guide.md#postgresql-vacuum-health)).
+- Acta Verify has the scenario that shows that effect, `drain-held-snapshot`: the one-worker drain on PostgreSQL while another session keeps a snapshot open from before the first claim.
+  It runs by name and is in no suite.
+- A deploy under `ContractDriftMode.Warn`, and a forced one, logs a warning that names each step that lost its at-most-once guard.
+
+### Fixes
+
+- A database outage of about a minute no longer aborts the attempts a worker runs.
+  A heartbeat the database did not answer waited a whole interval for the next one, and an attempt cancels itself 112.5 seconds after its last answered renewal at the defaults, so an outage that covered two heartbeats aborted every running attempt and charged each job a failure.
+  An unanswered heartbeat is now asked again within a quarter of the interval, about 11 seconds at the default, and the first one answered renews the worker's leases as any heartbeat does.
+- A resumed job no longer holds its whole step history in memory.
+  An execution after a job's first reads the job's step rows once and answers each recorded step from memory, up to a cap of 4 MiB of results.
+  The cap was applied after the read, so every result was in memory at once whatever the cap said; it is now applied while the rows are read, and a result that does not fit is never kept.
+  The same steps replay from memory as before.
+- A project whose name is not a C# namespace builds.
+  The generators write their types into the project's root namespace, which MSBuild takes from the project's name, so a project named `order-service` that sets no `RootNamespace` failed with an error in a generated file.
+  The namespace is now spelled as C# can declare it: a character an identifier cannot hold becomes `_`, and `_` goes in front of a segment that starts with a digit.
+- A typed map no longer reads each child's result with a database call of its own.
+  `MapAsync` over calls of a job with a result read the results one child at a time, a thousand reads for a thousand children; it now reads them 128 to a call.
+  A result over 32 KiB is still read alone, so one call carries a bounded number of bytes.
+  Each child's outcome is what it was.
+  The one difference is which error comes first: within a group of 128, a result that cannot be read as the map's type is refused when the group's read returns, which can be before an earlier child's own read would have failed.
+- The tutorial and the guides say what `FailureCount` is.
+  They said it counts the attempts in a row that failed; a sleep, a wait or a completed step between two failures does not reset it, so a long workflow spends one retry budget from start to finish.
+  What sets it back to 0 is a success, a restart, and a permanent job's next firing, and the answers for a long workflow are a child job per stage or a higher `MaxAttempts` ([execution semantics](./developer-guide.md#execution-semantics)).
+- The message of a swallowed control exception names both of its causes.
+  It ended with a catch clause to write, and a handler that raced a wait with `Task.WhenAny` has no catch.
+
 ## 1.0.1
 
 Tagged 2026-12-22.

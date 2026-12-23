@@ -113,6 +113,8 @@ Concurrent claims guarantee neither FIFO nor start order, and a retry may be ove
 
 A `ConcurrencyKey` gives mutual exclusion, not order: while one job holds the key no other job with that key is admitted, and a job that finds it held re-arms a few seconds out without spending a retry.
 Admission among waiters is unordered and unbounded, and the exclusion lasts as long as the lease.
+So a backlog of short jobs on one key drains slowly.
+A waiter is claimed, finds the key held and is put a few seconds out, and it is not tried sooner when the holder ends early: the key stands free while its backlog waits, and each such attempt is a claim and a completion that ran no handler.
 `ConcurrencyLimit` and `RateLimit` are covered under [handler policy](#handler-policy-lives-elsewhere).
 
 | Level | What it gives you | How you get it |
@@ -121,7 +123,7 @@ Admission among waiters is unordered and unbounded, and the exclusion lasts as l
 | **Bounded unordered work** | At most N jobs at a time per key, unbounded wait for any one job. | `ConcurrencyKey`, sized by `[Job(ConcurrencyLimit = N)]`. |
 | **Strict ordered processing** | Item N+1 starts only after item N finished: succeeded, failed for good, or cancelled. | A lane: `.Lane("customer-42")` on the enqueue, or `[Job(Lane = "...")]`. |
 
-For one job at a time per customer or aggregate, prefer a lane: it adds order, and its waiting jobs cost the claim nothing.
+For one job at a time per customer or aggregate, prefer a lane: it adds order, its waiting jobs cost the claim nothing, and the next job becomes ready in the transaction that ends the one before it, so a backlog drains as fast as its jobs run.
 A bare key fits when order must not hold work up, since a lane's failing head blocks the lane until it succeeds or exhausts `MaxAttempts`.
 
 ### Lanes
