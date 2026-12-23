@@ -71,7 +71,9 @@ public sealed class EndsJobTests
 
         Assert.False(ctx.EndsJob(new InvalidOperationException("The circuit is open.", foreign)));
         Assert.False(ctx.EndsJob(new AggregateException(own, foreign)));
-        Assert.True(ctx.EndsJob(new AggregateException(own, own)));
+        // Every control of the attempt is its own, not only the first it threw.
+        var again = Assert.Throws<RescheduleJobException>(() => ctx.RescheduleAsync(TimeSpan.FromMinutes(2)).GetAwaiter().GetResult());
+        Assert.True(ctx.EndsJob(new AggregateException(own, again)));
     }
 
     [Fact]

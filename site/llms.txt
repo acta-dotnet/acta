@@ -153,7 +153,7 @@ With the app still running, `dotnet run --no-build -v q -- jobs explain <job-ref
 `j.AddCli()` is what makes the app answer it: without that call the same command line starts the workers again, and "Watch a job" below has the other verbs.
 Rules this sample carries:
 
-- `[Job("ship-order")]` is required and a strict catalog name: dotted kebab-case, `[a-z][a-z0-9-]*` segments joined by `.` (`billing.send-invoice`), no underscores, no trailing dash, at most 128 chars (same strict rule for `[JobNamespace]`, payload formats, `RateName`, `Calendar`, `Availability`, `AlertChannelName`, and ledger names).
+- `[Job("ship-order")]` is required and a strict catalog name: dotted kebab-case, `[a-z][a-z0-9-]*` segments joined by `.` (`billing.send-invoice`), no underscores, no trailing dash, at most 128 chars (the same character rule for `[JobNamespace]`, which is at most 64 chars, payload formats, `RateName`, `Calendar`, `Availability` and `AlertChannelName`; a ledger name is 1 to 16 lowercase letters, digits and hyphens, with no dot).
   The bare `sys` and the `sys.` prefix are reserved for Acta's own names.
   `[Job]` names are the durable operator-facing contract in SQL, the dashboard, the CLI, and alerts.
   By contrast, handler durable names (steps, variables, signals, timers, children) and runtime data names (lanes, tenants, schedules, tags) allow digit-leading segments and interior underscores (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, no leading/trailing `-` or `_`, trimmed and lowercased ASCII, max 128 chars, `sys`/`sys.` reserved, no `/` or `@`): `charge.1042`, `1042`, `customer_42`, and `$"apply.{orderId}"` are all valid.
@@ -392,7 +392,7 @@ Only the thrown exception is matched, never one it wraps.
 `ctx.FailAsync("why")` ends one job from inside its handler.
 
 To compensate before a failure ends the job, catch on `ctx.EndsJob(ex)`: `catch (Exception ex) when (ctx.EndsJob(ex)) { await ctx.RunStepAsync("release-stock", ...); throw; }`.
-It is true for `ctx.FailAsync` and `CancelAsync`, for a non-retryable exception such as `StepFailedException` or a waited child's failure rethrown, for an exception that wraps this attempt's own control-flow exception, and for any other error on the last attempt (`ctx.IsLastAttempt` reads the budget the job has already spent, and a Strict deadline, never the execution number); it is false for a wait, sleep, reschedule or pause, which end only the attempt.
+It is true for `ctx.FailAsync` and `CancelAsync`, for a non-retryable exception such as `StepFailedException` or a waited child's failure rethrown, for an exception that wraps this attempt's own control-flow exception (an aggregate only when every exception it holds does), and for any other error on the last attempt (`ctx.IsLastAttempt` reads the budget the job has already spent, and a Strict deadline, never the execution number); it is false for a wait, sleep, reschedule or pause, which end only the attempt.
 That is best effort: a crash or a lost lease on the last attempt skips the catch, so the compensation is an idempotent step, and work whose compensation must happen runs as a child job the parent compensates when the child lands `Failed`.
 
 Five handler calls end the attempt where they stand, by throwing: `ctx.FailAsync` and `ctx.CancelAsync` end the job (`Failed`, `Cancelled`), `ctx.PauseAsync` holds it until a resume, and `ctx.RescheduleAsync` and `ctx.RescheduleUntilAsync` run it again later.

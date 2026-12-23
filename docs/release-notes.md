@@ -26,7 +26,7 @@ A catch, in a handler or in a behavior around it, that wrapped it (`throw new Pl
 A handler that blocks on a wait with `.Wait()` or `.Result` gets an `AggregateException` around the control and fails at once as well, where it spent a retry on every wait.
 The stored message names the wrapper's type and the call it wrapped, and `ctx.EndsJob` answers true for such an exception.
 Only an exception around a control that a call on the attempt's own context threw counts, so an exception a shared circuit breaker kept from another job is retried as before, and so is a real failure beside a suspended branch in one aggregate.
-An exception that Acta threw is not looked into.
+An exception of an Acta type, an `ActaException`, is not looked into.
 Filter the catch, `catch (Exception ex) when (ex is not JobControlException)`, and await the call ([ACTA0151](./diagnostics.md#acta0151)).
 
 **Give a wait its own timeout where a build treats warnings as errors**: `ACTA0162` is new and warns on `Task.WhenAny` over a durable wait, so a project that builds with `TreatWarningsAsErrors` stops building where it races one.
@@ -50,8 +50,8 @@ See Additions for what to write in its place.
 - A short database outage aborts fewer of the attempts a worker runs.
   A heartbeat the database did not answer waited a whole interval for the next one, and at the defaults an attempt cancels itself 112.5 seconds after its worker sent the last renewal the database answered, so two unanswered heartbeats in a row, 45 seconds apart, aborted every running attempt and charged each job a failure.
   An unanswered heartbeat is now asked again within a quarter of the interval, about 11 seconds at the default, and the first one answered renews the worker's leases as any heartbeat does.
-  To abort the attempts, six asks in a row must now go unanswered, which takes an outage of 56 seconds or more at the defaults.
-  A call that hangs is not cut short, so the ask after it starts when it returns.
+  Where a failing call returns at once, six asks in a row must now go unanswered to abort the attempts, an outage of over 56 seconds at the defaults.
+  A call that hangs is not cut short, so the ask after it starts when it returns and fewer asks fit before the attempts cancel.
 - A resumed job no longer holds every step result in memory.
   An execution after a job's first reads the job's step rows once and answers each recorded step from memory, up to a cap of 4 MiB of results.
   The cap was applied after the read, so every result was in memory at once whatever the cap said; it is now applied while the rows are read, and a result that does not fit is never kept.

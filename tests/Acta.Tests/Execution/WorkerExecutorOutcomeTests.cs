@@ -213,7 +213,9 @@ public sealed class WorkerExecutorOutcomeTests
                 }
                 catch (JobControlException) { }
 
-                throw new InvalidOperationException("The circuit is open.", new RescheduleJobException(TimeSpan.FromMinutes(1)));
+                // The mark of the attempt that opened the circuit, another job's.
+                var foreign = new RescheduleJobException(TimeSpan.FromMinutes(1)) { Attempt = new object() };
+                throw new InvalidOperationException("The circuit is open.", foreign);
             }
         );
 

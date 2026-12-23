@@ -786,7 +786,7 @@ use --force to deploy it
   Under `Fail` a changed payload contract, a proven removal, or a lost guard refuses the deploy: it writes nothing in any namespace, prints the report, and exits 1.
 - `--force` deploys the drift `Fail` refuses, for that run only, on `deploy` and on `migrate`, as it deploys an older build.
   A rollback under `Fail` is drift too, since the older build removes the names and drops the guards the newer one added, so the older build's `jobs deploy --force` alone deploys it.
-- A start under `MigrateOnStartup` with `Fail` throws `ContractDriftException` on the same drift and writes nothing.
+- A start that deploys under `MigrateOnStartup` with `Fail` throws `ContractDriftException` on the same drift and writes nothing.
   A worker start does not compare.
 - Acta's own `sys.` jobs are not compared.
   The names a definition last deployed with are its `manifest` column, also in `definitions_view`.
