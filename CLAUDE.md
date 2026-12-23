@@ -15,6 +15,7 @@ Acta is a durable job engine for .NET: jobs, schedules, steps, waits, and alerts
 - Markdown: one sentence per line, no width limit. CONTRIBUTING.md, "Markdown style".
 - Tests: before writing or changing one, read CONTRIBUTING.md, "Tests that run in parallel" and "Tests and time". An identifier comes from `Unique(...)` or from the database.
 - SQL: CONTRIBUTING.md, "SQL style". An operation's three dialect files are read and changed together: open all three before editing one, and keep their comments the same. Naming: CONTRIBUTING.md, "Naming conventions".
+- Protocol: a change to what a claim, heartbeat, reclaim, completion, wait, signal or step call reads, locks, writes or answers is modelled first. [tests/TlaModels/README.md](./tests/TlaModels/README.md), "Keeping the models and the engine in step".
 - Layout: CONTRIBUTING.md, "Source layout". Architecture tests allow no known violations; fix the code, never loosen the test.
 
 ## Working agreements

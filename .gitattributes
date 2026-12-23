@@ -5,5 +5,7 @@ site/** text=auto eol=lf
 tools/Acta.Verify/Protocol/** text eol=lf
 tools/Acta.Verify/Scenarios/** text eol=lf
 tools/Acta.Verify/Suites/** text eol=lf
+# The model scripts run in Git Bash, and TLC reads the models inside a Linux container.
+tests/TlaModels/** text eol=lf
 # The box script runs on Linux and the leftovers list is pasted into a Linux shell.
 tools/Acta.Verify/aws/** text eol=lf

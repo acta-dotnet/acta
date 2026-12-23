@@ -1,0 +1,9 @@
+# Written by write-configurations.sh from the four base configurations.
+/*.cfg
+!/ActaLease.safety.cfg
+!/ActaLease.live.cfg
+!/ActaWait.signal-length.cfg
+!/ActaStep.ordinary.cfg
+# The checker, fetched by run.sh, and its output.
+/tools/
+/logs/

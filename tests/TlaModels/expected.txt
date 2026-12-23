@@ -1,0 +1,68 @@
+ActaLease.budget3: no error
+ActaLease.exec3: no error
+ActaLease.ignorecancel-core: no error
+ActaLease.ignorecancel-overlap: violated NoOverlap
+ActaLease.late: no error
+ActaLease.live: no error
+ActaLease.mut-finalEarly-FailedMeansSpent: violated FailedMeansSpent
+ActaLease.mut-noExecCheck: violated Fence
+ActaLease.mut-noHandBack-ReadyIsClaimed: violated a temporal property
+ActaLease.mut-noOwnerCheck: no error
+ActaLease.mut-noRecovery-DeadIsReclaimed: violated a temporal property
+ActaLease.mut-noRecovery-UnheldIsReclaimed: violated a temporal property
+ActaLease.mut-noStatusCheck-ChargeOnce: violated ChargeOnce
+ActaLease.mut-noStatusCheck-CountExact: no error
+ActaLease.mut-noStatusCheck-EndOnce: violated EndOnce
+ActaLease.mut-noStatusCheck-FailedMeansSpent: no error
+ActaLease.mut-noStatusCheck-SucceededStays: no error
+ActaLease.mut-noStatusCheck: violated Fence
+ActaLease.mut-reclaimNoRecheck-ChargeOnce: violated ChargeOnce
+ActaLease.mut-reclaimNoRecheck-SucceededStays: violated SucceededStays
+ActaLease.mut-reclaimNoRecheck: violated EndOnce
+ActaLease.mut-runwayFromAnswer-NoOverlap: violated NoOverlap
+ActaLease.mut-runwayFromAnswer-RunningOwns: violated RunningOwns
+ActaLease.mut-runwayFromAnswer: violated RunwayMargin
+ActaLease.mut-staleCount-CountExact: violated CountExact
+ActaLease.pause-core: no error
+ActaLease.pause-overlap: violated NoOverlap
+ActaLease.permits2: no error
+ActaLease.safety: no error
+ActaLease.stop-core: no error
+ActaLease.stop-overlap: violated NoOverlap
+ActaStep.atMostOnce-retry: no error
+ActaStep.atMostOnce: no error
+ActaStep.mut-noInterrupt-AtMostOnce: violated AtMostOnce
+ActaStep.mut-noPreload-RecordedNeverReruns: violated RecordedNeverReruns
+ActaStep.mut-noStepFence-Fence: violated Fence
+ActaStep.mut-noVersionCheck-SettledStays: violated SettledStays
+ActaStep.mut-rememberAfterAnswer-RecordedNeverReruns: violated RecordedNeverReruns
+ActaStep.mut-staleIsSuccess-SucceededMeansRecorded: violated SucceededMeansRecorded
+ActaStep.ordinary-retry: no error
+ActaStep.ordinary: no error
+ActaStep.recordStart-retry: no error
+ActaStep.recordStart: no error
+ActaWait.child-live: no error
+ActaWait.child: no error
+ActaWait.mut-claimSkipsSuspended-DeadlineFires: violated a temporal property
+ActaWait.mut-noCheckpointLock-NoLostWake: violated NoLostWake
+ActaWait.mut-noCheckpointLock-RaiseIsSeen: violated a temporal property
+ActaWait.mut-noWaitFence-Fence: violated Fence
+ActaWait.mut-noWaitFence-NoLostWake: no error
+ActaWait.mut-raiseNoWake-NoLostWake: violated NoLostWake
+ActaWait.mut-raiseNoWake-RaiseIsSeen: violated a temporal property
+ActaWait.mut-raiseOverExpired-OneOutcome: violated OneOutcome
+ActaWait.mut-reclaimKeepsNext-ReadyHasDue: violated ReadyHasDue
+ActaWait.mut-reclaimKeepsNext-SleepEnds: no error
+ActaWait.mut-reclaimKeepsNext-SleepWakes: no error
+ActaWait.mut-sleepDropsDue-SleepEnds: violated a temporal property
+ActaWait.mut-sleepDropsDue-SleepWakes: violated SleepWakes
+ActaWait.mut-suspendDropsDue-DeadlineFires: violated a temporal property
+ActaWait.mut-suspendDropsDue-NoLostWake: violated NoLostWake
+ActaWait.signal-instant-live: no error
+ActaWait.signal-instant: no error
+ActaWait.signal-length-live: no error
+ActaWait.signal-length: no error
+ActaWait.signal-none-live: no error
+ActaWait.signal-none: no error
+ActaWait.sleep-live: no error
+ActaWait.sleep: no error

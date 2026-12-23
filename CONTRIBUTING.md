@@ -1101,6 +1101,7 @@ The rest is this checklist.
 - A build refuses a database it cannot run on, and a script-provisioned database runs and re-runs: `MigrationHistoryPreflightTests`, `MigrationHistoryPreflightSpec`, and the `*ProvisionScriptSpec` classes.
 - Every runnable how-to shows its task: `dotnet run -c Release --project tools/Acta.Verify -- learn`.
   Keep its `result.md` with the release's evidence.
+- The TLA+ models report what they must, when anything under `tests/TlaModels` or a file their action maps name changed since the previous tag: `tests/TlaModels/run-all.sh` ([the models](tests/TlaModels/README.md), "Keeping the models and the engine in step").
 - The dashboard's manual accessibility pass is done: keyboard, focus, a screen reader, and zoom, as `src/Acta.Dashboard/DESIGN.md`, "Verification", lists them.
   The smoke suite's scan covers only what a machine can decide.
 - The packed packages build as an external consumer would, and their metadata is complete: `tests/PackageSmoke/run.ps1`, which CI runs on every push.
@@ -1113,6 +1114,7 @@ The rest is this checklist.
   `A..B` touches only `docs/`, `site/`, and `README.md`.
 - A defect found by any of A's runs abandons A: the fix makes a new candidate, and every piece of evidence is re-run against it.
   A fix that touches only `tests/` keeps the evidence, since the certification and the benchmark round measured the same binaries: the fix becomes A without a re-run, and the release notes say what it changed.
+  A fix under `tests/TlaModels` reruns the models it touches.
   A fix that touches only `tools/Acta.Verify` keeps the engine evidence the same way: the cases it affects are rerun with the fixed bench against the same engine, and the evidence paragraph names those reruns.
   A database the fix affects is run again whole (`acta-verify release --db <database>` on the fixed commit), and `publish --rerun` takes that run as the database's results when it passed there, on the same machine, both runs built from clean trees, on a commit that differs from the first run's only in `tools/Acta.Verify` and `tests/`, and the first run found no failure there.
 
@@ -1168,7 +1170,8 @@ dotnet run -c Release --project tools/Acta.Verify -- release --db all --output a
 ```text
 docs/       hand-written guides; docs/reference/ holds only generated references (index: docs/README.md)
 src/        production packages and source generators
-tests/      unit, dashboard, conformance, and provider-specific tests
+tests/      unit, dashboard, conformance, and provider-specific tests; tests/TlaModels holds the TLA+ models of
+            the lease, wait and step protocols
 learn/      the how-tos: one small runnable program per task, built by their own learn/Learn.slnx
 demos/      larger multi-project apps (production shapes); consume the published Acta packages,
             so they are not in Acta.slnx and build independently of src/
