@@ -403,15 +403,11 @@ internal sealed class WorkerExecutorHarness(
                 "CompleteExecutions" => BoundCompletion.Read(call).Select(Complete).ToList(),
                 // The deadline path cancels descendants, and a harness job has none.
                 "ListChildJobIds" => Array.Empty<long>(),
-                "GetJobStepState" => new (GetJobStepStateStep?, long)[]
-                {
-                    (
-                        replayedStepResult is null
-                            ? null
-                            : new GetJobStepStateStep(StepName, StepStatus.Succeeded, JobPayloadFormat.Json.Id, replayedStepResult),
-                        0
-                    ),
-                },
+                "GetJobStepState" => new GetJobStepStateResponse(
+                    replayedStepResult is null ? [] : [new GetJobStepStateStep(StepName, JobPayloadFormat.Json.Id, replayedStepResult)],
+                    [],
+                    0
+                ),
                 "ListJobChildLatches" => new ListJobChildLatchesItem?[] { null },
                 // A permanent job's attempt reads its firing, and a harness job has none recorded.
                 "GetScheduleFiring" => ReadFiring(),

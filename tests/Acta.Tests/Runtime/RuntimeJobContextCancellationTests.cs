@@ -1,3 +1,4 @@
+using System.Data;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -144,7 +145,7 @@ public sealed class RuntimeJobContextCancellationTests
             if (call.Stem == "GetJobStepState")
             {
                 Interlocked.Increment(ref preloadCalls);
-                return new[] { Succeeded("s1"), Succeeded("s2") };
+                return Replays("s1", "s2");
             }
             throw new NotSupportedException(call.Stem);
         });
@@ -178,7 +179,7 @@ public sealed class RuntimeJobContextCancellationTests
                     Interlocked.Increment(ref preloadCalls);
                     entered.TrySetResult();
                     await release.Task;
-                    return Enumerable.Range(0, 20).Select(i => Succeeded($"step-{i}")).ToArray();
+                    return Replays([.. Enumerable.Range(0, 20).Select(i => $"step-{i}")]);
                 }
                 throw new NotSupportedException(call.Stem);
             }
@@ -198,13 +199,54 @@ public sealed class RuntimeJobContextCancellationTests
     }
 
     [Fact]
+    public async Task A_result_past_the_preload_budget_replays_through_its_start_and_a_later_one_that_fits_replays_from_memory()
+    {
+        // Results in KiB, in the order the step state read meets them: s4 would pass 4 MiB, and s5 then fills it exactly.
+        int[] sizes = [1024, 1024, 1024, 768, 512, 256];
+        using var rows = new DataTable();
+        rows.Columns.Add("step_name", typeof(string));
+        rows.Columns.Add("step_status_code", typeof(byte));
+        rows.Columns.Add("result_format_id", typeof(byte));
+        rows.Columns.Add("result", typeof(byte[]));
+        rows.Columns.Add("reset_count", typeof(long));
+        for (var n = 0; n < sizes.Length; n++)
+        {
+            rows.Rows.Add($"s{n}", (byte)StepStatus.Succeeded, JobPayloadFormat.Bytes.Id, new byte[sizes[n] * 1024], 0L);
+        }
+
+        var db = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "GetJobStepState" => rows.CreateDataReader(),
+                "StartJobStep" => new StartJobStepResponse(
+                    StartJobStepOutcomeCode.ReplaySuccess,
+                    Version: 1,
+                    ResultFormatId: JobPayloadFormat.Bytes.Id,
+                    Result: new byte[512 * 1024],
+                    FailureMessage: null,
+                    StartedExecutionNumber: 1
+                ),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var ctx = Context(db, CancellationToken.None, executionNumber: 2);
+
+        for (var n = 0; n < sizes.Length; n++)
+        {
+            await ctx.RunStepAsync($"s{n}", _ => throw new InvalidOperationException("must replay"));
+        }
+
+        Assert.Equal(["s4"], db.Calls.Where(call => call.Stem == "StartJobStep").Select(call => (string)call.Parameters["p_step_name"]!));
+    }
+
+    [Fact]
     public async Task A_database_step_the_preload_left_out_for_size_replays_through_its_start_and_runs_no_body()
     {
         // The stored result is over the preload's byte budget, so the preload knows the step and carries no result.
         var db = new ScriptedSession(call =>
             call.Stem switch
             {
-                "GetJobStepState" => new[] { Succeeded("save", result: new byte[RuntimeJobContext.MaxPreloadedStepBytes + 1]) },
+                "GetJobStepState" => new GetJobStepStateResponse([], ["save"], 0),
                 "StartJobStep" => new StartJobStepResponse(
                     StartJobStepOutcomeCode.ReplaySuccess,
                     Version: 1,
@@ -240,7 +282,7 @@ public sealed class RuntimeJobContextCancellationTests
                     case "GetJobStepState":
                         preloadStarted.TrySetResult();
                         await releasePreload.Task;
-                        return new[] { Succeeded("s1") };
+                        return Replays("s1");
                     case "ResetJobState":
                         return new ResetJobStateResponse(1);
                     case "StartJobStep":
@@ -284,49 +326,6 @@ public sealed class RuntimeJobContextCancellationTests
     }
 
     [Fact]
-    public async Task Step_preload_enforces_4MiB_budget_and_falls_back_to_StartJobStep_for_overflow()
-    {
-        var twoMiB = new byte[2 * 1024 * 1024];
-        var startStepNames = new List<string>();
-        var db = new ScriptedSession(call =>
-        {
-            if (call.Stem == "GetJobStepState")
-            {
-                return new[]
-                {
-                    Succeeded("s1", JobPayloadFormat.Bytes.Id, twoMiB),
-                    Succeeded("s2", JobPayloadFormat.Bytes.Id, twoMiB),
-                    Succeeded("s3", JobPayloadFormat.Bytes.Id, twoMiB),
-                };
-            }
-            if (call.Stem == "StartJobStep")
-            {
-                startStepNames.Add((string)call.Parameters["p_step_name"]!);
-                return new StartJobStepResponse(
-                    StartJobStepOutcomeCode.ReplaySuccess,
-                    Version: 1,
-                    ResultFormatId: JobPayloadFormat.Bytes.Id,
-                    Result: twoMiB,
-                    FailureMessage: null,
-                    StartedExecutionNumber: 1
-                );
-            }
-            throw new NotSupportedException(call.Stem);
-        });
-
-        var ctx = Context(db, CancellationToken.None, executionNumber: 2);
-
-        // s1 and s2 fit within the 4 MiB preload budget -> replayed without StartJobStep.
-        await ctx.RunStepAsync("s1", _ => throw new InvalidOperationException("must replay"));
-        await ctx.RunStepAsync("s2", _ => throw new InvalidOperationException("must replay"));
-        Assert.Empty(startStepNames);
-
-        // s3 pushes cumulative bytes to 6 MiB (> 4 MiB cap) -> skipped by preload, resolved cleanly via StartJobStep.
-        await ctx.RunStepAsync("s3", _ => throw new InvalidOperationException("must replay via StartJobStep"));
-        Assert.Equal(["s3"], startStepNames);
-    }
-
-    [Fact]
     public async Task Async_fenced_step_preload_propagates_ExecutionFencedException_not_TaskCanceledException()
     {
         var db = new ScriptedSession(
@@ -364,7 +363,7 @@ public sealed class RuntimeJobContextCancellationTests
                 {
                     throw new InvalidOperationException("transient sync preload failure");
                 }
-                return new[] { Succeeded("s1") };
+                return Replays("s1");
             }
             throw new NotSupportedException(call.Stem);
         });
@@ -389,7 +388,7 @@ public sealed class RuntimeJobContextCancellationTests
         var db = new ScriptedSession(call =>
             call.Stem switch
             {
-                "GetJobStepState" => new (GetJobStepStateStep?, long)[] { (null, 1) },
+                "GetJobStepState" => new GetJobStepStateResponse([], [], 1),
                 "RecordJobStep" => new RecordJobStepResponse(RecordJobStepOutcomeCode.Succeeded),
                 _ => throw new NotSupportedException(call.Stem),
             }
@@ -445,10 +444,7 @@ public sealed class RuntimeJobContextCancellationTests
         var db = new ScriptedSession(call =>
             call.Stem switch
             {
-                "GetJobStepState" => new (GetJobStepStateStep?, long)[]
-                {
-                    (new GetJobStepStateStep("charge", StepStatus.Failed, 0, null), 0),
-                },
+                "GetJobStepState" => new GetJobStepStateResponse([], ["charge"], 0),
                 "StartJobStep" => new StartJobStepResponse(
                     StartJobStepOutcomeCode.Failed,
                     Version: 1,
@@ -537,9 +533,9 @@ public sealed class RuntimeJobContextCancellationTests
             inFlightJob: inFlightJob
         );
 
-    // One row of GetJobStepState: a succeeded step of a job that never reset its state.
-    private static (GetJobStepStateStep? Step, long ResetCount) Succeeded(string name, byte formatId = 0, byte[]? result = null) =>
-        (new GetJobStepStateStep(name, StepStatus.Succeeded, formatId, result), 0);
+    /// <summary>What GetJobStepState answers for a job that never reset its state and whose steps all succeeded with no result.</summary>
+    private static GetJobStepStateResponse Replays(params string[] names) =>
+        new([.. names.Select(name => new GetJobStepStateStep(name, 0, null))], [], 0);
 
     // StartJobStep yields an Invoke decision so the body runs; RecordJobStep records what the body ended in.
     private static ScriptedSession StepSession() =>

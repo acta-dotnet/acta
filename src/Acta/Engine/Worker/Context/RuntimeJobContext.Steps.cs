@@ -8,8 +8,8 @@ namespace Acta;
 internal sealed partial class RuntimeJobContext
 {
     /// <summary>
-    /// Total cached byte budget for preloaded step results on one attempt. Steps whose payload would push the cache
-    /// past this ceiling are skipped by the preload and resolved on demand through <c>StartJobStepAsync</c>.
+    /// Total byte budget for the step results one attempt preloads. A step the preload's read leaves out is resolved on
+    /// demand through <c>StartJobStepAsync</c>.
     /// </summary>
     internal const long MaxPreloadedStepBytes = 4L * 1024 * 1024;
 
@@ -143,35 +143,17 @@ internal sealed partial class RuntimeJobContext
     {
         try
         {
-            var listed = await FencedAsync(() => executionStore.GetJobStepStateAsync(Fence, CancellationToken));
-            Dictionary<string, GetJobStepStateStep>? map = null;
-            HashSet<string>? stored = null;
-            if (listed.Steps.Count > 0)
-            {
-                long cachedBytes = 0;
-                for (var i = 0; i < listed.Steps.Count; i++)
-                {
-                    var item = listed.Steps[i];
-                    var itemBytes = item.Result?.Length ?? 0;
-                    if (item.Status != StepStatus.Succeeded || cachedBytes + itemBytes > MaxPreloadedStepBytes)
-                    {
-                        (stored ??= new HashSet<string>(StringComparer.Ordinal)).Add(item.StepName);
-                        continue;
-                    }
-
-                    map ??= new Dictionary<string, GetJobStepStateStep>(listed.Steps.Count - i, StringComparer.Ordinal);
-                    map[item.StepName] = item;
-                    cachedBytes += itemBytes;
-                }
-            }
+            var state = await FencedAsync(() => executionStore.GetJobStepStateAsync(Fence, MaxPreloadedStepBytes, CancellationToken));
+            var replayed = state.Steps.ToDictionary(s => s.StepName, StringComparer.Ordinal);
+            var stored = state.Stored.ToHashSet(StringComparer.Ordinal);
 
             lock (_preloadGate)
             {
                 if (_preloadGeneration == generation)
                 {
-                    _replayedSteps = map;
+                    _replayedSteps = replayed;
                     _storedSteps = stored;
-                    _resetCount = listed.ResetCount;
+                    _resetCount = state.ResetCount;
                     _stepsPreloaded = true;
                     _preloadTask = null;
                 }

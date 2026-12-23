@@ -1,17 +1,15 @@
 namespace Acta;
 
-/// <summary>One step row of the job, in SELECT order: only a succeeded one holds a result.</summary>
+/// <summary>One succeeded step of the job with its stored result, which is null for a step that returns none.</summary>
 internal sealed class GetJobStepStateStep
 {
     public readonly string StepName;
-    public readonly StepStatus Status;
     public readonly byte ResultFormatId;
     public readonly byte[]? Result;
 
-    public GetJobStepStateStep(string StepName, StepStatus Status, byte ResultFormatId, byte[]? Result)
+    public GetJobStepStateStep(string StepName, byte ResultFormatId, byte[]? Result)
     {
         this.StepName = StepName;
-        this.Status = Status;
         this.ResultFormatId = ResultFormatId;
         this.Result = Result;
     }

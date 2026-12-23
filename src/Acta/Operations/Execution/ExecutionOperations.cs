@@ -145,10 +145,11 @@ internal sealed class ExecutionOperations(
 
     /// <summary>
     /// Reads every step row of a job and its reset count under the attempt's execution fence: what a later execution
-    /// answers its recorded steps from, and records a step it runs under. A superseded attempt is refused.
+    /// answers its recorded steps from, and records a step it runs under. The results it keeps stay within
+    /// <paramref name="maxResultBytes"/>. A superseded attempt is refused.
     /// </summary>
-    public Task<GetJobStepStateResponse> GetJobStepStateAsync(ExecutionFence fence, CancellationToken ct) =>
-        getJobStepState.HandleAsync(new GetJobStepStateQuery(fence), ct);
+    public Task<GetJobStepStateResponse> GetJobStepStateAsync(ExecutionFence fence, long maxResultBytes, CancellationToken ct) =>
+        getJobStepState.HandleAsync(new GetJobStepStateQuery(fence, maxResultBytes), ct);
 
     /// <summary>
     /// Maintenance backstop feed: finds Pending child-done latches in one namespace whose child

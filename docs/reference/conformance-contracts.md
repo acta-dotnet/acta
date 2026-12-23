@@ -1396,9 +1396,10 @@
   - Crash recovery that spends the last attempt leaves the failed job no next run
 
 ### The step state read is fenced to the executing attempt
-- **Contract:** Returns every step row of the job, a succeeded one with its payload, and the job's reset count under the attempt's fence, and refuses a superseded attempt.
+- **Contract:** Returns a job's succeeded steps with payloads up to a byte budget, its other step rows by name, and its reset count, and refuses a superseded attempt.
 - **Guarantees:**
-  - Returns every step row of the job, the succeeded ones with their payloads, and omits other jobs' steps
+  - Returns the succeeded steps with their payloads, names the other step rows, and omits other jobs' steps
+  - A result past the byte budget is named without its payload, and one that fits it exactly is kept
   - After a state reset the read answers the job's new reset count and only the steps recorded since
   - A superseded replayed attempt is fenced out before preloaded succeeded steps are returned
 
