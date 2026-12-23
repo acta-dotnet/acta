@@ -420,3 +420,32 @@ await ctx.RunStepAsync($"charge-{Guid.NewGuid()}", step => payments.ChargeAsync(
 var chargeId = await ctx.GetOrSetVariableAsync("charge-id", () => Guid.NewGuid());
 await ctx.RunStepAsync($"charge-{chargeId:N}", step => payments.ChargeAsync(order, step.IdempotencyKey, ct));
 ```
+
+## ACTA0162 <a id="acta0162"></a>
+
+**`Task.WhenAny` is given a durable wait.**
+A wait that is still pending ends the attempt by throwing, so its task is finished as soon as the database has answered the call.
+The task `Task.WhenAny` hands back then says nothing about which thing happened first: it is the call that came back first, or the first argument when several had.
+Awaited, that task parks the job on its one wait: a sleep raced as a timeout can come due with the job still parked on the signal, and a signal the job is not parked on, raised before the attempt ended, does not wake it.
+Not awaited, the handler goes on after a call that ended the attempt, and a handler that then returns fails the job at once.
+
+Write what the race was for:
+
+- a wait with a deadline takes the deadline itself, `WaitSignalAsync(name, timeout)` or `WaitChildAsync(child, timeout)`, and answers an outcome that says whether it timed out;
+- the first of several events is one signal that every sender raises, with a value that says which event it was.
+
+`Task.WhenAll` is not reported: the job needs every wait handed to it and parks on one of them at a time until all are there, so a timeout on another wait is noticed only when the job next wakes.
+
+What is reported: a call to `SleepAsync`, `SleepUntilAsync`, `WaitSignalAsync`, `WaitChildAsync`, `CallChildAsync`, `WaitChildrenAsync` or `MapAsync` written as an argument of `Task.WhenAny`, alone or in a list written there, and a local that is declared with such a call, or with a list that holds one, and written nowhere else in the method.
+A task that reaches the race through a field, a parameter, a helper or a local written again is not followed.
+
+```csharp
+// Reported: the job parks on the call that came back first, and the hour can pass with nobody woken.
+var approved = ctx.WaitSignalAsync("approved");
+var deadline = ctx.SleepAsync("approval-deadline", TimeSpan.FromHours(1));
+await await Task.WhenAny(approved, deadline);
+
+// Not reported: the wait carries its own deadline.
+var approval = await ctx.WaitSignalAsync("approved", TimeSpan.FromHours(1));
+var timedOut = approval.TimedOut;
+```

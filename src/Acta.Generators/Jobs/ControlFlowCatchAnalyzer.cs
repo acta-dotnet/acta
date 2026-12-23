@@ -18,21 +18,13 @@ namespace Acta.Generators;
 internal sealed class ControlFlowCatchAnalyzer : DiagnosticAnalyzer
 {
     /// <summary>The <c>JobContext</c> methods that can end the attempt by suspending or rescheduling the job.</summary>
-    internal static readonly ImmutableHashSet<string> ParkingMethods = ImmutableHashSet.Create(
-        System.StringComparer.Ordinal,
-        "SleepAsync",
-        "SleepUntilAsync",
-        "WaitSignalAsync",
-        "WaitChildAsync",
-        "CallChildAsync",
-        "WaitChildrenAsync",
-        "MapAsync",
+    internal static readonly ImmutableHashSet<string> ParkingMethods = RacedWaitAnalyzer.Waits.Union([
         "RunStepAsync",
         "RunWithLockAsync",
         "RescheduleAsync",
         "RescheduleUntilAsync",
-        "PauseAsync"
-    );
+        "PauseAsync",
+    ]);
 
     /// <summary>The <c>JobContext</c> verbs that directly suspend or reschedule the attempt via <c>JobControlException</c>.</summary>
     internal static readonly ImmutableHashSet<string> DelegateParkingVerbs = ParkingMethods

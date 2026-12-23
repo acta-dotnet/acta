@@ -320,4 +320,14 @@ internal static partial class ManifestDiagnostics
         isEnabledByDefault: true,
         helpLinkUri: HelpBase + "acta0161"
     );
+
+    internal static readonly DiagnosticDescriptor RacedWait = new(
+        id: "ACTA0162",
+        title: "Task.WhenAny is given a durable wait",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0162"
+    );
 }
