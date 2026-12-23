@@ -428,6 +428,7 @@ public sealed class LedgerForwardingTests(LedgerForwardingTests.Hosts hosts) : I
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/octet-stream", response.Content.Headers.ContentType!.ToString());
         Assert.Equal("2", response.Headers.GetValues("X-Acta-Payload-Format").Single());
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal(bytes.Length, response.Content.Headers.ContentLength);
         Assert.Equal(bytes, await response.Content.ReadAsByteArrayAsync(Ct));
     }

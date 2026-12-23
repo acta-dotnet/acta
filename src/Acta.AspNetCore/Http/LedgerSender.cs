@@ -401,6 +401,9 @@ internal static class LedgerSender
             if (answer.Headers.TryGetValues(RawPayload.FormatHeader, out var format))
             {
                 response.Headers[RawPayload.FormatHeader] = format.ToArray();
+
+                // Set, not copied: the browser gets the bytes from this host, as from RawPayload.Serve.
+                response.Headers.XContentTypeOptions = "nosniff";
             }
 
             // A Location under the ledger's mount is the same route under this host's.
