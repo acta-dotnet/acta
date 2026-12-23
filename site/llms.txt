@@ -752,6 +752,7 @@ It is a singleton, so inject it anywhere, a hosted service or another singleton 
 - A list answers a page: `Items`, `HasMore`, and `NextCursor`, which goes back in as the query's `Cursor`.
 - A step shows `Name`, `Status`, `CreatedAtUtc`, and `ModifiedAtUtc`, the execution that recorded its outcome (`RecordedExecutionNumber`, null while the step is pending) and, for a step whose start is stored, the one that started it (`StartedExecutionNumber`, null for an ordinary step), and the `IdempotencyKey` its body was handed, to find its effect at the provider.
   - An ordinary step is stored once, when it succeeds, so the list shows it only then.
+    The one exception is a step whose record failed and left no row and that the handler calls again in the same execution: that call stores its start, so the step names the execution that started it.
   - A step a screen shows while it runs stores its start: `await ctx.RunStepAsync("charge-card", () => gateway.ChargeAsync(order), recordStart: true)` lists it `pending` from the moment its body begins, with `CreatedAtUtc` as that moment, and `succeeded` once it is recorded, and Acta's dashboard draws it as started under its execution.
     It costs one more database write per step, so mark the steps a screen shows, not every step.
   - A failed or lost attempt leaves the step `pending` while the job waits for its retry, and the retry runs the body again under the same key.

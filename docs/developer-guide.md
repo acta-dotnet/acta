@@ -1468,7 +1468,7 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - `jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: jobRef, IncludeChildren: true))` reads the events of a job and of its direct children as one timeline, newest first, for a screen that shows a parent with its children; each event carries the `JobRef` it is about.
   It is one level, not the tree below, and every page reads all their events before it takes the newest, so it suits a parent of tens or hundreds of children, not of thousands.
 - `IJobs.ListStepsAsync(new ListJobStepsQuery(jobRef))` lists a job's steps.
-  An ordinary step is stored once, when it succeeds, so the list shows it only then.
+  An ordinary step is stored once, when it succeeds, so the list shows it only then; the one exception is a step called again in the same execution after a record that failed and left no row, which stores its start ([step state](./operator-guide.md#step-state)).
   A step a screen shows while it runs stores its start: `await ctx.RunStepAsync("charge-card", () => gateway.ChargeAsync(order), recordStart: true)` lists it `pending` from the moment its body begins, with `CreatedAtUtc` as that moment, and `succeeded` once it is recorded.
   It costs one more database write per step, so mark the steps a screen shows.
   A failed or lost attempt leaves the step `pending` while the job waits for its retry, and the retry runs the body again under the same key.

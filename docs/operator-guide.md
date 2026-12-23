@@ -795,7 +795,7 @@ use --force to deploy it
 
 `jobs deploy --dry-run` is the real deploy rolled back, so its report is the one the deploy would print, refusal included, except the ledger line, which shows the ledger as the database had it.
 It makes no committed change to Acta's stored state, logs no drift warning, and exits as the deploy would: 0, or 1 when the deploy would be refused.
-Its last line says `dry run: nothing was written`.
+It ends with `dry run: nothing was written`, or with `dry run: nothing was written; the deploy would be refused` and the `--force` line when the deploy would be refused.
 
 - It is not a read verb: it needs the deploy's rights, takes every namespace's schedule lock for as long as a deploy holds it (admissions and settlements wait), may use up identity values, and logs as a deploy does.
 - `--dry-run --force` shows what `--force` would deploy.

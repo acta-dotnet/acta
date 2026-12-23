@@ -13,7 +13,7 @@ The release changes no table, routine, view or persisted code and ships no migra
 A provider holds the SQL the engine runs and calls into it, so the two work only as the pair released together, yet a provider depends on its `Acta` version or a newer one, and a project that bumped one package ran a mix that nothing checked.
 With this release such a mix would break at run time: a 1.0.1 provider has no SQL for the read a typed map now makes, and on SQL Server and SQLite its heartbeat could no longer renew a lease ([coexisting with your application's packages](./operator-guide.md#coexisting-with-your-applications-packages)).
 
-**Under `ContractDriftMode.Fail`, deploy a build that drops `atMostOnce: true` from a step with `--force`, once no job holds a start of that step it never recorded**: a deploy that proves the guard is lost is now refused, with nothing written.
+**Under `ContractDriftMode.Fail`, deploy a build that drops `atMostOnce: true` from a step with `--force`, once the workers of the build that guards it have stopped and no job holds a start of that step it never recorded**: a deploy that proves the guard is lost is now refused, with nothing written.
 A step row stores no guard: the running build's `atMostOnce` argument decides whether an attempt may start a step that an earlier attempt started and never recorded.
 A build that dropped the argument deployed with one line in the report, and a job whose earlier attempt had started the step, running or waiting for its retry, could then run it a second time.
 The guard counts as lost when the build calls the step unguarded where every stored call was guarded, or guards no call of it any more; the text report and the `namespace.deployed` event name such a step `weakened` where they said `guard`, and the JSON report keeps `"change":"guard"`.
@@ -38,6 +38,7 @@ On the attribute it is `[Job("send-digest", Retention = "7d")]`.
 Over HTTP a definition is read with `retentionSeconds` and `retentionSecondsEffective`, and its overrides, read or sent, say `retentionSeconds`: a body that still says `jobRetentionSeconds` answers 400, with the new member beside it or without, and a client generated from an earlier OpenAPI document is generated again.
 This is the one rename the HTTP API under `/v1` takes: from this release it only grows ([freeze policy](./compatibility-and-support.md#freeze-policy)).
 Nothing stored changes, so no migration runs and workers of both releases share a database as before.
+The one exception is your own: a value Acta stored for your code, a job input or result, a step result, a variable or a signal value, that holds a `DefinitionPolicyOverrides` or a `GetDefinitionResponse` names the member as its release did, and a worker of the other release cannot read it, so let such jobs finish before the upgrade.
 Callers over HTTP do not mix: while hosts of both releases answer during a rolling deploy, or a dashboard reads a peer ledger of the other release through `UseApi`, the definition page shows no retention and a save of overrides answers 400, until both run this release.
 An assembly built against an earlier release that names an old member fails when it loads or runs, a job that states `JobRetention`, through its generated manifest, and code that reads `JobRetentionSeconds` alike: rebuild it with the application, and upgrade `Acta.AspNetCore` and `Acta.Dashboard` with `Acta`, as the first entry asks.
 
@@ -60,7 +61,7 @@ An assembly built against an earlier release that names an old member fails when
 ### Fixes
 
 - A short database outage aborts fewer of the attempts a worker runs.
-  A heartbeat the database did not answer waited a whole interval for the next one, and at the defaults an attempt cancels itself 112.5 seconds after its worker sent the last renewal the database answered, so two unanswered heartbeats in a row, 45 seconds apart, aborted every running attempt and charged each job a failure.
+  A heartbeat the database did not answer waited a whole interval for the next one, and at the defaults an attempt cancels itself 112.5 seconds after its worker sent the last renewal the database answered, so two unanswered heartbeats in a row, 45 seconds apart, aborted the attempts that had been running since the last answered one and charged each job a failure.
   An unanswered heartbeat is now asked again within a quarter of the interval, about 11 seconds at the default, and the first one answered renews the worker's leases as any heartbeat does.
   Where a failing call returns at once, six asks in a row must now go unanswered to abort the attempts, an outage of over 56 seconds at the defaults.
   A call that hangs is not cut short, so the ask after it starts when it returns and fewer asks fit before the attempts cancel.
