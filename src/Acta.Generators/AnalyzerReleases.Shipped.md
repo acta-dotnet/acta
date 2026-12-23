@@ -43,3 +43,11 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 ACTA0160 | Acta | Warning | A step of one name that reads its idempotency key in a permanent job that resets its state
 ACTA0161 | Acta | Warning | A new GUID, the clock, a random number, the execution number or the worker id written into a durable name or a key discriminator
+
+## Release 1.0.2
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+ACTA0162 | Acta | Warning | A durable wait of a job's context handed to Task.WhenAny
