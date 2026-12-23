@@ -665,6 +665,7 @@ public sealed class LoggingBehavior(ILogger<LoggingBehavior> log) : IJobPipeline
 - `next` may be called at most once.
   Skipping it short-circuits the handler, and the behavior then returns the output itself.
 - Exceptions must propagate; a behavior never turns a failure into a success.
+  A wait, a sleep, a reschedule and a pause come through `next()` as a `JobControlException`: let it through as it is, because wrapped in another exception it fails the job at once, with no retry.
 - Behaviors run again on every attempt, so irreversible effects belong in the handler under durable state.
 
 ### Method handler shapes

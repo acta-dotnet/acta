@@ -1,17 +1,21 @@
 namespace Acta;
 
 /// <summary>
-/// A handler returned normally after a call on its context ended the attempt by throwing a control-flow exception: a
-/// wait, a sleep, or a control verb. No catch need be involved: <c>Task.WhenAny</c> hands back a faulted task without
-/// throwing. The code after the call ran as if it had returned, so the attempt fails for good, since a retry would do the
-/// same. The swallowed exception is the inner one.
+/// A call on the job's context ended the attempt by throwing a control-flow exception (a wait, a sleep, or a control
+/// verb), and the handler then returned normally or let out another exception that wraps it. A return needs no catch:
+/// <c>Task.WhenAny</c> hands back a faulted task without throwing. Either way the attempt fails for good: the fault is
+/// in the handler's code, which a retry runs again. The swallowed exception, or the one that wraps it, is the inner one.
 /// </summary>
-internal sealed class SwallowedControlException(JobControlException control)
+internal sealed class SwallowedControlException(JobControlException control, Exception? wrapper = null)
     : ActaException(
-        $"The handler went on after {Describe(control)} ended the attempt by throwing a JobControlException. "
-            + "Either a catch swallowed it, so let it through: catch (Exception ex) when (ex is not JobControlException). "
-            + "Or the call's task was not awaited, as in a Task.WhenAny race, so await the call itself.",
-        control
+        wrapper is null
+            ? $"The handler went on after {Describe(control)} ended the attempt by throwing a JobControlException. "
+                + "Either a catch swallowed it, so let it through: catch (Exception ex) when (ex is not JobControlException). "
+                + "Or the call's task was not awaited, as in a Task.WhenAny race, so await the call itself."
+            : $"{wrapper.GetType().Name} wrapped the JobControlException that {Describe(control)} threw to end the attempt. "
+                + "Let it through as it is: await the call instead of blocking on it, and filter the catch that wraps it: "
+                + "catch (Exception ex) when (ex is not JobControlException).",
+        wrapper ?? control
     )
 {
     private static string Describe(JobControlException control) =>

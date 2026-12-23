@@ -90,6 +90,139 @@ public sealed class WorkerExecutorOutcomeTests
     }
 
     [Fact]
+    public async Task A_handler_that_lets_its_reschedule_out_wrapped_fails_without_a_retry_naming_the_wrapper_and_the_call()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        var outcome = await harness.RunAsync(static (ctx, ct) => Wrapped(() => ctx.RescheduleAsync(TimeSpan.FromMinutes(1))));
+
+        // Every attempt would wrap the reschedule again, so no retry can help.
+        Assert.Equal(RunOnceStatus.Failed, outcome);
+        Assert.Equal((byte)JobStatus.Failed, harness.Completion.HandlerStatusCode);
+        Assert.Equal(EventReason.NonRetryableException, harness.Completion.Reason);
+        Assert.Equal(
+            "InvalidOperationException wrapped the JobControlException that RescheduleAsync threw to end the attempt. "
+                + "Let it through as it is: await the call instead of blocking on it, and filter the catch that wraps it: "
+                + "catch (Exception ex) when (ex is not JobControlException).",
+            harness.Completion.EventMessage
+        );
+        // The log keeps the wrapper and its stack under the named failure.
+        Assert.Contains(harness.Log, entry => entry.Exception is SwallowedControlException { InnerException: InvalidOperationException });
+    }
+
+    [Fact]
+    public async Task A_wrapped_fail_ends_the_job_as_a_wrapped_control_not_as_the_handlers_fail()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        var outcome = await harness.RunAsync(static (ctx, ct) => Wrapped(() => ctx.FailAsync("bad input")));
+
+        Assert.Equal(RunOnceStatus.Failed, outcome);
+        Assert.Equal(EventReason.NonRetryableException, harness.Completion.Reason);
+        Assert.Contains("wrapped the JobControlException that FailAsync threw", harness.Completion.EventMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_wrapped_control_that_came_out_of_a_step_keeps_the_steps_name_in_its_facts()
+    {
+        var harness = new WorkerExecutorHarness(maxAttempts: 10);
+
+        await harness.RunAsync(
+            static (ctx, _) => ctx.RunStepAsync("charge", _ => Wrapped(() => ctx.RescheduleAsync(TimeSpan.FromMinutes(1))))
+        );
+
+        Assert.Equal(EventReason.NonRetryableException, harness.Completion.Reason);
+        Assert.Equal(",\"step\":\"charge\"", harness.Completion.ReasonFacts);
+    }
+
+    private static async Task Wrapped(Func<Task> call)
+    {
+        try
+        {
+            await call();
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("The platform call failed.", ex);
+        }
+    }
+
+    [Fact]
+    public async Task A_real_failure_beside_a_reschedule_in_one_aggregate_is_retried()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        var outcome = await harness.RunAsync(
+            static async (ctx, ct) =>
+            {
+                try
+                {
+                    await ctx.RescheduleAsync(TimeSpan.FromMinutes(1));
+                }
+                catch (JobControlException control)
+                {
+                    throw new AggregateException(control, new TimeoutException("no answer"));
+                }
+            }
+        );
+
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
+        Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
+    }
+
+    [Fact]
+    public async Task An_exception_around_a_control_this_attempt_did_not_throw_is_retried()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        // A shared circuit breaker hands a job the exception another job's attempt opened it with.
+        var outcome = await harness.RunAsync(
+            static (_, _) =>
+                throw new InvalidOperationException("The circuit is open.", new RescheduleJobException(TimeSpan.FromMinutes(1)))
+        );
+
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
+        Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
+    }
+
+    public static TheoryData<Exception, JobControlException?> Wrappers
+    {
+        get
+        {
+            var first = new SignalSuspendSignal("approved");
+            var second = new SuspendSignal("nap", DateTime.UnixEpoch, null);
+            var failure = new TimeoutException("no answer");
+            var wrapper = new InvalidOperationException("once", first);
+            return new()
+            {
+                { wrapper, first },
+                { new InvalidOperationException("twice", wrapper), first },
+                { new AggregateException(first, second), first },
+                { new AggregateException(first), first },
+                { new InvalidOperationException("around an aggregate", new AggregateException(wrapper, second)), first },
+                { new AggregateException(new AggregateException(first), new AggregateException(second)), first },
+                { new AggregateException(), null },
+                { new AggregateException(first, failure), null },
+                { new AggregateException(failure, first), null },
+                { new AggregateException(first, failure, second), null },
+                { new AggregateException(new AggregateException(first, failure), second), null },
+                { new AggregateException(first, new AggregateException()), null },
+                { first, null },
+                { failure, null },
+                // What Acta threw is its own verdict, at the top or inside a wrapper.
+                { new SwallowedControlException(first), null },
+                { new StepFailedException("charge", "declined", wrapper), null },
+                { new InvalidOperationException("around a failed step", new StepFailedException("charge", "declined", wrapper)), null },
+            };
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Wrappers))]
+    public void An_exception_wraps_a_control_when_every_path_inside_it_ends_at_one(Exception exception, JobControlException? wrapped) =>
+        Assert.Same(wrapped, NonRetryableExceptions.WrappedControl(exception));
+
+    [Fact]
     public async Task A_replayed_step_result_its_type_cannot_read_fails_the_job_at_once_naming_the_step()
     {
         var harness = new WorkerExecutorHarness(replayedStepResult: "\"not a number\""u8.ToArray());

@@ -49,6 +49,18 @@ public sealed class EndsJobTests
     }
 
     [Fact]
+    public void An_exception_around_a_control_this_attempt_threw_ends_the_job()
+    {
+        var ctx = new RecordingJobContext();
+        var control = Assert.Throws<RescheduleJobException>(() => ctx.RescheduleAsync(TimeSpan.FromMinutes(1)).GetAwaiter().GetResult());
+        var wrapper = new InvalidOperationException("wrapped", control);
+
+        Assert.True(ctx.EndsJob(wrapper));
+        // A shared circuit breaker hands a job the exception another job's attempt opened it with.
+        Assert.False(new RecordingJobContext().EndsJob(wrapper));
+    }
+
+    [Fact]
     public void A_cancelled_attempts_exception_never_ends_the_job()
     {
         using var attempt = new CancellationTokenSource();

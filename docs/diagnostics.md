@@ -195,6 +195,7 @@ Acta durations use lowercase `ms`, `s`, `m`, `h`, and `d`; there are no calendar
 **A catch can take Acta's control flow.**
 A wait, a sleep, `RescheduleAsync` and `PauseAsync` end the attempt by throwing a `JobControlException`, which the worker turns into the job's next state.
 A catch around such a call, a helper handed the context, or a pipeline behavior's `next()`, that catches it (`catch`, `catch (Exception)`, `catch (ActaException)`, `catch (JobControlException)`) and whose filter can let it in, runs code the call should have held back; if the handler then returns, the attempt fails.
+A catch that throws another exception around it (`throw new PlatformException("...", ex)`) fails the job at once as well, with no retry, and the failure names the wrapper and the call.
 Let it through, or filter on `ctx.EndsJob(ex)` to compensate only when a failure ends the job:
 
 ```csharp

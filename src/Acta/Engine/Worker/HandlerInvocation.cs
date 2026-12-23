@@ -345,13 +345,14 @@ internal sealed class HandlerInvocation(
     }
 
     private ExecutionCompletion Faulted(
-        Exception ex,
+        Exception thrown,
         bool inputDeserialized,
         JobDescriptor descriptor,
         ClaimedJob job,
         RuntimeJobContext jobContext
     )
     {
+        var ex = jobContext.WrappedControl(thrown) is { } control ? new SwallowedControlException(control, thrown) : thrown;
         var nonRetryable = nonRetryableExceptions.Matches(ex, descriptor.JobName, jobContext.CancellationToken.IsCancellationRequested);
         if (!inputDeserialized && log.IsEnabled(LogLevel.Warning))
         {
@@ -365,7 +366,8 @@ internal sealed class HandlerInvocation(
                 ex is SignalWaitTimeoutException ? EventReason.WaitTimedOut
                 : nonRetryable ? EventReason.NonRetryableException
                 : EventReason.UnhandledException,
-            ReasonFacts = ReasonFacts(ex, jobContext),
+            // The step a failure came out of is found by the instance thrown.
+            ReasonFacts = ReasonFacts(thrown, jobContext),
             ReasonMessage = (
                 inputDeserialized ? ex.FailureText() : $"Input deserialization failed ({ex.GetType().Name}): {ex.FailureText()}"
             ).Truncate(ActaTextLimits.EventMessage),

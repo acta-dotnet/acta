@@ -138,7 +138,7 @@ public abstract partial class JobContext
             JobControlException or ExecutionFencedException => false,
             OperationCanceledException when CancellationToken.IsCancellationRequested => false,
             StepOwnershipLostException => IsLastAttempt,
-            _ => IsNonRetryable(exception) || IsLastAttempt,
+            _ => IsNonRetryable(exception) || WrappedControl(exception) is not null || IsLastAttempt,
         };
     }
 
@@ -162,6 +162,14 @@ public abstract partial class JobContext
     /// fails that attempt.
     /// </summary>
     internal JobControlException? ThrownControl => Volatile.Read(ref _thrownControl);
+
+    /// <summary>
+    /// The control-flow exception <paramref name="exception"/> wraps, when a call on this context threw one in the
+    /// attempt: left uncaught, it fails the job at once. An exception that carries the control of another attempt, as the
+    /// one a shared circuit breaker keeps can, wraps none of this attempt's.
+    /// </summary>
+    internal JobControlException? WrappedControl(Exception exception) =>
+        ThrownControl is null ? null : NonRetryableExceptions.WrappedControl(exception);
 
     /// <summary>Keeps the attempt's first control-flow exception and hands <paramref name="control"/> back to throw.</summary>
     private protected TControl Thrown<TControl>(TControl control)

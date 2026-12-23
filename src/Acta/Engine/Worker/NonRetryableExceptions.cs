@@ -10,10 +10,10 @@ internal sealed class NonRetryableExceptions(Type[] declared)
     /// <summary>
     /// A failure retrying cannot change: a programming error, a failed at-most-once step that throws again on every
     /// replay, a handler DI cannot build from the same registrations, a finished body whose result could not be
-    /// recorded, a handler that went on after its own control flow, or a waited job's failure, missing result or expired
-    /// wait rethrown (ThrowIfFailed, ThrowIfAnyFailed, ThrowIfTimedOut, ValueOrThrow), which a replay reads from the same
-    /// checkpoint. It lands terminal Failed through the same completion branch as ctx.FailAsync, leaving the retry budget
-    /// untouched.
+    /// recorded, a handler that went on after its own control flow or let it out wrapped, or a waited job's failure,
+    /// missing result or expired wait rethrown (ThrowIfFailed, ThrowIfAnyFailed, ThrowIfTimedOut, ValueOrThrow), which a
+    /// replay reads from the same checkpoint. It lands terminal Failed through the same completion branch as
+    /// ctx.FailAsync, leaving the retry budget untouched.
     /// </summary>
     internal static bool IsBuiltIn(Exception ex) =>
         ex
@@ -33,6 +33,27 @@ internal sealed class NonRetryableExceptions(Type[] declared)
                 or InvalidDurableNameException
                 or StepResultContractMismatchException
                 or SignalValueContractMismatchException;
+
+    /// <summary>
+    /// The control-flow exception <paramref name="ex"/> carries inside it, or null: its inner exception at any depth, or
+    /// for an aggregate one inside every exception it holds, so a real failure beside a suspended branch stays a failure.
+    /// An aggregate's list is asked before its <c>InnerException</c>, which is only the first of the list. An exception
+    /// Acta threw is its own verdict and wraps nothing. <see cref="JobContext.WrappedControl"/> is the question an
+    /// attempt asks.
+    /// </summary>
+    internal static JobControlException? WrappedControl(Exception ex) => ex is JobControlException ? null : Carried(ex);
+
+    private static JobControlException? Carried(Exception? ex) =>
+        ex switch
+        {
+            JobControlException control => control,
+            null or ActaException => null,
+            // The first is asked once, so nested aggregates cost one walk and not two to their depth.
+            AggregateException { InnerExceptions: { Count: > 0 } held } => held.Skip(1).All(e => Carried(e) is not null)
+                ? Carried(held[0])
+                : null,
+            _ => Carried(ex.InnerException),
+        };
 
     /// <summary>
     /// Whether <paramref name="exception"/> ends the job <paramref name="jobName"/> at once. A declared type thrown by an
