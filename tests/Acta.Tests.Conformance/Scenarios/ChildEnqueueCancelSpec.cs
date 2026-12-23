@@ -71,9 +71,9 @@ public sealed class ChildEnqueueCancelSpec : ActaRuntimeTestBase<ConformanceFixt
         Assert.Equal(ControlAction.Applied, (await cancel).Action);
         var refusal = await Record.ExceptionAsync(() => enqueue);
         var children = await Db.From<JobEntity>().Where(j => j.ParentJobId == parent.JobId).ToListAsync(ct);
-        // CockroachDB empties a row's wait queue when the row's range splits, so there the enqueue can pass the cancel:
-        // its children are stored, and the cancel's walk cancels them.
-        if (refusal is null && Db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer == PgServer.CockroachDb)
+        // CockroachDB and YugabyteDB do not always serve a row's waiters in the order they came, so there the enqueue can
+        // pass the cancel: what it enqueued is stored, and the cancel's walk cancels it.
+        if (refusal is null && Db.Provider == DbProvider.Postgres && IntegrationConfig.PostgresServer != PgServer.PostgreSql)
         {
             Assert.NotEmpty(children);
             foreach (var child in children)
