@@ -51,7 +51,7 @@ Repository tooling (`Acta.Verify`, `Acta.Emit`) is not published to NuGet.
 From 1.0.0 the data model is frozen: the schema, the persisted codes, the stored names, and the stored serialized contracts.
 Freezing preserves compatibility and does not prohibit evolution.
 A 1.x release changes the data model by an additive migration that keeps a rolling deploy working, so an older build runs against the migrated database, and never by a re-cut baseline.
-The HTTP API under `/v1` only grows: a release adds routes, fields, query parameters and codes, and neither removes one nor changes what one means.
+From 1.0.2 the HTTP API under `/v1` only grows: a release adds routes, fields, query parameters and codes, and neither removes one nor changes what one means; 1.0.2 itself renamed the retention members of a definition.
 The .NET surface is not frozen, and a change to it is kept minimal ([naming conventions](../CONTRIBUTING.md#naming-conventions)).
 From 1.0.1 the derivation of a step's idempotency key is frozen as well, because providers hold effects under the keys it gave ([the key's derivation](./developer-guide.md#the-keys-derivation)).
 

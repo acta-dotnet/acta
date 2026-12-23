@@ -233,7 +233,7 @@ internal static class StorageCases
         var jobs = host.Services.GetRequiredService<IJobs>();
         var definition = await jobs.Definitions.GetAsync("verify", "work", ct)
             ?? throw new InvalidOperationException("Missing work definition.");
-        await jobs.Definitions.UpdateOverridesAsync("verify", "work", definition.Version, new(JobRetentionSeconds: 0), ct: ct);
+        await jobs.Definitions.UpdateOverridesAsync("verify", "work", definition.Version, new(RetentionSeconds: 0), ct: ct);
         using var worker = OwnedWorker.Start(state);
         await worker.ReadyAsync(ct);
         var input = new WorkInput(

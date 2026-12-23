@@ -13,7 +13,7 @@ ACTA0103 | Acta | Error | Invalid handler signature (per-variant message)
 ACTA0104 | Acta | Warning | Duplicate input type; typed enqueue cannot route uniquely
 ACTA0105 | Acta | Error | Invalid [Job] policy value (duration, bounds, undefined code)
 ACTA0106 | Acta | Warning | Duplicate contract member name; colliding members are omitted
-ACTA0108 | Acta | Warning | A schedule faster than once a minute on a job that states no EventRecording (and, per occurrence, no JobRetention)
+ACTA0108 | Acta | Warning | A schedule faster than once a minute on a job that states no EventRecording (and, per occurrence, no Retention)
 ACTA0121 | Acta | Error | Invalid [Schedule] declaration
 ACTA0122 | Acta | Error | Invalid schedule expression (cron, or a positive interval of days or less)
 ACTA0123 | Acta | Error | Scheduled input has no accessible parameterless constructor

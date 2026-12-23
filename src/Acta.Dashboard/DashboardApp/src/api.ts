@@ -453,7 +453,7 @@ export interface DefinitionPolicyOverrides {
   executionTimeoutSeconds: number | null;
   deadlineSeconds: number | null;
   deadlineBehavior: string | null;
-  jobRetentionSeconds: number | null;
+  retentionSeconds: number | null;
   eventRecording: string | null;
   alertProfile: string | null;
   alertChannelName: string | null;

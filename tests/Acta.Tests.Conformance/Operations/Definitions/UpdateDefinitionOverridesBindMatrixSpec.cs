@@ -22,7 +22,7 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
 
     // Def() registers with well-known base values so the clear fact can assert exact effective fallbacks.
     // Base policy: Priority=Bulk, MaxAttempts=3, EventRecording=Failures, AlertProfile=None.
-    // Framework defaults fill Backoff="1m..1d x2 ~10%", ExecutionTimeout=300, JobRetention=7776000 (JobsOptions.Retention);
+    // Framework defaults fill Backoff="1m..1d x2 ~10%", ExecutionTimeout=300, Retention=7776000 (JobsOptions.Retention);
     // DeadlineSeconds=0, DeadlineBehavior=Strict.
     private static JobDescriptor Def(string name) =>
         new(
@@ -85,7 +85,7 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
             ExecutionTimeoutSeconds: 33, // distinct int 3
             DeadlineSeconds: 444, // distinct int 4
             DeadlineBehavior: DeadlineBehavior.Advisory, // ≠ Strict base
-            JobRetentionSeconds: 555, // distinct int 5
+            RetentionSeconds: 555, // distinct int 5
             EventRecording: EventRecording.Audit, // ≠ Failures base
             AlertProfile: AlertProfile.OnFinalFailure, // ≠ None base
             AlertChannelName: channelName,
@@ -118,7 +118,7 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
         Assert.Equal(33, after.ExecutionTimeoutSecondsOverride);
         Assert.Equal(444, after.DeadlineSecondsOverride);
         Assert.Equal(DeadlineBehavior.Advisory, after.DeadlineBehaviorOverride);
-        Assert.Equal(555, after.JobRetentionSecondsOverride);
+        Assert.Equal(555, after.RetentionSecondsOverride);
         Assert.Equal(EventRecording.Audit, after.EventRecordingOverride);
         Assert.Equal(AlertProfile.OnFinalFailure, after.AlertProfileOverride);
         Assert.Equal(channelName, after.AlertChannelNameOverride);
@@ -133,7 +133,7 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
         Assert.Equal(33, after.ExecutionTimeoutSecondsEffective);
         Assert.Equal(444, after.DeadlineSecondsEffective);
         Assert.Equal(DeadlineBehavior.Advisory, after.DeadlineBehaviorEffective);
-        Assert.Equal(555, after.JobRetentionSecondsEffective);
+        Assert.Equal(555, after.RetentionSecondsEffective);
         Assert.Equal(EventRecording.Audit, after.EventRecordingEffective);
         Assert.Equal(AlertProfile.OnFinalFailure, after.AlertProfileEffective);
         Assert.Equal(channelName, after.AlertChannelNameEffective);
@@ -167,7 +167,7 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
                 ExecutionTimeoutSeconds: 33,
                 DeadlineSeconds: 444,
                 DeadlineBehavior: DeadlineBehavior.Advisory,
-                JobRetentionSeconds: 555,
+                RetentionSeconds: 555,
                 EventRecording: EventRecording.Audit,
                 AlertProfile: AlertProfile.OnFinalFailure,
                 AlertChannelName: "chan-" + TestId,
@@ -201,7 +201,7 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
         Assert.Null(cleared.ExecutionTimeoutSecondsOverride);
         Assert.Null(cleared.DeadlineSecondsOverride);
         Assert.Null(cleared.DeadlineBehaviorOverride);
-        Assert.Null(cleared.JobRetentionSecondsOverride);
+        Assert.Null(cleared.RetentionSecondsOverride);
         Assert.Null(cleared.EventRecordingOverride);
         Assert.Null(cleared.AlertProfileOverride);
         Assert.Null(cleared.AlertChannelNameOverride);
@@ -216,7 +216,7 @@ public sealed class UpdateDefinitionOverridesBindMatrixSpec : ActaStorageTestBas
         Assert.Equal(300, cleared.ExecutionTimeoutSecondsEffective); // framework default
         Assert.Equal(0, cleared.DeadlineSecondsEffective); // no deadline
         Assert.Equal(DeadlineBehavior.Strict, cleared.DeadlineBehaviorEffective);
-        Assert.Equal(7776000, cleared.JobRetentionSecondsEffective); // JobsOptions.Retention
+        Assert.Equal(7776000, cleared.RetentionSecondsEffective); // JobsOptions.Retention
         Assert.Equal(EventRecording.Failures, cleared.EventRecordingEffective);
         Assert.Equal(AlertProfile.None, cleared.AlertProfileEffective);
         Assert.Null(cleared.AlertChannelNameEffective);

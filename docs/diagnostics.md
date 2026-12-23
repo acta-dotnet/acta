@@ -73,11 +73,11 @@ Give each job its own input record, or enqueue those jobs through the generated 
 ## ACTA0105 <a id="acta0105"></a>
 
 **Invalid `[Job]` or `[Schedule]` policy value.**
-A duration argument such as `Backoff`, `ExecutionTimeout`, `Deadline`, `JobRetention`, or a schedule's `ExpireAfter` is not a non-negative Acta duration, or a numeric knob such as `MaxAttempts` or `ConcurrencyLimit` is out of bounds, or a code argument is undefined.
+A duration argument such as `Backoff`, `ExecutionTimeout`, `Deadline`, `Retention`, or a schedule's `ExpireAfter` is not a non-negative Acta duration, or a numeric knob such as `MaxAttempts` or `ConcurrencyLimit` is out of bounds, or a code argument is undefined.
 The framework default applies until it is corrected.
 
 Durations are a number and a lowercase unit (`30s`, `5m`, `2h`, `1d`) or ISO 8601 (`PT5M`); a backoff curve is `"1m..1d x2 ~10%"`.
-`JobRetention` alone also takes `"never"`, in lowercase.
+`Retention` alone also takes `"never"`, in lowercase.
 
 ```csharp
 [Job("sync-crm", MaxAttempts = 5, Backoff = "30s..10m x2")]
@@ -98,11 +98,11 @@ Every firing writes events, which are kept for `JobsOptions.Retention`, 90 days 
 The warning names the job's fastest such schedule: an interval under a minute, with how many times a year it fires, or a cron that can fire more than once a minute: `@every_second`, or one whose seconds field is more than one plain number.
 The job is still in the manifest.
 
-State what Acta keeps on the `[Job]`: a permanent job states `EventRecording`, and a per-occurrence job, which makes a new job per firing, states `EventRecording` and `JobRetention`.
+State what Acta keeps on the `[Job]`: a permanent job states `EventRecording`, and a per-occurrence job, which makes a new job per firing, states `EventRecording` and `Retention`.
 Any value clears the warning: `EventRecording.Failures` keeps failed attempts and control actions, and `EventRecording.Audit`, the default, keeps every event.
 
 ```csharp
-[Job("sync-orders", EventRecording = EventRecording.Failures, JobRetention = "1d")]
+[Job("sync-orders", EventRecording = EventRecording.Failures, Retention = "1d")]
 [Schedule("every-5s", "PT5S")]
 public Task Sync(JobContext ctx, CancellationToken ct) => ...;
 ```

@@ -773,8 +773,8 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
         Assert.Equal(
             $"`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `{interval}`, {count} times a year, and every firing makes a new "
-                + "job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, "
-                + "for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`: `Failures` keeps failed attempts "
+                + "job, kept for its `Retention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, "
+                + "for example `EventRecording = EventRecording.Failures, Retention = \"1d\"`: `Failures` keeps failed attempts "
                 + "and control actions, `EventRecording.Audit` keeps every event.",
             warning.GetMessage()
         );
@@ -820,8 +820,8 @@ public class ManifestGeneratorDiagnosticTests
 
         Assert.Equal(
             "`[Schedule(\"tick\")]` on `[Job(\"sync\")]` has the cron `*/5 * * * * *`, which can fire more than once a minute, and "
-                + "every firing makes a new job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. "
-                + "State both on the job, for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`: "
+                + "every firing makes a new job, kept for its `Retention`, and writes events, kept for `JobsOptions.Retention`. "
+                + "State both on the job, for example `EventRecording = EventRecording.Failures, Retention = \"1d\"`: "
                 + "`Failures` keeps failed attempts and control actions, `EventRecording.Audit` keeps every event.",
             Assert.Single(Of(result, "ACTA0108")).GetMessage()
         );
@@ -886,8 +886,8 @@ public class ManifestGeneratorDiagnosticTests
 
         Assert.Equal(
             "`[Schedule(\"tick\")]` on `[Job(\"sync\")]` fires every `PT5S`, 6,307,200 times a year, and every firing makes a new "
-                + "job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, "
-                + "for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`: `Failures` keeps failed attempts "
+                + "job, kept for its `Retention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, "
+                + "for example `EventRecording = EventRecording.Failures, Retention = \"1d\"`: `Failures` keeps failed attempts "
                 + "and control actions, `EventRecording.Audit` keeps every event.",
             Assert.Single(Of(result, "ACTA0108")).GetMessage()
         );
@@ -895,9 +895,9 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Theory]
-    [InlineData("JobRetention = \"1d\"", 1)]
-    [InlineData("EventRecording = EventRecording.Audit, JobRetention = \"90d\"", 0)]
-    [InlineData("EventRecording = EventRecording.Failures, JobRetention = null", 0)]
+    [InlineData("Retention = \"1d\"", 1)]
+    [InlineData("EventRecording = EventRecording.Audit, Retention = \"90d\"", 0)]
+    [InlineData("EventRecording = EventRecording.Failures, Retention = null", 0)]
     public void A_per_occurrence_job_is_silent_only_when_it_states_both(string arguments, int warnings)
     {
         var result = RunGenerator(
@@ -1002,7 +1002,7 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Fact]
-    public void Malformed_JobRetention_errors_ACTA0105()
+    public void Malformed_Retention_errors_ACTA0105()
     {
         var result = RunGenerator(
             """
@@ -1011,7 +1011,7 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("bad-retention", JobRetention = "junk")]
+                [Job("bad-retention", Retention = "junk")]
                 public static void Run() { }
             }
             """
@@ -1203,7 +1203,7 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("[Job(\"huge-iso\", Backoff = \"PT300000000H\")]")]
     [InlineData("[Job(\"huge-iso\", ExecutionTimeout = \"PT300000000H\")]")]
     [InlineData("[Job(\"huge-iso\", Deadline = \"PT300000000H\")]")]
-    [InlineData("[Job(\"huge-iso\", JobRetention = \"PT300000000H\")]")]
+    [InlineData("[Job(\"huge-iso\", Retention = \"PT300000000H\")]")]
     [InlineData(
         "[Job(\"huge-iso\")] [Schedule(\"tick\", \"0 * * * *\", ExpireAfter = \"PT300000000H\", ExpireAction = ScheduleExpireAction.Continue)]"
     )]
@@ -1467,7 +1467,7 @@ public class ManifestGeneratorDiagnosticTests
     }
 
     [Fact]
-    public void JobRetention_duration_string_is_accepted()
+    public void Retention_duration_string_is_accepted()
     {
         var result = RunGenerator(
             """
@@ -1476,7 +1476,7 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("job-retention", JobRetention = "90d")]
+                [Job("job-retention", Retention = "90d")]
                 public static void Run() { }
             }
             """
@@ -1484,11 +1484,11 @@ public class ManifestGeneratorDiagnosticTests
 
         Assert.Empty(result.Diagnostics);
         var manifest = Assert.Single(result.GeneratedTrees).ToString();
-        Assert.Contains("JobRetentionSeconds = 7776000,", manifest);
+        Assert.Contains("RetentionSeconds = 7776000,", manifest);
     }
 
     [Fact]
-    public void JobRetention_never_is_the_largest_retention_the_column_holds()
+    public void Retention_never_is_the_largest_retention_the_column_holds()
     {
         var result = RunGenerator(
             """
@@ -1497,24 +1497,24 @@ public class ManifestGeneratorDiagnosticTests
 
             public static class Handler
             {
-                [Job("kept-for-good", JobRetention = "never")]
+                [Job("kept-for-good", Retention = "never")]
                 public static void Run() { }
             }
             """
         );
 
         Assert.Empty(result.Diagnostics);
-        Assert.Contains("JobRetentionSeconds = 2147483647,", Assert.Single(result.GeneratedTrees).ToString());
+        Assert.Contains("RetentionSeconds = 2147483647,", Assert.Single(result.GeneratedTrees).ToString());
     }
 
-    // The word belongs to JobRetention alone: a timeout, a deadline or an expiry takes a duration.
+    // The word belongs to Retention alone: a timeout, a deadline or an expiry takes a duration.
     [Theory]
     [InlineData("[Job(\"no-timeout\", ExecutionTimeout = \"never\")]")]
     [InlineData("[Job(\"no-deadline\", Deadline = \"never\")]")]
     [InlineData(
         "[Job(\"no-expiry\")] [Schedule(\"tick\", \"0 * * * *\", ExpireAfter = \"never\", ExpireAction = ScheduleExpireAction.Continue)]"
     )]
-    public void Never_is_refused_for_every_duration_but_JobRetention_ACTA0105(string attributes)
+    public void Never_is_refused_for_every_duration_but_Retention_ACTA0105(string attributes)
     {
         var result = RunGenerator(
             $$"""

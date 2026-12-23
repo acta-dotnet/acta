@@ -58,8 +58,8 @@ internal sealed class GetDefinitionHandler(GetDefinitionIdHandler getDefinitionI
             row.DeadlineSecondsEffective,
             row.DeadlineBehavior,
             row.DeadlineBehaviorEffective,
-            row.JobRetentionSeconds,
-            row.JobRetentionSecondsEffective,
+            row.RetentionSeconds,
+            row.RetentionSecondsEffective,
             row.EventRecording,
             row.EventRecordingEffective,
             row.AlertProfile,
@@ -83,7 +83,7 @@ internal sealed class GetDefinitionHandler(GetDefinitionIdHandler getDefinitionI
                 row.ExecutionTimeoutSecondsOverride,
                 row.DeadlineSecondsOverride,
                 row.DeadlineBehaviorOverride,
-                row.JobRetentionSecondsOverride,
+                row.RetentionSecondsOverride,
                 row.EventRecordingOverride,
                 row.AlertProfileOverride,
                 row.AlertChannelNameOverride,
@@ -140,9 +140,9 @@ internal sealed class GetDefinitionRow
     public readonly DeadlineBehavior DeadlineBehavior;
     public readonly DeadlineBehavior? DeadlineBehaviorOverride;
     public readonly DeadlineBehavior DeadlineBehaviorEffective;
-    public readonly int JobRetentionSeconds;
-    public readonly int? JobRetentionSecondsOverride;
-    public readonly int JobRetentionSecondsEffective;
+    public readonly int RetentionSeconds;
+    public readonly int? RetentionSecondsOverride;
+    public readonly int RetentionSecondsEffective;
     public readonly EventRecording EventRecording;
     public readonly EventRecording? EventRecordingOverride;
     public readonly EventRecording EventRecordingEffective;
@@ -206,9 +206,9 @@ internal sealed class GetDefinitionRow
         DeadlineBehavior DeadlineBehavior,
         DeadlineBehavior? DeadlineBehaviorOverride,
         DeadlineBehavior DeadlineBehaviorEffective,
-        int JobRetentionSeconds,
-        int? JobRetentionSecondsOverride,
-        int JobRetentionSecondsEffective,
+        int RetentionSeconds,
+        int? RetentionSecondsOverride,
+        int RetentionSecondsEffective,
         EventRecording EventRecording,
         EventRecording? EventRecordingOverride,
         EventRecording EventRecordingEffective,
@@ -272,9 +272,9 @@ internal sealed class GetDefinitionRow
         this.DeadlineBehavior = DeadlineBehavior;
         this.DeadlineBehaviorOverride = DeadlineBehaviorOverride;
         this.DeadlineBehaviorEffective = DeadlineBehaviorEffective;
-        this.JobRetentionSeconds = JobRetentionSeconds;
-        this.JobRetentionSecondsOverride = JobRetentionSecondsOverride;
-        this.JobRetentionSecondsEffective = JobRetentionSecondsEffective;
+        this.RetentionSeconds = RetentionSeconds;
+        this.RetentionSecondsOverride = RetentionSecondsOverride;
+        this.RetentionSecondsEffective = RetentionSecondsEffective;
         this.EventRecording = EventRecording;
         this.EventRecordingOverride = EventRecordingOverride;
         this.EventRecordingEffective = EventRecordingEffective;

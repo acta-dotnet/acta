@@ -3611,7 +3611,7 @@
                       "executionTimeoutSeconds": null,
                       "deadlineSeconds": null,
                       "deadlineBehavior": null,
-                      "jobRetentionSeconds": null,
+                      "retentionSeconds": null,
                       "eventRecording": null,
                       "alertProfile": null,
                       "alertChannelName": null,
@@ -7105,8 +7105,8 @@
                       "deadlineSecondsEffective": 0,
                       "deadlineBehavior": "strict",
                       "deadlineBehaviorEffective": "strict",
-                      "jobRetentionSeconds": 0,
-                      "jobRetentionSecondsEffective": 0,
+                      "retentionSeconds": 0,
+                      "retentionSecondsEffective": 0,
                       "eventRecording": "audit",
                       "eventRecordingEffective": "audit",
                       "alertProfile": "none",
@@ -7130,7 +7130,7 @@
                         "executionTimeoutSeconds": null,
                         "deadlineSeconds": null,
                         "deadlineBehavior": null,
-                        "jobRetentionSeconds": null,
+                        "retentionSeconds": null,
                         "eventRecording": null,
                         "alertProfile": null,
                         "alertChannelName": null,
@@ -9693,7 +9693,7 @@
           "executionTimeoutSeconds",
           "deadlineSeconds",
           "deadlineBehavior",
-          "jobRetentionSeconds",
+          "retentionSeconds",
           "eventRecording",
           "alertProfile",
           "alertChannelName",
@@ -9765,7 +9765,7 @@
               }
             ]
           },
-          "jobRetentionSeconds": {
+          "retentionSeconds": {
             "minimum": 0,
             "type": "integer",
             "description": "The retention time in seconds to use in place of the declared one; null uses the declared one.",
@@ -10928,8 +10928,8 @@
           "deadlineSecondsEffective",
           "deadlineBehavior",
           "deadlineBehaviorEffective",
-          "jobRetentionSeconds",
-          "jobRetentionSecondsEffective",
+          "retentionSeconds",
+          "retentionSecondsEffective",
           "eventRecording",
           "eventRecordingEffective",
           "alertProfile",
@@ -11108,12 +11108,12 @@
             ],
             "description": "The deadline behavior in force: the override when there is one, else the declared one."
           },
-          "jobRetentionSeconds": {
+          "retentionSeconds": {
             "type": "integer",
             "description": "The declared time a finished job is kept before retention deletes it, in seconds.",
             "format": "int32"
           },
-          "jobRetentionSecondsEffective": {
+          "retentionSecondsEffective": {
             "type": "integer",
             "description": "The retention time in force: the override when there is one, else the declared one.",
             "format": "int32"

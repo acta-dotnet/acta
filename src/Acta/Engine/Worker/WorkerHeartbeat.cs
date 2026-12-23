@@ -384,7 +384,7 @@ internal sealed class WorkerHeartbeat(
             }
         }
         context.ReplaceRetiredDefinitions(
-            catalog.Where(c => c.Status == DefinitionStatus.Retired).ToDictionary(c => c.DefinitionId, c => c.Effective.JobRetentionSeconds)
+            catalog.Where(c => c.Status == DefinitionStatus.Retired).ToDictionary(c => c.DefinitionId, c => c.Effective.RetentionSeconds)
         );
         MeterConsistencyCheck.Check(ns, catalog, _log);
     }

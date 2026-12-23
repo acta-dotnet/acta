@@ -112,7 +112,7 @@ internal static partial class ActaOpenApiDocument
             Maximum: JobDefinitionRegistration.MaxExecutionTimeoutSeconds
         ),
         new("DefinitionPolicyOverrides", "deadlineSeconds", Minimum: 0),
-        new("DefinitionPolicyOverrides", "jobRetentionSeconds", Minimum: 0),
+        new("DefinitionPolicyOverrides", "retentionSeconds", Minimum: 0),
         new("DefinitionPolicyOverrides", "alertChannelName", MaxLength: TextLimits.AlertChannelName, Pattern: NamePattern()),
         new("DefinitionPolicyOverrides", "runbookUrl", MaxLength: TextLimits.RunbookUrl, Pattern: PrintableAsciiPattern),
         new("PublishCalendarRequest", "candidateVersion", Minimum: 1),

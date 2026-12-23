@@ -189,7 +189,7 @@ Reopening an entry means writing a proposal, not editing this file.
   Variables, signals, timers, progress, and child latches share one `(job_id, checkpoint_kind_code, checkpoint_name)` table; steps keep their own (status, stored results, an at-most-once step's failure).
   *Reason:* one physical shape for every simple slot; only steps carry a genuinely different shape.
 - **Single-tier retention on `JobEvent`.**
-  One knob (`Retention`, default 90 days) sweeps every row, and a namespace's events and finished jobs wait behind the alert floor (the instant the alerts projector has read to), so a transition an enabled alert still needs is never swept unprocessed.
+  One knob (`JobsOptions.Retention`, default 90 days) sweeps every row, and a namespace's events and finished jobs wait behind the alert floor (the instant the alerts projector has read to), so a transition an enabled alert still needs is never swept unprocessed.
   *Reason:* the two-tier variant added a knob nobody tuned; the floor is a correctness guard, not a tier, and one instant for the whole namespace keeps it one comparison, at the cost that a stuck projector delays every deletion of jobs and events in its namespace ([known limitations](./known-limitations.md#execution-model)).
 - **`JobResult` is keyed by `(JobId, ExecutionNumber)`**.
   *Reason:* the natural identity callers already address by.

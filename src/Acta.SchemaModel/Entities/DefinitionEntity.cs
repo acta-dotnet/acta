@@ -315,15 +315,15 @@ internal sealed class DefinitionEntity : IEntity<int>
     /// How long terminal <c>Job</c> rows are kept before <c>sys.retention</c> deletes them.
     /// </summary>
     [DbColumn("retention_seconds", DbKind.Int32)]
-    public int JobRetentionSeconds { get; internal set; }
+    public int RetentionSeconds { get; internal set; }
 
-    /// <summary>Operator override of <see cref="JobRetentionSeconds"/>; NULL = inherit.</summary>
+    /// <summary>Operator override of <see cref="RetentionSeconds"/>; NULL = inherit.</summary>
     [DbColumn("retention_seconds_override", DbKind.Int32)]
-    public int? JobRetentionSecondsOverride { get; internal set; }
+    public int? RetentionSecondsOverride { get; internal set; }
 
     /// <summary>Effective retention (DB-computed); read-only.</summary>
     [DbColumn("retention_seconds_effective", DbKind.Int32, Generated = "COALESCE(retention_seconds_override, retention_seconds)")]
-    public int JobRetentionSecondsEffective { get; internal set; }
+    public int RetentionSecondsEffective { get; internal set; }
 
     /// <summary>
     /// Controls <c>events</c> recording (<c>Failures</c> / <c>Audit</c>) on hot-path state mutations; every

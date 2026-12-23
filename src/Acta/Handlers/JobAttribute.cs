@@ -96,7 +96,7 @@ public sealed class JobAttribute(string name) : Attribute
     /// 90 days; change it in one place, and a job that should go sooner or stay longer says so. Unset takes
     /// <c>JobsOptions.Retention</c> at the next deploy. <c>"never"</c> keeps the job 2,147,483,647 seconds, about 68 years.
     /// </summary>
-    public string? JobRetention { get; init; }
+    public string? Retention { get; init; }
 
     /// <summary>
     /// Which per-job <c>events</c> are recorded: <c>Audit</c>, the framework default when left unset, records every

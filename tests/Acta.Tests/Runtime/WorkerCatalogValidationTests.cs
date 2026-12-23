@@ -373,7 +373,7 @@ public sealed class WorkerCatalogValidationTests
                 ExecutionTimeoutSeconds: JobDefinitionRegistration.DefaultExecutionTimeoutSeconds,
                 DeadlineSeconds: 0,
                 DeadlineBehavior: DeadlineBehavior.Strict,
-                JobRetentionSeconds: 3600,
+                RetentionSeconds: 3600,
                 EventRecording: EventRecording.Audit,
                 AlertProfile: AlertProfile.None,
                 FiringFailurePolicy: FiringFailurePolicy.Continue,

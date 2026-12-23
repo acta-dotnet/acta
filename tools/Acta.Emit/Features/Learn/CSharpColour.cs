@@ -20,7 +20,7 @@ internal static partial class CSharpColour
     /// <summary>The named arguments of <c>[Job]</c> and <c>[Schedule]</c> that the page explains.</summary>
     internal static readonly HashSet<string> Settings = new(
         (
-            "MaxAttempts Backoff ExecutionTimeout Deadline DeadlineBehavior JobRetention EventRecording ScheduledDelivery "
+            "MaxAttempts Backoff ExecutionTimeout Deadline DeadlineBehavior Retention EventRecording ScheduledDelivery "
             + "FiringFailurePolicy AlertProfile AlertChannelName RunbookUrl ConcurrencyLimit RateLimit RateName Format TimeZoneId "
             + "MisfireStrategy MaxOutstanding FullBehavior Calendar Availability Environments StartAtUtc EndBeforeUtc"
         ).Split(' '),

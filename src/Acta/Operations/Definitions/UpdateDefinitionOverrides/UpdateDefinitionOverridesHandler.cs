@@ -32,7 +32,7 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
                 cmd.Add(session.Dialect, ActaSchema.Definition.ExecutionTimeoutSecondsOverride, overrides.ExecutionTimeoutSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Definition.DeadlineSecondsOverride, overrides.DeadlineSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Definition.DeadlineBehaviorCodeOverride, overrides.DeadlineBehavior);
-                cmd.Add(session.Dialect, ActaSchema.Definition.RetentionSecondsOverride, overrides.JobRetentionSeconds);
+                cmd.Add(session.Dialect, ActaSchema.Definition.RetentionSecondsOverride, overrides.RetentionSeconds);
                 cmd.Add(session.Dialect, ActaSchema.Definition.EventRecordingCodeOverride, overrides.EventRecording);
                 cmd.Add(session.Dialect, ActaSchema.Definition.AlertProfileCodeOverride, overrides.AlertProfile);
                 cmd.Add(session.Dialect, ActaSchema.Definition.AlertChannelNameOverride, overrides.AlertChannelName);
@@ -107,9 +107,9 @@ internal sealed class UpdateDefinitionOverridesHandler(GetDefinitionIdHandler ge
         {
             throw new ArgumentOutOfRangeException(nameof(overrides), "DeadlineSeconds override cannot be negative.");
         }
-        if (overrides.JobRetentionSeconds is < 0)
+        if (overrides.RetentionSeconds is < 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(overrides), "JobRetentionSeconds override cannot be negative.");
+            throw new ArgumentOutOfRangeException(nameof(overrides), "RetentionSeconds override cannot be negative.");
         }
 
         if (overrides.AlertChannelName is { } alertChannelName)

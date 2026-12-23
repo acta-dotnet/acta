@@ -133,7 +133,7 @@ public sealed class PurgeOrphanedSchedulesSpec : ActaRuntimeTestBase<Conformance
                     ExecutionTimeoutSeconds = 60,
                     DeadlineSeconds = 0,
                     DeadlineBehavior = DeadlineBehavior.Strict,
-                    JobRetentionSeconds = 60,
+                    RetentionSeconds = 60,
                     InputTypeName = "none",
                     InputFormatId = JobPayloadFormat.None.Id,
                     InputFormatName = JobPayloadFormat.None.Name,

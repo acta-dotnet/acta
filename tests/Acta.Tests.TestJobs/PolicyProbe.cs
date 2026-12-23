@@ -14,7 +14,7 @@ public static class PolicyProbeHandler
         Priority = JobPriority.High,
         Backoff = "30s..2h x3 ~25%",
         ExecutionTimeout = "45s",
-        JobRetention = "7d",
+        Retention = "7d",
         EventRecording = EventRecording.Failures,
         AlertChannelName = "ops",
         RunbookUrl = "https://runbook.example/policy-probe",

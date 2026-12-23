@@ -420,7 +420,7 @@ app.MapActa("/acta", options =>
 The [OpenAPI 3.1 document](./reference/openapi.json) and its [OpenAPI 3.0 companion](./reference/openapi-3.0.json) are files in the repository, not routes the app serves: a client is generated from either with standard OpenAPI tools and pointed at your mount's API root.
 They list every route below `/acta/api`, the default mount's API root (`/v1/jobs/{jobRef}`), each with its operation's name in camelCase as its id (`getJob`, `pauseJob`, `listJobTags`), declare optional `bearerAuth` and the `X-Acta-Ledger` / confirmation headers, stream raw payload reads (`GET /v1/jobs/{jobRef}/input`, `/result`, and `/checkpoints/.../value`) uniformly as `application/octet-stream` with `X-Acta-Payload-Format`, and model every code family with standard JSON Schema `enum` values.
 The `kind` of a move a job explanation suggests is an open plain string whose description lists the values this version writes.
-Under `/v1` the contract changes by addition: a later 1.x adds routes, optional request members, response members, and code values, and never removes or renames one or adds a required member to a request, so the definition overrides update keeps requiring exactly the members it requires at 1.0; strict SDKs generated from standard `enum`s should regenerate or tolerate unknown values when upgrading across additive 1.x releases.
+From 1.0.2 the contract under `/v1` changes by addition: a later release adds routes, optional request members, response members, and code values, and never removes or renames one or adds a required member to a request, so the definition overrides update keeps requiring exactly the members it requires at 1.0.2; strict SDKs generated from standard `enum`s should regenerate or tolerate unknown values when upgrading across additive 1.x releases.
 
 ### Permissions
 
@@ -488,20 +488,20 @@ builder.Services.AddAuthorization(options => options.AddActaScopePolicies());
 ## Retention
 
 Acta keeps finished work and its history for 90 days; change it in one place, and a job that should go sooner or stay longer says so.
-A job landing terminal gets `retention_until_utc` from its definition: its `JobRetention`, or `Retention` where it states none, which the deploy writes to the definition, so applications that deploy one namespace set the same `Retention`.
-`JobRetention = "never"` is stored as 2,147,483,647 seconds, the largest value the column holds, about 68 years: a definition states that number over HTTP and in `definitions_view`, the dashboard shows it as "never", and its jobs' `retention_until_utc` falls 68 years after they finish, while their events and alerts still go once `Retention` has passed.
-The hourly `sys.retention` job deletes terminal jobs past it, with their checkpoints, steps, and settled alerts, and deletes events and alerts once `Retention` has passed, 90 days by default, and stopped or dead workers once it has passed since their last heartbeat and their last event, so every event keeps its worker.
-One event stays past `Retention`: the event of the timed-out wait that ended a job, for as long as the job stays as it ended, because a restart reads in it which wait to open again.
+A job landing terminal gets `retention_until_utc` from its definition: the `Retention` its `[Job]` states, or `JobsOptions.Retention` where it states none, which the deploy writes to the definition, so applications that deploy one namespace set the same `JobsOptions.Retention`.
+`Retention = "never"` is stored as 2,147,483,647 seconds, the largest value the column holds, about 68 years: a definition states that number over HTTP and in `definitions_view`, the dashboard shows it as "never", and its jobs' `retention_until_utc` falls 68 years after they finish, while their events and alerts still go once `JobsOptions.Retention` has passed.
+The hourly `sys.retention` job deletes terminal jobs past it, with their checkpoints, steps, and settled alerts, and deletes events and alerts once `JobsOptions.Retention` has passed, 90 days by default, and stopped or dead workers once it has passed since their last heartbeat and their last event, so every event keeps its worker.
+One event stays past `JobsOptions.Retention`: the event of the timed-out wait that ended a job, for as long as the job stays as it ended, because a restart reads in it which wait to open again.
 That event can outlive the worker it names.
 The job sweep finds its own namespace's expired jobs through an index on `retention_until_utc`, oldest first, so it reads the expired jobs and none whose date has not come, however the namespace's retentions are mixed.
-A job keeps the date it landed with: a `JobRetention` or a `Retention` you change applies to jobs that finish after the deploy that writes it.
+A job keeps the date it landed with: a `Retention` you change, a job's or `JobsOptions.Retention`, applies to jobs that finish after the deploy that writes it.
 A pass deletes a bounded number of rows of each kind; one that reaches that with rows still expiring, or that deleted jobs and has more of its walk left, runs again at once instead of waiting for the next hour, so a busy namespace is swept back to back until it has caught up.
 The expired jobs a rule below keeps, such as the finished children of a parent that has not finished, stay in the walk's path, and the sweep keeps its place between passes so it moves on past them.
 
 While its definition is live, retention keeps a permanent job that a schedule names whatever its status, a cancelled or failed one too, since the next deploy would register its declaration as a new job and undo the stop.
 A retire leaves an `Idle` permanent job `Idle`, and retention deletes only finished jobs, so a retired definition's permanent job goes once it is cancelled or has failed: then, like any finished job, at its `retention_until_utc` and under the rules below.
 Like every job it holds at most one result: its latest successful firing's, cleared when the next firing is claimed.
-`sys.retention` also purges `Orphaned` declared schedules and any schedules (declared or dynamic) belonging to a `Retired` definition once `Retention` has passed since their last modification, recording `schedule.removed` for each purged schedule; a schedule that names a permanent job stays as long as that job does; re-registering a retired definition before the retention window elapses revives and retimes its dynamic schedules.
+`sys.retention` also purges `Orphaned` declared schedules and any schedules (declared or dynamic) belonging to a `Retired` definition once `JobsOptions.Retention` has passed since their last modification, recording `schedule.removed` for each purged schedule; a schedule that names a permanent job stays as long as that job does; re-registering a retired definition before the retention window elapses revives and retimes its dynamic schedules.
 
 A job in a tree is kept until its direct parent and every non-permanent ancestor above it (its lineage root included) have finished and are due themselves, so a tree goes from the leaves up once those ancestors are due, and a job restarted before then finds its children in place.
 An ancestor in another namespace counts the same way.
@@ -514,7 +514,7 @@ Retention judges a namespace's finished jobs and its events at the earlier of th
 A paused or cancelled `sys.alerts`, or one held at an event it skipped as poison, therefore holds back every job, event and worker of its namespace from that instant on, by design, while alerts, locks, and lanes are swept as usual.
 Resume it, or fix the definition whose event it skipped or turn that definition's alerts off, rather than work around it; the next passes catch up ([known limitations](./known-limitations.md#execution-model)).
 
-`Retention` is a hard cap on alerts: an alert past it is deleted even if it was never delivered or is still open, and a pass that deleted undelivered alerts logs one warning (`reason=alert-retention-cap`).
+`JobsOptions.Retention` is a hard cap on alerts: an alert past it is deleted even if it was never delivered or is still open, and a pass that deleted undelivered alerts logs one warning (`reason=alert-retention-cap`).
 If that line appears, find out why delivery is not settling.
 
 Retention removes Acta's record of finished work and nothing else, such as your business data or backups.
@@ -909,7 +909,7 @@ PostgreSQL:
 - Acta sets storage parameters on its busiest tables when a migration applies, on PostgreSQL alone: `autovacuum_vacuum_scale_factor = 0.02` and `autovacuum_vacuum_cost_limit = 2000` on `jobs_state`, `steps`, `checkpoints`, `lanes`, `locks`, `schedules_state` and `workers`, and `fillfactor = 80` on each of those but `jobs_state`.
   It sets a parameter only on a table that carries none of that name, so a value a DBA chose stays.
   Autovacuum takes a table once its dead rows pass `autovacuum_vacuum_threshold` plus that factor of its rows, which on a `jobs_state` of a hundred million retained jobs is about two million dead rows.
-  Where that is too late, shorten the retention of the jobs that come in volume (`JobRetention`), or set a lower factor on the table.
+  Where that is too late, shorten the retention of the jobs that come in volume (`[Job("import-files", Retention = "1d")]`), or set a lower factor on the table.
 - Prepared statements are a setting of the connection string, not of the server.
   Acta sends the same statements again and again, so by default it enables Npgsql auto-prepare with `Max Auto Prepare=64` when the connection string leaves `Max Auto Prepare` unset.
   Override the limit or disable it explicitly with `Max Auto Prepare=0` behind PgBouncer in transaction mode unless PgBouncer is 1.21 or later with `max_prepared_statements` set.
@@ -1220,7 +1220,7 @@ w.AddAlertChannel("ops-slack", AlertTransportKinds.SlackWebhook,
 `IJobs.Alerts` lists, reads, acknowledges, and resolves alerts, as do the dashboard and `POST /alerts/{alertRef}/acknowledge|resolve`.
 Acknowledging does not stop reminders; resolving does.
 Neither changes the job.
-An alert is deleted with its job by retention, and otherwise ages out on `Retention`.
+An alert is deleted with its job by retention, and otherwise ages out on `JobsOptions.Retention`.
 The how-tos `402-alerts`, `403-alert-channel`, `405-real-alert-routing`, `406-automatic-failure-alerts`, and `411-alert-escalation` run each part.
 
 ## What happens if…
@@ -1844,7 +1844,7 @@ SELECT namespace_name, job_status, COUNT(*) AS jobs_to_purge, MIN(retention_unti
 
 `sys.retention` deletes expired terminal jobs and cascading substrate rows.
 Three kinds stay and still count here: a stopped permanent job whose definition is live (until the definition is retired), a job that still has children (the tree drains from the leaves), and a finished child whose direct parent or any non-permanent ancestor above it is unfinished or not yet due itself.
-Events and alerts age out on `Retention` ([Retention](#retention)).
+Events and alerts age out on `JobsOptions.Retention` ([Retention](#retention)).
 
 ### PostgreSQL Vacuum Health
 

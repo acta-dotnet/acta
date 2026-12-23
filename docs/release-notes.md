@@ -32,6 +32,15 @@ Filter the catch, `catch (Exception ex) when (ex is not JobControlException)`, a
 **Give a wait its own timeout where a build treats warnings as errors**: `ACTA0162` is new and warns on `Task.WhenAny` over a durable wait, so a project that builds with `TreatWarningsAsErrors` stops building where it races one.
 See Additions for what to write in its place.
 
+**Write `Retention` where you wrote `JobRetention`**: a job's retention has one name now, the one the tables and `JobsOptions.Retention` already used, and no old name is kept.
+On the attribute it is `[Job("send-digest", Retention = "7d")]`.
+`JobDescriptor`, `DefinitionPolicyOverrides` and `GetDefinitionResponse` say `RetentionSeconds` where they said `JobRetentionSeconds`, and the definition read says `RetentionSecondsEffective` as well.
+Over HTTP a definition is read with `retentionSeconds` and `retentionSecondsEffective`, and its overrides, read or sent, say `retentionSeconds`: a body that still says `jobRetentionSeconds` answers 400, with the new member beside it or without, and a client generated from an earlier OpenAPI document is generated again.
+This is the one rename the HTTP API under `/v1` takes: from this release it only grows ([freeze policy](./compatibility-and-support.md#freeze-policy)).
+Nothing stored changes, so no migration runs and workers of both releases share a database as before.
+Callers over HTTP do not mix: while hosts of both releases answer during a rolling deploy, or a dashboard reads a peer ledger of the other release through `UseApi`, the definition page shows no retention and a save of overrides answers 400, until both run this release.
+An assembly built against an earlier release that names an old member fails when it loads or runs, a job that states `JobRetention`, through its generated manifest, and code that reads `JobRetentionSeconds` alike: rebuild it with the application, and upgrade `Acta.AspNetCore` and `Acta.Dashboard` with `Acta`, as the first entry asks.
+
 ### Additions
 
 - `ACTA0162` warns at build when `Task.WhenAny` is given a durable wait of a job's context: `SleepAsync`, `SleepUntilAsync`, `WaitSignalAsync`, `WaitChildAsync`, `CallChildAsync`, `WaitChildrenAsync` or `MapAsync`.

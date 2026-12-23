@@ -24,7 +24,7 @@ internal static class EffectivePolicyOverlay
             ExecutionTimeoutSeconds = p.ExecutionTimeoutSeconds,
             DeadlineSeconds = p.DeadlineSeconds,
             DeadlineBehavior = p.DeadlineBehavior,
-            JobRetentionSeconds = p.JobRetentionSeconds,
+            RetentionSeconds = p.RetentionSeconds,
             AlertChannelName = p.AlertChannelName,
             RunbookUrl = p.RunbookUrl,
         };

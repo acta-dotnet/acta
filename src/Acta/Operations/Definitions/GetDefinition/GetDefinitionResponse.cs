@@ -100,10 +100,10 @@ public sealed class GetDefinitionResponse
     public DeadlineBehavior DeadlineBehaviorEffective { get; init; }
 
     /// <summary>The declared time a finished job is kept before retention deletes it, in seconds.</summary>
-    public int JobRetentionSeconds { get; init; }
+    public int RetentionSeconds { get; init; }
 
     /// <summary>The retention time in force: the override when there is one, else the declared one.</summary>
-    public int JobRetentionSecondsEffective { get; init; }
+    public int RetentionSecondsEffective { get; init; }
 
     /// <summary>How much of a job's history the code declares is recorded as events.</summary>
     public EventRecording EventRecording { get; init; }
@@ -190,8 +190,8 @@ public sealed class GetDefinitionResponse
         int DeadlineSecondsEffective,
         DeadlineBehavior DeadlineBehavior,
         DeadlineBehavior DeadlineBehaviorEffective,
-        int JobRetentionSeconds,
-        int JobRetentionSecondsEffective,
+        int RetentionSeconds,
+        int RetentionSecondsEffective,
         EventRecording EventRecording,
         EventRecording EventRecordingEffective,
         AlertProfile AlertProfile,
@@ -242,8 +242,8 @@ public sealed class GetDefinitionResponse
         this.DeadlineSecondsEffective = DeadlineSecondsEffective;
         this.DeadlineBehavior = DeadlineBehavior;
         this.DeadlineBehaviorEffective = DeadlineBehaviorEffective;
-        this.JobRetentionSeconds = JobRetentionSeconds;
-        this.JobRetentionSecondsEffective = JobRetentionSecondsEffective;
+        this.RetentionSeconds = RetentionSeconds;
+        this.RetentionSecondsEffective = RetentionSecondsEffective;
         this.EventRecording = EventRecording;
         this.EventRecordingEffective = EventRecordingEffective;
         this.AlertProfile = AlertProfile;

@@ -26,7 +26,7 @@ internal sealed record DiscoveredJob(
     string? RateName,
     string? Lane,
     string EventRecordingName,
-    // This and StatesJobRetention: whether the [Job] names the argument, whatever its value, which EventRecordingName
+    // This and StatesRetention: whether the [Job] names the argument, whatever its value, which EventRecordingName
     // cannot tell once it folds an omitted one into the default.
     bool StatesEventRecording,
     string AlertProfileName,
@@ -38,8 +38,8 @@ internal sealed record DiscoveredJob(
     int? ExecutionTimeoutSeconds,
     int? DeadlineSeconds,
     byte DeadlineBehaviorId,
-    int? JobRetentionSeconds,
-    bool StatesJobRetention,
+    int? RetentionSeconds,
+    bool StatesRetention,
     string? AlertChannelName,
     string? RunbookUrl,
     string? DisplayName,

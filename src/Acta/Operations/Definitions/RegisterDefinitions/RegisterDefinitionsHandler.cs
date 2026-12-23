@@ -195,7 +195,7 @@ internal sealed class RegisterDefinitionsHandler(
         var backoff = descriptor.Backoff ?? JobDefinitionRegistration.DefaultBackoffExpression;
         var executionTimeout = descriptor.ExecutionTimeoutSeconds ?? JobDefinitionRegistration.DefaultExecutionTimeoutSeconds;
         var deadlineSeconds = descriptor.DeadlineSeconds ?? 0;
-        var jobRetention = descriptor.JobRetentionSeconds ?? retentionSeconds;
+        var retention = descriptor.RetentionSeconds ?? retentionSeconds;
         var contract = JobDefinitionRegistration.ContractOf(descriptor);
         var manifest = DurableNameManifest.Of(descriptor);
 
@@ -217,7 +217,7 @@ internal sealed class RegisterDefinitionsHandler(
             executionTimeout.ToString(c),
             deadlineSeconds.ToString(c),
             ((byte)descriptor.DeadlineBehavior).ToString(c),
-            jobRetention.ToString(c),
+            retention.ToString(c),
             ((byte)descriptor.EventRecording).ToString(c),
             ((byte)descriptor.AlertProfile).ToString(c),
             ((byte)descriptor.FiringFailurePolicy).ToString(c),
@@ -277,7 +277,7 @@ internal sealed class RegisterDefinitionsHandler(
             ExecutionTimeoutSeconds: executionTimeout,
             DeadlineSeconds: deadlineSeconds,
             DeadlineBehaviorCode: (byte)descriptor.DeadlineBehavior,
-            JobRetentionSeconds: jobRetention,
+            RetentionSeconds: retention,
             InputTypeName: contract.InputTypeName,
             ResultTypeName: contract.ResultTypeName,
             InputFormatId: contract.InputFormatId,

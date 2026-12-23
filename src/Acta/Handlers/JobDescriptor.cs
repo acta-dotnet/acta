@@ -137,7 +137,7 @@ public sealed record JobDescriptor(
     /// <summary>
     /// How long terminal Jobs are retained, in whole seconds. Null = framework default at registration.
     /// </summary>
-    public int? JobRetentionSeconds { get; init; }
+    public int? RetentionSeconds { get; init; }
 
     /// <summary>
     /// Operator-stable alert channel name this definition's alerts route to. Null = none.

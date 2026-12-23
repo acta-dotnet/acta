@@ -8,14 +8,14 @@ namespace Acta.Tests.Conformance.Operations.Definitions;
 
 /// <summary>
 /// Where a job's retention comes from: a definition that states none is written with <c>JobsOptions.Retention</c> at
-/// deploy, and <c>JobRetention = "never"</c> is the largest retention the column holds, stamped without overflow by
+/// deploy, and <c>Retention = "never"</c> is the largest retention the column holds, stamped without overflow by
 /// every statement that lands a job. The host here sets the option to 30 days, so the default cannot pass for it.
 /// </summary>
 [ConformanceSpec(
     "register-definitions.retention",
     "Registration writes JobsOptions.Retention, and never is the longest retention",
     Area = "Retention",
-    Contract = "A definition that states no JobRetention takes JobsOptions.Retention at deploy, and a never job lands 68 years out on every path and outlives the sweep."
+    Contract = "A definition that states no Retention takes JobsOptions.Retention at deploy, and a never job lands 68 years out on every path and outlives the sweep."
 )]
 [Deploys("add-numbers", "keep-forever")]
 public sealed class RegisterDefinitionsRetentionSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<RegisterDefinitionsRetentionSpec>>
@@ -34,7 +34,7 @@ public sealed class RegisterDefinitionsRetentionSpec : ActaRuntimeTestBase<Confo
     private async Task<int> DefinitionRetentionAsync(int ns, string jobName, CancellationToken ct) =>
         (
             await Db.From<DefinitionEntity>().Where(d => d.NamespaceId == ns && d.DefinitionName == jobName).SingleOrDefaultAsync(ct)
-        )!.JobRetentionSeconds;
+        )!.RetentionSeconds;
 
     /// <summary>Runs <paramref name="land"/> between two database-clock reads and asserts the job's stamp lies <paramref name="retention"/> past them.</summary>
     private async Task AssertLandsAsync(long jobId, TimeSpan retention, JobStatus status, Func<Task> land, CancellationToken ct)
@@ -49,7 +49,7 @@ public sealed class RegisterDefinitionsRetentionSpec : ActaRuntimeTestBase<Confo
         Assert.InRange(job.RetentionUntilUtc!.Value, before.Add(retention).AddSeconds(-1), after.Add(retention).AddSeconds(1));
     }
 
-    [Fact(DisplayName = "A definition that states no JobRetention is written with JobsOptions.Retention, and its job lands with it")]
+    [Fact(DisplayName = "A definition that states no Retention is written with JobsOptions.Retention, and its job lands with it")]
     public async Task A_job_that_states_no_retention_takes_the_option()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -85,7 +85,7 @@ namespace Acta.Learn.PendingSignup
     public sealed class RegistrationJobs(UserStore users)
     {
         // The finished job is kept with its input for seven days, not the default ninety.
-        [Job("register-user", JobRetention = "7d")]
+        [Job("register-user", Retention = "7d")]
         public async Task Handle(RegisterUser input, JobContext ctx, CancellationToken ct)
         {
             await ctx.RunStepAsync("send-confirmation", async step =>

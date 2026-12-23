@@ -130,7 +130,7 @@ One firing can carry several `JobContext.TriggeringSchedules` when due schedules
 Historical executions are visible in the event timeline (`schedule.admitted`, `schedule.skipped`); Acta does not pre-materialize a queue of future occurrences.
 
 Every firing writes its events, work or no work: a job firing every 5 seconds writes `schedule.admitted` and its execution's event each time, some 35,000 rows a day kept for `JobsOptions.Retention` (90 days by default), and a `PerOccurrence` job creates a new job row per firing as well.
-A sub-minute schedule usually wants `[Job(EventRecording = EventRecording.Failures, JobRetention = "1d")]`, which keeps failures, drops routine events, and bounds per-occurrence row growth; a screen that needs a rare event reads it by code, `ListEventsQuery(EventCode: ...)`, rather than from the newest page.
+A sub-minute schedule usually wants `[Job(EventRecording = EventRecording.Failures, Retention = "1d")]`, which keeps failures, drops routine events, and bounds per-occurrence row growth; a screen that needs a rare event reads it by code, `ListEventsQuery(EventCode: ...)`, rather than from the newest page.
 Acta keeps no read of a permanent job's firings; to show them, write a row of your own in the firing's first step, keyed by `ctx.FiringId`.
 
 ## Delivery and capacity

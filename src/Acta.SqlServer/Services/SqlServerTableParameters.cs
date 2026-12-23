@@ -220,7 +220,7 @@ internal static class SqlServerTableParameters
                 record.SetInt32(7, row.ExecutionTimeoutSeconds);
                 record.SetInt32(8, row.DeadlineSeconds);
                 record.SetByte(9, row.DeadlineBehaviorCode);
-                record.SetInt32(10, row.JobRetentionSeconds);
+                record.SetInt32(10, row.RetentionSeconds);
                 record.SetString(11, row.InputTypeName);
                 SetNullableString(record, 12, row.ResultTypeName);
                 record.SetByte(13, row.InputFormatId);

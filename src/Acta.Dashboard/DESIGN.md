@@ -381,7 +381,7 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
   Where no version is current nothing is marked: every window would be.
 - Definitions emphasize effective policy and recent performance.
   Place the full override editor, contract, and supporting metadata behind disclosures.
-  A retention of 2,147,483,647 seconds, what `JobRetention = "never"` stores, reads "never".
+  A retention of 2,147,483,647 seconds, what `Retention = "never"` stores, reads "never".
 - Workers emphasize health, heartbeat, and execution capacity.
   Keep process identity, exact audit times, and runtime versions in technical details.
 - Alerts emphasize the incident and acknowledgment or resolution.

@@ -17,7 +17,7 @@ internal sealed class EffectiveJobPolicy
     public readonly int ExecutionTimeoutSeconds;
     public readonly int DeadlineSeconds;
     public readonly DeadlineBehavior DeadlineBehavior;
-    public readonly int JobRetentionSeconds;
+    public readonly int RetentionSeconds;
     public readonly EventRecording EventRecording;
     public readonly AlertProfile AlertProfile;
     public readonly FiringFailurePolicy FiringFailurePolicy;
@@ -35,7 +35,7 @@ internal sealed class EffectiveJobPolicy
         int ExecutionTimeoutSeconds,
         int DeadlineSeconds,
         DeadlineBehavior DeadlineBehavior,
-        int JobRetentionSeconds,
+        int RetentionSeconds,
         EventRecording EventRecording,
         AlertProfile AlertProfile,
         FiringFailurePolicy FiringFailurePolicy,
@@ -53,7 +53,7 @@ internal sealed class EffectiveJobPolicy
         this.ExecutionTimeoutSeconds = ExecutionTimeoutSeconds;
         this.DeadlineSeconds = DeadlineSeconds;
         this.DeadlineBehavior = DeadlineBehavior;
-        this.JobRetentionSeconds = JobRetentionSeconds;
+        this.RetentionSeconds = RetentionSeconds;
         this.EventRecording = EventRecording;
         this.AlertProfile = AlertProfile;
         this.FiringFailurePolicy = FiringFailurePolicy;

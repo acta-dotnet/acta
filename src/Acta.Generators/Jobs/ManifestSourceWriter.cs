@@ -218,7 +218,7 @@ internal static class ManifestSourceWriter
             j.ExecutionTimeoutSeconds is { } timeout ? $"ExecutionTimeoutSeconds = {timeout}," : null,
             j.DeadlineSeconds is { } deadline ? $"DeadlineSeconds = {deadline}," : null,
             j.DeadlineBehaviorId != 10 ? $"DeadlineBehavior = (global::Acta.DeadlineBehavior){j.DeadlineBehaviorId}," : null,
-            j.JobRetentionSeconds is { } retention ? $"JobRetentionSeconds = {retention}," : null,
+            j.RetentionSeconds is { } retention ? $"RetentionSeconds = {retention}," : null,
             StringPolicyLine("AlertChannelName", j.AlertChannelName),
             StringPolicyLine("RunbookUrl", j.RunbookUrl),
             StringPolicyLine("DisplayName", j.DisplayName),

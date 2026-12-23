@@ -7,7 +7,7 @@ Known boundaries to review before using Acta in production-like environments.
 Acta 1.0.0 is the first stable release.
 From 1.0.0 the data model is frozen, the schema and the persisted codes, and the migration history with it: schema changes ship only as additive migrations and the baseline is never re-cut, so a database provisioned by a 1.x build upgrades by migration alone.
 The [freeze policy](./compatibility-and-support.md#freeze-policy) says what a 1.x release may and may not change.
-The HTTP API under `/v1` only grows.
+From 1.0.2 the HTTP API under `/v1` only grows.
 The .NET API is not frozen; changes to it after 1.0.0 are kept minimal.
 
 The release candidates re-cut the baseline several times, and 1.0.0 re-cut it one last time.
@@ -115,7 +115,7 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   One-shot jobs auto-resolve at every level.
 - **The alert projector assumes the database clock never steps backwards.**
   After a step, failures stamped below the cursor are missed.
-  Repair by setting the `alerts-cursor` variable of the namespace's `sys.alerts` job in `checkpoints` to `{"createdAtUtc":"2027-03-01T08:00:00Z","executionNumber":0,"eventId":0}`, where `createdAtUtc` is an instant before the step, no further back than `Retention`.
+  Repair by setting the `alerts-cursor` variable of the namespace's `sys.alerts` job in `checkpoints` to `{"createdAtUtc":"2027-03-01T08:00:00Z","executionNumber":0,"eventId":0}`, where `createdAtUtc` is an instant before the step, no further back than `JobsOptions.Retention`.
 - **On multi-node CockroachDB and YugabyteDB, event timestamps reflect each node's clock and `event_id` does not order across nodes.**
   `created_at_utc` comes from `now()` on the node executing the transaction, and `jobs.job_id` and `events.event_id` sequences cache per node or session (`CACHE 100`), so sequential transitions written through different nodes frequently carry inverted `event_id` values (observed in 40 of 60 cross-node pairs on 3-node CockroachDB under synchronized container clocks, while timestamps remained monotonic and alert order held).
   Keep node clocks tightly synchronized: clock skew wider than the cluster's uncertainty bound can still stamp a later transition on a slower node ahead of an earlier one.

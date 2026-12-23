@@ -262,7 +262,7 @@ internal sealed partial class PostgresDialect
         AddColumn(postgres, "@p_d_execution_timeout", NpgsqlDbType.Integer, rows, row => row.ExecutionTimeoutSeconds);
         AddColumn(postgres, "@p_d_deadline_seconds", NpgsqlDbType.Integer, rows, row => row.DeadlineSeconds);
         AddColumn(postgres, "@p_d_deadline_behavior", NpgsqlDbType.Smallint, rows, row => (short)row.DeadlineBehaviorCode);
-        AddColumn(postgres, "@p_d_job_retention", NpgsqlDbType.Integer, rows, row => row.JobRetentionSeconds);
+        AddColumn(postgres, "@p_d_retention", NpgsqlDbType.Integer, rows, row => row.RetentionSeconds);
         AddColumn(postgres, "@p_d_input_type_name", NpgsqlDbType.Varchar, rows, row => row.InputTypeName);
         AddColumn(postgres, "@p_d_result_type_name", NpgsqlDbType.Varchar, rows, row => row.ResultTypeName);
         AddColumn(postgres, "@p_d_input_format_id", NpgsqlDbType.Smallint, rows, row => (short)row.InputFormatId);

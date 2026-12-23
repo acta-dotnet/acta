@@ -169,7 +169,7 @@ public sealed partial class OpenApiContractTests
             ("backoff", ["\"1s..2s\""], [Text(65)]),
             ("executionTimeoutSeconds", ["1", "2147483"], ["0", "2147484"]),
             ("deadlineSeconds", ["0"], ["-1"]),
-            ("jobRetentionSeconds", ["0"], ["-1"]),
+            ("retentionSeconds", ["0"], ["-1"]),
             ("runbookUrl", [$"\"https://example.com/{new string('a', 492)}\""], [Text(513), "\"https://example.com/caf\\u00E9\""])
         ),
         new("DefinitionPolicyOverrides", "alertChannelName", HttpMethod.Put, $"definitions/{SqliteNamespace}/echo/overrides", v =>

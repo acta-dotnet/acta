@@ -501,7 +501,7 @@ sealed class Acta.DeadlineBehaviorJsonConverter : System.Text.Json.Serialization
     Acta.DeadlineBehavior Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.DeadlineBehavior value, System.Text.Json.JsonSerializerOptions options)
 sealed record Acta.DefinitionPolicyOverrides
-    .ctor(System.Nullable<Acta.JobPriority> Priority = null, System.Nullable<System.Int32> MaxAttempts = null, System.Nullable<System.Int32> ConcurrencyLimit = null, System.String? RateLimit = null, System.String? Backoff = null, System.Nullable<System.Int32> ExecutionTimeoutSeconds = null, System.Nullable<System.Int32> DeadlineSeconds = null, System.Nullable<Acta.DeadlineBehavior> DeadlineBehavior = null, System.Nullable<System.Int32> JobRetentionSeconds = null, System.Nullable<Acta.EventRecording> EventRecording = null, System.Nullable<Acta.AlertProfile> AlertProfile = null, System.String? AlertChannelName = null, System.String? RunbookUrl = null, System.String? DisplayName = null, System.String? Description = null)
+    .ctor(System.Nullable<Acta.JobPriority> Priority = null, System.Nullable<System.Int32> MaxAttempts = null, System.Nullable<System.Int32> ConcurrencyLimit = null, System.String? RateLimit = null, System.String? Backoff = null, System.Nullable<System.Int32> ExecutionTimeoutSeconds = null, System.Nullable<System.Int32> DeadlineSeconds = null, System.Nullable<Acta.DeadlineBehavior> DeadlineBehavior = null, System.Nullable<System.Int32> RetentionSeconds = null, System.Nullable<Acta.EventRecording> EventRecording = null, System.Nullable<Acta.AlertProfile> AlertProfile = null, System.String? AlertChannelName = null, System.String? RunbookUrl = null, System.String? DisplayName = null, System.String? Description = null)
     System.Nullable<Acta.AlertProfile> AlertProfile { get;init; }
     System.Nullable<Acta.DeadlineBehavior> DeadlineBehavior { get;init; }
     System.Nullable<Acta.EventRecording> EventRecording { get;init; }
@@ -509,8 +509,8 @@ sealed record Acta.DefinitionPolicyOverrides
     System.Nullable<System.Int32> ConcurrencyLimit { get;init; }
     System.Nullable<System.Int32> DeadlineSeconds { get;init; }
     System.Nullable<System.Int32> ExecutionTimeoutSeconds { get;init; }
-    System.Nullable<System.Int32> JobRetentionSeconds { get;init; }
     System.Nullable<System.Int32> MaxAttempts { get;init; }
+    System.Nullable<System.Int32> RetentionSeconds { get;init; }
     System.String? AlertChannelName { get;init; }
     System.String? Backoff { get;init; }
     System.String? Description { get;init; }
@@ -849,7 +849,7 @@ sealed class Acta.GetDefinitionPerformanceResponse
     System.Int32 IntervalSeconds { get;init; }
     System.Nullable<System.DateTime> OldestAtUtc { get;init; }
 sealed class Acta.GetDefinitionResponse
-    .ctor(System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, Acta.DefinitionStatus Status, System.String DefinitionHash, System.String CreatedDeploymentVersion, System.String InputTypeName, System.Byte InputFormatId, System.String InputFormatName, System.String? ResultTypeName, System.Byte ResultFormatId, System.String ResultFormatName, Acta.JobPriority Priority, Acta.JobPriority PriorityEffective, System.Int32 MaxAttempts, System.Int32 MaxAttemptsEffective, System.Nullable<System.Int32> ConcurrencyLimit, System.Nullable<System.Int32> ConcurrencyLimitEffective, System.String? RateLimit, System.String? RateLimitEffective, System.String? RateName, System.String? Lane, System.String Backoff, System.String BackoffEffective, System.Int32 ExecutionTimeoutSeconds, System.Int32 ExecutionTimeoutSecondsEffective, System.Int32 DeadlineSeconds, System.Int32 DeadlineSecondsEffective, Acta.DeadlineBehavior DeadlineBehavior, Acta.DeadlineBehavior DeadlineBehaviorEffective, System.Int32 JobRetentionSeconds, System.Int32 JobRetentionSecondsEffective, Acta.EventRecording EventRecording, Acta.EventRecording EventRecordingEffective, Acta.AlertProfile AlertProfile, Acta.AlertProfile AlertProfileEffective, Acta.FiringFailurePolicy FiringFailurePolicy, Acta.ScheduledDelivery ScheduledDelivery, System.String? AlertChannelName, System.String? AlertChannelNameEffective, System.String? RunbookUrl, System.String? RunbookUrlEffective, System.String? DisplayName, System.String? DisplayNameEffective, System.String? Description, System.String? DescriptionEffective, Acta.DefinitionPolicyOverrides Overrides, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version)
+    .ctor(System.Int32 DefinitionId, System.String JobNamespace, System.String JobName, Acta.DefinitionStatus Status, System.String DefinitionHash, System.String CreatedDeploymentVersion, System.String InputTypeName, System.Byte InputFormatId, System.String InputFormatName, System.String? ResultTypeName, System.Byte ResultFormatId, System.String ResultFormatName, Acta.JobPriority Priority, Acta.JobPriority PriorityEffective, System.Int32 MaxAttempts, System.Int32 MaxAttemptsEffective, System.Nullable<System.Int32> ConcurrencyLimit, System.Nullable<System.Int32> ConcurrencyLimitEffective, System.String? RateLimit, System.String? RateLimitEffective, System.String? RateName, System.String? Lane, System.String Backoff, System.String BackoffEffective, System.Int32 ExecutionTimeoutSeconds, System.Int32 ExecutionTimeoutSecondsEffective, System.Int32 DeadlineSeconds, System.Int32 DeadlineSecondsEffective, Acta.DeadlineBehavior DeadlineBehavior, Acta.DeadlineBehavior DeadlineBehaviorEffective, System.Int32 RetentionSeconds, System.Int32 RetentionSecondsEffective, Acta.EventRecording EventRecording, Acta.EventRecording EventRecordingEffective, Acta.AlertProfile AlertProfile, Acta.AlertProfile AlertProfileEffective, Acta.FiringFailurePolicy FiringFailurePolicy, Acta.ScheduledDelivery ScheduledDelivery, System.String? AlertChannelName, System.String? AlertChannelNameEffective, System.String? RunbookUrl, System.String? RunbookUrlEffective, System.String? DisplayName, System.String? DisplayNameEffective, System.String? Description, System.String? DescriptionEffective, Acta.DefinitionPolicyOverrides Overrides, System.DateTime CreatedAtUtc, System.DateTime ModifiedAtUtc, System.Int64 Version)
     Acta.AlertProfile AlertProfile { get;init; }
     Acta.AlertProfile AlertProfileEffective { get;init; }
     Acta.DeadlineBehavior DeadlineBehavior { get;init; }
@@ -871,10 +871,10 @@ sealed class Acta.GetDefinitionResponse
     System.Int32 DefinitionId { get;init; }
     System.Int32 ExecutionTimeoutSeconds { get;init; }
     System.Int32 ExecutionTimeoutSecondsEffective { get;init; }
-    System.Int32 JobRetentionSeconds { get;init; }
-    System.Int32 JobRetentionSecondsEffective { get;init; }
     System.Int32 MaxAttempts { get;init; }
     System.Int32 MaxAttemptsEffective { get;init; }
+    System.Int32 RetentionSeconds { get;init; }
+    System.Int32 RetentionSecondsEffective { get;init; }
     System.Int64 Version { get;init; }
     System.Nullable<System.Int32> ConcurrencyLimit { get;init; }
     System.Nullable<System.Int32> ConcurrencyLimitEffective { get;init; }
@@ -1331,11 +1331,11 @@ sealed class Acta.JobAttribute : System.Attribute
     System.String? ExecutionTimeout { get;init; }
     System.String? Format { get;init; }
     System.String? InputFormat { get;init; }
-    System.String? JobRetention { get;init; }
     System.String? Lane { get;init; }
     System.String? RateLimit { get;init; }
     System.String? RateName { get;init; }
     System.String? ResultFormat { get;init; }
+    System.String? Retention { get;init; }
     System.String? RunbookUrl { get;init; }
 delegate Acta.JobBehaviorDelegate
     .ctor(System.Object object, System.IntPtr method)
@@ -1470,7 +1470,7 @@ sealed record Acta.JobDescriptor
     System.Nullable<System.Int32> ConcurrencyLimit { get;init; }
     System.Nullable<System.Int32> DeadlineSeconds { get;init; }
     System.Nullable<System.Int32> ExecutionTimeoutSeconds { get;init; }
-    System.Nullable<System.Int32> JobRetentionSeconds { get;init; }
+    System.Nullable<System.Int32> RetentionSeconds { get;init; }
     System.String JobName { get;init; }
     System.String MethodName { get;init; }
     System.String? AlertChannelName { get;init; }

@@ -372,7 +372,7 @@ internal sealed partial class SqliteDialect : ISqlDialect
             writer.WriteNumber("execution_timeout_seconds", row.ExecutionTimeoutSeconds);
             writer.WriteNumber("deadline_seconds", row.DeadlineSeconds);
             writer.WriteNumber("deadline_behavior_code", row.DeadlineBehaviorCode);
-            writer.WriteNumber("retention_seconds", row.JobRetentionSeconds);
+            writer.WriteNumber("retention_seconds", row.RetentionSeconds);
             writer.WriteString("input_type_name", row.InputTypeName);
             JsonRows.Text(writer, "result_type_name", row.ResultTypeName);
             writer.WriteNumber("input_format_id", row.InputFormatId);

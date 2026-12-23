@@ -34,7 +34,7 @@ public sealed class MeterConsistencyCheckTests
                 ExecutionTimeoutSeconds: 30,
                 DeadlineSeconds: 0,
                 DeadlineBehavior: DeadlineBehavior.Strict,
-                JobRetentionSeconds: 3600,
+                RetentionSeconds: 3600,
                 EventRecording: EventRecording.Audit,
                 AlertProfile: AlertProfile.OnFailure,
                 FiringFailurePolicy: FiringFailurePolicy.Continue,

@@ -20,7 +20,7 @@ namespace Acta;
 /// one.</param>
 /// <param name="DeadlineSeconds">The deadline in seconds to use in place of the declared one; null uses the declared one.</param>
 /// <param name="DeadlineBehavior">The deadline behavior to use in place of the declared one; null uses the declared one.</param>
-/// <param name="JobRetentionSeconds">The retention time in seconds to use in place of the declared one; null uses the declared
+/// <param name="RetentionSeconds">The retention time in seconds to use in place of the declared one; null uses the declared
 /// one.</param>
 /// <param name="EventRecording">The event recording to use in place of the declared one; null uses the declared one.</param>
 /// <param name="AlertProfile">The alert profile to use in place of the declared one; null uses the declared one.</param>
@@ -37,7 +37,7 @@ public sealed record DefinitionPolicyOverrides(
     [property: JsonRequired] int? ExecutionTimeoutSeconds = null,
     [property: JsonRequired] int? DeadlineSeconds = null,
     [property: JsonRequired] DeadlineBehavior? DeadlineBehavior = null,
-    [property: JsonRequired] int? JobRetentionSeconds = null,
+    [property: JsonRequired] int? RetentionSeconds = null,
     [property: JsonRequired] EventRecording? EventRecording = null,
     [property: JsonRequired] AlertProfile? AlertProfile = null,
     [property: JsonRequired] string? AlertChannelName = null,

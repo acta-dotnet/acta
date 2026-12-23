@@ -369,8 +369,8 @@ public sealed partial class OpenApiContractTests
         "executionTimeoutSeconds",
         "executionTimeoutSecondsEffective",
         "expireAfterSeconds",
-        "jobRetentionSeconds",
-        "jobRetentionSecondsEffective",
+        "retentionSeconds",
+        "retentionSecondsEffective",
         "maxAttempts",
         "maxAttemptsEffective",
         "maxAttemptsOverride",
@@ -1189,7 +1189,7 @@ public sealed partial class OpenApiContractTests
         "executionTimeoutSeconds",
         "deadlineSeconds",
         "deadlineBehavior",
-        "jobRetentionSeconds",
+        "retentionSeconds",
         "eventRecording",
         "alertProfile",
         "alertChannelName",
@@ -1414,7 +1414,7 @@ public sealed partial class OpenApiContractTests
     {
         const string stored = """
             {"priority":"high","maxAttempts":7,"concurrencyLimit":4,"rateLimit":"10/s","backoff":"5s..9m x4 ~20%",
-            "executionTimeoutSeconds":33,"deadlineSeconds":444,"deadlineBehavior":"advisory","jobRetentionSeconds":555,
+            "executionTimeoutSeconds":33,"deadlineSeconds":444,"deadlineBehavior":"advisory","retentionSeconds":555,
             "eventRecording":"audit","alertProfile":"on-final-failure","alertChannelName":"ops-pager",
             "runbookUrl":"https://runbooks.example.com/add-numbers","displayName":"Add numbers","description":"Adds two numbers."}
             """;

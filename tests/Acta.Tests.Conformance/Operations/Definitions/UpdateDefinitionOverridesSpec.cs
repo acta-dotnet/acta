@@ -406,7 +406,7 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
         int? maxAttempts,
         int? executionTimeoutSeconds,
         int? deadlineSeconds,
-        int? jobRetentionSeconds
+        int? retentionSeconds
     )
     {
         var ct = TestContext.Current.CancellationToken;
@@ -426,7 +426,7 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
                         MaxAttempts: maxAttempts,
                         ExecutionTimeoutSeconds: executionTimeoutSeconds,
                         DeadlineSeconds: deadlineSeconds,
-                        JobRetentionSeconds: jobRetentionSeconds
+                        RetentionSeconds: retentionSeconds
                     ),
                     "out of range",
                     ct
@@ -437,7 +437,7 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
         Assert.Equal(before.Version, after.Version);
     }
 
-    [Fact(DisplayName = "Boundary override values (MaxAttempts 1, DeadlineSeconds 0, JobRetentionSeconds 0) are applied")]
+    [Fact(DisplayName = "Boundary override values (MaxAttempts 1, DeadlineSeconds 0, RetentionSeconds 0) are applied")]
     public async Task Boundary_override_values_are_applied()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -452,7 +452,7 @@ public sealed class UpdateDefinitionOverridesSpec : ActaStorageTestBase<Conforma
                 TestNamespace,
                 name,
                 before.Version,
-                new DefinitionPolicyOverrides(MaxAttempts: 1, DeadlineSeconds: 0, JobRetentionSeconds: 0),
+                new DefinitionPolicyOverrides(MaxAttempts: 1, DeadlineSeconds: 0, RetentionSeconds: 0),
                 "boundary",
                 ct
             );

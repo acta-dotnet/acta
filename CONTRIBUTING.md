@@ -446,7 +446,7 @@ The how-to pages are generated too, but git ignores them, so they have no row he
 
 `dotnet run --project tools/Acta.Emit -- check` verifies the Emit-owned files.
 A regenerated baseline looks like a deliberate one once committed, so read each moved baseline and confirm the move was intended.
-From 1.0 the data model is frozen, the HTTP API under `/v1` only grows, and the .NET surface is not frozen: a diff that removes or renames a .NET member is a breaking change, kept minimal or not made, and one that removes a route, a field or a code under `/v1`, or changes what one means, is not made.
+From 1.0 the data model is frozen, from 1.0.2 the HTTP API under `/v1` only grows, and the .NET surface is not frozen: a diff that removes or renames a .NET member is a breaking change, kept minimal or not made, and one that removes a route, a field or a code under `/v1`, or changes what one means, is not made.
 
 ### Changing the calendar definition format
 

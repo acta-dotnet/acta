@@ -85,7 +85,7 @@ public sealed partial class HowToCardTests
             ["execution-timeout"] =
                 $"{TimeSpan.FromSeconds(JobDefinitionRegistration.DefaultExecutionTimeoutSeconds).TotalMinutes} minutes when unset",
             ["deadline-behavior"] = $"`{job.DeadlineBehavior}`, the default",
-            ["job-retention"] = $"`JobsOptions.Retention`, {new JobsOptions().Retention.TotalDays} days",
+            ["retention"] = $"`JobsOptions.Retention`, {new JobsOptions().Retention.TotalDays} days",
             ["event-recording"] = $"`{job.EventRecording}`, the default",
             ["scheduled-delivery"] = $"`{job.ScheduledDelivery}`, the default",
             ["firing-failure-policy"] = $"`{job.FiringFailurePolicy}`, the default",

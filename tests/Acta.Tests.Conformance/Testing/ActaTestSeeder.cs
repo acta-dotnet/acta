@@ -64,7 +64,7 @@ internal sealed class ActaTestSeeder(IDbSession db)
                     ExecutionTimeoutSeconds = 30,
                     DeadlineSeconds = 0,
                     DeadlineBehavior = DeadlineBehavior.Advisory,
-                    JobRetentionSeconds = 3600,
+                    RetentionSeconds = 3600,
                     EventRecording = EventRecording.Failures,
                     AlertProfile = alertProfile,
                     TenantRequirement = TenantRequirement.Optional,

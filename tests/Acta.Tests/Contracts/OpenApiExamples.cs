@@ -85,7 +85,7 @@ internal static partial class OpenApiExamples
             """{"jobRefs":["job_0000000000000000000000000000000a"],"reasonMessage":"Sent by hand."}""",
         ["PUT /definitions/{jobNamespace}/{jobName}/overrides"] = """
             {"overrides":{"priority":"high","maxAttempts":5,"concurrencyLimit":null,"rateLimit":null,"backoff":null,
-            "executionTimeoutSeconds":null,"deadlineSeconds":null,"deadlineBehavior":null,"jobRetentionSeconds":null,
+            "executionTimeoutSeconds":null,"deadlineSeconds":null,"deadlineBehavior":null,"retentionSeconds":null,
             "eventRecording":null,"alertProfile":null,"alertChannelName":null,"runbookUrl":null,"displayName":null,
             "description":null},"expectedVersion":2}
             """,

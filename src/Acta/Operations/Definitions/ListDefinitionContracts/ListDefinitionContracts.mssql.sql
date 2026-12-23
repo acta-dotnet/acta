@@ -18,7 +18,7 @@ SELECT
     jd.execution_timeout_seconds_effective AS execution_timeout_seconds,
     jd.deadline_seconds_effective AS deadline_seconds,
     jd.deadline_behavior_code_effective AS deadline_behavior,
-    jd.retention_seconds_effective AS job_retention_seconds,
+    jd.retention_seconds_effective AS retention_seconds,
     jd.event_recording_code_effective AS event_recording,
     jd.alert_profile_code_effective AS alert_profile,
     jd.firing_failure_policy_code AS firing_failure_policy,

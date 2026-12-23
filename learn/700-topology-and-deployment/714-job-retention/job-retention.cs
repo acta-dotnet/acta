@@ -57,9 +57,9 @@ namespace Acta.Learn.JobRetention
         public static void Newsletter(SendNewsletter issue) { }
 
         // learn: 2. Let one job say otherwise
-        // A payment is asked about long after a newsletter is forgotten. `JobRetention` on the job wins over the
+        // A payment is asked about long after a newsletter is forgotten. `Retention` on the job wins over the
         // app's setting for the job itself: a duration in days, hours, minutes or seconds, or `"never"`.
-        [Job("charge-card", JobRetention = "365d")]
+        [Job("charge-card", Retention = "365d")]
         public static void Charge(ChargeCard charge) { }
         // learn: end
     }

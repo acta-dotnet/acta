@@ -83,7 +83,7 @@ public sealed class WorkerRuntimeRegistrationSpec : ActaRuntimeTestBase<Conforma
         Assert.Equal(JobPriority.High, def.Priority);
         Assert.Equal("30s..2h x3 ~25%", def.Backoff);
         Assert.Equal(45, def.ExecutionTimeoutSeconds);
-        Assert.Equal(7 * 24 * 60 * 60, def.JobRetentionSeconds);
+        Assert.Equal(7 * 24 * 60 * 60, def.RetentionSeconds);
         Assert.Equal(EventRecording.Failures, def.EventRecording);
         Assert.Equal("ops", def.AlertChannelName);
         Assert.Equal("https://runbook.example/policy-probe", def.RunbookUrl);
@@ -106,7 +106,7 @@ public sealed class WorkerRuntimeRegistrationSpec : ActaRuntimeTestBase<Conforma
         Assert.NotNull(def);
         Assert.Equal("1m..1d x2 ~10%", def!.Backoff);
         Assert.Equal(5 * 60, def.ExecutionTimeoutSeconds);
-        Assert.Equal(90 * 24 * 60 * 60, def.JobRetentionSeconds);
+        Assert.Equal(90 * 24 * 60 * 60, def.RetentionSeconds);
         Assert.Null(def.AlertChannelName);
         Assert.Null(def.RunbookUrl);
         Assert.Null(def.DisplayName);

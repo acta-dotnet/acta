@@ -72,7 +72,7 @@ internal static class JobPolicyReader
         public int? ExecutionTimeoutSeconds { get; set; }
         public int? DeadlineSeconds { get; set; }
         public byte DeadlineBehaviorId { get; set; } = 10;
-        public int? JobRetentionSeconds { get; set; }
+        public int? RetentionSeconds { get; set; }
         public string? AlertChannelName { get; set; }
         public string? RunbookUrl { get; set; }
         public string? DisplayName { get; set; }
@@ -275,10 +275,10 @@ internal static class JobPolicyReader
                 draft.DeadlineSeconds = ReadDurationSeconds(named, diagnostics, location);
                 break;
 
-            case "JobRetention":
+            case "Retention":
                 // "never" is the largest retention the column holds, about 68 years. The duration reader the other
                 // durations share refuses the word.
-                draft.JobRetentionSeconds =
+                draft.RetentionSeconds =
                     named.Value.Value is string retention && retention.Trim() == "never"
                         ? int.MaxValue
                         : ReadDurationSeconds(named, diagnostics, location);

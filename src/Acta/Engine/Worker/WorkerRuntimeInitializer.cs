@@ -216,7 +216,7 @@ internal sealed class WorkerRuntimeInitializer(
 
         // Known before the first claim, so a retired definition's job is never started in the gap before a heartbeat.
         context.ReplaceRetiredDefinitions(
-            catalog.Where(c => c.Status == DefinitionStatus.Retired).ToDictionary(c => c.DefinitionId, c => c.Effective.JobRetentionSeconds)
+            catalog.Where(c => c.Status == DefinitionStatus.Retired).ToDictionary(c => c.DefinitionId, c => c.Effective.RetentionSeconds)
         );
 
         alertRouting?.ValidateRouting(ns, effectiveDescriptors.ToImmutable());

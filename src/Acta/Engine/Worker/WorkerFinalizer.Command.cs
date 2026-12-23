@@ -124,7 +124,7 @@ internal sealed partial class WorkerFinalizer
             s.ReasonMessage,
             s.DurationMs,
             FailureCount: oneShotSuccess ? 0 : null,
-            RetentionSeconds: descriptor.JobRetentionSeconds
+            RetentionSeconds: descriptor.RetentionSeconds
         )
         {
             ReasonFacts = s.ReasonFacts,

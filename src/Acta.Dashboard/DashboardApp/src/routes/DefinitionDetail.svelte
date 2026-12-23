@@ -57,7 +57,7 @@
     { key: 'executionTimeoutSeconds', label: 'Exec timeout (s)', kind: 'int' },
     { key: 'deadlineSeconds', label: 'Deadline (s)', kind: 'int' },
     { key: 'deadlineBehavior', label: 'Deadline behavior', kind: 'enum' },
-    { key: 'jobRetentionSeconds', label: 'Retention (s)', kind: 'int' },
+    { key: 'retentionSeconds', label: 'Retention (s)', kind: 'int' },
     { key: 'eventRecording', label: 'Event recording', kind: 'enum' },
     { key: 'alertProfile', label: 'Alert profile', kind: 'enum' },
     { key: 'alertChannelName', label: 'Alert channel', kind: 'str' },
@@ -140,12 +140,12 @@
     inputs = next;
   }
 
-  // [Job(JobRetention = "never")] is stored as the largest retention the column holds.
+  // [Job(Retention = "never")] is stored as the largest retention the column holds.
   const NEVER_RETENTION_SECONDS = 2147483647;
 
   function displayPolicyValue(field: PolicyField, value: string | number | null) {
     if (value === null || value === undefined) return '·';
-    if (field.key === 'jobRetentionSeconds' && value === NEVER_RETENTION_SECONDS) return 'never';
+    if (field.key === 'retentionSeconds' && value === NEVER_RETENTION_SECONDS) return 'never';
     return field.kind === 'int' && typeof value === 'number' ? displayFormatter.number(value) : value;
   }
 

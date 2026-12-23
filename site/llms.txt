@@ -37,7 +37,7 @@ Skip it when the project already references Acta.
 - **Status.**
   Stable since 1.0.0.
   The data model is frozen: the schema and the persisted codes change only by additive migrations, so a database a 1.x build provisioned upgrades by migration alone.
-  The HTTP API under `/v1` only grows, and the .NET API is not frozen: changes to it are kept minimal.
+  The HTTP API under `/v1` only grows from 1.0.2, and the .NET API is not frozen: changes to it are kept minimal.
 
 Acta fits when a .NET application needs any of these.
 They are one model on one set of tables, not a product each:
@@ -560,7 +560,7 @@ An `IJobs` wait holds its caller until the job ends or the wait times out; a han
 `[Schedule("hourly", "0 * * * *")]` on a `[Job]` defaults to `ScheduledDelivery.PerOccurrence`: each admitted occurrence becomes a fresh root job of its own with the definition's default input, its own steps, children, retries, and retention.
 Declare `ScheduledDelivery = ScheduledDelivery.Permanent` when a recurring job should instead use one permanent job slot fired again and again, keeping its durable state across firings (`Idle` between firings, holding no thread).
 
-- A schedule faster than once a minute makes the build warn (`ACTA0108`) until the job states `EventRecording` (and `JobRetention` as well under the default `PerOccurrence` delivery), for example `EventRecording = EventRecording.Failures, JobRetention = "1d"`.
+- A schedule faster than once a minute makes the build warn (`ACTA0108`) until the job states `EventRecording` (and `Retention` as well under the default `PerOccurrence` delivery), for example `EventRecording = EventRecording.Failures, Retention = "1d"`.
 - The admission engine makes work `Ready` when a schedule is due, a worker claims it like any job, and the handler returns when its bounded work is done.
   Never loop forever inside the handler and never poll from it: a firing that finds nothing to do returns, and the next firing comes on schedule.
 - On a `Permanent` job, Acta's progress is the schedule cursor (`next_occurrence_at_utc`) while the handler's progress, such as a synchronization watermark, is a durable variable on the job (`ctx.GetVariableOrDefaultAsync` at the top of every execution, `ctx.SetVariableAsync` after the work it covers), carried across firings, retries, and workers; write the work first and the variable after it, and make the work an upsert so an attempt that dies between the two replays one batch.
@@ -697,7 +697,7 @@ Mark a member `required` when leaving it out must be refused, and give an enum a
   Workers take the change on their next heartbeat (`Advanced.HeartbeatInterval`, 45 seconds by default).
 - Acta keeps finished work and its history for 90 days; change it in one place, and a job that should go sooner or stay longer says so.
   Retention deletes finished work only.
-  A job that landed `Succeeded`, `Failed`, or `Cancelled` is deleted with its steps and checkpoints once its definition's retention has passed: `JobsOptions.Retention`, 90 days by default, which a deploy writes to every definition that states none, or the job's own (`[Job("send-digest", JobRetention = "7d")]`; `"never"` keeps it 2,147,483,647 seconds, about 68 years).
+  A job that landed `Succeeded`, `Failed`, or `Cancelled` is deleted with its steps and checkpoints once its definition's retention has passed: `JobsOptions.Retention`, 90 days by default, which a deploy writes to every definition that states none, or the job's own (`[Job("send-digest", Retention = "7d")]`; `"never"` keeps it 2,147,483,647 seconds, about 68 years).
   A job that waits is never deleted, however long it waits, and a finished child stays until its parent and its tree's root have finished and are due themselves (under a permanent job, its parent alone decides).
   Events go by age, kept for `JobsOptions.Retention` too: a job still waiting after that keeps everything it needs to resume and loses the oldest lines of its timeline.
   Jobs and events both wait for the namespace's alert projector (`sys.alerts`) to read past them, so a stuck projector delays their deletion.

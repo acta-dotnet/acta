@@ -32,8 +32,8 @@ const definition = {
   deadlineSecondsEffective: null,
   deadlineBehavior: 'fail',
   deadlineBehaviorEffective: 'fail',
-  jobRetentionSeconds: 86400,
-  jobRetentionSecondsEffective: 86400,
+  retentionSeconds: 86400,
+  retentionSecondsEffective: 86400,
   eventRecording: 'audit',
   eventRecordingEffective: 'audit',
   alertProfile: 'default',
@@ -55,7 +55,7 @@ const definition = {
     executionTimeoutSeconds: null,
     deadlineSeconds: null,
     deadlineBehavior: null,
-    jobRetentionSeconds: null,
+    retentionSeconds: null,
     eventRecording: null,
     alertProfile: null,
     alertChannelName: null,
@@ -318,7 +318,7 @@ describe('DefinitionDetail retention', () => {
       url.pathname.endsWith('/events')
         ? pagedResponse([])
         : new Response(
-            JSON.stringify({ ...definition, jobRetentionSeconds: 2147483647, jobRetentionSecondsEffective: 86400 }),
+            JSON.stringify({ ...definition, retentionSeconds: 2147483647, retentionSecondsEffective: 86400 }),
             { status: 200 }
           )
     );

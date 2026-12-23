@@ -27,7 +27,7 @@ public sealed class CompletionCommandTests
             null
         )
         {
-            JobRetentionSeconds = 123,
+            RetentionSeconds = 123,
         };
         var job = ClaimTestOps.Claimed(parentJobId: 8, laneId: 7, executionNumber: 2, waitMs: 11);
         var completion = new ExecutionCompletion(CompletionKind.Succeeded)

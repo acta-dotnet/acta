@@ -15,11 +15,11 @@ internal static class ScheduleRate
 
     /// <summary>
     /// The warning for the job's fastest schedule under a minute, or null. A permanent job is silenced by stating
-    /// <c>EventRecording</c>, a per-occurrence job by stating both <c>EventRecording</c> and <c>JobRetention</c>.
+    /// <c>EventRecording</c>, a per-occurrence job by stating both <c>EventRecording</c> and <c>Retention</c>.
     /// </summary>
     internal static DiagnosticRecord? Warning(DiscoveredJob job)
     {
-        if (job.StatesEventRecording && (job.ScheduledDeliveryName == "Permanent" || job.StatesJobRetention))
+        if (job.StatesEventRecording && (job.ScheduledDeliveryName == "Permanent" || job.StatesRetention))
         {
             return null;
         }
@@ -67,7 +67,7 @@ internal static class ScheduleRate
     private static string WhatFiringsKeep(DiscoveredJob job) =>
         job.ScheduledDeliveryName == "Permanent"
             ? "and every firing writes events, kept for `JobsOptions.Retention`. State `EventRecording` on the job to say which events to keep: `EventRecording.Failures` keeps failed attempts and control actions, `EventRecording.Audit` keeps every event."
-            : "and every firing makes a new job, kept for its `JobRetention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, for example `EventRecording = EventRecording.Failures, JobRetention = \"1d\"`: `Failures` keeps failed attempts and control actions, `EventRecording.Audit` keeps every event.";
+            : "and every firing makes a new job, kept for its `Retention`, and writes events, kept for `JobsOptions.Retention`. State both on the job, for example `EventRecording = EventRecording.Failures, Retention = \"1d\"`: `Failures` keeps failed attempts and control actions, `EventRecording.Audit` keeps every event.";
 
     /// <summary>
     /// A cron with a seconds field can fire more than once a minute unless that field is one plain number, and so

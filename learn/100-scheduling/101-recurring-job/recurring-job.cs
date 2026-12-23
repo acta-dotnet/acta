@@ -24,9 +24,9 @@ namespace Acta.Learn.Recurring
         // learn: Put a schedule on the job
         // `[Schedule]` takes a name and a cron (six fields when seconds are included, five otherwise), read in UTC unless `TimeZoneId`
         // says otherwise. By default each firing is its own root job (`PerOccurrence`) with its own retries, result, and retention;
-        // `EventRecording = Failures` and `JobRetention = "1d"` bound what a schedule faster than once a minute keeps, or the build
+        // `EventRecording = Failures` and `Retention = "1d"` bound what a schedule faster than once a minute keeps, or the build
         // warns. Nothing enqueues a scheduled job, so the handler takes no input.
-        [Job("purge-stale-sessions", EventRecording = EventRecording.Failures, JobRetention = "1d")]
+        [Job("purge-stale-sessions", EventRecording = EventRecording.Failures, Retention = "1d")]
         [Schedule("every-15-seconds", "*/15 * * * * *")]
         // learn: end
         public async Task<int> Handle(JobContext ctx, CancellationToken ct)

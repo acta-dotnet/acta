@@ -240,8 +240,8 @@ const sendInvoiceDefinition = {
   deadlineSecondsEffective: 0,
   deadlineBehavior: 'strict',
   deadlineBehaviorEffective: 'strict',
-  jobRetentionSeconds: 7_776_000,
-  jobRetentionSecondsEffective: 7_776_000,
+  retentionSeconds: 7_776_000,
+  retentionSecondsEffective: 7_776_000,
   eventRecording: 'audit',
   eventRecordingEffective: 'audit',
   alertProfile: 'on-failure',
@@ -258,7 +258,7 @@ const sendInvoiceDefinition = {
   descriptionEffective: 'Sends the invoice for a closed order.',
   overrides: {
     priority: null, maxAttempts: 5, concurrencyLimit: null, rateLimit: null, backoff: null, executionTimeoutSeconds: null, deadlineSeconds: null,
-    deadlineBehavior: null, jobRetentionSeconds: null, eventRecording: null, alertProfile: null, alertChannelName: null, runbookUrl: null,
+    deadlineBehavior: null, retentionSeconds: null, eventRecording: null, alertProfile: null, alertChannelName: null, runbookUrl: null,
     displayName: null, description: null
   },
   createdAtUtc: '2026-07-01T00:00:00Z',

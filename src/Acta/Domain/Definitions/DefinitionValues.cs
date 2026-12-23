@@ -18,7 +18,7 @@ internal sealed class DefinitionValues
     public readonly int ExecutionTimeoutSeconds;
     public readonly int DeadlineSeconds;
     public readonly byte DeadlineBehaviorCode;
-    public readonly int JobRetentionSeconds;
+    public readonly int RetentionSeconds;
     public readonly string InputTypeName;
     public readonly string? ResultTypeName;
     public readonly byte InputFormatId;
@@ -52,7 +52,7 @@ internal sealed class DefinitionValues
         int ExecutionTimeoutSeconds,
         int DeadlineSeconds,
         byte DeadlineBehaviorCode,
-        int JobRetentionSeconds,
+        int RetentionSeconds,
         string InputTypeName,
         string? ResultTypeName,
         byte InputFormatId,
@@ -86,7 +86,7 @@ internal sealed class DefinitionValues
         this.ExecutionTimeoutSeconds = ExecutionTimeoutSeconds;
         this.DeadlineSeconds = DeadlineSeconds;
         this.DeadlineBehaviorCode = DeadlineBehaviorCode;
-        this.JobRetentionSeconds = JobRetentionSeconds;
+        this.RetentionSeconds = RetentionSeconds;
         this.InputTypeName = InputTypeName;
         this.ResultTypeName = ResultTypeName;
         this.InputFormatId = InputFormatId;
