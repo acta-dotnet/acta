@@ -4,8 +4,8 @@ namespace Acta;
 
 /// <summary>
 /// <see cref="ExecutionOperations.GetJobStepStateAsync"/>: one read of every step row of a job and of its reset count,
-/// under the attempt's execution fence, so a later execution answers its recorded steps with no round trip per step and
-/// records a step it runs under the count, and a superseded attempt is refused.
+/// under the attempt's execution fence, so a later execution answers the recorded steps whose results the read kept with
+/// no round trip for each and records a step it runs under the count, and a superseded attempt is refused.
 /// </summary>
 internal sealed class GetJobStepStateHandler(IDbSession session)
 {

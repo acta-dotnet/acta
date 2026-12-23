@@ -175,6 +175,7 @@ A child group waited with a timeout shares one deadline, and expiry cancels only
 
 A wait is not raced with `Task.WhenAny`.
 A wait that is still pending ends the attempt by throwing, so the task the race hands back says nothing about which thing happened first, and the job parks on that one wait: a sleep raced as a timeout can come due with the job still parked on the signal.
+A handler that goes on after the race and returns fails the job at once, or succeeds without having waited when it returns before the wait's call has come back.
 Give the wait its timeout and read the outcome; where the job goes on at the first of several events, every sender raises one signal, with a value that says which event it was.
 `ACTA0162` warns at build where a wait is handed to `Task.WhenAny`.
 `Task.WhenAll` over signal waits or child waits does complete: the job needs all of them and parks on one at a time, so a timeout on another is noticed only when the job next wakes.
@@ -282,7 +283,7 @@ catch (Exception ex) when (ctx.EndsJob(ex))
 }
 ```
 
-`ctx.EndsJob(ex)` answers what the worker will do with the exception: true for `ctx.FailAsync` and `CancelAsync`, an expired wait, an interrupted step, a non-retryable exception (`StepFailedException`, which an at-most-once body that threw, any step whose result could not be recorded, a step name called again while its body runs and a database step whose body ended its transaction raise, `NotSupportedException`, `NotImplementedException`, a waited job's failure, timeout or missing result rethrown by `ThrowIfFailed`, `ThrowIfAnyFailed` or `ValueOrThrow`, and a type the application declared with `DoNotRetry`), and any other error when `IsLastAttempt` is true; false for a wait, sleep, reschedule or pause, which end only the attempt, and for the exception of a cancelled attempt.
+`ctx.EndsJob(ex)` answers what the worker will do with the exception: true for `ctx.FailAsync` and `CancelAsync`, an expired wait, an interrupted step, a non-retryable exception (`StepFailedException`, which an at-most-once body that threw, any step whose result could not be recorded, a step name called again while its body runs and a database step whose body ended its transaction raise, `NotSupportedException`, `NotImplementedException`, a waited job's failure, timeout or missing result rethrown by `ThrowIfFailed`, `ThrowIfAnyFailed` or `ValueOrThrow`, and a type the application declared with `DoNotRetry`), an exception that wraps a control-flow exception of this attempt, and any other error when `IsLastAttempt` is true; false for a wait, sleep, reschedule or pause, which end only the attempt, and for the exception of a cancelled attempt.
 
 Compensation in a catch is best effort.
 A worker crash or a lost lease on the last attempt skips the catch block, and a reclaim can spend the budget and fail the job with no handler code running, so the compensation is an idempotent step of its own.
@@ -1122,7 +1123,7 @@ Each id's help link, which the IDE shows on the diagnostic, opens its section of
 | `ACTA0159` | A type the project declares in its root namespace under the name of a generated manifest, such as a handler class `ShippingJobs` beside `[assembly: JobNamespace("shipping")]`. Rename the type; no manifest is generated. |
 | `ACTA0160` | A step of one fixed name that reads its idempotency key, in the handler of a `Permanent` job that calls `ResetStateAsync` (warning): every firing sends the first firing's key. Put the firing or the period into the name. |
 | `ACTA0161` | A value that can change between executions (`Guid.NewGuid()`, the clock, a random number, `ctx.ExecutionNumber`, `ctx.WorkerId`) written into a name the handler records or into `IdempotencyKeyFor` (warning): a later execution does not find what an earlier one recorded, or sends another key. Use the input, `ctx.FiringId` in a scheduled job, or a value a step or a variable recorded. |
-| `ACTA0162` | A durable wait (`SleepAsync`, `SleepUntilAsync`, `WaitSignalAsync`, `WaitChildAsync`, `CallChildAsync`, `WaitChildrenAsync`, `MapAsync`) handed to `Task.WhenAny`, written in the argument or held in a local declared with it (warning): the task the race hands back says nothing about what happened first, and the job parks on that one wait or fails. Give the wait its timeout, or wait for one signal whose value says which event it was. |
+| `ACTA0162` | A durable wait (`SleepAsync`, `SleepUntilAsync`, `WaitSignalAsync`, `WaitChildAsync`, `CallChildAsync`, `WaitChildrenAsync`, `MapAsync`) handed to `Task.WhenAny`, written in the argument or held in a local declared with it (warning): the task the race hands back says nothing about what happened first, and the job parks on that one wait, fails, or succeeds without having waited. Give the wait its timeout, or wait for one signal whose value says which event it was. |
 
 Placement on anything but a method (for example a request DTO) is rejected by `[AttributeUsage(AttributeTargets.Method)]` at compile time, not by a diagnostic.
 

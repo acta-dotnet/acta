@@ -28,8 +28,8 @@ internal sealed class DurableNameDrift
 
     /// <summary>
     /// The drift of each job of <paramref name="descriptors"/> that <paramref name="stored"/> holds a manifest text for,
-    /// in name order. A <c>sys.</c> job is Acta's own and is not compared, and a job with the same names in both
-    /// manifests has none.
+    /// in name order. A <c>sys.</c> job is Acta's own and is not compared, and a job with the same names and guards in
+    /// both manifests has none.
     /// </summary>
     public static IReadOnlyList<DurableNameDrift> Detect(
         IReadOnlyDictionary<string, string> stored,
@@ -59,7 +59,7 @@ internal sealed class DurableNameDrift
         return drifts;
     }
 
-    /// <summary>The drift from <paramref name="stored"/> to <paramref name="build"/>, or null when both read the same names and the same unknown kinds.</summary>
+    /// <summary>The drift from <paramref name="stored"/> to <paramref name="build"/>, or null when both read the same names, guards and unknown kinds.</summary>
     public static DurableNameDrift? Compare(string jobName, DurableNameManifest stored, DurableNameManifest build)
     {
         var changes = new List<DurableNameChange>();
