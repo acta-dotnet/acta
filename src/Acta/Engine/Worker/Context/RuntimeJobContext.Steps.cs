@@ -38,6 +38,10 @@ internal sealed partial class RuntimeJobContext
 
     private sealed record StepFailure(string StepName, Exception Thrown);
 
+    /// <summary>The text a failure is stored with: the exception's own, or what another attempt's control is doing here.</summary>
+    internal string FailureTextOf(Exception ex) =>
+        ex is JobControlException control && !Threw(control) ? SwallowedControlException.OfAnotherAttempt(control) : ex.FailureText();
+
     /// <summary>The step <paramref name="ex"/> came out of, the innermost of nested ones, or null when it came out of none.</summary>
     internal string? FailedStepName(Exception ex) =>
         ex switch
@@ -311,7 +315,8 @@ internal sealed partial class RuntimeJobContext
             }
             catch (Exception ex)
                 when (span is not null
-                    && ex is not (JobControlException or ExecutionFencedException)
+                    && !Threw(ex)
+                    && ex is not ExecutionFencedException
                     && (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 )
             {
@@ -353,7 +358,7 @@ internal sealed partial class RuntimeJobContext
         {
             value = await body(step);
         }
-        catch (JobControlException ended) when (atMostOnce && ended is HandlerFailException or HandlerCancelException)
+        catch (JobControlException ended) when (atMostOnce && Threw(ended) && ended is HandlerFailException or HandlerCancelException)
         {
             // The body ended the job and said why, so its step failed as one whose body threw does, and a restart runs it
             // again. A body that reset the job's state took the step's row with it; the job still ends as asked, since a
@@ -365,7 +370,7 @@ internal sealed partial class RuntimeJobContext
             catch (StepOwnershipLostException) { }
             throw;
         }
-        catch (JobControlException control) when (atMostOnce)
+        catch (JobControlException control) when (atMostOnce && Threw(control))
         {
             // A wait begun outside the body and awaited inside it got past the refusal at the call; resuming it would
             // find the step started and interrupt it, so it is refused here.
@@ -377,9 +382,7 @@ internal sealed partial class RuntimeJobContext
             );
         }
         catch (Exception ex)
-            when (ex is not (JobControlException or ExecutionFencedException)
-                && (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-            )
+            when (!Threw(ex) && ex is not ExecutionFencedException && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
         {
             // A business failure. A cancel of the attempt is NOT caught here, nor a control verb an ordinary body
             // called (fail, cancel, reschedule, a wait), nor a write the fence refused: each decides the attempt's
@@ -414,9 +417,7 @@ internal sealed partial class RuntimeJobContext
             payload = !storeResult || value is null ? JobPayload.None : JsonSerializer().Serialize(value);
         }
         catch (Exception ex)
-            when (ex is not (JobControlException or StepFailedException)
-                && (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-            )
+            when (!Threw(ex) && ex is not StepFailedException && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
         {
             throw Unrecorded($"it could not be serialized: {ex.Message.TrimEnd('.')}", ex);
         }
@@ -565,7 +566,7 @@ internal sealed partial class RuntimeJobContext
     /// <summary>Records an at-most-once body's failure terminal and answers the exception its call throws.</summary>
     private async Task<StepFailedException> RecordFailureAsync(string name, long version, long resetCount, Exception cause)
     {
-        var message = cause.FailureText().Truncate(ActaTextLimits.StepFailureMessage);
+        var message = FailureTextOf(cause).Truncate(ActaTextLimits.StepFailureMessage);
         var failure = await RecordJobStepAsync(
             new RecordJobStepCommand(Fence, name, Succeeded: false, ResultFormatId: 0, Result: null, message, version, resetCount),
             // The body has thrown, and a cancel of the attempt must not lose that, as it must not lose a success.

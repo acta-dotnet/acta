@@ -134,8 +134,9 @@ public abstract partial class JobContext
         return exception switch
         {
             _ when IsFenced => false,
-            HandlerFailException or HandlerCancelException or StepInterruptedException => true,
-            JobControlException or ExecutionFencedException => false,
+            StepInterruptedException => true,
+            JobControlException control when Threw(control) => control is HandlerFailException or HandlerCancelException,
+            ExecutionFencedException => false,
             OperationCanceledException when CancellationToken.IsCancellationRequested => false,
             StepOwnershipLostException => IsLastAttempt,
             _ => IsNonRetryable(exception) || WrappedControl(exception) is not null || IsLastAttempt,
@@ -164,6 +165,12 @@ public abstract partial class JobContext
     internal JobControlException? ThrownControl => Volatile.Read(ref _thrownControl);
 
     private readonly object _attempt = new();
+
+    /// <summary>
+    /// Whether a call on this context threw <paramref name="exception"/> to end the attempt. Only then is it control flow
+    /// here: another attempt's control, kept and thrown again, is an error like any other.
+    /// </summary>
+    internal bool Threw(Exception exception) => exception is JobControlException control && ReferenceEquals(control.Attempt, _attempt);
 
     /// <summary>
     /// The control-flow exception <paramref name="exception"/> wraps, when calls on this context threw every one it

@@ -32,12 +32,38 @@ public sealed class EndsJobTests
     [Theory]
     [MemberData(nameof(EndTheJobOnAnyAttempt))]
     public void An_exception_that_lands_terminal_ends_the_job_on_any_attempt(Exception exception) =>
-        Assert.True(new RecordingJobContext().EndsJob(exception));
+        Assert.True(ContextThatThrew(exception).EndsJob(exception));
 
     [Theory]
     [MemberData(nameof(NeverEndTheJob))]
     public void A_wait_sleep_reschedule_pause_or_fence_never_ends_the_job(Exception exception) =>
-        Assert.False(new RecordingJobContext { LastAttempt = true }.EndsJob(exception));
+        Assert.False(ContextThatThrew(exception, lastAttempt: true).EndsJob(exception));
+
+    /// <summary>A context whose own call threw <paramref name="exception"/>, where it is control flow.</summary>
+    private static RecordingJobContext ContextThatThrew(Exception exception, bool lastAttempt = false)
+    {
+        var ctx = new RecordingJobContext { LastAttempt = lastAttempt };
+        if (exception is JobControlException control)
+        {
+            ctx.Own(control);
+        }
+
+        return ctx;
+    }
+
+    [Fact]
+    public void Another_attempts_control_thrown_as_it_is_is_an_error_like_any_other()
+    {
+        var other = new RecordingJobContext();
+        var fail = other.Own(new HandlerFailException("bad input"));
+        var sleep = other.Own(new SuspendSignal("cool-down", DateTime.UtcNow, reasonMessage: null));
+
+        // It ends this job only where any error would: on the last attempt. A control of its own changes nothing.
+        var ctx = new RecordingJobContext();
+        ctx.Own(new HandlerCancelException("superseded"));
+        Assert.False(ctx.EndsJob(fail));
+        Assert.True(new RecordingJobContext { LastAttempt = true }.EndsJob(sleep));
+    }
 
     [Fact]
     public void A_retryable_error_ends_the_job_on_the_last_attempt_only()

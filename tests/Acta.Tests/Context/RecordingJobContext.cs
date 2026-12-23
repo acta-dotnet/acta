@@ -61,6 +61,10 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
 
     public override bool IsLastAttempt => LastAttempt;
 
+    /// <summary>Marks <paramref name="control"/> as thrown by a call on this context, as its verbs do.</summary>
+    public TControl Own<TControl>(TControl control)
+        where TControl : JobControlException => Thrown(control);
+
     public override long JobId => 1000;
     public override string JobNamespace => "test-ns";
     public override int NamespaceId => 1;

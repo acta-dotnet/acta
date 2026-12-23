@@ -18,6 +18,12 @@ internal sealed class SwallowedControlException(JobControlException control, Exc
         wrapper ?? control
     )
 {
+    /// <summary>The failure text of a control-flow exception thrown in another attempt than the one it ended.</summary>
+    internal static string OfAnotherAttempt(JobControlException control) =>
+        $"A JobControlException that {Describe(control)} threw for another attempt was thrown in this one. It ends only "
+        + "the attempt whose context threw it, so here it failed as any error does. Do not keep an exception, or a task "
+        + "that failed with one, from one job for another.";
+
     private static string Describe(JobControlException control) =>
         control switch
         {

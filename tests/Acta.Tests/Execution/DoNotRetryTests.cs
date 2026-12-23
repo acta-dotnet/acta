@@ -176,18 +176,21 @@ public sealed class DoNotRetryTests
         var endsJob = new List<bool>();
 
         var outcome = await harness.RunAsync(
-            (ctx, _) =>
+            async (ctx, _) =>
             {
+                var reschedule = await Assert.ThrowsAsync<RescheduleJobException>(() => ctx.RescheduleAsync(TimeSpan.FromMinutes(1)));
                 endsJob.Add(ctx.EndsJob(new ArgumentException("bad")));
-                endsJob.Add(ctx.EndsJob(new RescheduleJobException(TimeSpan.FromMinutes(1))));
+                endsJob.Add(ctx.EndsJob(reschedule));
                 endsJob.Add(ctx.EndsJob(new ExecutionFencedException("fenced")));
                 endsJob.Add(ctx.EndsJob(new StepOwnershipLostException("charge")));
-                return Task.CompletedTask;
+                // Another attempt's control is an error here, so a declaration that covers its type ends the job.
+                endsJob.Add(ctx.EndsJob(new HandlerPauseException("another job's") { Attempt = new object() }));
+                throw reschedule;
             }
         );
 
-        Assert.Equal(RunOnceStatus.Succeeded, outcome);
-        Assert.Equal([true, false, false, false], endsJob);
+        Assert.Equal(RunOnceStatus.Rescheduled, outcome);
+        Assert.Equal([true, false, false, false, true], endsJob);
     }
 
     [Fact]

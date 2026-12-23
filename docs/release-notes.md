@@ -52,6 +52,9 @@ See Additions for what to write in its place.
   An unanswered heartbeat is now asked again within a quarter of the interval, about 11 seconds at the default, and the first one answered renews the worker's leases as any heartbeat does.
   Where a failing call returns at once, six asks in a row must now go unanswered to abort the attempts, an outage of over 56 seconds at the defaults.
   A call that hangs is not cut short, so the ask after it starts when it returns and fewer asks fit before the attempts cancel.
+- A control-flow exception kept from another attempt and thrown as it is no longer decides this job.
+  A handler that awaited a task another job's wait or `FailAsync` had ended, or rethrew an exception it had kept, was rescheduled, failed, cancelled, paused or parked as the other job had asked.
+  The attempt now fails as from any error, with a message that names the call.
 - A resumed job no longer holds every step result in memory.
   An execution after a job's first reads the job's step rows once and answers each recorded step from memory, up to a cap of 4 MiB of results.
   The cap was applied after the read, so every result was in memory at once whatever the cap said; it is now applied while the rows are read, and a result that does not fit is never kept.

@@ -62,7 +62,7 @@ internal sealed class HandlerInvocation(
             // verb, the attempt ends as a lost lease does.
             return FencedOut(job, jobContext);
         }
-        catch (JobControlException control)
+        catch (JobControlException control) when (jobContext.Threw(control))
         {
             completion = Controlled(control);
         }
@@ -214,9 +214,7 @@ internal sealed class HandlerInvocation(
             payload = serializeResult(serializers.Resolve(resultFormat.Id), invocation.Result);
         }
         catch (Exception ex)
-            when (ex is not JobControlException
-                && (ex is not OperationCanceledException || !jobContext.CancellationToken.IsCancellationRequested)
-            )
+            when (!jobContext.Threw(ex) && (ex is not OperationCanceledException || !jobContext.CancellationToken.IsCancellationRequested))
         {
             throw new ResultNotRecordedException($"The handler's result could not be serialized: {ex.Message}", ex);
         }
@@ -354,6 +352,7 @@ internal sealed class HandlerInvocation(
     {
         var ex = jobContext.WrappedControl(thrown) is { } control ? new SwallowedControlException(control, thrown) : thrown;
         var nonRetryable = nonRetryableExceptions.Matches(ex, descriptor.JobName, jobContext.CancellationToken.IsCancellationRequested);
+        var text = jobContext.FailureTextOf(ex);
         if (!inputDeserialized && log.IsEnabled(LogLevel.Warning))
         {
             ActaLog.InputDeserializationFailed(log, ex, descriptor.JobName, job.JobRef.ToString());
@@ -368,9 +367,9 @@ internal sealed class HandlerInvocation(
                 : EventReason.UnhandledException,
             // The step a failure came out of is found by the instance thrown.
             ReasonFacts = ReasonFacts(thrown, jobContext),
-            ReasonMessage = (
-                inputDeserialized ? ex.FailureText() : $"Input deserialization failed ({ex.GetType().Name}): {ex.FailureText()}"
-            ).Truncate(ActaTextLimits.EventMessage),
+            ReasonMessage = (inputDeserialized ? text : $"Input deserialization failed ({ex.GetType().Name}): {text}").Truncate(
+                ActaTextLimits.EventMessage
+            ),
             HandlerStatusCode = nonRetryable ? JobStatus.Failed : null,
             HandlerException = inputDeserialized ? ex : null,
         };

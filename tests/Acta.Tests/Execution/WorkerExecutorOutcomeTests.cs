@@ -200,12 +200,81 @@ public sealed class WorkerExecutorOutcomeTests
     }
 
     [Fact]
-    public async Task Another_attempts_control_is_not_this_attempts_even_after_it_threw_its_own()
+    public async Task A_control_another_attempt_threw_fails_this_one_as_an_error_would()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        // A task that another job's FailAsync ended, kept in a cache, throws that job's control when this one awaits it.
+        var outcome = await harness.RunAsync(
+            static (ctx, ct) => throw new HandlerFailException("the other job gave up") { Attempt = new object() }
+        );
+
+        Assert.Equal(RunOnceStatus.Retrying, outcome);
+        Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
+        Assert.StartsWith(
+            "A JobControlException that FailAsync threw for another attempt was thrown in this one.",
+            harness.Completion.EventMessage,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Another_attempts_control_fails_the_step_it_is_thrown_in_as_an_error_would(bool atMostOnce)
+    {
+        var harness = new WorkerExecutorHarness(maxAttempts: 10);
+
+        var outcome = await harness.RunAsync(
+            (ctx, _) =>
+                ctx.RunStepAsync(
+                    "charge",
+                    static _ => Task.FromException(new HandlerFailException("the other job gave up") { Attempt = new object() }),
+                    atMostOnce: atMostOnce
+                )
+        );
+
+        // An ordinary step's failure is retried, and an at-most-once step's ends the job at once: neither is obeyed as a fail.
+        Assert.Equal(atMostOnce ? RunOnceStatus.Failed : RunOnceStatus.Retrying, outcome);
+        Assert.Equal(atMostOnce ? EventReason.NonRetryableException : EventReason.UnhandledException, harness.Completion.Reason);
+        Assert.Equal(",\"step\":\"charge\"", harness.Completion.ReasonFacts);
+        Assert.Contains("FailAsync threw for another attempt", harness.Completion.EventMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Another_attempts_control_out_of_a_step_results_serializer_leaves_the_result_unrecorded()
+    {
+        var harness = new WorkerExecutorHarness(maxAttempts: 10);
+
+        var outcome = await harness.RunAsync(
+            static (ctx, _) => ctx.RunStepAsync("quote", static _ => Task.FromResult(new ResultThatMeetsAKeptControl()))
+        );
+
+        // The body has run, so the job fails for good and no retry runs it again.
+        Assert.Equal(RunOnceStatus.Failed, outcome);
+        Assert.Equal(EventReason.NonRetryableException, harness.Completion.Reason);
+        Assert.Contains("could not be serialized", harness.Completion.EventMessage, StringComparison.Ordinal);
+    }
+
+    /// <summary>A result whose getter blocks on a kept task that a control of another attempt ended.</summary>
+    public sealed class ResultThatMeetsAKeptControl
+    {
+        private readonly Task<string> _kept = Task.FromException<string>(
+            new HandlerFailException("the other job gave up") { Attempt = new object() }
+        );
+
+        public string Value => _kept.GetAwaiter().GetResult();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Another_attempts_control_is_not_this_attempts_even_after_it_threw_its_own(bool wrapped)
     {
         var harness = new WorkerExecutorHarness();
 
         var outcome = await harness.RunAsync(
-            static async (ctx, ct) =>
+            async (ctx, ct) =>
             {
                 try
                 {
@@ -215,12 +284,29 @@ public sealed class WorkerExecutorOutcomeTests
 
                 // The mark of the attempt that opened the circuit, another job's.
                 var foreign = new RescheduleJobException(TimeSpan.FromMinutes(1)) { Attempt = new object() };
-                throw new InvalidOperationException("The circuit is open.", foreign);
+                throw wrapped ? new InvalidOperationException("The circuit is open.", foreign) : foreign;
             }
         );
 
         Assert.Equal(RunOnceStatus.Retrying, outcome);
         Assert.Equal(EventReason.UnhandledException, harness.Completion.Reason);
+    }
+
+    [Fact]
+    public async Task A_second_control_of_its_own_ends_the_attempt_after_the_first_was_caught()
+    {
+        var harness = new WorkerExecutorHarness();
+
+        var outcome = await harness.RunAsync(
+            static async (ctx, ct) =>
+            {
+                await Assert.ThrowsAsync<RescheduleJobException>(() => ctx.RescheduleAsync(TimeSpan.FromMinutes(1)));
+                await ctx.FailAsync("bad input");
+            }
+        );
+
+        Assert.Equal(RunOnceStatus.Failed, outcome);
+        Assert.Equal(EventReason.HandlerFailed, harness.Completion.Reason);
     }
 
     [Fact]
