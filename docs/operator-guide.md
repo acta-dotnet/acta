@@ -1522,6 +1522,7 @@ A project with jobs and no `[assembly: JobNamespace]` line gets no manifest: the
 A class that declares `[JobNamespace("cards")]` gets a manifest of its own, `CardsJobs`, beside the project's.
 
 Add `using <RootNamespace>;` at the top of `Program.cs`, or fully qualify the type.
+A project name that is no C# namespace is spelled as one, so a project named `order-service` needs `using order_service;`.
 If the name still surprises you, check the `[assembly: JobNamespace]` line and the `RootNamespace` property in the project file; a name that already ends in `Jobs` gets `Manifest` appended instead, so `"test-jobs"` gives `TestJobsManifest`.
 A build with no `[Job]` methods at all generates no manifest, and the same error then means the attribute is missing, not the `using`.
 

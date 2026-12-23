@@ -200,6 +200,38 @@ public sealed class ManifestNamespaceTests
         Assert.Contains("public sealed class PaymentsJobsManifest", Assert.Single(result.GeneratedTrees).ToString());
     }
 
+    // A project's name need not be an identifier: each segment of the generated namespace is spelled as one.
+    [Theory]
+    [InlineData("order-service", "order_service")]
+    [InlineData("Shop.order-service.2go.event", "Shop.order_service._2go.@event")]
+    [InlineData("Shop.@event", "Shop.@event")]
+    public void A_root_namespace_that_is_no_identifier_is_written_as_one(string rootNamespace, string written)
+    {
+        var result = RunGenerator(
+            Handler.Replace("namespace GenTests;", $"namespace {written};"),
+            rootNamespace,
+            out var compilation,
+            jobNamespace: "payments"
+        );
+
+        Assert.Empty(result.Diagnostics);
+        AssertCompilesCleanly(compilation);
+        Assert.Contains($"namespace {written};", Assert.Single(result.GeneratedTrees).ToString());
+    }
+
+    // The manifest's name is still reported as taken where the root namespace had to be spelled anew.
+    [Fact]
+    public void A_type_named_like_the_manifest_errors_ACTA0159_under_a_root_namespace_that_is_no_identifier()
+    {
+        var source = Handler
+            .Replace("namespace GenTests;", "namespace order_service;")
+            .Replace("public static class Shipping", "public static class ShippingJobs");
+
+        var result = RunGenerator(source, "order-service", jobNamespace: "shipping");
+
+        Assert.Equal("ACTA0159", Assert.Single(result.Diagnostics).Id);
+    }
+
     [Theory]
     [InlineData("sys")]
     [InlineData("sys.payments")]

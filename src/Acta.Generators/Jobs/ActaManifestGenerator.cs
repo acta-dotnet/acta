@@ -122,12 +122,16 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         );
     }
 
+    /// <summary>
+    /// The namespace the generated types go in: the project's <c>RootNamespace</c>, each segment spelled as an
+    /// identifier, since a project's name need not be one. <c>order-service</c> gives <c>order_service</c>.
+    /// </summary>
     internal static IncrementalValueProvider<string> RootNamespace(IncrementalGeneratorInitializationContext context) =>
         context.AnalyzerConfigOptionsProvider.Select(
             static (provider, _) =>
             {
                 provider.GlobalOptions.TryGetValue("build_property.RootNamespace", out var ns);
-                return string.IsNullOrWhiteSpace(ns) ? "Acta.Generated" : ns!;
+                return string.IsNullOrWhiteSpace(ns) ? "Acta.Generated" : string.Join(".", ns!.Split('.').Select(GeneratorText.Identifier));
             }
         );
 

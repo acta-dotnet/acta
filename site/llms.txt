@@ -164,7 +164,7 @@ Rules this sample carries:
   A namespace is required: a project with jobs and no namespace fails the build with `ACTA0154`.
   A class may declare its own, `[JobNamespace("cards")]` on the class: its jobs and its nested classes' run in `cards`, in a manifest of their own, `CardsJobs`, with a worker of their own, `j.AddWorker<CardsJobs>()`, and a job name is unique within its namespace.
   The manifest is generated into the project's root namespace, so a `Program.cs` of top-level statements, which sit in the global namespace, needs `using Shipping;` to see it.
-  That root namespace is the project's `RootNamespace`: the project's name, with `_` for a space, unless a project file sets the property, as `dotnet new` does for a name with a dash in it (`order-service` gets `<RootNamespace>order_service</RootNamespace>`); a project file written by hand under such a name has to set it too.
+  That root namespace is the project's `RootNamespace`, which is the project's name unless a project file sets the property, spelled as C# can declare it: a character an identifier cannot hold becomes `_`, and a part that starts with a digit gets `_` in front, so a project named `order-service` has its manifest in `order_service`.
   A type of your own with the manifest's name in that namespace is a build error (`ACTA0159`): name the handler class for what it holds, `ShippingHandlers`, not `ShippingJobs`.
 - `"shipping"` in `[assembly: JobNamespace("shipping")]` is the namespace, and it is permanent.
   It is the name the worker's jobs, schedules, idempotency keys, locks and rate meters are stored under, and the dashboard, the CLI, the HTTP API (`jobNamespace`) and SQL show it beside every job.

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -28,6 +29,17 @@ internal static class GeneratorText
         SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None && SyntaxFacts.GetContextualKeywordKind(name) == SyntaxKind.None
             ? name
             : "@" + name;
+
+    /// <summary>
+    /// <paramref name="text"/> spelled as an identifier: a character an identifier cannot hold becomes <c>_</c>, and
+    /// <c>_</c> goes in front of a first character an identifier cannot start with. A verbatim <c>@</c> in front is no
+    /// part of the name and is dropped.
+    /// </summary>
+    public static string Identifier(string text)
+    {
+        var name = string.Concat(text.TrimStart('@').Select(static c => SyntaxFacts.IsIdentifierPartCharacter(c) ? c : '_'));
+        return name.Length > 0 && SyntaxFacts.IsIdentifierStartCharacter(name[0]) ? name : "_" + name;
+    }
 
     /// <summary>
     /// <paramref name="value"/> as a C# string literal, or <c>null</c>: backslashes, quotes, line breaks and other control
