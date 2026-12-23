@@ -135,6 +135,28 @@ public sealed class DeadlineSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.DoesNotContain(events, e => e.Reason == EventReason.DeadlineExceeded);
     }
 
+    [Fact(DisplayName = "A handler reads the job's creation time as the database stored it, in UTC")]
+    public async Task A_handler_reads_the_jobs_creation_time()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var namespaceId = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var worker = await ChaosSpecHelpers.WorkerIdAsync(Db, namespaceId, ct);
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "deadline-advisory-probe", JobPayload.None), ct);
+
+        using var attempt = await ClaimedAttempt.ClaimAsync(
+            Services,
+            TestNamespace,
+            namespaceId,
+            "deadline-advisory-probe",
+            enqueued,
+            worker,
+            ct
+        );
+
+        var created = (await Jobs.GetAsync(enqueued, ct))!.CreatedAtUtc;
+        Assert.Equal((created, DateTimeKind.Utc), (attempt.Ctx.CreatedAtUtc, attempt.Ctx.CreatedAtUtc.Kind));
+    }
+
     // The host's clock reads neither year, so an answer from it fails one row.
     [Theory(DisplayName = "A deadline is judged by the database's clock as the claim read it, whatever the host's clock reads")]
     [InlineData(2000, 1, false)]

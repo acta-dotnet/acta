@@ -1018,6 +1018,9 @@ Minimum guaranteed surface categories:
 * Transition helpers.
 * Alerts.
 
+`ctx.CreatedAtUtc` is when the job was created, by the database's clock, and it is the same at every execution, so a job's age is the time since.
+A permanent job is one job that every firing runs, so there it is when that job was first created, not when a firing came due: each entry of `ctx.TriggeringSchedules` carries the instant its schedule came due in `OccurrenceAtUtc`, and the list is empty on a firing triggered by hand.
+
 A child is started from its input, `ctx.CallChildAsync("ship", order)`, which finds the job by the input's type, or from the manifest's generated call, `ctx.CallChildAsync("ship", ShippingJobs.Ship(order))`, which names the job and, for a job with a result, answers `JobOutcome<TResult>` with no type argument.
 `EnqueueChildAsync` takes both forms too.
 Use the call when two jobs share an input type: it names the job and its namespace.

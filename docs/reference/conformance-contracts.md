@@ -1260,6 +1260,7 @@
   - Strict leaves a job suspended on an unbounded wait alone and cancels it when it is next claimed
   - A restart of a job past its Strict deadline is rejected, and the job stays as it ended
   - Advisory never auto-terminates
+  - A handler reads the job's creation time as the database stored it, in UTC
   - A deadline is judged by the database's clock as the claim read it, whatever the host's clock reads
 
 ### A handler that ignores its timeout and returns late is recorded Succeeded

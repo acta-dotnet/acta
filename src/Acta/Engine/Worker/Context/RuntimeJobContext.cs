@@ -135,6 +135,7 @@ internal sealed partial class RuntimeJobContext(
     public override CancellationToken CancellationToken { get; } = ct;
     public override IReadOnlyList<TriggeringSchedule> TriggeringSchedules { get; } = firing?.Contributors ?? [];
     public override Guid? FiringId { get; } = firing?.FiringId;
+    public override DateTime CreatedAtUtc => job.CreatedAtUtc;
     public override DateTime? DeadlineAtUtc { get; } = deadlineAtUtc;
 
     private readonly long _claimedAt = inFlightJob?.ClaimedAtTimestamp ?? Stopwatch.GetTimestamp();

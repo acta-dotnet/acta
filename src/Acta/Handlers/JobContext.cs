@@ -102,6 +102,14 @@ public abstract partial class JobContext
     public virtual int WorkerId => 0;
 
     /// <summary>
+    /// When the job was created, by the database's clock, in UTC: the same at every execution, and the instant
+    /// <see cref="DeadlineAtUtc"/> counts from. A permanent job is one job that every firing runs, so there it is when
+    /// that job was first created and not when a firing came due; each of <see cref="TriggeringSchedules"/> carries
+    /// that. <c>default</c> when no worker built the context, which is the case only in test contexts.
+    /// </summary>
+    public virtual DateTime CreatedAtUtc => default;
+
+    /// <summary>
     /// Absolute UTC deadline for the whole job (job creation plus the definition's deadline), or null
     /// when no deadline is configured. Anchored to job creation, so it is stable across retries.
     /// </summary>

@@ -564,6 +564,8 @@ Declare `ScheduledDelivery = ScheduledDelivery.Permanent` when a recurring job s
 - The admission engine makes work `Ready` when a schedule is due, a worker claims it like any job, and the handler returns when its bounded work is done.
   Never loop forever inside the handler and never poll from it: a firing that finds nothing to do returns, and the next firing comes on schedule.
 - On a `Permanent` job, Acta's progress is the schedule cursor (`next_occurrence_at_utc`) while the handler's progress, such as a synchronization watermark, is a durable variable on the job (`ctx.GetVariableOrDefaultAsync` at the top of every execution, `ctx.SetVariableAsync` after the work it covers), carried across firings, retries, and workers; write the work first and the variable after it, and make the work an upsert so an attempt that dies between the two replays one batch.
+- `ctx.CreatedAtUtc` is when the job was created, by the database's clock, the same at every execution; a job's age is the time since.
+  A `Permanent` job is one job that every firing runs, so there it is when that job was first created, not when a firing came due: each entry of `ctx.TriggeringSchedules` carries the instant its schedule came due in `OccurrenceAtUtc` (the list is empty on a firing triggered by hand).
 - `jobs.EnqueueAsync(input)` for a `Permanent` job's definition does not fire the permanent job: it creates an ordinary job beside it, which runs as any enqueued job does with that input, with no triggering schedule, no `ctx.FiringId` and none of the permanent job's variables.
   The definition's concurrency limit and rate count both jobs.
   To take a firing of the permanent job now, reschedule the permanent job itself with `jobs.RescheduleAsync`.
