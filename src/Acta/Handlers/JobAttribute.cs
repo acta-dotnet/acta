@@ -17,8 +17,10 @@ public sealed class JobAttribute(string name) : Attribute
     public string Name { get; } = name;
 
     /// <summary>
-    /// Limits consecutive failures, not total invocations. <c>Reschedule</c>, <c>Suspend</c>, and
-    /// <c>Pause</c> never consume the budget.
+    /// How many charged failures, a crash included, end the job: from 1 to 32767, 15 when unset. The count runs since the
+    /// job was enqueued, last restarted, continued as new or, for a permanent job, last fired, and a sleep, a wait, a
+    /// reschedule or a completed step between two failures does not set it back. No value is unlimited: a job that must
+    /// outlast an outage catches the failure and calls <c>ctx.RescheduleAsync</c>, which charges none.
     /// </summary>
     public int MaxAttempts { get; init; } = 15;
 

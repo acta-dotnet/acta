@@ -1050,24 +1050,56 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Contains("one every four seconds is \"15/m\"", diagnostic.GetMessage());
     }
 
-    [Fact]
-    public void Non_positive_MaxAttempts_errors_ACTA0105()
+    [Theory]
+    [InlineData("0", "0")]
+    [InlineData("32768", "32768")]
+    [InlineData("int.MaxValue", "2147483647")]
+    public void MaxAttempts_outside_one_to_32767_errors_ACTA0105(string attempts, string value)
     {
         var result = RunGenerator(
-            """
+            $$"""
             using Acta;
             namespace GenTests;
 
             public static class Handler
             {
-                [Job("bad-attempts", MaxAttempts = 0)]
+                [Job("bad-attempts", MaxAttempts = {{attempts}})]
                 public static void Run() { }
             }
             """
         );
 
-        Assert.Single(Of(result, "ACTA0105"));
+        var message = Assert.Single(Of(result, "ACTA0105")).GetMessage();
+        Assert.Contains($"`MaxAttempts` value `{value}`", message, StringComparison.Ordinal);
+        Assert.Contains("from 1 to 32767", message, StringComparison.Ordinal);
+        Assert.Contains("ctx.RescheduleAsync", message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(32767)]
+    public void The_ends_of_the_MaxAttempts_range_build(int attempts)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Acta;
+            namespace GenTests;
+
+            public static class Handler
+            {
+                [Job("bounded-attempts", MaxAttempts = {{attempts}})]
+                public static void Run() { }
+            }
+            """
+        );
+
+        Assert.Empty(Of(result, "ACTA0105"));
+        Assert.Contains($"MaxAttempts: {attempts},", Assert.Single(result.GeneratedTrees).ToString());
+    }
+
+    [Fact]
+    public void The_build_and_the_runtime_allow_the_same_largest_MaxAttempts() =>
+        Assert.Equal(JobDefinitionRegistration.MaxMaxAttempts, JobPolicyReader.MaxMaxAttempts);
 
     [Fact]
     public void Concurrency_limit_is_emitted_into_the_descriptor()

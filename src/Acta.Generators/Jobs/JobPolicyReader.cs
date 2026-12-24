@@ -13,6 +13,9 @@ internal static class JobPolicyReader
     /// </summary>
     internal const int DefaultMaxAttempts = 15;
 
+    /// <summary>The largest MaxAttempts the runtime registers, <c>JobDefinitionRegistration.MaxMaxAttempts</c>.</summary>
+    internal const int MaxMaxAttempts = short.MaxValue;
+
     /// <summary>
     /// The declared concurrency limit's range, the same 1..1024 band JobsOptions allows for
     /// MaxConcurrentExecutors: a limit above the largest possible executor pool cannot bind.
@@ -220,7 +223,7 @@ internal static class JobPolicyReader
             case "MaxAttempts":
                 if (named.Value.Value is int m)
                 {
-                    if (m > 0)
+                    if (m is >= 1 and <= MaxMaxAttempts)
                     {
                         draft.MaxAttempts = m;
                     }
@@ -230,7 +233,7 @@ internal static class JobPolicyReader
                             ManifestDiagnostics.InvalidPolicyValue(
                                 named.Key,
                                 m.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                                "The failure budget is at least 1.",
+                                $"The failure budget is from 1 to {MaxMaxAttempts}; a job that must not give up reschedules with ctx.RescheduleAsync, which charges no failure.",
                                 location
                             )
                         );
