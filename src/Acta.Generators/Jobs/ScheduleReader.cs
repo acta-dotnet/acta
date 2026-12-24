@@ -435,16 +435,16 @@ internal static class CronExpressionValidator
     private static readonly string[] MonthNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
     private static readonly string[] DayNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-    private sealed record FieldSpec(int Min, int Max, string[]? Names, bool AllowQuestion, bool AllowL, bool AllowW, bool AllowHash);
+    private sealed record FieldSpec(int Min, int Max, string[]? Names = null, bool DayOfMonth = false, bool DayOfWeek = false);
 
     private static readonly FieldSpec[] Specs =
     [
-        new(0, 59, null, AllowQuestion: false, AllowL: false, AllowW: false, AllowHash: false), // second
-        new(0, 59, null, AllowQuestion: false, AllowL: false, AllowW: false, AllowHash: false), // minute
-        new(0, 23, null, AllowQuestion: false, AllowL: false, AllowW: false, AllowHash: false), // hour
-        new(1, 31, null, AllowQuestion: true, AllowL: true, AllowW: true, AllowHash: false), // day of month
-        new(1, 12, MonthNames, AllowQuestion: false, AllowL: false, AllowW: false, AllowHash: false), // month
-        new(0, 7, DayNames, AllowQuestion: true, AllowL: true, AllowW: false, AllowHash: true), // day of week
+        new(0, 59), // second
+        new(0, 59), // minute
+        new(0, 23), // hour
+        new(1, 31, DayOfMonth: true),
+        new(1, 12, MonthNames),
+        new(0, 7, DayNames, DayOfWeek: true),
     ];
 
     public static bool IsValid(string expression)
@@ -455,7 +455,8 @@ internal static class CronExpressionValidator
             return Macros.Contains(expr.ToLowerInvariant());
         }
 
-        var fields = expr.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        // The grammar is case-insensitive, for a name and for L and W alike.
+        var fields = expr.ToUpperInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (fields.Length != 5 && fields.Length != 6)
         {
             return false;
@@ -509,43 +510,39 @@ internal static class CronExpressionValidator
             return false;
         }
 
-        if (body == "*" || (body == "?" && spec.AllowQuestion))
+        // "?" is another way to write "*", in every field.
+        if (body == "*" || body == "?")
         {
             return true;
         }
 
-        // Day-of-month specials: L, L-offset, LW, nW.
-        if (spec.AllowW)
+        // Day of month: the last day "L", a day counted back from it "L-n", and the weekday nearest either or a day, "W".
+        if (spec.DayOfMonth)
         {
-            if (body == "LW")
+            var day = body[body.Length - 1] == 'W' ? body.Substring(0, body.Length - 1) : body;
+            if (day == "L")
             {
                 return slash < 0;
             }
-            if (body.Length > 1 && body[body.Length - 1] == 'W')
+            if (day.StartsWith("L-", StringComparison.Ordinal))
             {
-                return slash < 0 && TryParseValue(body.Substring(0, body.Length - 1), spec, out _);
+                return slash < 0 && TryParseInt(day.Substring(2), out var back) && back <= 30;
             }
-        }
-        if (spec.AllowL)
-        {
-            if (body == "L")
+            if (day.Length < body.Length)
             {
-                return slash < 0;
-            }
-            if (!spec.AllowHash && body.StartsWith("L-", StringComparison.Ordinal))
-            {
-                return slash < 0 && TryParseInt(body.Substring(2), out var back) && back >= 1 && back <= 30;
-            }
-            // Day-of-week "nL" (last weekday n of the month).
-            if (spec.AllowHash && body.Length > 1 && body[body.Length - 1] == 'L')
-            {
-                return slash < 0 && TryParseValue(body.Substring(0, body.Length - 1), spec, out _);
+                return slash < 0 && TryParseValue(day, spec, out _);
             }
         }
 
-        // Day-of-week "n#m" (m-th weekday n of the month).
-        if (spec.AllowHash)
+        if (spec.DayOfWeek)
         {
+            // "nL", the last weekday n of the month.
+            if (body[body.Length - 1] == 'L')
+            {
+                return slash < 0 && TryParseValue(body.Substring(0, body.Length - 1), spec, out _);
+            }
+
+            // "n#m", the m-th weekday n of the month.
             var hash = body.IndexOf('#');
             if (hash >= 0)
             {
@@ -579,7 +576,7 @@ internal static class CronExpressionValidator
         }
         if (spec.Names is not null)
         {
-            var index = Array.IndexOf(spec.Names, text.ToUpperInvariant());
+            var index = Array.IndexOf(spec.Names, text);
             if (index >= 0)
             {
                 // Names map onto the numeric domain: months are 1-based, weekdays 0-based.

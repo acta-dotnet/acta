@@ -2133,6 +2133,9 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("*/0 * * * *")]
     [InlineData("/5 * * * *")]
     [InlineData("- * * * *")]
+    [InlineData("* * L-31 * *")]
+    [InlineData("* * W * *")]
+    [InlineData("* * * * L")]
     [InlineData("@nonsense")]
     public void Invalid_cron_expression_errors_ACTA0122(string expression)
     {
@@ -2197,6 +2200,12 @@ public class ManifestGeneratorDiagnosticTests
     [InlineData("0 0 L * *")]
     [InlineData("0 0 * * 1#2")]
     [InlineData("0 0 ? * 1")]
+    [InlineData("0 ? * * *")]
+    [InlineData("0 9 L-5W * *")]
+    [InlineData("0 9 L-0 * *")]
+    [InlineData("0 9 15w * *")]
+    [InlineData("0 9 l * *")]
+    [InlineData("0 9 * * 5l")]
     [InlineData("@daily")]
     [InlineData("0\\t8\\t*\\t*\\t*")]
     [InlineData("PT5M")]
