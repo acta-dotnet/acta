@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Immutable;
 
 namespace Acta.Generators;
 
@@ -13,7 +12,7 @@ internal sealed record DiscoveredSchedule(
     string? MisfireStrategyName,
     string ExpressionKindName,
     string? Description,
-    ImmutableArray<string> Environments,
+    EquatableArray<string> Environments,
     int MaxOutstanding,
     byte FullBehaviorId,
     string? FullBehaviorName,

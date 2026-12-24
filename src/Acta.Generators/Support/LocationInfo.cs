@@ -4,8 +4,8 @@ using Microsoft.CodeAnalysis.Text;
 namespace Acta.Generators;
 
 /// <summary>
-/// Equatable snapshot of <see cref="Location"/>; raw <see cref="Location"/> references the
-/// host compilation and breaks incremental caching.
+/// Equatable snapshot of a <see cref="Location"/>. The raw one holds its syntax tree, so after any edit of its file the
+/// same place compares unequal and what was cached with it runs again.
 /// </summary>
 internal readonly record struct LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
 {

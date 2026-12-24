@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using Microsoft.CodeAnalysis;
 using static Acta.Generators.ManifestSourceWriter;
 
 namespace Acta.Generators;
@@ -20,7 +19,7 @@ internal static class ArgsJsonWriter
             return;
         }
 
-        var types = j.InputParameters.Select(p => $"typeof({UnwrappedTypeName(p.Type)})").Distinct();
+        var types = j.InputParameters.Select(p => $"typeof({p.UnwrappedTypeDisplay})").Distinct();
         sb.AppendLine(
             $"                    InputParameterTypes = global::System.Collections.Immutable.ImmutableArray.Create<global::System.Type>({string.Join(", ", types)}),"
         );
@@ -78,7 +77,7 @@ internal static class ArgsJsonWriter
         for (var k = 0; k < job.InputParameters.Length; k++)
         {
             var p = job.InputParameters[k];
-            sb.AppendLine($"        {ArgumentTypeName(p.Type)} arg_{k} = default!;");
+            sb.AppendLine($"        {p.AnnotatedTypeDisplay} arg_{k} = default!;");
         }
 
         sb.AppendLine(
@@ -110,11 +109,11 @@ internal static class ArgsJsonWriter
                 $"            {branch} (string.Equals(propertyName, options.PropertyNamingPolicy?.ConvertName({rawLiteral}) ?? {rawLiteral}, comparison) || (options.PropertyNameCaseInsensitive && string.Equals(propertyName, {rawLiteral}, global::System.StringComparison.OrdinalIgnoreCase)))"
             );
             sb.AppendLine("            {");
-            var serType = UnwrappedTypeName(p.Type);
-            if (AcceptsNull(p.Type))
+            var serType = p.UnwrappedTypeDisplay;
+            if (p.AcceptsNull)
             {
                 sb.AppendLine(
-                    $"                arg_{k} = reader.TokenType == global::System.Text.Json.JsonTokenType.Null ? default({ArgumentTypeName(p.Type)})! : global::System.Text.Json.JsonSerializer.Deserialize(ref reader, (global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<{serType}>)options.GetTypeInfo(typeof({serType})))!;"
+                    $"                arg_{k} = reader.TokenType == global::System.Text.Json.JsonTokenType.Null ? default({p.AnnotatedTypeDisplay})! : global::System.Text.Json.JsonSerializer.Deserialize(ref reader, (global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<{serType}>)options.GetTypeInfo(typeof({serType})))!;"
                 );
             }
             else
@@ -144,9 +143,9 @@ internal static class ArgsJsonWriter
             var p = job.InputParameters[k];
             var rawLiteral = FormatString(p.Name);
             var prop = GeneratorText.EscapeIdentifier(p.Name);
-            var serType = UnwrappedTypeName(p.Type);
+            var serType = p.UnwrappedTypeDisplay;
             sb.AppendLine($"        writer.WritePropertyName(options.PropertyNamingPolicy?.ConvertName({rawLiteral}) ?? {rawLiteral});");
-            if (AcceptsNull(p.Type))
+            if (p.AcceptsNull)
             {
                 sb.AppendLine($"        if (value.{prop} is {{ }} v_{k})");
                 sb.AppendLine("        {");
@@ -170,18 +169,5 @@ internal static class ArgsJsonWriter
         sb.AppendLine("    }");
         sb.AppendLine("}");
         sb.AppendLine("#pragma warning restore CS8619, CS8620");
-    }
-
-    private static bool AcceptsNull(ITypeSymbol type) =>
-        type.IsReferenceType || type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
-
-    private static string UnwrappedTypeName(ITypeSymbol type)
-    {
-        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
-        {
-            return DisplayName(nullable.TypeArguments[0]);
-        }
-
-        return DisplayName(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated));
     }
 }

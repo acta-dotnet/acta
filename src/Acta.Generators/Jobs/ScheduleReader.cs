@@ -180,7 +180,7 @@ internal static class ScheduleReader
     /// </summary>
     internal static bool ValidateSchedules(SourceProductionContext spc, DiscoveredJob job, bool isFrameworkAssembly)
     {
-        if (job.Schedules.IsDefaultOrEmpty)
+        if (job.Schedules.Length == 0)
         {
             return true;
         }

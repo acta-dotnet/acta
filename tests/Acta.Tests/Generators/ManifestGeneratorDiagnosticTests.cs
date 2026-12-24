@@ -27,16 +27,38 @@ public class ManifestGeneratorDiagnosticTests
     ) => RunGenerator(source, rootNamespace, out _, jobNamespace: jobNamespace, assemblyName: assemblyName);
 
     /// <summary>
-    /// Runs the generator and hands back the compilation with the generated source added. The project declares
-    /// <paramref name="jobNamespace"/> in a file of its own beside <paramref name="source"/>, or no namespace when it is
-    /// null, as a test of ACTA0154 or of the framework assembly needs. <paramref name="enableAotAnalyzer"/> is the
-    /// <c>EnableAotAnalyzer</c> build property as the SDK hands it to analyzers, absent when null.
+    /// Runs the generator over <see cref="Compile"/>'s project and hands back the compilation with the generated source
+    /// added. <paramref name="enableAotAnalyzer"/> is the <c>EnableAotAnalyzer</c> build property as the SDK hands it to
+    /// analyzers, absent when null.
     /// </summary>
     internal static GeneratorDriverRunResult RunGenerator(
         string source,
         string? rootNamespace,
         out Compilation output,
         string? enableAotAnalyzer = null,
+        string? jobNamespace = GenTestsNamespace,
+        string assemblyName = GenTestsAssembly
+    )
+    {
+        var options = new TestConfigOptionsProvider(rootNamespace, enableAotAnalyzer);
+        var result = CSharpGeneratorDriver
+            .Create(generators: [new ActaManifestGenerator().AsSourceGenerator()], optionsProvider: options)
+            .RunGeneratorsAndUpdateCompilation(Compile(source, jobNamespace, assemblyName), out output, out _)
+            .GetRunResult();
+
+        // The manifest names the constants DurableNameGenerator emits, which a build runs beside it.
+        CSharpGeneratorDriver
+            .Create(generators: [new DurableNameGenerator().AsSourceGenerator()], optionsProvider: options)
+            .RunGeneratorsAndUpdateCompilation(output, out output, out _);
+        return result;
+    }
+
+    /// <summary>
+    /// A project of <paramref name="source"/> that declares <paramref name="jobNamespace"/> in a file of its own, or no
+    /// namespace when it is null, as a test of ACTA0154 or of the framework assembly needs.
+    /// </summary>
+    internal static CSharpCompilation Compile(
+        string source,
         string? jobNamespace = GenTestsNamespace,
         string assemblyName = GenTestsAssembly
     )
@@ -50,7 +72,7 @@ public class ManifestGeneratorDiagnosticTests
         };
 
         var declaration = jobNamespace is null ? "" : $"[assembly: global::Acta.JobNamespace(\"{jobNamespace}\")]";
-        var compilation = CSharpCompilation.Create(
+        return CSharpCompilation.Create(
             assemblyName,
             // A path, so a location the generator stores as a LocationInfo reports as a location in the source.
             [CSharpSyntaxTree.ParseText(source, path: "Source.cs"), CSharpSyntaxTree.ParseText(declaration)],
@@ -61,18 +83,6 @@ public class ManifestGeneratorDiagnosticTests
                 new Dictionary<string, ReportDiagnostic> { ["CS1701"] = ReportDiagnostic.Suppress, ["CS1702"] = ReportDiagnostic.Suppress }
             )
         );
-
-        var options = new TestConfigOptionsProvider(rootNamespace, enableAotAnalyzer);
-        var result = CSharpGeneratorDriver
-            .Create(generators: [new ActaManifestGenerator().AsSourceGenerator()], optionsProvider: options)
-            .RunGeneratorsAndUpdateCompilation(compilation, out output, out _)
-            .GetRunResult();
-
-        // The manifest names the constants DurableNameGenerator emits, which a build runs beside it.
-        CSharpGeneratorDriver
-            .Create(generators: [new DurableNameGenerator().AsSourceGenerator()], optionsProvider: options)
-            .RunGeneratorsAndUpdateCompilation(output, out output, out _);
-        return result;
     }
 
     private static Diagnostic[] Of(GeneratorDriverRunResult result, string id) => [.. result.Diagnostics.Where(d => d.Id == id)];

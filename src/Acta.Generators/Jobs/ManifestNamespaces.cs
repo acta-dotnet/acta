@@ -69,7 +69,7 @@ internal static class ManifestNamespaces
             var handlerClass in placed
                 .Where(p => p.Declared is null)
                 .Select(p => p.Job)
-                .GroupBy(j => j.HandlerType, SymbolEqualityComparer.Default)
+                .GroupBy(j => j.HandlerTypeDisplay, StringComparer.Ordinal)
         )
         {
             ReportDiagnostic(

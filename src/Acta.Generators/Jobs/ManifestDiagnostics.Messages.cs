@@ -11,7 +11,7 @@ internal static partial class ManifestDiagnostics
     public static DiagnosticRecord DuplicateJobName(DiscoveredJob job) =>
         new(
             DuplicateName,
-            $"Duplicate `[Job(\"{job.JobName}\")]` name on `{job.HandlerType?.ToDisplayString()}.{job.MethodName}`. Job names are unique within the manifest.",
+            $"Duplicate `[Job(\"{job.JobName}\")]` name on `{job.HandlerTypeReadable}.{job.MethodName}`. Job names are unique within the manifest.",
             job.Location
         );
 

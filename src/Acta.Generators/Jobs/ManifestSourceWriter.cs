@@ -95,7 +95,7 @@ internal static class ManifestSourceWriter
         }
         foreach (var (job, name, _) in argumentRecords)
         {
-            var parameters = job.InputParameters.Select(p => $"{ArgumentTypeName(p.Type)} {GeneratorText.EscapeIdentifier(p.Name)}");
+            var parameters = job.InputParameters.Select(p => $"{p.AnnotatedTypeDisplay} {GeneratorText.EscapeIdentifier(p.Name)}");
             sb.AppendLine();
             sb.AppendLine("    /// <summary>");
             sb.AppendLine(
@@ -103,7 +103,7 @@ internal static class ManifestSourceWriter
             );
             sb.AppendLine("    /// names are part of the job's contract.");
             sb.AppendLine("    /// </summary>");
-            sb.AppendLine($"    {ContractAccessibility(job)} sealed record {name}({string.Join(", ", parameters)});");
+            sb.AppendLine($"    {job.ContractAccessibility} sealed record {name}({string.Join(", ", parameters)});");
         }
         sb.AppendLine("}");
         sb.AppendLine();
@@ -158,10 +158,10 @@ internal static class ManifestSourceWriter
         var dispatch = $"global::{namespaceName}.GeneratedHandlerDispatch";
         sb.AppendLine($"                new global::Acta.JobDescriptor(");
         sb.AppendLine($"                    JobName: \"{j.JobName}\",");
-        sb.AppendLine($"                    HandlerType: typeof({DisplayName(j.HandlerType!)}),");
+        sb.AppendLine($"                    HandlerType: typeof({j.HandlerTypeDisplay}),");
         sb.AppendLine($"                    MethodName: \"{j.MethodName}\",");
         sb.AppendLine($"                    InputType: typeof({InputTypeExpr(j)}),");
-        var resultTypeExpr = j.ResultType is null ? "null" : $"typeof({DisplayName(j.ResultType)})";
+        var resultTypeExpr = j.ResultTypeDisplay is null ? "null" : $"typeof({j.ResultTypeDisplay})";
         sb.AppendLine($"                    ResultType: {resultTypeExpr},");
         sb.AppendLine($"                    InputPayloadFormat: {PayloadFormatExpression(j.InputPayloadFormatName, customFormatById)},");
         var resultFormatExpr = j.ResultPayloadFormatName is null
@@ -176,7 +176,7 @@ internal static class ManifestSourceWriter
         sb.AppendLine($"                    ScheduledDelivery: global::Acta.ScheduledDelivery.{j.ScheduledDeliveryName},");
         sb.AppendLine($"                    Invoker: {dispatch}.Invoke_{dispatchSuffix},");
         sb.AppendLine($"                    DeserializeInput: {dispatch}.DeserializeInput_{dispatchSuffix},");
-        var serExpr = j.ResultType is null ? "null" : $"{dispatch}.SerializeResult_{dispatchSuffix}";
+        var serExpr = j.ResultTypeDisplay is null ? "null" : $"{dispatch}.SerializeResult_{dispatchSuffix}";
         sb.AppendLine($"                    SerializeResult: {serExpr})");
         sb.AppendLine("                {");
         sb.AppendLine(
@@ -187,7 +187,7 @@ internal static class ManifestSourceWriter
         {
             sb.AppendLine($"                    {line}");
         }
-        if (!j.Schedules.IsDefaultOrEmpty)
+        if (j.Schedules.Length > 0)
         {
             sb.AppendLine(
                 "                    Schedules = global::System.Collections.Immutable.ImmutableArray.Create<global::Acta.ScheduleDescriptor>("
@@ -243,12 +243,12 @@ internal static class ManifestSourceWriter
         foreach (var j in jobs.Where(j => !contractCollisions.Contains(j.JobName)))
         {
             var input = InputTypeExpr(j);
-            var types = j.ResultType is null ? input : $"{input}, {DisplayName(j.ResultType)}";
+            var types = j.ResultTypeDisplay is null ? input : $"{input}, {j.ResultTypeDisplay}";
             var names = j.InputParameters.Select(p => GeneratorText.EscapeIdentifier(p.Name)).ToArray();
             var (parameters, value) =
                 j.TakesArguments
                     ? (
-                        string.Join(", ", j.InputParameters.Select((p, k) => $"{ArgumentTypeName(p.Type)} {names[k]}")),
+                        string.Join(", ", j.InputParameters.Select((p, k) => $"{p.AnnotatedTypeDisplay} {names[k]}")),
                         $"new {input}({string.Join(", ", names)})"
                     )
                 : j.InputPayloadFormatName == "none" ? ("", $"new {input}()")
@@ -260,30 +260,11 @@ internal static class ManifestSourceWriter
                 $"    /// Call of job <c>{j.JobName}</c>, for <c>IJobs.EnqueueAsync</c>, <c>ScheduleAsync</c>, and <c>CallAsync</c>."
             );
             sb.AppendLine("    /// </summary>");
-            sb.AppendLine($"    {ContractAccessibility(j)} static global::Acta.JobCall<{types}> {PascalCase(j.JobName)}({parameters}) =>");
+            sb.AppendLine($"    {j.ContractAccessibility} static global::Acta.JobCall<{types}> {PascalCase(j.JobName)}({parameters}) =>");
             var format = PayloadFormatExpression(j.InputPayloadFormatName, customFormatById);
             sb.AppendLine($"        new(new global::Acta.JobContract({jobNamespaceLiteral}, \"{j.JobName}\", {format}), {value});");
         }
     }
-
-    /// <summary>
-    /// The accessibility of a job's call and argument record: public, unless a type its handler takes or returns is not
-    /// visible outside the assembly, which a public member may not name. The handler's own accessibility does not count.
-    /// </summary>
-    private static string ContractAccessibility(DiscoveredJob j) =>
-        j.InputParameters.All(p => VisibleOutsideAssembly(p.Type)) && (j.ResultType is null || VisibleOutsideAssembly(j.ResultType))
-            ? "public"
-            : "internal";
-
-    private static bool VisibleOutsideAssembly(ITypeSymbol type) =>
-        type switch
-        {
-            IArrayTypeSymbol array => VisibleOutsideAssembly(array.ElementType),
-            INamedTypeSymbol named => named.DeclaredAccessibility == Accessibility.Public
-                && (named.ContainingType is null || VisibleOutsideAssembly(named.ContainingType))
-                && named.TypeArguments.All(VisibleOutsideAssembly),
-            _ => true,
-        };
 
     internal static string FormatString(string value) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, quote: true);
 
@@ -293,9 +274,10 @@ internal static class ManifestSourceWriter
         {
             var s = j.Schedules[i];
             var trailing = i == j.Schedules.Length - 1 ? "" : ",";
-            var envExpr = s.Environments.IsDefaultOrEmpty
-                ? "global::System.Collections.Immutable.ImmutableArray<string>.Empty"
-                : $"global::System.Collections.Immutable.ImmutableArray.Create<string>({string.Join(", ", s.Environments.Select(FormatString))})";
+            var envExpr =
+                s.Environments.Length == 0
+                    ? "global::System.Collections.Immutable.ImmutableArray<string>.Empty"
+                    : $"global::System.Collections.Immutable.ImmutableArray.Create<string>({string.Join(", ", s.Environments.Select(FormatString))})";
             sb.AppendLine("                        new global::Acta.ScheduleDescriptor(");
             sb.AppendLine($"                            JobName: {FormatString(s.JobName)},");
             sb.AppendLine($"                            ScheduleName: {FormatString(s.ScheduleName)},");
@@ -338,7 +320,7 @@ internal static class ManifestSourceWriter
     {
         sb.AppendLine("file static class GeneratedHandlerDispatch");
         sb.AppendLine("{");
-        if (jobs.Any(static j => j.InputPayloadFormatName == "none" && j.InputType is null && !j.TakesArguments))
+        if (jobs.Any(static j => j.InputPayloadFormatName == "none" && j.InputTypeDisplay is null && !j.TakesArguments))
         {
             sb.AppendLine("    private static readonly object NoInputBoxed = default(global::Acta.NoInput);");
             sb.AppendLine();
@@ -357,7 +339,7 @@ internal static class ManifestSourceWriter
             sb.AppendLine(
                 $"    public static object DeserializeInput_{suffix}(global::Acta.IJobPayloadSerializer serializer, global::Acta.JobPayload payload) =>"
             );
-            if (fabricateInput && j.InputType is null && !j.TakesArguments)
+            if (fabricateInput && j.InputTypeDisplay is null && !j.TakesArguments)
             {
                 sb.AppendLine("        NoInputBoxed;");
             }
@@ -371,9 +353,8 @@ internal static class ManifestSourceWriter
             }
             sb.AppendLine();
 
-            if (j.ResultType is not null)
+            if (j.ResultTypeDisplay is { } resultTypeName)
             {
-                var resultTypeName = DisplayName(j.ResultType);
                 sb.AppendLine(
                     $"    public static global::Acta.JobPayload SerializeResult_{suffix}(global::Acta.IJobPayloadSerializer serializer, object? value) =>"
                 );
@@ -406,9 +387,9 @@ internal static class ManifestSourceWriter
 
     internal static void EmitInvokerBody(StringBuilder sb, DiscoveredJob j)
     {
-        var handlerType = DisplayName(j.HandlerType!);
+        var handlerType = j.HandlerTypeDisplay;
 
-        // Zero-input handlers (j.InputType is null) take no request parameter: the runtime still
+        // Zero-input handlers (j.InputTypeDisplay is null) take no request parameter: the runtime still
         // passes the fabricated NoInput sentinel as `request`, but the handler signature omits it.
         var args = new List<string>();
         if (j.TakesArguments)
@@ -416,9 +397,9 @@ internal static class ManifestSourceWriter
             sb.AppendLine($"        var typedRequest = ({j.ArgumentsTypeName})request;");
             args.AddRange(j.InputParameters.Select(p => $"typedRequest.{GeneratorText.EscapeIdentifier(p.Name)}"));
         }
-        else if (j.InputType is not null)
+        else if (j.InputTypeDisplay is not null)
         {
-            sb.AppendLine($"        var typedRequest = ({DisplayName(j.InputType)})request;");
+            sb.AppendLine($"        var typedRequest = ({j.InputTypeDisplay})request;");
             args.Add("typedRequest");
         }
         if (j.RequiresJobContext)
@@ -460,7 +441,7 @@ internal static class ManifestSourceWriter
             sb.AppendLine("        {");
             sb.AppendLine($"            throw new global::Acta.HandlerActivationException(typeof({handlerType}), activation);");
             sb.AppendLine("        }");
-            if (DisposeStatement(j.HandlerType!) is { } dispose)
+            if (j.HandlerDisposeStatement is { } dispose)
             {
                 sb.AppendLine($"        {dispose} var owned = constructed;");
                 sb.AppendLine("        var handler = registered ?? owned!;");
@@ -477,7 +458,7 @@ internal static class ManifestSourceWriter
         // satisfy the ValueTask<T> invoker contract via an explicit `await ValueTask.CompletedTask`.
         // Async-no-result includes the "Task<T>-with-parameterless-T" collapse: the Task is still
         // awaited so side-effects/exceptions complete; the boxed empty value is discarded.
-        var hasResult = j.ResultType is not null;
+        var hasResult = j.ResultTypeDisplay is not null;
         var isAsync =
             j.InvocationKind
             is JobInvocationKind.Task
@@ -519,36 +500,15 @@ internal static class ManifestSourceWriter
         }
     }
 
-    /// <summary>
-    /// The statement that disposes a constructed handler of this type, or null when it has no disposal. A value
-    /// type is never disposed: its owned copy would not be the one the handler ran on.
-    /// </summary>
-    private static string? DisposeStatement(INamedTypeSymbol handlerType) =>
-        !handlerType.IsReferenceType ? null
-        : handlerType.AllInterfaces.Any(i => i.ToDisplayString() == "System.IAsyncDisposable") ? "await using"
-        : handlerType.AllInterfaces.Any(i => i.SpecialType == SpecialType.System_IDisposable) ? "using"
-        : null;
-
     /// <summary>The global-qualified type name; the format writes a keyword segment with its <c>@</c>.</summary>
     internal static string DisplayName(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-
-    /// <summary>
-    /// <see cref="DisplayName"/> with a reference type's nullable annotation, since an argument record's member may be null.
-    /// </summary>
-    internal static string ArgumentTypeName(ITypeSymbol type) =>
-        type.ToDisplayString(
-            SymbolDisplayFormat.FullyQualifiedFormat.AddMiscellaneousOptions(
-                SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
-            )
-        );
 
     /// <summary>
     /// A zero-input handler has no TIn; its descriptor InputType is the framework NoInput
     /// sentinel so the runtime keeps a non-null input type for hashing, registration, and dispatch.
     /// A handler taking several parameters takes its argument record.
     /// </summary>
-    internal static string InputTypeExpr(DiscoveredJob j) =>
-        j.ArgumentsTypeName ?? (j.InputType is null ? "global::Acta.NoInput" : DisplayName(j.InputType));
+    internal static string InputTypeExpr(DiscoveredJob j) => j.ArgumentsTypeName ?? j.InputTypeDisplay ?? "global::Acta.NoInput";
 
     /// <summary>
     /// Job name (kebab) -&gt; C# identifier: capitalize the first letter of each alphanumeric run,

@@ -262,6 +262,25 @@ internal static class JobSignatureReader
         return new ReturnTypeModel(resultType, invocationKind);
     }
 
+    /// <summary>
+    /// The accessibility of a job's call and argument record: public, unless a type its handler takes or returns is not
+    /// visible outside the assembly, which a public member may not name. The handler's own accessibility does not count.
+    /// </summary>
+    internal static string ContractAccessibility(ParameterModel parameters, ITypeSymbol? resultType) =>
+        parameters.InputParameters.All(p => VisibleOutsideAssembly(p.Type)) && (resultType is null || VisibleOutsideAssembly(resultType))
+            ? "public"
+            : "internal";
+
+    private static bool VisibleOutsideAssembly(ITypeSymbol type) =>
+        type switch
+        {
+            IArrayTypeSymbol array => VisibleOutsideAssembly(array.ElementType),
+            INamedTypeSymbol named => named.DeclaredAccessibility == Accessibility.Public
+                && (named.ContainingType is null || VisibleOutsideAssembly(named.ContainingType))
+                && named.TypeArguments.All(VisibleOutsideAssembly),
+            _ => true,
+        };
+
     internal static bool IsForbiddenInputType(ITypeSymbol type)
     {
         if (TypeFullName(type) is IServiceProviderMetadataName or TaskMetadataName or ValueTaskMetadataName)

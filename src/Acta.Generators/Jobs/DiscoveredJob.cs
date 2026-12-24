@@ -1,19 +1,27 @@
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using static Acta.Generators.ActaManifestGenerator;
 
 namespace Acta.Generators;
 
+/// <summary>
+/// A <c>[Job]</c> handler as the pipeline caches it, so a type is held as its name: a symbol is equal only within one
+/// compilation, and keeps that compilation in memory. A <c>Display</c> name is global-qualified, as generated source writes
+/// the type, and a <c>Readable</c> one is for a message.
+/// </summary>
 internal sealed record DiscoveredJob(
     string JobName,
-    INamedTypeSymbol? HandlerType,
+    string HandlerTypeDisplay,
+    string HandlerTypeReadable,
+    string? HandlerDisposeStatement,
     DeclaredNamespace? ClassNamespace,
     string MethodName,
     string DurableNamesMember,
     bool IsStaticMethod,
-    ITypeSymbol? InputType,
-    ImmutableArray<IParameterSymbol> InputParameters,
-    ITypeSymbol? ResultType,
+    string? InputTypeDisplay,
+    string? InputTypeReadable,
+    EquatableArray<JobParameter> InputParameters,
+    string? ResultTypeDisplay,
+    string ContractAccessibility,
     string InputPayloadFormatName,
     string? ResultPayloadFormatName,
     JobInvocationKind InvocationKind,
@@ -45,9 +53,10 @@ internal sealed record DiscoveredJob(
     string? DisplayName,
     string? Description,
     bool CanCreateDefaultInput,
-    ImmutableArray<DiscoveredSchedule> Schedules,
+    EquatableArray<DiscoveredSchedule> Schedules,
+    // Not a LocationInfo: a #pragma silences only a diagnostic located in a syntax tree.
     Location Location,
-    ImmutableArray<DiagnosticRecord> Diagnostics
+    EquatableArray<DiagnosticRecord> Diagnostics
 )
 {
     /// <summary>

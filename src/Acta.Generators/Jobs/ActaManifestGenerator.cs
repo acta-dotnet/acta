@@ -317,14 +317,18 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
 
         return new DiscoveredJob(
             JobName: jobName,
-            HandlerType: method.ContainingType,
+            HandlerTypeDisplay: DisplayName(method.ContainingType),
+            HandlerTypeReadable: method.ContainingType.ToDisplayString(),
+            HandlerDisposeStatement: method.IsStatic ? null : DisposeStatement(method.ContainingType),
             ClassNamespace: DeclaredNamespace.Read(method.ContainingType),
             MethodName: method.Name,
             DurableNamesMember: DurableNameGenerator.MemberName(method),
             IsStaticMethod: method.IsStatic,
-            InputType: inputType,
-            InputParameters: parameterModel.InputParameters,
-            ResultType: resultType,
+            InputTypeDisplay: inputType is null ? null : DisplayName(inputType),
+            InputTypeReadable: inputType?.ToDisplayString(),
+            InputParameters: parameterModel.InputParameters.Select(JobParameter.Read).ToImmutableArray(),
+            ResultTypeDisplay: resultType is null ? null : DisplayName(resultType),
+            ContractAccessibility: ContractAccessibility(parameterModel, resultType),
             InputPayloadFormatName: inputFormatName,
             ResultPayloadFormatName: resultFormatName,
             InvocationKind: returnModel?.InvocationKind ?? JobInvocationKind.Task,
@@ -356,9 +360,19 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             CanCreateDefaultInput: canCreateDefaultInput,
             Schedules: schedules,
             Location: location,
-            Diagnostics: [.. diagnostics]
+            Diagnostics: diagnostics.ToImmutableArray()
         );
     }
+
+    /// <summary>
+    /// The statement that disposes a constructed handler of this type, or null when it has no disposal. A value
+    /// type is never disposed: its owned copy would not be the one the handler ran on.
+    /// </summary>
+    private static string? DisposeStatement(INamedTypeSymbol handlerType) =>
+        !handlerType.IsReferenceType ? null
+        : handlerType.AllInterfaces.Any(i => i.ToDisplayString() == "System.IAsyncDisposable") ? "await using"
+        : handlerType.AllInterfaces.Any(i => i.SpecialType == SpecialType.System_IDisposable) ? "using"
+        : null;
 
     internal static void Emit(
         SourceProductionContext spc,
@@ -402,7 +416,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         }
 
         // ACTA0102 / ACTA0121 / ACTA0122: name and schedule validity. Runs here rather than in
-        // the transform because the `sys.` gate needs the RootNamespace.
+        // the transform because the `sys.` gate needs to know whether the assembly is Acta's own.
         var invalid = new HashSet<DiscoveredJob>();
         foreach (var job in jobs.Where(j => !HasBlockingDiagnostics(j)))
         {
@@ -474,11 +488,11 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
             .ToArray();
 
         // ACTA0104: duplicate input type (warning only; the jobs still emit). Zero-input handlers
-        // carry a null InputType (the NoInput sentinel is substituted at emit time), so they are
+        // name no input type (the NoInput sentinel is substituted at emit time), so they are
         // exempt by construction.
         var inputGroups = valid
-            .Where(j => j.InputType is not null)
-            .GroupBy(j => j.InputType!.ToDisplayString(), StringComparer.Ordinal)
+            .Where(j => j.InputTypeReadable is not null)
+            .GroupBy(j => j.InputTypeReadable!, StringComparer.Ordinal)
             .Where(g => g.Count() > 1);
         foreach (var g in inputGroups)
         {
@@ -608,7 +622,7 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         spc.ReportDiagnostic(Diagnostic.Create(record.Descriptor, record.Location, record.Message));
     }
 
-    internal static bool HasBlockingDiagnostics(DiscoveredJob job) => job.Diagnostics.Any();
+    internal static bool HasBlockingDiagnostics(DiscoveredJob job) => job.Diagnostics.Length > 0;
 
     /// <summary>
     /// The handler's input parameters and framework parameters; <see cref="InputType"/> is the input's type when there is
