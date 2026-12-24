@@ -16,12 +16,13 @@ internal static class DocsCommand
         var referenceDir = Path.Combine(repoRoot, "docs", "reference");
         Directory.CreateDirectory(referenceDir);
 
+        // .gitattributes keeps docs/reference at LF, so a file written with the platform's line ends shows as changed.
         var dataModelPath = Path.Combine(referenceDir, "data-model.md");
-        File.WriteAllText(dataModelPath, DataModelEmitter.EmitDataModelReference(model));
+        File.WriteAllText(dataModelPath, DataModelEmitter.EmitDataModelReference(model).ReplaceLineEndings("\n"));
         Console.WriteLine($"  wrote {dataModelPath}");
 
         var codesPath = Path.Combine(referenceDir, "code-families.md");
-        File.WriteAllText(codesPath, CodeFamilyEmitter.EmitCodes());
+        File.WriteAllText(codesPath, CodeFamilyEmitter.EmitCodes().ReplaceLineEndings("\n"));
         Console.WriteLine($"  wrote {codesPath}");
 
         foreach (var script in ProvisionScriptEmitter.Scripts)
