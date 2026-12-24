@@ -204,6 +204,9 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
   When the panel holds something else, such as a failed child or a signal sender, the menu keeps every control.
 - Keep a confirmation's own clicks and Escape inside it, so the menu that opened it stays open and focus returns to the opener.
   When the action takes its own control out of the menu, as a suspend does once Resume stands beside the state, the menu closes and focus moves to the state.
+- A form that opens in its opener's place, as the signal sender's does, carries keyboard focus across each swap: into its first field as it opens, and back to the opener when it is cancelled.
+  Sent from the Actions menu, it gives focus back to the opener, which is busy and never disabled while the request runs.
+  Sent from beside the state, it moves focus to the state, because the page replaces the sender once the signal ends the job's wait.
 - A command on many rows acts on the rows its confirmation counted, never on a count copied from the page.
   The outbox panel reads a source's quarantined rows as its dialog opens, states how many it read, and sends their refs, so a row quarantined afterwards is in no command.
   A quarantine of more than a thousand rows is discarded a thousand at a time, and requeued whole behind a dialog that says the count can grow.

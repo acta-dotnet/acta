@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import JobDetailHarness from '../test/JobDetailHarness.svelte';
 
@@ -22,7 +22,7 @@ function serve(problem: Record<string, unknown>, status: number) {
 function serveJob(
   read: () => { job?: object; explain?: object },
   restart: () => Response = () => new Response(null, { status: 404 }),
-  signal: () => Response = () => new Response(null, { status: 404 })
+  signal: () => Response | Promise<Response> = () => new Response(null, { status: 404 })
 ) {
   const at = '2026-07-14T08:00:00Z';
   const page = { items: [], nextCursor: null, hasMore: false, pageSize: 50, totalCount: null };
@@ -158,5 +158,62 @@ describe('JobDetail', () => {
     expect(said.classList.contains('ok')).toBe(true);
     // One outcome is one live region on the whole page.
     expect(screen.getAllByText('Signal applied.')).toHaveLength(1);
+  });
+
+  it('carries keyboard focus through the signal form beside the state: into the name, back to the opener on Cancel, to the state on Send', async () => {
+    let waiting = true;
+    serveJob(
+      () => (waiting
+        ? { job: { status: 'suspended', version: 5 }, explain: { headline: 'Waiting for signal "approval".', activeWait: { kind: 'signal', name: 'approval' } } }
+        : { job: { status: 'ready', version: 6 }, explain: { headline: 'Ready to run.' } }),
+      undefined,
+      () => {
+        waiting = false;
+        return new Response(JSON.stringify({ action: 'applied', status: 'ready' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+    );
+    render(JobDetailHarness, { jobRef });
+
+    const state = await screen.findByRole('region', { name: 'Job status' });
+    await fireEvent.click(await within(state).findByRole('button', { name: 'Raise signal' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(state).getByRole('textbox', { name: 'Signal name' })));
+
+    await fireEvent.click(within(state).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(state).getByRole('button', { name: 'Raise signal' })));
+
+    await fireEvent.click(within(state).getByRole('button', { name: 'Raise signal' }));
+    await fireEvent.click(await within(state).findByRole('button', { name: 'Send signal' }));
+    // The page takes the sender away once the job left its wait; the state says what the signal did and holds the focus.
+    expect(await within(state).findByRole('heading', { name: 'Ready to run.' })).toBeTruthy();
+    expect(within(state).queryByRole('button', { name: 'Raise signal' })).toBeNull();
+    expect(document.activeElement).toBe(state);
+  });
+
+  it('gives keyboard focus back to the signal opener in the Actions menu, which holds it while the send is under way', async () => {
+    let answer: (response: Response) => void = () => {};
+    serveJob(() => ({}), undefined, () => new Promise<Response>((resolve) => (answer = resolve)));
+    render(JobDetailHarness, { jobRef });
+
+    const opener = () => screen.getByRole('button', { name: 'Raise signal', hidden: true }) as HTMLButtonElement;
+    const name = () => screen.queryByRole('textbox', { name: 'Signal name', hidden: true });
+    const menu = (await screen.findByRole('button', { name: 'Raise signal', hidden: true })).closest('details.detail-actions') as HTMLDetailsElement;
+    menu.open = true;
+    await fireEvent.click(opener());
+    await waitFor(() => expect(document.activeElement).toBe(name()));
+    await fireEvent.input(name()!, { target: { value: 'approval' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Send signal', hidden: true }));
+
+    await waitFor(() => expect(opener().getAttribute('aria-busy')).toBe('true'));
+    expect(document.activeElement).toBe(opener());
+    expect(opener().disabled).toBe(false);
+    // Busy, it opens no second form over the send under way.
+    await fireEvent.click(opener());
+    expect(name()).toBeNull();
+
+    answer(new Response(JSON.stringify({ action: 'applied', status: 'failed' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    expect((await screen.findByRole('status')).textContent).toBe('Signal applied.');
+    await waitFor(() => expect(opener().getAttribute('aria-busy')).toBe('false'));
+    expect(menu.open).toBe(true);
+    expect(document.activeElement).toBe(opener());
   });
 });

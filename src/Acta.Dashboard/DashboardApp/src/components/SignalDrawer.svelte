@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { createQuery } from '@tanstack/svelte-query';
+  import { focusState } from '../lib/focusState.ts';
   import { useControlMutation } from '../lib/useControlMutation.ts';
   import { capabilitiesQuery, can, ENABLE_CONTROLS_HINT, Permission } from '../query.ts';
   import type { JobControlResponse } from '../api.ts';
@@ -46,16 +48,26 @@
   });
   let busy = $derived(mutation.isPending);
 
+  // The form stands in its opener's place, so whichever of the two leaves the page would drop keyboard focus on the
+  // page body: each swap hands the focus on.
+  let opener: HTMLButtonElement | undefined = $state();
+  let nameField: HTMLInputElement | undefined = $state();
+
   function openForm() {
+    if (busy) {
+      return;
+    }
     name = suggestedName;
     payloadText = '';
     onOutcome('', '');
     open = true;
+    void tick().then(() => nameField?.focus());
   }
 
   function cancel() {
     open = false;
     onOutcome('', '');
+    void tick().then(() => opener?.focus());
   }
 
   async function send() {
@@ -65,6 +77,13 @@
     const vars = { jobRef, name: name.trim(), payload: payloadResult.json };
     open = false;
     onOutcome('', '');
+    // Beside the state the page replaces the sender once the signal ends the job's wait, so focus goes to the state,
+    // which says what the signal did. In the Actions menu the opener stays and takes it back.
+    void tick().then(() => {
+      if (!inline || !focusState()) {
+        opener?.focus();
+      }
+    });
     try {
       const result = await mutation.mutateAsync(vars);
       onOutcome(jobControlMessage('signal', result.action, result.reason), result.action === 'applied' ? 'ok' : 'warn');
@@ -80,7 +99,8 @@
   {#if !open}
     <div class="control-row">
       {#if canControlNow}
-        <button class:primary={inline} disabled={busy} onclick={() => openForm()}>Raise signal</button>
+        <!-- Busy, never disabled: a disabled button cannot hold the focus a send gives back to it. -->
+        <button bind:this={opener} class:primary={inline} aria-busy={busy} onclick={() => openForm()}>Raise signal</button>
       {:else if capabilities.data?.controlsEnabled === true}
         <span class="dim">Raising a signal needs the acta.control permission.</span>
       {:else}
@@ -90,7 +110,7 @@
   {:else}
     <label class="detail-field">
       <span>Signal name</span>
-      <input bind:value={name} placeholder="e.g. payment-received" aria-invalid={!!nameError} />
+      <input bind:this={nameField} bind:value={name} placeholder="e.g. payment-received" aria-invalid={!!nameError} />
     </label>
     {#if nameError}<div class="field-error">{nameError}</div>{/if}
 
@@ -108,6 +128,7 @@
 </section>
 
 <style>
+  .control-row button[aria-busy='true'] { cursor: progress; opacity: 0.6; }
   .field-error {
     color: var(--bad);
     font-size: var(--text-sm);

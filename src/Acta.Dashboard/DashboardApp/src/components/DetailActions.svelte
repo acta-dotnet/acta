@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { focusState } from '../lib/focusState.ts';
   import Icon from './Icon.svelte';
   let { children }: { children: Snippet } = $props();
   let menu: HTMLDetailsElement | undefined = $state();
@@ -24,9 +25,7 @@
       if (!menu?.open || !answered || answered.isConnected) return;
       answered = null;
       menu.open = false;
-      const state = document.querySelector<HTMLElement>('.focus-state');
-      if (state) state.tabIndex = -1;
-      (state ?? menu.querySelector<HTMLElement>('summary'))?.focus();
+      if (!focusState()) menu.querySelector<HTMLElement>('summary')?.focus();
     });
     gone.observe(menu, { childList: true, subtree: true });
     return () => gone.disconnect();
