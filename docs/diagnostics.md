@@ -322,16 +322,20 @@ _ = await ctx.WaitSignalAsync("optional", TimeSpan.FromMinutes(1));
 
 ## ACTA0158 <a id="acta0158"></a>
 
-**A step in a loop has the same name on every pass.**
-A step name names one step of the job.
-A `RunStepAsync` inside a `for`, `foreach`, `while` or `do` loop, or inside a lambda handed to LINQ, `Parallel`, `List<T>.ForEach` or `Array.ForEach`, whose name is a constant or an interpolation with no hole, runs one body for all passes.
-Passes that run in turn replay the first pass's result without running their body.
-Passes that run together find the name still running: the second call throws `StepFailedException` before its body, and the job fails.
+**A step, a sleep or a signal wait in a loop has the same name on every pass.**
+A name names one step, one timer or one signal of the job.
+What is reported: a `RunStepAsync`, `RunDbStepAsync`, `SleepAsync`, `SleepUntilAsync` or `WaitSignalAsync` inside a `for`, `foreach`, `while` or `do` loop, or inside a lambda handed to LINQ, `Parallel`, `List<T>.ForEach` or `Array.ForEach`, whose name is a constant or an interpolation with no hole.
+
+- A step runs one body for all passes.
+  Passes that run in turn replay the first pass's result without running their body.
+  Passes that run together find the name still running: the second call throws `StepFailedException` before its body, and the job fails.
+- A sleep holds the first pass only: its timer is over then, and every later pass returns at once, so a loop meant to look once a minute runs without a pause.
+- A signal wait gives every later pass the first pass's answer at once: a signal keeps its first value, and a wait that expired stays expired.
 
 Put what tells the passes apart into the name.
 A name built wholly at run time is not checked.
 
-A step after which its loop never comes round again is not reported: every path on from the step returns, throws or breaks out of the loop, as in a loop of waits that ends on the answer it was waiting for.
+A call after which its loop never comes round again is not reported: every path on from it returns, throws or breaks out of the loop, as in a loop of waits that ends on the answer it was waiting for.
 A path that reaches the end of the loop's body, or a `continue`, is another pass, and so is a `break` that leaves only an inner loop or a `switch`.
 
 ```csharp
@@ -347,6 +351,14 @@ for (var round = 1; round <= 3; round++)
     // Not reported: the loop ends after this step on every path, so it runs once.
     await ctx.RunStepAsync("file-report", () => clinic.FileReportAsync(order, result.ValueOrThrow(), ct));
     return;
+}
+```
+
+```csharp
+for (var pass = 1; !await ctx.RunStepAsync($"check-{pass}", () => carrier.HasArrivedAsync(order, ct)); pass++)
+{
+    // Reported as "wait": the first pass sleeps an hour, and every later one checks again at once.
+    await ctx.SleepAsync($"wait-{pass}", TimeSpan.FromHours(1));
 }
 ```
 

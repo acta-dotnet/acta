@@ -7,9 +7,9 @@ using Xunit;
 namespace Acta.Tests.Generators;
 
 /// <summary>
-/// ACTA0158 reports a step whose name is the same text on every pass of a loop, or of a lambda handed to an iteration,
-/// and leaves alone a name with a hole, a name built at run time, a step that runs once, and a step after which its
-/// loop never comes round again.
+/// ACTA0158 reports a step, a sleep or a signal wait whose name is the same text on every pass of a loop, or of a lambda
+/// handed to an iteration, and leaves alone a name with a hole, a name built at run time, a call that runs once, and a
+/// call after which its loop never comes round again.
 /// </summary>
 public sealed class RepeatedStepNameAnalyzerTests
 {
@@ -100,6 +100,50 @@ public sealed class RepeatedStepNameAnalyzerTests
         Assert.Contains("$\"send-{item.Id}\"", message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("while (n-- > 0) { await ctx.SleepAsync(\"wait\", TimeSpan.FromMinutes(1)); }")]
+    [InlineData("for (var i = 0; i < n; i++) { await ctx.SleepUntilAsync(\"wait\", DateTimeOffset.UtcNow.AddMinutes(i)); }")]
+    [InlineData("while (n-- > 0) { await ctx.WaitSignalAsync(\"update\"); }")]
+    [InlineData("while (n-- > 0) { await ctx.WaitSignalAsync<int>(\"update\"); }")]
+    [InlineData("while (n-- > 0) { _ = await ctx.WaitSignalAsync(\"update\", TimeSpan.FromMinutes(1)); }")]
+    [InlineData("while (n-- > 0) { _ = await ctx.WaitSignalAsync<int>(\"update\", TimeSpan.FromMinutes(1)); }")]
+    [InlineData("while (n-- > 0) { _ = await ctx.WaitSignalAsync(\"update\", DateTimeOffset.MaxValue); }")]
+    [InlineData("while (n-- > 0) { _ = await ctx.WaitSignalAsync<int>(\"update\", DateTimeOffset.MaxValue); }")]
+    [InlineData("while ((await ctx.WaitSignalAsync(\"stop\", TimeSpan.FromMinutes(1))).TimedOut) { n++; }")]
+    [InlineData("await Task.WhenAll(items.Select(item => ctx.WaitSignalAsync(\"update\")));")]
+    [InlineData(
+        "while (true) { var answer = await ctx.WaitSignalAsync(\"update\", TimeSpan.FromMinutes(1)); if (answer.TimedOut) { continue; } return; }"
+    )]
+    public async Task A_sleep_or_a_signal_wait_of_one_name_is_reported(string body) => Assert.Single(await AnalyzeAsync(body));
+
+    [Theory]
+    [InlineData("await ctx.SleepAsync(\"wait\", TimeSpan.FromMinutes(1)); await ctx.WaitSignalAsync(\"update\");")]
+    [InlineData("for (var pass = 0; pass < n; pass++) { await ctx.SleepAsync($\"wait-{pass}\", TimeSpan.FromMinutes(1)); }")]
+    [InlineData(
+        "for (var pass = 0; pass < n; pass++) { _ = await ctx.WaitSignalAsync<int>($\"update-{pass}\", TimeSpan.FromMinutes(1)); }"
+    )]
+    [InlineData("while (n-- > 0) { await ctx.SleepAsync(name, TimeSpan.FromMinutes(1)); await ctx.WaitSignalAsync(name); }")]
+    [InlineData("while (n-- > 0) { if (n == 1) { await ctx.WaitSignalAsync(\"update\"); return; } }")]
+    [InlineData("foreach (var item in items) { if (item == name) { await ctx.SleepAsync(\"wait\", TimeSpan.FromMinutes(1)); break; } }")]
+    // A wait on a child names no string: the child it is handed is the name.
+    [InlineData("foreach (var item in items) { _ = await ctx.WaitChildAsync(child); }")]
+    public async Task A_wait_of_a_name_per_pass_or_that_runs_once_is_quiet(string body) => Assert.Empty(await AnalyzeAsync(body));
+
+    [Theory]
+    [InlineData(
+        "while (n-- > 0) { await ctx.SleepAsync(\"wait\", TimeSpan.FromMinutes(1)); }",
+        "The sleep name \"wait\" is the same on every pass, and a sleep name names one timer of the job: the first pass sleeps and "
+            + "every later pass returns at once. Put what tells the passes apart into the name, such as $\"wait-{pass}\"."
+    )]
+    [InlineData(
+        "while (n-- > 0) { await ctx.WaitSignalAsync(\"update\"); }",
+        "The signal name \"update\" is the same on every pass, and a signal keeps its first value while an expired wait stays expired: "
+            + "every pass after the first gets the first pass's answer at once. Put what tells the passes apart into the name, such as "
+            + "$\"update-{pass}\"."
+    )]
+    public async Task The_report_on_a_wait_says_what_later_passes_get(string body, string message) =>
+        Assert.Equal(message, Assert.Single(await AnalyzeAsync(body)).GetMessage());
+
     private static async Task<Diagnostic[]> AnalyzeAsync(string body)
     {
         var source = $$"""
@@ -119,6 +163,7 @@ public sealed class RepeatedStepNameAnalyzerTests
                     string[] items,
                     IAsyncEnumerable<string> stream,
                     string name,
+                    EnqueueJobResponse child,
                     int n,
                     CancellationToken ct
                 )

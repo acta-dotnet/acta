@@ -9,11 +9,11 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Acta.Generators;
 
 /// <summary>
-/// ACTA0158: a <c>RunStepAsync</c> or <c>RunDbStepAsync</c> whose name is the same text on every pass of the loop it
-/// sits in, or of the lambda it sits in when that lambda is handed to an iteration (LINQ, <c>Parallel</c>,
-/// <c>ForEach</c>). A step name names one step of the job, so only one pass's body takes effect. A name with an
-/// interpolation hole, or one built at run time, is left to the run, and so is a step after which its loop never
-/// comes round again.
+/// ACTA0158: a step, a sleep or a signal wait whose name is the same text on every pass of the loop it sits in, or of the
+/// lambda it sits in when that lambda is handed to an iteration (LINQ, <c>Parallel</c>, <c>ForEach</c>). A name names one
+/// step, timer or signal of the job, so only one pass's body runs, only the first pass sleeps, and every pass gets the
+/// first wait's answer. A name with an interpolation hole, or one built at run time, is left to the run, and so is a
+/// call after which its loop never comes round again.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
@@ -38,7 +38,8 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
     private static void Analyze(OperationAnalysisContext context, INamedTypeSymbol jobContext)
     {
         var invocation = (IInvocationOperation)context.Operation;
-        if (invocation.TargetMethod.Name is not ("RunStepAsync" or "RunDbStepAsync") || !Repeats(invocation))
+        var kind = DurableNameCollector.Kind(invocation.TargetMethod.Name);
+        if (kind is not ("step" or "timer" or "signal") || !Repeats(invocation))
         {
             return;
         }
@@ -51,15 +52,26 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
                     Diagnostic.Create(
                         ManifestDiagnostics.RepeatedStepName,
                         argument.Value.Syntax.GetLocation(),
-                        $"The step name {argument.Value.Syntax} is the same on every pass, and a step name names one step "
-                            + "of the job: passes that run in turn replay the first pass's result without running their "
-                            + "body, and passes that run together fail the job. Put what tells the passes apart into the "
-                            + $"name, such as $\"{name}-{{item.Id}}\"."
+                        Message(kind, argument.Value.Syntax, name)
                     )
                 );
             }
         }
     }
+
+    private static string Message(string kind, SyntaxNode written, string name) =>
+        kind switch
+        {
+            "timer" => $"The sleep name {written} is the same on every pass, and a sleep name names one timer of the job: the "
+                + "first pass sleeps and every later pass returns at once. Put what tells the passes apart into the name, "
+                + $"such as $\"{name}-{{pass}}\".",
+            "signal" => $"The signal name {written} is the same on every pass, and a signal keeps its first value while an "
+                + "expired wait stays expired: every pass after the first gets the first pass's answer at once. Put what tells "
+                + $"the passes apart into the name, such as $\"{name}-{{pass}}\".",
+            _ => $"The step name {written} is the same on every pass, and a step name names one step of the job: passes that run "
+                + "in turn replay the first pass's result without running their body, and passes that run together fail the "
+                + $"job. Put what tells the passes apart into the name, such as $\"{name}-{{item.Id}}\".",
+        };
 
     /// <summary>Whether <paramref name="call"/> runs once per pass of a loop or of an iteration's lambda around it.</summary>
     private static bool Repeats(IOperation call)
@@ -90,11 +102,11 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
     /// <summary>
     /// Whether every path on from <paramref name="call"/>'s statement leaves <paramref name="loop"/> for good, by a
     /// <c>return</c>, a <c>throw</c> or a <c>break</c> out of it, as the step that ends a loop of waits does. A path that
-    /// reaches the end of the loop's body, or a <c>continue</c>, starts the pass that meets the step again.
+    /// reaches the end of the loop's body, or a <c>continue</c>, starts the pass that meets the call again.
     /// </summary>
     private static bool LeavesLoop(IOperation call, IOperation loop)
     {
-        // A step in the loop's own header runs on every pass, and a lambda between the step and the loop returns to its
+        // A call in the loop's own header runs on every pass, and a lambda between the call and the loop returns to its
         // caller, not out of the loop.
         var at = call.Syntax.FirstAncestorOrSelf<StatementSyntax>();
         if (
@@ -107,7 +119,7 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        // The path is followed outward. `from` is the statement it runs next, the step's own to start with and null when
+        // The path is followed outward. `from` is the statement it runs next, the call's own to start with and null when
         // none is left beside `at`, the statement the path is in or has just left.
         for (var from = at; ; from = After(at))
         {

@@ -239,7 +239,8 @@ foreach (var line in order.Lines)
 
 Under one name for every item, `"send"`, only the first item is sent: each later pass finds the step recorded and returns its result without running its body.
 Run together (`Task.WhenAll`), the second call finds the name still running and throws `StepFailedException` before its body, which ends the job.
-`ACTA0158` warns at build when a step in a loop has a name with nothing of the pass in it, and stays silent for a step after which the loop always ends, by a `return`, a `throw` or a `break`.
+A sleep and a signal wait follow the same rule: under one name only the first pass sleeps, and every later pass gets the first signal's value, or its timeout, at once.
+`ACTA0158` warns at build when a step, a sleep or a signal wait in a loop has a name with nothing of the pass in it, and stays silent for one after which the loop always ends, by a `return`, a `throw` or a `break`.
 
 Retention follows the same rule.
 By default (`ScheduledDelivery.PerOccurrence`), each admitted occurrence is a fresh root job (`JobKind.Occurrence`) with the definition's default input (`new TInput()` serialized when the definition deploys, or a dynamic schedule's own input; the occurrence instant is `ctx.TriggeringSchedules[0].OccurrenceAtUtc`), its own steps, children, retries, and retention, and `MaxOutstanding` bounds how many of one schedule's roots may be unsettled at once ([delivery and capacity](./scheduling.md#delivery-and-capacity)).
@@ -1213,7 +1214,7 @@ Each id's help link, which the IDE shows on the diagnostic, opens its section of
 | `ACTA0155` | A job whose class, the classes it is nested in, and the assembly declare no namespace, in a project where other classes do. No manifest is generated. |
 | `ACTA0156` | Two namespaces of one project whose manifests take one name once case is ignored, such as `a.b` and `a-b` (`ABJobs`). No manifest is generated. |
 | `ACTA0157` | A bounded signal or child wait outcome (`SignalWaitOutcome`, `JobOutcome`, `ChildrenWaitOutcome`, `MapOutcome`) is discarded without inspecting timeout/failure (`_ = await ...` silences intentionally). |
-| `ACTA0158` | A `RunStepAsync` in a loop, or in a lambda handed to LINQ, `Parallel` or `ForEach`, whose name is the same on every pass (warning): only one pass's body takes effect. Put what tells the passes apart into the name. A step after which the loop always ends is not reported. |
+| `ACTA0158` | A step, a sleep or a signal wait in a loop, or in a lambda handed to LINQ, `Parallel` or `ForEach`, whose name is the same on every pass (warning): only one pass's body takes effect, only the first pass sleeps, and every pass gets the first wait's answer. Put what tells the passes apart into the name. A call after which the loop always ends is not reported. |
 | `ACTA0159` | A type the project declares in its root namespace under the name of a generated manifest, such as a handler class `ShippingJobs` beside `[assembly: JobNamespace("shipping")]`. Rename the type; no manifest is generated. |
 | `ACTA0160` | A step of one fixed name that reads its idempotency key, in the handler of a `Permanent` job that calls `ResetStateAsync` (warning): every firing sends the first firing's key. Put the firing or the period into the name. |
 | `ACTA0161` | A value that can change between executions (`Guid.NewGuid()`, the clock, a random number, `ctx.ExecutionNumber`, `ctx.WorkerId`) written into a name the handler records or into `IdempotencyKeyFor` (warning): a later execution does not find what an earlier one recorded, or sends another key. Use the input, `ctx.FiringId` in a scheduled job, or a value a step or a variable recorded. |
