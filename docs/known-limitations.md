@@ -8,7 +8,7 @@ Acta 1.0.0 is the first stable release.
 From 1.0.0 the data model is frozen, the schema and the persisted codes, and the migration history with it: schema changes ship only as additive migrations and the baseline is never re-cut, so a database provisioned by a 1.x build upgrades by migration alone.
 The [freeze policy](./compatibility-and-support.md#freeze-policy) says what a 1.x release may and may not change.
 From 1.0.2 the HTTP API under `/v1` only grows.
-The .NET API is not frozen, but from 1.0.3 a change an application must act on waits for a minor release.
+The .NET API is not frozen, but from 1.1.0 a change an application must act on waits for a minor release.
 
 The release candidates re-cut the baseline several times, and 1.0.0 re-cut it one last time.
 Storage a candidate provisioned is drained and provisioned again, by the steps in the [release notes](./release-notes.md#100), which drop only what Acta created: no migration translates one baseline into another.

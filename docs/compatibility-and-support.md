@@ -62,12 +62,12 @@ A 1.x release changes the data model by an additive migration that keeps a rolli
 From 1.0.2 the HTTP API under `/v1` only grows: a release adds routes, fields, query parameters and codes, and neither removes one nor changes what one means; 1.0.2 itself renamed the retention members of a definition.
 From 1.0.1 the derivation of a step's idempotency key is frozen as well, because providers hold effects under the keys it gave ([the key's derivation](./developer-guide.md#the-keys-derivation)).
 
-From 1.0.3 a patch release asks nothing of an application that builds and runs on the release before it.
+From 1.1.0 a patch release asks nothing of an application that builds and runs on the release before it.
 It renames and removes nothing, changes no default, adds no warning that is on by default, raises no dependency floor, and adds no member to an interface an application implements.
 A fix can change what a defect did, and the release notes name each such change.
 A change an application must act on waits for a minor release, whose notes name it first.
 A minor may add required members to `IJobs`, so an application that implements, decorates or fakes the interface adds them and rebuilds.
-1.0.1 and 1.0.2 came before this rule, and the 1.0.3 section of the [release notes](./release-notes.md#103) says why.
+1.0.1 and 1.0.2 came before this rule, and the 1.1.0 section of the [release notes](./release-notes.md#110) says why.
 
 | Change | After 1.0 |
 | --- | --- |

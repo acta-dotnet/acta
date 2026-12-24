@@ -1,24 +1,62 @@
 # Release notes
 
-## 1.0.3
+## 1.1.0
 
 Unreleased.
-1.0.3 is a release of fixes and corrected documents, with one small addition.
-It adds one public member, `Backoff.DelayFor`, and changes no member and no default, so an application on 1.0.2 upgrades as it is, unless its code relied on a defect that is fixed here.
+1.1.0 polishes the API before applications depend on it, and carries every fix made since 1.0.2.
+It adds a typed request for a batch enqueue, a typed read of a job's progress and `Backoff.DelayFor`.
+It removes one enqueue option, `IdempotencyKeyFor`, which stored a key the call did not show, and a step or a get-or-set variable declared as `object`, or one that stores a job handle, no longer builds.
 An at-most-once step now stays started when its unknown outcome arrives inside another exception, a step whose result type has no JSON metadata is refused before its body runs, and a restart from the dashboard or the CLI names the failed steps it will run again.
-The release changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.2 provisioned runs 1.0.3 as it is.
+The database stays as it is: the release changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.2 provisioned runs 1.1.0 unchanged.
 
-From this release a patch release asks nothing of an application that builds and runs on the release before it, and a change an application must act on waits for a minor release ([freeze policy](./compatibility-and-support.md#freeze-policy)).
+It is a minor release because some of its changes ask something of an application, and the next section names each.
+From this release on, a patch release asks nothing of an application that builds and runs on the release before it, and a change an application must act on waits for a minor release such as this one ([freeze policy](./compatibility-and-support.md#freeze-policy)).
 1.0.1 and 1.0.2 came before that rule and did ask for changes, all listed in their sections below.
 Three of those changes corrected something 1.0.0 would otherwise have carried through all of 1.x: how a step's idempotency key is made and what a schedule does when it names no misfire strategy, in 1.0.1, and the name of a job's retention, in 1.0.2.
 Such a correction costs every deployment that holds work stored, or code written, under the old rule, so its price only rises.
 Both releases were out within three days of 1.0.0, when the project knew of no deployment that held stored work, so the changes would never cost less.
 The step key could not wait at all: the service a step calls keeps an effect under the key it was sent, so the derivation had to be right before it was frozen, and 1.0.1 froze it.
+This release follows the same reasoning: a call that reads wrong is cheapest to change before code is written against it, and Acta is in its first weeks.
 
 ### What a consumer must change
 
-Nothing, for an application that does not rely on a defect fixed here.
-Three kinds of code have something to check, and the next section says what: a handler that catches `StepFailedException` around an at-most-once step, a step or a variable whose type Acta's JSON serializer has no metadata for, as under Native AOT or with reflection off when no registered `JsonSerializerContext` holds it, and a `[Schedule]` whose cron has a lone `L` as its day of week, which built and which no host could start.
+Most applications change nothing.
+Each of these asks for a change where it applies:
+
+- **An enqueue's `IdempotencyKeyFor` is removed**, from the options of an enqueue and from `JobRequestBuilder`.
+  It stored the job's name, a colon and the key it was given, and nothing at the call showed that.
+  Write the whole key with `IdempotencyKey`: where the job `send-invoice` was enqueued with `o.IdempotencyKeyFor(invoice.Number)`, write `o.IdempotencyKey($"send-invoice:{invoice.Number}")`, with the job's name in lower case, as it is stored.
+  That is the string the removed call stored where the key it was given has no space in front of it, so a job enqueued before the upgrade is still found by its key.
+  The removed call trimmed the key before it put the name in front, and the new line trims only the whole: where a key can come with a space in front, trim it first, or write `o.IdempotencyKey(IdempotencyKey.ForDefinition("send-invoice", invoice.Number))`, which composes exactly what the removed call did.
+  The removed call also refused an empty key, and the new line stores `send-invoice:` for every one: where an id can be missing, check it first, or use that helper, which refuses it as before.
+  A step's `step.IdempotencyKeyFor(...)` is another member and stays, as do the helpers of `IdempotencyKey`.
+- **A step or a get-or-set variable declared as `object` or `dynamic` no longer builds**, ACTA0163, whether the type is written out or inferred from the body.
+  Stored JSON does not name the .NET type it was written from, so such a value came back as a `JsonElement`: for a step after a retry or a wait, and for a variable always.
+  Declare the type the value has, or `JsonElement` for JSON of any shape ([ACTA0163](./diagnostics.md#acta0163)).
+  The same rule refuses a step or a variable that stores a `JobHandle`, as a step whose body is a lone enqueue does (`step => jobs.EnqueueAsync(...)`): a handle cannot be read back, so such a job failed for good at its next entry.
+  Await the call in a body that returns nothing, or return the handle's `JobRef`.
+- **Two build warnings report more places**, and a project that treats warnings as errors stops building where one fires.
+  ACTA0158 warned of a step whose name is the same on every pass of a loop, and now warns of a sleep and a signal wait as well: under one name only the first pass sleeps, and every later pass gets the first wait's answer at once ([ACTA0158](./diagnostics.md#acta0158)).
+  ACTA0162 warned of a durable wait written in `Task.WhenAny`, and now follows the wait into a local list or array that is raced, and into a `Select` over children ([ACTA0162](./diagnostics.md#acta0162)).
+  What they report is meant to be a handler that does not do what it reads as, and each rule's page says what it follows and what it leaves alone.
+- **A class that implements `IJobs` adds the members this release adds**: `CreateRequest` in its three forms, `GetProgressOrDefaultAsync<T>` and `TryGetProgressAsync<T>`, each with its signature under Additions.
+  That is a decorator or a fake written by hand; a mock that a library generates needs nothing.
+- **A host in which nothing else asks for a later SQL Server driver resolves `Microsoft.Data.SqlClient` 6.1.8**, where 1.0.2 brought 7.1.2.
+  The packages now declare, as minimums, the lowest version of each dependency that the suites pass on with no known advisory, so that adding Acta raises an application's versions as little as it can: `Microsoft.Data.SqlClient` 6.1.8, `Microsoft.Extensions.*` 10.0.0 and Cronos 0.12.0 ([dependency minimums](./compatibility-and-support.md#dependency-minimums)).
+  NuGet gives an application the lowest version that satisfies everything in its graph, so where nothing else asks for more it resolves these lower than under 1.0.2, and driver 6.1 brings `Azure.Core`, `Azure.Identity` and `Microsoft.Identity.Client` with it.
+  To stay on driver 7.1, or to take 8.0, reference `Microsoft.Data.SqlClient` in the application: the SQL Server provider is tested on majors 6, 7 and 8.
+  Driver 8.0.0 brings `Microsoft.Bcl.Cryptography` 10.0.15, against which an advisory stands (GHSA-jhxf-6qff-p2jg), so a host that takes it references 10.0.16 beside it, as this repository does.
+  Reference any of these packages yourself where your own code calls a member that only a later version has, as it may of Cronos 0.13.
+
+A fix can be noticed where nothing is asked for, and the sections below say what each of these sees:
+
+- A handler that catches `StepFailedException` around an at-most-once step, a step or a variable whose type Acta's JSON serializer has no metadata for, a cron expression with an `H` or with a lone `L` as its day of week, and a test that forces a deadline with `Acta.Testing`: each under "Fixes that change what a defect did".
+- A `[Job]` whose `MaxAttempts` is above 32767, or whose `ExecutionTimeout` is outside one second to about 24 days: the build refuses it, ACTA0105, where a deploy or a start of its namespace refused it before, so a project that only declares such a job stops building.
+- A script that reads what `jobs restart` or `jobs debug` writes: for a job with failed at-most-once steps both write one or two more lines on stderr, under `--json` as well.
+- A monitor that counts statements or reads the workers' log: an idle worker polls about a tenth more often, the line for a job handed back for want of a handler gives another figure, a worker below its most executors that waits ten seconds for a free one, or two handler runs when that is longer, logs a Warning it did not log before, and the warning for a driver major the provider was not run on no longer comes for SQL Server drivers 6 and 8 and reads differently.
+- A SQL Server host: `ctx.ResetStateAsync` can throw `SqlException` 51205 where it was silent, once the tries `DeadlockRetryAttempts` allows are used up, which is at once where it is set to 1.
+- A host that sends requests on to another ledger: a `#` in such a request's target is refused with 400.
+- Code or an alert that matches the text of an exception: a deploy refused under `ContractDriftMode.Fail`, a payload format with no serializer and a sleep refused because another is pending each say more than they did, and a start in a namespace nothing was deployed in and a schema that is not provisioned read differently, as do the worker's log line for a failed at-most-once step and a job's explanation.
 Upgrade every Acta package together, as 1.0.2 requires: a host refuses to start on a provider package of another version than `Acta`.
 An application on 1.0.1 reads [what 1.0.2 asks](#102) first.
 One on 1.0.0 reads [what 1.0.1 asks](#101) as well, and before the upgrade, because it concerns steps that are in flight.
@@ -57,9 +95,7 @@ These are the fixes that application code or a test is most likely to notice, ea
   A host that left such a type out of its context sees one difference: a step that declares the type and whose body never returned a value, because each time it returned null, threw, or ended the attempt with a wait or another control call, ran in 1.0.2 and is refused now, and so is a variable whose factory only ever returned null, threw or ended the attempt.
   Add the type to the context.
   A type whose metadata cannot be built at all, as one with two properties of the same JSON name, is not refused: its body runs, and the serializer refuses a value of it afterwards, as in 1.0.2.
-  A step or a variable declared as `object` is not refused either: System.Text.Json answers for `object` with metadata that writes a value and cannot read one, so the body runs and what it stored is not read back, as in 1.0.2.
-  Where the host has reflection the value does read back, as a `JsonElement` and not as the object the body returned, so a cast that works on the first run throws after a retry or a wait.
-  Declare the type the value has.
+  A step or a get-or-set variable declared as `object` is another matter, whatever metadata the host has for `object`: the build refuses that declaration now, ACTA0163, as said above.
   A JSON serializer the host registered in place of Acta's cannot be asked and is trusted.
 - An `H` in a cron expression is refused as any expression that does not parse.
   Cronos, which parses the expression, refuses an `H` given no seed with an exception of its own, `MissingSeedException`, which the callers that turn a format error into theirs did not catch.
@@ -75,7 +111,7 @@ These are the fixes that application code or a test is most likely to notice, ea
   Each builds now.
   One form goes the other way: a lone `L` as the day of week built, and the host then refused the schedule when it started.
   It is a build error now, ACTA0122, so the build says what the host said.
-  A test tries every form of a field in every field against both readers, so a form only one of them knows fails it.
+  A test tries every form of a field in every field, and a form the runtime takes and the build refuses fails it.
 - `Acta.Testing` forces a deadline by the database's clock.
   `ForceTimerDueAsync`, `ForceWaitTimeoutDueAsync`, `ForceGroupWaitTimeoutDueAsync`, and `ForceDueAsync` on a parked job, read the machine's clock twice, once for the deadline and once for the job's due time.
   Recovery and resume know the signal or child wait a job is parked on by the two being equal, so a test that lost an attempt right after a forced timeout saw the job charged a failure, where a real timeout costs it nothing.
@@ -84,18 +120,35 @@ These are the fixes that application code or a test is most likely to notice, ea
 
 ### Additions
 
+- `jobs.CreateRequest(...)` answers the request a typed enqueue writes, so a batch no longer names its jobs by strings and serializes their inputs by hand.
+  It takes an input or a job's generated call, with the options callback an enqueue takes, serializes the input with the registered serializer and makes no database call: `var requests = orders.Select(order => jobs.CreateRequest(new ShipOrder(order.Id), o => o.IdempotencyKey($"ship-order:{order.Id}"))).ToList();`, then `await jobs.EnqueueJobsAsync(requests)`.
+  A request names no ledger and no transaction, so one list serves a batch, a batch in the caller's transaction and a peer ledger ([enqueue a batch](./developer-guide.md#enqueue-a-batch)).
+- `jobs.GetProgressOrDefaultAsync<T>(jobRef)` reads, as its type, what a handler reported with `ctx.SetProgressAsync`, and is how a caller reads a running job.
+  `TryGetProgressAsync<T>` also says whether anything was reported, which tells a reported 0 from none.
+- The members an implementation of `IJobs` adds:
+
+  ```csharp
+  EnqueueJobRequest CreateRequest<TInput>(TInput input, Action<JobEnqueueOptionsBuilder>? configure = null)
+      where TInput : notnull;
+  EnqueueJobRequest CreateRequest<TInput>(JobCall<TInput> job, Action<JobEnqueueOptionsBuilder>? configure = null)
+      where TInput : notnull;
+  EnqueueJobRequest CreateRequest<TInput, TResult>(JobCall<TInput, TResult> job, Action<JobEnqueueOptionsBuilder>? configure = null)
+      where TInput : notnull where TResult : notnull;
+  Task<T?> GetProgressOrDefaultAsync<T>(JobLookup job, CancellationToken ct = default);
+  Task<(bool Found, T? Value)> TryGetProgressAsync<T>(JobLookup job, CancellationToken ct = default);
+  ```
 - `Backoff.DelayFor(attempt)` answers the delay a backoff curve gives an attempt, the one an automatic retry on that curve waits.
   A handler that asks an outside system again until it is ready slows down in one line, and charges no failure: `await ctx.RescheduleAsync(Poll.DelayFor(ctx.ExecutionNumber), "export not ready");`.
   The execution number counts every claim of the job, a resume after a wait among them, and on a `Permanent` job it never goes back to one, so the guide shows how such a job counts the polls of each firing ([polling until something is ready](./developer-guide.md#polling-until-something-is-ready)).
   The delays of the automatic retry are unchanged.
-- An upgrade from the previous release is proven before a release.
+- An upgrade from the previous release is proven before a release, in both directions and on every provider.
   `tests/UpgradeProof` builds one small application twice from packages alone: on the previous release from nuget.org, and on what the tree packs.
-  The previous release writes a SQLite ledger and stops with work in flight, and the packed build deploys over it and finishes that work.
+  One process at a time, the previous release stops with work in flight, and the packed build deploys over it and finishes that work.
   A step that lost its attempt sends the same idempotency key again, a finished step's typed result is read back after a signal wait and its body does not run again, a started at-most-once step ends interrupted, and the deploy changes no stored definition.
-  The previous release then runs one more job on the same file.
-  Started from 1.0.0 the proof fails on the step key and on the misfire default, the two things 1.0.1 changed.
-  It runs one process at a time and on SQLite alone, so two versions at work on one server database stay a run by hand ([the candidate](../CONTRIBUTING.md#the-candidate)).
-- The developer guide shows how a job that records steps without end goes on in a new job: a database step enqueues the next one as the handler's last line, in one transaction with its own record ([continuing as a new job](./developer-guide.md#continuing-as-a-new-job)).
+  The previous release then starts again on that database: its deploy changes nothing, and it runs one more job.
+  On PostgreSQL and SQL Server both are also at work on one database: each claims jobs the other enqueued, and each worker is killed inside its jobs and the other finishes them under the same step keys.
+  Two versions at work on one server database are still run by hand as well ([the candidate](../CONTRIBUTING.md#the-candidate)).
+- The developer guide shows how a job that does the same work period after period goes on as a new job each time: a database step enqueues the next job as the handler's last line, in one transaction with its own record ([continuing as a new job](./developer-guide.md#continuing-as-a-new-job)).
 - The developer guide shows how an endpoint refuses an idempotency key that is sent again with another input: an enqueue whose key a job holds answers that job and drops its own input, so the endpoint compares the two ([same key, different input](./developer-guide.md#same-key-different-input)).
 - The developer guide states the tenant rule for idempotency keys in both directions.
   An enqueue for one tenant whose key another tenant's job holds is refused, and where one side has no tenant the key matches, so `IdempotencyKey.ForTenant` is what keeps a tenant's keys apart.
@@ -105,6 +158,17 @@ These are the fixes that application code or a test is most likely to notice, ea
   An outbox row delivered again after its job was purged can become a new job, so the definitions an outbox targets take a `Retention` well past any stop of the relay.
 - The support page cites a benchmark the project did not run: the authors of BackWave, another .NET job library, measured .NET job libraries on their own machine with their own public harness, Acta among them ([evidence behind the claims](./compatibility-and-support.md#evidence-behind-the-claims)).
   The page says what that run found and what it does not test, and repeats no figure from it, because the results are theirs and can be rerun.
+- Acta Verify's endurance scenario judges storage.
+  It asked whether a workload that makes every durable write keeps a flat backlog and a bounded p99, and reported dead rows and log size without judging them.
+  It now writes a limit for each database, on the dead rows of the trial's schema on PostgreSQL, the used transaction log on SQL Server and the `-wal` file on SQLite, and a trial that held its rate fails when its storage grew past the limit or could not be read.
+  PostgreSQL's WAL bytes stay a reported figure.
+  The scenario's file is part of the hash of Acta Verify's written standard, so a plan that 1.0.2's build wrote is replayed with that build.
+  The A/B suite also climbs one hot concurrency key.
+- Each package carries a software bill of materials, as SPDX 2.2 under `_manifest/`, written when the package is packed.
+  No package gains a dependency for it, and the dashboard's lists the npm packages in its bundle.
+- CI runs the fast tests and the SQL Server suite on the declared minimums before anything is published, and the package smoke test checks every minimum a package declares.
+- The fast gate compiles the programs a newcomer pastes: the first-run program of the README, `llms.txt` and the start page, the start page's PostgreSQL and SQL Server programs, and the console program of the first-job guide, each as the project its page has the reader create.
+- The operator guide gains two sections: what a shorter heartbeat buys and costs in recovery time ([heartbeat and recovery time](./operator-guide.md#heartbeat-and-recovery-time)), and where Acta's migrations run beside an application's own ([beside EF Core migrations](./operator-guide.md#beside-ef-core-migrations)).
 - The release checklist reads a patch release against the rule above.
   The approved API file sees only signatures, so the checklist names what is read in the diff beside it: defaults, analyzer rules, dependency versions, interface members, CLI output, metric names and log fields.
 - Dependabot now watches the dashboard's npm packages and proposes their updates weekly as one pull request.
@@ -112,6 +176,42 @@ These are the fixes that application code or a test is most likely to notice, ea
 
 ### Fixes
 
+- The workers of a namespace no longer poll in step.
+  An idle worker slept exactly `SafetyPollInterval` between two polls, so workers that once polled at the same moment went on doing so, in the project's measurement for minutes, and a job enqueued by another process then waited as long as with one worker.
+  An idle worker now sleeps between four fifths of the interval and the whole of it, drawn anew each time, so the interval is still the longest wait for a poll, and workers that poll together drift apart within seconds.
+  That is about a tenth more idle polls from each worker, each a claim that finds nothing, and a host that wants fewer raises `SafetyPollInterval`.
+  There is no setting for it, and the schedule admitter's sleep and the shorter sleep before a job that is due sooner are as before.
+- The log line for a job handed back because its worker has no handler for it reports when the job is due again.
+  It gave the safety-poll interval, and the job is due after that interval rounded up to whole seconds, so with an interval under a second the line said 100 ms where it was one second.
+- A worker that has no free executor says so.
+  A worker adds executors only when it claims, and it claims only while an executor is free, so with handlers that all wait long on outside calls it grew by one doubling in two handler runs at best and stood for minutes near the count it started with, whatever `MaxConcurrentExecutors` said, while the other due jobs waited, and the log gave no reason.
+  A worker below its maximum that has waited ten seconds for a free executor, or two handler runs when that is longer, now logs one Warning that names `MinConcurrentExecutors`, and logs it again only after it has next found nothing to claim.
+  The rule that adds executors is as it was: for handlers that wait long on outside calls, set `MinConcurrentExecutors` and `MaxConcurrentExecutors` to the same number ([worker count and executor count](./operator-guide.md#worker-count-and-executor-count)).
+- A deploy refused for contract drift says what drifted.
+  Under `ContractDriftMode.Fail` the exception named the namespace and the job and listed three things that might have happened, where the warning and the dry run named the step.
+  It now says, for each job it refuses and in their words: the changed type or format, each name removed and added, each step whose guard was weakened.
+- The build refuses a `MaxAttempts` the host refused at its start.
+  `[Job(MaxAttempts = int.MaxValue)]` built, and the host then failed to start, because the count is from 1 to 32767.
+  ACTA0105 now reports a constant outside that range, and its message for a `Backoff` that does not parse shows both forms, one delay and a curve.
+  It reports an `ExecutionTimeout` outside one second to 2,147,483 seconds, about 24 days, as well, which built and stopped the host in the same way.
+  No value of `MaxAttempts` means retries without end: a job that must outlast an outage catches the other system's exception and reschedules, which charges no failure, and `llms.txt` shows the lines.
+- A handler declared twice no longer breaks the generator.
+  A file copied into a project declares its handlers a second time, and the generator of durable names then failed with CS8785 beside the compiler's own errors.
+  It now writes one file for the copies, and the build shows the duplicate.
+- Two refusals say what to do.
+  A job whose payload format has no serializer was told to register one with a call no text teaches, and is now pointed at `j.AddPayloadSerializer<T>()`.
+  A sleep refused because another sleep of the job is still pending says that the earlier one is called first.
+- `MigrateOnStartup` is no longer called a development setting.
+  Its comment and every first-run sample said "development only", while `llms.txt` allowed an application that owns its SQLite file.
+  Whether an application sets it depends on whether its database login may run DDL and on how its organisation applies migrations.
+  The texts now say that, with what the code does under it: such a start records no version, so in a namespace no `jobs migrate` or `jobs deploy` has deployed every start writes its own build's definitions.
+  The start page's prompts, two how-tos and two exception messages said "development" as well, and say the same now.
+- `llms.txt` and the XML documentation say what a reader with only the packages had to find out.
+  Coding agents that built applications from the packages alone went into the assemblies and the database for facts the texts did not hold, and a few sentences were not so.
+  Added, among others: how to keep trying while another system is down; the call that sets an option; why slow calls keep a worker at its starting executors; what Acta sets on a SQLite file, and that a database step and a transaction of the application's wait outside its write queue; what a deploy compares; the restart and cancel calls and their answers; calendar definitions; what a cron does on the night the clocks change.
+  Corrected: which idempotency keys are refused and how, what a payload format covers, the burst of a rate, and when a `throw` is owed after a call that ends the attempt.
+  One correction matters more than the rest: `llms.txt` advised a permanent job to write a watermark after `ctx.ResetStateAsync`, and a process that died between the two lost it, so the job started over from nothing.
+  It now says to keep such a value where the reset does not reach, in a row of the application's own written in a database step before the reset, or to name the steps by the fire and not reset.
 - On SQL Server `ctx.ResetStateAsync` no longer leaves behind a signal the handler has read, or the latch of a child it has waited for.
   A completion reads the signal or the latch its attempt waited for under a lock, and on SQL Server it did so before it knew whether that attempt still held the job.
   So a completion that a worker sent again after a lost answer, or late after a stall, for an attempt the job had left held it until its own write ended, and a reset by the job's current attempt in that time passed it.
@@ -120,7 +220,10 @@ These are the fixes that application code or a test is most likely to notice, ea
   It took a lost answer or a stalled worker and a reset while that completion was still open; reading the wait model against the SQL Server routine found it, and a conformance test now stages it.
   PostgreSQL's completion reads the signal only for an attempt that still holds the job, and SQLite runs one writer, so neither was affected.
   The change is in a statement the package runs and in no installed routine, so there is nothing to apply.
-  A worker still on 1.0.2 resets as before, so the fix holds once every worker runs 1.0.3.
+  The reset reads those names before it holds the job, so a signal raised, or a child's latch stored, between that read and the job's lock was not among them.
+  It now looks again once it holds the job, and where it finds one it did not lock it starts over, as an operation chosen as a deadlock victim does, for as many tries as `DeadlockRetryAttempts` allows.
+  Where every try finds a new one, the reset throws `SqlException` 51205 and clears nothing, and the attempt fails as with any exception a handler lets out; a host that set `DeadlockRetryAttempts` to 1 has no second try.
+  A worker still on 1.0.2 resets as before, so the fix holds once every worker runs 1.1.0.
 - A restart from the dashboard or the CLI says which failed at-most-once steps it will run again.
   A restart clears a job's failed at-most-once steps, so their bodies run again, and neither the dashboard's confirmation nor the CLI's restart said so; only the job's explanation and the operator guide did.
   The dashboard's restart confirmation now names each failed step among the steps the page's explanation holds, on a permanent job's Reset as well, and says so when older steps were not checked.
@@ -142,7 +245,7 @@ These are the fixes that application code or a test is most likely to notice, ea
   The host set the header on a stored payload of its own ledger, because the bytes are the application's and can be markup, and a payload it sent on from another ledger arrived without it.
 - The manifest generator no longer runs again on an unrelated edit.
   Its model of a job held the compiler's symbols, which are equal only within one compilation, so any edit in a project generated the manifest again, and the cached model kept the old compilation in memory.
-  The model now holds names and values, and the generated files are the same, byte for byte.
+  The model now holds names and values, and what it generates did not change with it.
   An edit in a job's own file still generates the manifest again, because a `#pragma` silences only a diagnostic that keeps its real place in the source, and so does an edit in a file that declares a payload format, or one that moves a `[JobNamespace]` or a type named `...Jobs` or `...Manifest`.
 - The `failed` step status and the worker's log line for a failed at-most-once step said that such a step does not run again.
   Both now say that no retry runs it and a restart of the job does.
@@ -156,8 +259,6 @@ These are the fixes that application code or a test is most likely to notice, ea
 - Texts the code did not bear out are corrected.
   The XML documentation of `RateLimit` gave a looser bound than the meter holds, and now gives the guide's: at a rate of R a second, any T seconds hold at most R*T+B starts, B being one second's worth of the rate and at least one.
   The developer guide, the known limitations and `llms.txt` said that an at-most-once step never repeats: it never repeats on a retry or after a crash, and an operator's restart runs one again that failed outright.
-  The endurance scenario's question no longer names bloat and WAL, which a run samples and reports and no verdict judges.
-  That file is part of the hash of Acta Verify's written standard, so a plan that 1.0.2's build wrote is replayed with that build.
   The support page said that `schema-upgrade` applies an additive migration until a second 1.x release exists, and says now that the migration is written for the scenario and is not one a release shipped.
   The dashboard's architecture page described a layout that was never built, and now describes the source as it is.
   `CONTRIBUTING.md` says how many connections a PostgreSQL server of your own needs for the conformance suites.
@@ -171,8 +272,15 @@ These are the fixes that application code or a test is most likely to notice, ea
 
 On SQL Server a claim can take jobs of a lower priority while higher ones are due ([Ordering](./known-limitations.md#ordering)).
 The defect is in every release since 1.0.0, and this release's own test run found it.
-Its fix changes the claim routine, which is a migration, and a patch release ships none.
+Its fix is written and changes the claim routine, which is a migration, and this release ships none, so it comes with the next minor release.
 An operator can pin the order today with a Query Store hint ([A lower priority runs first on SQL Server](./operator-guide.md#a-lower-priority-runs-first-on-sql-server)).
+
+A wait for a child that finished before a state reset is not answered at once ([known limitations](./known-limitations.md)).
+`ctx.ResetStateAsync` clears the outcome the job held of the child, and the recovery pass gives it back, once a lease, so a wait with a shorter bound reports a timeout for a child that succeeded.
+It has been so since 1.0.0, and its fix belongs in the wait routine, which is a migration, so it too comes with the next minor release.
+
+On SQLite a database step waits for the file's write lock outside the queue that Acta's other writes take turns in, so when hundreds of handlers reach one in the same second it can take seconds ([known limitations](./known-limitations.md)).
+It has been so since 1.0.0; putting the step into the queue is planned for the next minor release.
 
 ## 1.0.2
 

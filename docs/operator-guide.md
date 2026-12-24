@@ -1111,7 +1111,7 @@ Each instrument declares its own unit: milliseconds for the timings, and seconds
 | `acta.lock.release.failures` | failure | Lock releases that failed and were left to expire. |
 | `acta.wakeup.publish.attempts` | publish | Wake publishes, tagged by channel and reason. |
 | `acta.wakeup.publish.failures` | publish | Wake publishes the transport failed to deliver. |
-| `acta.wakeup.waits` | wait | Idle claim-loop waits, tagged by how they returned. |
+| `acta.wakeup.waits` | wait | Idle waits of the claim loop and of the schedule admitter, tagged by how they returned. |
 | `acta.alerts.lag` | s | How far the alert projector stood behind the database clock when a pass began. |
 | `acta.alerts.projection.skips` | skip | Poison alert events the projector skipped. |
 | `acta.schedule.decisions` | decision | Decisions an admission pass applied: admitted, skipped, expired, blocked, exhausted, or error. |
