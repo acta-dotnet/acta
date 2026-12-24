@@ -335,8 +335,9 @@ What is reported: a `RunStepAsync`, `RunDbStepAsync`, `SleepAsync`, `SleepUntilA
 Put what tells the passes apart into the name.
 A name built wholly at run time is not checked.
 
-A call after which its loop never comes round again is not reported: every path on from it returns, throws or breaks out of the loop, as in a loop of waits that ends on the answer it was waiting for.
+A call after which its loop never comes round again is not reported: every path on from it returns, throws, breaks out of the loop, or ends the attempt with a control call of the context, such as `ctx.FailAsync` or `ctx.RescheduleAsync`, as in a loop of waits that ends on the answer it was waiting for.
 A path that reaches the end of the loop's body, or a `continue`, is another pass, and so is a `break` that leaves only an inner loop or a `switch`.
+The paths are followed one way at a time: where some break and others run on from the same statements, the call is reported.
 
 ```csharp
 for (var round = 1; round <= 3; round++)

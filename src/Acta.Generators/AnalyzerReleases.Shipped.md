@@ -32,7 +32,7 @@ ACTA0154 | Acta | Error | A project with [Job] methods and no [JobNamespace] on 
 ACTA0155 | Acta | Error | A job's class without [JobNamespace] in a project whose assembly declares none, beside classes that do
 ACTA0156 | Acta | Error | Two namespaces of one project whose manifest type names differ at most in case
 ACTA0157 | Acta | Warning | An awaited or unawaited wait, child, or map call whose outcome is discarded without checking or throwing
-ACTA0158 | Acta | Warning | A RunStepAsync in a loop or an iteration's lambda whose name is the same on every pass
+ACTA0158 | Acta | Warning | A step, a sleep or a signal wait in a loop or an iteration's lambda whose name is the same on every pass
 ACTA0159 | Acta | Error | A type the project declares in its root namespace under a generated manifest's name
 
 ## Release 1.0.1

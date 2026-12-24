@@ -101,8 +101,9 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
 
     /// <summary>
     /// Whether every path on from <paramref name="call"/>'s statement leaves <paramref name="loop"/> for good, by a
-    /// <c>return</c>, a <c>throw</c> or a <c>break</c> out of it, as the step that ends a loop of waits does. A path that
-    /// reaches the end of the loop's body, or a <c>continue</c>, starts the pass that meets the call again.
+    /// <c>return</c>, a <c>throw</c>, a call that never returns, as <c>ctx.FailAsync</c>, or a <c>break</c> out of it, as
+    /// the step that ends a loop of waits does. A path that reaches the end of the loop's body, or a <c>continue</c>,
+    /// starts the pass that meets the call again.
     /// </summary>
     private static bool LeavesLoop(IOperation call, IOperation loop)
     {
@@ -125,7 +126,15 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
         {
             if (from is not null)
             {
-                var flow = model.AnalyzeControlFlow(from, Beside(from).Last());
+                // The compiler's flow analysis runs on past a call that never returns, so the path is cut before the first.
+                var ahead = Beside(from).SkipWhile(beside => beside != from).ToList();
+                var end = ahead.FindIndex(beside => NeverReturns(beside, model));
+                if (end == 0)
+                {
+                    return true;
+                }
+
+                var flow = model.AnalyzeControlFlow(from, ahead[end < 0 ? ahead.Count - 1 : end - 1]);
                 if (
                     flow is not { Succeeded: true }
                     || flow.ExitPoints.Any(jump => jump is not (BreakStatementSyntax or ReturnStatementSyntax))
@@ -135,13 +144,14 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
                 }
 
                 var breaks = flow.ExitPoints.Any(jump => jump is BreakStatementSyntax);
-                if (!flow.EndPointIsReachable && !breaks)
+                var runsOn = flow.EndPointIsReachable && end < 0;
+                if (!runsOn && !breaks)
                 {
                     return true;
                 }
 
                 // Some paths break and some run on: two ways, which are not both followed.
-                if (flow.EndPointIsReachable && breaks)
+                if (runsOn && breaks)
                 {
                     return false;
                 }
@@ -182,6 +192,13 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
             SwitchSectionSyntax section => section.Statements,
             _ => SyntaxFactory.SingletonList(statement),
         };
+
+    /// <summary>Whether <paramref name="statement"/> is a call marked as never returning, awaited or not: a control call of the context.</summary>
+    private static bool NeverReturns(StatementSyntax statement, SemanticModel model) =>
+        statement is ExpressionStatementSyntax { Expression: var expression }
+        && (expression is AwaitExpressionSyntax awaited ? awaited.Expression : expression) is InvocationExpressionSyntax call
+        && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
+        && method.GetAttributes().Any(attribute => attribute.AttributeClass?.Name == "DoesNotReturnAttribute");
 
     private static StatementSyntax? After(StatementSyntax statement) =>
         Beside(statement).SkipWhile(beside => beside != statement).Skip(1).FirstOrDefault();

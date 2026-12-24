@@ -62,6 +62,16 @@ public sealed class RepeatedStepNameAnalyzerTests
         "while (true) { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); if (n > 0) { return; } else { throw new InvalidOperationException(); } }"
     )]
     [InlineData("while (true) { try { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); return; } finally { n++; } }")]
+    // A control call of the context never returns, awaited or not.
+    [InlineData(
+        "foreach (var item in items) { if (item == name) { await ctx.RunStepAsync(\"notify\", step => Task.CompletedTask); await ctx.FailAsync(\"bad\"); } }"
+    )]
+    [InlineData(
+        "while (true) { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); n++; await ctx.RescheduleAsync(TimeSpan.FromMinutes(1)); n++; }"
+    )]
+    [InlineData(
+        "while (true) { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); if (n > 0) { return; } await ctx.FailAsync(\"bad\"); }"
+    )]
     [InlineData(
         "while (true) { switch (n) { case 1: await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); break; default: n++; continue; } return; }"
     )]
@@ -75,6 +85,12 @@ public sealed class RepeatedStepNameAnalyzerTests
     [Theory]
     [InlineData("while (n-- > 0) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); continue; }")]
     [InlineData("while (n-- > 0) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); if (n == 2) { return; } }")]
+    [InlineData(
+        "while (n-- > 0) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); if (n == 2) { await ctx.FailAsync(\"bad\"); } }"
+    )]
+    [InlineData(
+        "while (n-- > 0) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); if (n == 2) { continue; } await ctx.FailAsync(\"bad\"); }"
+    )]
     [InlineData("while (n-- > 0) { foreach (var item in items) { await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); break; } }")]
     [InlineData("while (n-- > 0) { switch (n) { case 1: await ctx.RunStepAsync(\"send\", step => Task.CompletedTask); break; } }")]
     [InlineData(
