@@ -1363,7 +1363,7 @@ Search retained failed jobs too: an operator restart can make them runnable agai
 
 A worker that claims such a job hands it straight back.
 Claims are selected by namespace, not by what a process can run, so during a rolling deploy either version can claim either version's jobs.
-A worker with no handler for a claimed job returns it to `Ready` with the lease cleared, no failure charged and no retry consumed, due again one safety-poll interval later, and stops claiming that definition for the rest of its process life; the first hand-back logs a warning naming the job ref and definition id, and the rest of the same claimed batch log nothing.
+A worker with no handler for a claimed job returns it to `Ready` with the lease cleared, no failure charged and no retry consumed, due again one safety-poll interval later, in whole seconds rounded up, and stops claiming that definition for the rest of its process life; the first hand-back logs a warning naming the job ref and definition id, and the rest of the same claimed batch log nothing.
 Under `Audit` recording the hand-back writes a `job.execution-yielded` row and a `job.rescheduled` row that says no handler is deployed, each with the definition in its `definition_id`; under `Failures` it writes nothing, because nothing failed.
 A job whose definition no live worker carries sits `Ready` without progressing, and its definition page shows it `Active` with queued work and no worker that carries it; the fix is to redeploy a build that carries the handler, or to retire the definition from the dashboard, which cancels its parked jobs.
 Removing a handler from a deploy never cancels anything by itself; see [Production § rolling deploys](#rolling-deploys).

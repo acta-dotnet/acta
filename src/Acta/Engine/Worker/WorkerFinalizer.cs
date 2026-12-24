@@ -36,9 +36,8 @@ internal sealed partial class WorkerFinalizer(
     // Re-arm delay for a claim handed back unrun, in whole seconds (the store verb's unit).
     // SafetyPollInterval is the right unit for it: the option is documented as the bound on how long
     // a Ready row waits to be found by a process this one shares no wakeup transport with, and a
-    // process that carries the missing handler is exactly who has to pick this job up. Validation
-    // keeps it at or above one second, so the delay never rounds to zero.
-    private readonly int _handBackDelaySeconds = (int)Math.Ceiling(options.Advanced.SafetyPollInterval.TotalSeconds);
+    // process that carries the missing handler is exactly who has to pick this job up.
+    private readonly int _handBackDelaySeconds = (int)options.Advanced.HandBackDelay.TotalSeconds;
 
     /// <summary>The most completions one call writes; commit cost flattens well before this.</summary>
     public const int MaxBatch = 128;

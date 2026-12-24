@@ -174,6 +174,18 @@ public sealed class JobsOptionsValidatorTests
         Assert.Equal(TimeSpan.FromSeconds(5), options.Advanced.FailedPollBackoff);
     }
 
+    [Theory]
+    [InlineData(100, 1)]
+    [InlineData(1_000, 1)]
+    [InlineData(1_500, 2)]
+    public void A_job_handed_back_is_due_again_after_the_safety_poll_in_whole_seconds_rounded_up(int intervalMs, int delaySeconds)
+    {
+        var options = new JobsOptions();
+        options.Advanced.SafetyPollInterval = TimeSpan.FromMilliseconds(intervalMs);
+
+        Assert.Equal(TimeSpan.FromSeconds(delaySeconds), options.Advanced.HandBackDelay);
+    }
+
     [Fact]
     public void SafetyPollInterval_above_one_hour_fails()
     {

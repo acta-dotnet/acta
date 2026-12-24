@@ -186,7 +186,7 @@ internal sealed class WorkerExecutor(
                         namespaceName,
                         job.JobRef.ToString(),
                         $"definition_id {job.DefinitionId}",
-                        (long)_options.Advanced.SafetyPollInterval.TotalMilliseconds
+                        (long)_options.Advanced.HandBackDelay.TotalMilliseconds
                     );
                 }
                 return Finalizing(

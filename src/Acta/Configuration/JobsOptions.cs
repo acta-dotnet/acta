@@ -234,6 +234,12 @@ public sealed class JobsAdvancedOptions
     internal TimeSpan FailedPollBackoff => SafetyPollInterval < MinFailedPollBackoff ? MinFailedPollBackoff : SafetyPollInterval;
 
     /// <summary>
+    /// How long a claim handed back for want of a handler stays not due: the safety poll in whole seconds, the store's
+    /// unit, rounded up so that an interval under a second is not a delay of zero.
+    /// </summary>
+    internal TimeSpan HandBackDelay => TimeSpan.FromSeconds(Math.Ceiling(SafetyPollInterval.TotalSeconds));
+
+    /// <summary>
     /// When <c>true</c> (default), each worker namespace auto-registers <c>sys.alerts</c> and <c>sys.retention</c>
     /// with their permanent jobs (idempotent, and may differ per process), and the worker runs crash recovery.
     /// <strong>Turning it off disables crash recovery:</strong> crash recovery alone marks dead workers and reclaims
