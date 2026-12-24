@@ -1550,8 +1550,12 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - `IJobs.GetInputAsync<T>(jobRef)` reads a job's input, as enqueued or last updated, as its type.
   Like `GetResultAsync<T>` it expects a value: it throws when no job matches, when the job carries no input, and when this process registers the job with another input type.
   `IJobs.TryGetInputAsync<T>(jobRef)` answers `(bool Found, T? Value)` without throwing when the job does not exist or carries no input, and `IJobs.TryGetStepResultAsync<T>(jobRef, stepName)` reads a recorded step's result the same way.
-- `IJobs.GetVariableOrDefaultAsync<T>(jobRef, name)` reads a variable the job's handler stored, as its type, from outside the job, for a screen that shows how far a job has come; `IJobs.TryGetVariableAsync<T>(jobRef, name)` answers `(bool Found, T? Value)` when you need to distinguish an unset variable from a stored default.
+- `IJobs.GetVariableOrDefaultAsync<T>(jobRef, name)` reads a variable the job's handler stored, as its type, from outside the job, for a screen that shows a value the handler keeps for it; `IJobs.TryGetVariableAsync<T>(jobRef, name)` answers `(bool Found, T? Value)` when you need to distinguish an unset variable from a stored default.
   Both refuse a name the handler could not set.
+- `IJobs.GetProgressOrDefaultAsync<T>(jobRef)` is how a caller reads a running job: the handler reports how far it has come with `await ctx.SetProgressAsync(percent)`, and `await jobs.GetProgressOrDefaultAsync<int>(jobRef)` answers the last value reported, as its type.
+  It reads what the database holds and asks the handler nothing.
+  The value stays readable after the job ends, and `ctx.ResetStateAsync()` clears it.
+  It answers default when no progress is stored or no job matches; `IJobs.TryGetProgressAsync<T>(jobRef)` answers `(bool Found, T? Value)`, which tells a reported 0 from none.
 - `IJobs.GetSignalValueOrDefaultAsync<T>(jobRef, name)` reads the value a signal of the job was raised with, as its type, for a screen that shows the decision a job received; `IJobs.TryGetSignalValueAsync<T>(jobRef, name)` answers `(bool Found, T? Value)`, where `Found` is false for a signal that is not raised and for one raised without a value.
   Both refuse a name a raise would refuse.
 - `jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: jobRef, IncludeChildren: true))` reads the events of a job and of its direct children as one timeline, newest first, for a screen that shows a parent with its children; each event carries the `JobRef` it is about.

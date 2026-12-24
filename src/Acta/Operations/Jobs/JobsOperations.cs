@@ -253,6 +253,18 @@ internal sealed class JobsOperations(
             ? (true, routing.Decode<T>(payload))
             : (false, default);
 
+    public async Task<T?> GetProgressOrDefaultAsync<T>(JobLookup job, CancellationToken ct = default) =>
+        (await TryGetProgressAsync<T>(job, ct)).Value;
+
+    public async Task<(bool Found, T? Value)> TryGetProgressAsync<T>(JobLookup job, CancellationToken ct = default) =>
+        await getJobCheckpointValue.HandleAsync(
+            new GetJobCheckpointValueQuery(job, CheckpointKind.Progress, JobContext.ProgressCheckpointName),
+            ct
+        )
+            is { Value: { IsNone: false, IsJsonNull: false } payload }
+            ? (true, routing.Decode<T>(payload))
+            : (false, default);
+
     public async Task<T?> GetSignalValueOrDefaultAsync<T>(JobLookup job, string name, CancellationToken ct = default) =>
         (await TryGetSignalValueAsync<T>(job, name, ct)).Value;
 

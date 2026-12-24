@@ -2182,6 +2182,7 @@
 - **Contract:** GetJobCheckpointValue returns a checkpoint's stored value by kind and name, and null when it holds none or no checkpoint or job matches.
 - **Guarantees:**
   - A variable, a raised signal's value, and progress each read back in the format and bytes stored
+  - Progress a handler reported reads back as its type, while the job runs and after it, and default stands for none reported and no job
   - A raised signal's value reads back as its type under any casing of its name, and default stands for a signal raised without a value, one not raised and no job
   - A value with a format and no bytes reads back empty, not as no value
   - A child's outcome reads back under the parent's sys.child name

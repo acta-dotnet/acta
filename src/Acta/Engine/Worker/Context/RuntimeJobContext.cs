@@ -37,8 +37,6 @@ internal sealed partial class RuntimeJobContext(
     NonRetryableExceptions? nonRetryableExceptions = null
 ) : JobContext
 {
-    private const string ProgressVariableName = "sys.progress";
-
     private readonly JobDescriptor? _descriptor = descriptor;
     private readonly ILogger _log = log ?? NullLogger.Instance;
     private readonly NonRetryableExceptions _nonRetryableExceptions = nonRetryableExceptions ?? new([]);
@@ -153,7 +151,7 @@ internal sealed partial class RuntimeJobContext(
         RejectJsonNull(payload, "Progress", nameof(value));
         EnsureInlineSize("progress", payload);
         return FencedAsync(() =>
-            CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKind.Progress, ProgressVariableName, payload, ct)
+            CheckpointAccess.SetAsync(executionStore, Fence, CheckpointKind.Progress, ProgressCheckpointName, payload, ct)
         );
     }
 

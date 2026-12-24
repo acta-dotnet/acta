@@ -17,7 +17,7 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
     Area = "Reads",
     Contract = "GetJobCheckpointValue returns a checkpoint's stored value by kind and name, and null when it holds none or no checkpoint or job matches."
 )]
-[Deploys("add-numbers")]
+[Deploys("add-numbers", "job-variable-persistence")]
 public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<GetJobCheckpointValueSpec>>
 {
     [Fact(DisplayName = "A variable, a raised signal's value, and progress each read back in the format and bytes stored")]
@@ -46,6 +46,30 @@ public sealed class GetJobCheckpointValueSpec : ActaRuntimeTestBase<ConformanceF
             Assert.Equal(stored.Format.Id, value!.Value.Format.Id);
             Assert.Equal(stored.Data.ToArray(), value.Value.Data.ToArray());
         }
+    }
+
+    [Fact(
+        DisplayName = "Progress a handler reported reads back as its type, while the job runs and after it, and default stands for none reported and no job"
+    )]
+    public async Task Progress_reads_back_as_its_type()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-variable-persistence", JobPayload.None), ct);
+
+        Assert.Null(await Jobs.GetProgressOrDefaultAsync<string>(enqueued.JobRef, ct));
+        Assert.Equal((false, null), await Jobs.TryGetProgressAsync<string>(enqueued.JobRef, ct));
+
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
+        Assert.Equal("stage-two", await Jobs.GetProgressOrDefaultAsync<string>(enqueued.JobRef, ct));
+        Assert.Equal((true, "stage-two"), await Jobs.TryGetProgressAsync<string>(enqueued.JobRef, ct));
+
+        var running = await ExecutingJobAsync(ct);
+        await SetAsync(running, CheckpointKind.Progress, "sys.progress", JobPayload.Json(0), ct);
+        Assert.Equal((true, 0), await Jobs.TryGetProgressAsync<int>(JobLookup.ById(running.JobId), ct));
+        Assert.Equal(0, await Jobs.GetProgressOrDefaultAsync<int?>(JobLookup.ById(running.JobId), ct));
+
+        Assert.Equal((false, 0), await Jobs.TryGetProgressAsync<int>(JobRef.New(), ct));
+        Assert.Null(await Jobs.GetProgressOrDefaultAsync<int?>(JobRef.New(), ct));
     }
 
     [Fact(

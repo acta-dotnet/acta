@@ -769,7 +769,8 @@ It is a singleton, so inject it anywhere, a hosted service or another singleton 
   - Its result reads on its own: `await jobs.GetStepResultOrDefaultAsync<Receipt>(jobRef, "charge-card", ct)` (or `TryGetStepResultAsync<Receipt>` to distinguish stored defaults from absent), default until the step has succeeded with one.
   - Any other value the screen needs goes in a variable, `await ctx.SetVariableAsync("stage", new Stage("packed", 3))`, and the screen reads it with `await jobs.GetVariableOrDefaultAsync<Stage>(jobRef, "stage", ct)` (or `TryGetVariableAsync<Stage>`), null until the handler has set it.
     A variable write is durable by itself and needs no step around it; a step is for work that must not run twice.
-  - `ctx.SetProgressAsync(value)` keeps one "how far along" value, last write wins, as the checkpoint `sys.progress`, which Acta's dashboard lists with the job's checkpoints; a value your own screen reads goes in a variable, as above.
+  - `ctx.SetProgressAsync(value)` keeps one "how far along" value, last write wins, as the checkpoint `sys.progress`, which Acta's dashboard lists with the job's checkpoints.
+    Your own screen reads it, while the job runs and after, with `await jobs.GetProgressOrDefaultAsync<int>(jobRef, ct)`, default until the handler has reported any (or `TryGetProgressAsync<int>`, which answers `(Found, Value)` to tell a reported 0 from none).
 - The checkpoints also list what the job waits for: a `Signal` or a `Timer` with its `DueAtUtc`, and a `Child` per child.
   - A signal raised before the handler reached its wait lists no `DueAtUtc`: the deadline is stored when the wait parks.
   - A variable's checkpoint has no `Status`, and a checkpoint's `ExecutionNumber` is the execution that wrote it, null when a raise, a child's landing, an operator or the scheduler did.

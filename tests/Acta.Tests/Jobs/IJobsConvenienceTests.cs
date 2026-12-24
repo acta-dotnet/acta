@@ -197,6 +197,29 @@ public sealed class IJobsConvenienceTests
     }
 
     [Fact]
+    public async Task TryGetProgressAsync_tells_a_reported_zero_from_none()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        GetJobCheckpointValueRow? stored = null;
+        var session = new ScriptedSession(call =>
+            call.Stem == "GetJobCheckpointValue" ? stored : throw new NotSupportedException(call.Stem)
+        );
+        using var services = session.Services();
+        var jobs = services.GetRequiredService<IJobs>();
+
+        Assert.Equal((false, 0), await jobs.TryGetProgressAsync<int>(JobLookup.ById(7), ct));
+        Assert.Null(await jobs.GetProgressOrDefaultAsync<int?>(JobLookup.ById(7), ct));
+
+        stored = new GetJobCheckpointValueRow(JobPayloadFormat.Json.Id, DateTime.UnixEpoch, "0"u8.ToArray());
+        Assert.Equal((true, 0), await jobs.TryGetProgressAsync<int>(JobLookup.ById(7), ct));
+        Assert.Equal(0, await jobs.GetProgressOrDefaultAsync<int?>(JobLookup.ById(7), ct));
+
+        // A JSON-null row is none, as for a variable.
+        stored = new GetJobCheckpointValueRow(JobPayloadFormat.Json.Id, DateTime.UnixEpoch, "null"u8.ToArray());
+        Assert.Equal((false, (string?)null), await jobs.TryGetProgressAsync<string?>(JobLookup.ById(7), ct));
+    }
+
+    [Fact]
     public async Task Domain_list_and_overview_reads_accept_omitted_query()
     {
         var ct = TestContext.Current.CancellationToken;

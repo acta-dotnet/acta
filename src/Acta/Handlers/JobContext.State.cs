@@ -22,6 +22,9 @@ public abstract partial class JobContext
     /// </summary>
     private protected abstract Task SetProgressCoreAsync<T>(T value, CancellationToken ct);
 
+    /// <summary>The reserved checkpoint name a job's progress is stored under.</summary>
+    internal const string ProgressCheckpointName = "sys.progress";
+
     /// <summary>
     /// Set a durable per-job variable to a JSON value. Last write wins, and null removes the variable: null stores nothing.
     /// <para>

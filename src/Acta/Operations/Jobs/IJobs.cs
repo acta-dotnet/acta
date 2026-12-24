@@ -346,6 +346,20 @@ public interface IJobs
     Task<(bool Found, T? Value)> TryGetVariableAsync<T>(JobLookup job, string name, CancellationToken ct = default);
 
     /// <summary>
+    /// The progress the job's handler last reported with <c>ctx.SetProgressAsync</c>, read as <typeparamref name="T"/>,
+    /// while the job runs or after it: <c>await jobs.GetProgressOrDefaultAsync&lt;int&gt;(jobRef, ct)</c>. Answers
+    /// <c>default</c> when no progress is stored or no job matches, so read <c>int?</c> to tell a reported 0 from none.
+    /// Non-blocking point-in-time read.
+    /// </summary>
+    Task<T?> GetProgressOrDefaultAsync<T>(JobLookup job, CancellationToken ct = default);
+
+    /// <summary>
+    /// The progress the job's handler last reported with <c>ctx.SetProgressAsync</c>, read as <typeparamref name="T"/>,
+    /// and whether any is stored: <c>Found</c> tells a reported zero or false from no progress or a missing job.
+    /// </summary>
+    Task<(bool Found, T? Value)> TryGetProgressAsync<T>(JobLookup job, CancellationToken ct = default);
+
+    /// <summary>
     /// The value the job's signal <paramref name="name"/> was raised with, read as <typeparamref name="T"/> the way
     /// <c>ctx.WaitSignalAsync&lt;T&gt;</c> reads it: <c>await jobs.GetSignalValueOrDefaultAsync&lt;Decision&gt;(jobRef, "approved", ct)</c>.
     /// Answers <c>default</c> when the signal is not raised, was raised without a value, or no job matches, so read

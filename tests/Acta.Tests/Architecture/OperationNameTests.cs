@@ -45,7 +45,9 @@ public sealed class OperationNameTests
     [
         // The enqueue under its parent's fence, which only a running handler holds.
         ("JobsOperations.EnqueueChildAsync", "EnqueueJob"),
-        // A raised signal's value read as its type, beside GetCheckpointValueAsync, which answers it as stored.
+        // Progress and a raised signal's value read as their type, beside GetCheckpointValueAsync, which answers them as stored.
+        ("JobsOperations.GetProgressOrDefaultAsync", "GetJobCheckpointValue"),
+        ("JobsOperations.TryGetProgressAsync", "GetJobCheckpointValue"),
         ("JobsOperations.GetSignalValueOrDefaultAsync", "GetJobCheckpointValue"),
         ("JobsOperations.TryGetSignalValueAsync", "GetJobCheckpointValue"),
         // Tuple presence-and-value twins beside GetVariableOrDefaultAsync and GetStepResultOrDefaultAsync.

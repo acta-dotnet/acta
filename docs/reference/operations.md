@@ -132,9 +132,13 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 
 `IJobs.GetHandleAsync` runs `GetJobId`.
 
+`IJobs.GetProgressOrDefaultAsync` runs `GetJobCheckpointValue`.
+
 `IJobs.GetSignalValueOrDefaultAsync` runs `GetJobCheckpointValue`.
 
 `IJobs.TryGetInputAsync` runs `GetJobInput`.
+
+`IJobs.TryGetProgressAsync` runs `GetJobCheckpointValue`.
 
 `IJobs.TryGetResultAsync` runs `GetJobResult`.
 
