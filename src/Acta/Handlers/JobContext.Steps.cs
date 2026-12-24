@@ -16,11 +16,11 @@ public abstract partial class JobContext
     internal OutcomeUnknownException? UnknownCommit => Volatile.Read(ref _unknownCommit);
 
     /// <summary>
-    /// Runs <paramref name="body"/> as the durable step <paramref name="name"/> (kebab-case, one step per Job: a call while its
-    /// body runs throws <see cref="StepFailedException"/>): its success is recorded, and a replay returns it without running
-    /// the body. A body that throws fails the attempt, and a retry runs it again, as a crash before the record and a wait inside
-    /// it do: send <see cref="StepContext.IdempotencyKey"/> with the effect. <paramref name="atMostOnce"/>, read on every pass,
-    /// runs it zero or one times: a throw is final, an unrecorded start throws <see cref="StepInterruptedException"/>, a suspending
+    /// Runs <paramref name="body"/> as the durable step <paramref name="name"/> (kebab-case, one step per Job: a call while its body
+    /// runs throws <see cref="StepFailedException"/>): its success is recorded, and a replay returns it without running the body. A
+    /// body that throws fails the attempt, and a retry runs it again, as a crash before the record and a wait inside it do: send
+    /// <see cref="StepContext.IdempotencyKey"/> with the effect. <paramref name="atMostOnce"/>, read on every pass, runs it at most
+    /// once until a restart: a throw fails the step, an unrecorded start throws <see cref="StepInterruptedException"/>, a suspending
     /// call throws. <paramref name="recordStart"/> stores the start too, one more write: the step lists pending while its body runs.
     /// </summary>
     [DebuggerDisableUserUnhandledExceptions]

@@ -35,10 +35,10 @@ public sealed class JobAttribute(string name) : Attribute
     /// <summary>
     /// How often attempts of this definition may start across the namespace's workers: <c>N/s</c>, <c>N/m</c>, or
     /// <c>N/h</c>, N a positive whole number up to 1000 per second, null for no limit. An early job is booked the next
-    /// turn, sleeps it out when under a quarter second away, and is otherwise re-armed to it. An idle meter admits a
-    /// second's worth at once (<c>600/m</c> bursts ten), and a turn is honoured up to a second or one interval late,
-    /// so at a steady rate any T seconds hold at most R*(T+W)+B admissions, not evenly spaced ones. Per namespace and
-    /// <see cref="RateName"/>, independent of <see cref="ConcurrencyLimit"/>, and operator-overridable.
+    /// turn, sleeps it out when under a quarter second away, and is otherwise re-armed to it. At a rate of R a second,
+    /// any T seconds hold at most R*T+B starts, and at most B start at once, B being one second's worth of the rate and
+    /// at least one (<c>600/m</c> bursts ten). Per namespace and <see cref="RateName"/>, independent of
+    /// <see cref="ConcurrencyLimit"/>, and operator-overridable.
     /// </summary>
     public string? RateLimit { get; init; }
 

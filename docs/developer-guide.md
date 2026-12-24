@@ -57,12 +57,17 @@ Under per-occurrence delivery each scheduled occurrence is a root job of its own
   Once retention removes a job's row, a lookup by its ref finds nothing: its alerts go with it, and its events carry the numeric `JobId` until their own retention runs out.
 - `IdempotencyKey`: the caller's key for a root job, unique within the namespace while the job holding it exists; retention frees it.
   A key names one job: an enqueue whose key a job already holds answers that job with `Action` `Deduplicated`, and its own input is not compared with the stored one and is dropped.
-  Put whatever makes a request a different one into its key.
+  Put whatever makes a request a different one into its key, or compare the two inputs yourself ([Same key, different input](#same-key-different-input)).
 
 `JobRequestBuilder.IdempotencyKeyFor(businessKey)` composes `<job-name>:<business-key>`.
 The static `IdempotencyKey` helpers (`ForDefinition`, `PerHour`, `PerDay`, `PerTimeBucket`, `ForTenant`, `AcrossDefinitions`) compose a final key for `JobEnqueueOptionsBuilder.IdempotencyKey(key)`.
 A key is any text, as a customer's name is: surrounding whitespace is trimmed and the rest is kept exactly, with no case folding or normalization, so `Order-1` and `order-1` are two keys; an empty key, a control character such as a tab or a line break, and half of a surrogate pair are refused, and a key holds at most 128 UTF-16 units, which is what `string.Length` counts.
-Keys are namespace-scoped, never tenant-scoped: compose a tenant-relative key with `IdempotencyKey.ForTenant(tenantName, businessKey)`.
+Keys are namespace-scoped, never tenant-scoped.
+An enqueue for one tenant whose key another tenant's job holds is refused with `EnqueueRejectionReason.TenantMismatch`, and so is the whole batch it came in.
+Where one side has no tenant the key matches: an enqueue with no tenant is answered by the tenant's job that holds its key, and a tenant's enqueue by a job with no tenant.
+`IdempotencyKey.ForTenant(tenantName, businessKey)` composes `<tenant>:<business-key>`, which keeps a tenant's keys apart from another tenant's.
+A key used with no tenant meets one of them only when it is spelled the same, as `<job-name>:<business-key>` is for a job that has a tenant's name.
+Whether a caller may see the job it is answered with is the application's check.
 A key shared across definitions returns the job that holds it, whatever its definition, and a typed wait on that job throws when its definition, as this process registers it, produces a different result type.
 
 A ref's equality compares `Value` (its `Guid`) alone: `==`, `Equals`, and `GetHashCode` treat a bare `JobRef`, `AlertRef`, or `WorkerRef` and an addressed one (`job_...@eu`) with the same UUID as equal, so refs Acta stores bare in JSON payloads or returns from outbox staging match addressed refs from `jobs.GetAsync` directly and share one `Dictionary`/`HashSet` key.
@@ -300,7 +305,8 @@ Two guards cover that window, and each fits a different provider:
 | An at-most-once step, `atMostOnce: true` | The effect can be neither asked about nor repeated. | The body never runs again: the step is interrupted, and a person or the handler reconciles. |
 
 A key usually prevents the repeat, and a provider that forgets its keys can still let one through.
-An at-most-once step never repeats and can leave the effect undone, and it records that the outcome is unknown.
+An at-most-once step never repeats on a retry or after a crash and can leave the effect undone, and it records that the outcome is unknown.
+An operator's restart runs one again that failed outright.
 Neither is exactly-once.
 
 #### The step's idempotency key
@@ -489,6 +495,33 @@ A body that reads neither `step.Transaction` nor `step.Connection` records as an
 `ctx.ResetStateAsync` deletes the step's record as it deletes every step's, so the step runs again after a reset while its earlier write stays.
 
 Runnable versions: [`learn/200-durable-execution/227-database-step`](../learn/200-durable-execution/227-database-step/) with plain commands, and [`learn/200-durable-execution/228-database-step-ef-core`](../learn/200-durable-execution/228-database-step-ef-core/) with EF Core.
+
+#### Continuing as a new job
+
+A job that records steps without end reads all of them on every run after the first.
+End it and go on in a new job: as the handler's last line, a database step enqueues the next one.
+
+```csharp
+await ctx.RunDbStepAsync("continue", async step =>
+{
+    await jobs.EnqueueAsync(step.Transaction, new FollowAccount(input.AccountId, cursor),
+        o => o.IdempotencyKey($"follow-account:{input.AccountId}:{cursor}"), ct);
+});
+```
+
+The enqueue and the step's record are one transaction, so a retry finds both or neither, and the next job is enqueued once.
+
+- **The key is a new one.**
+  The first job holds its own key as long as it exists, and an enqueue under that key is answered by the first job.
+- **The enqueue names no parent.**
+  The next job is a root job, with the input, the tenant and the correlation key this enqueue gives it.
+- **The next job can start before the first one ends.**
+  A worker is woken once the step commits, and the first job's completion is a later write.
+  Two jobs that must not overlap share a `ConcurrencyKey`.
+- **The step is the last line.**
+  What follows it can still fail the first job, and its retry then runs beside the next job.
+- **A caller that waits on the first job sees the first job end.**
+  Its outcome says nothing of the next one.
 
 #### A late write to a table of your own
 
@@ -1491,6 +1524,24 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - To start work as the app starts, enqueue from an `IHostedService` registered after `AddActa`.
   Hosted services start in the order they were registered, and the one `AddActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one.
   Every instance and every restart runs that line, so give it an idempotency key: `IdempotencyKey.PerDay("import-catalogue", "startup")` for work wanted once a day.
+
+### Same key, different input
+
+An enqueue whose key a job already holds answers that job and drops its own input.
+An endpoint that must refuse a key sent again with another input compares the two:
+
+```csharp
+var input = new SendInvoice(8);
+var job = await jobs.EnqueueAsync(input, o => o.IdempotencyKey("invoice-8"));
+if (job.Action == EnqueueJobAction.Deduplicated && await jobs.GetInputAsync<SendInvoice>(job) != input)
+{
+    return Results.Conflict("This key was used for another invoice.");
+}
+```
+
+`GetInputAsync` reads the job's input as it is now, so after an input update the first request, sent again, reads as a different one.
+Two records compare by the values of their properties, and a list in one compares by reference: compare what such a list holds.
+The comparison takes the key to be one that only this job's definition uses: a key that a job of another definition holds answers that job, and `GetInputAsync<SendInvoice>` throws where this host knows that job's input to be of another type.
 
 ### Traces
 

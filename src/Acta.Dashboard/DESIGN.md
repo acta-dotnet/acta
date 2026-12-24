@@ -6,8 +6,8 @@ Use it when building new screens, changing existing interfaces, and reviewing da
 Keep this specification in source control alongside the project.
 Update it whenever a design decision is adopted or revised, together with the implementation and its verification.
 
-Frontend layer boundaries, file organization, and refactoring conventions are defined in [ARCHITECTURE.md](./ARCHITECTURE.md).
-Implement shared patterns through the `design/`, `data/`, and `ui/` layers and keep conventions consistent across overview, lists, forms, and detail screens.
+The frontend's file layout and code conventions are in [ARCHITECTURE.md](./ARCHITECTURE.md).
+Implement shared patterns in `design/`, `theme/`, and `components/`, and keep conventions consistent across overview, lists, forms, and detail screens.
 
 ## Direction
 

@@ -21,7 +21,7 @@ Reprovisioning is a manual step, and it is destructive.
 ## Execution model
 
 At-least-once execution is not a limit of Acta: it is the guarantee every durable execution engine gives for an effect outside its own storage, since the effect and its record cannot commit together.
-What Acta adds is that a recorded step never runs again, a step that repeats is handed the key it was first handed, and an at-most-once step refuses to repeat.
+What Acta adds is that a step recorded as succeeded does not run again, a step that repeats is handed the key it was first handed, and an at-most-once step refuses to repeat on a retry or after a crash.
 A write to the ledger's own database is inside that storage: a [database step](./developer-guide.md#database-steps) commits it with the step's record.
 
 Execution is at-least-once, and a handler re-enters from the top with its completed steps returning their stored results.
@@ -74,7 +74,8 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   On the last attempt the job fails, and the step's record, where the commit landed, says the write is stored.
 - **A lookup narrows the window in which a step's effect repeats; it does not close it.**
   A body that asks the provider for its effect before it acts can still miss it: an attempt whose lease expired can be mid-call when the next one asks, and a provider can answer late.
-  An idempotency key the provider deduplicates by, `step.IdempotencyKey` or one from the business operation, is the stronger guard, and an at-most-once step is the one that never repeats.
+  An idempotency key the provider deduplicates by, `step.IdempotencyKey` or one from the business operation, is the stronger guard, and an at-most-once step is the one that never repeats on a retry or after a crash.
+  An operator's restart runs one again that failed outright.
   The step list computes a step's key when it is read and stores none, so for a step that ran under 1.0.0 it shows the key 1.0.1 makes, not the one the provider was sent ([release notes](./release-notes.md#101)).
 - **Compensating on `ctx.IsLastAttempt` is best effort.**
   A worker crash or a lost lease on the last attempt skips the catch block, and a reclaim can spend the budget and fail the job with no handler code running.
@@ -83,6 +84,9 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   It stops when the process walking it dies, or when an operator's cancel hits a database error after its caller stopped waiting.
   Cancelling the job again walks them: `jobs cancel` on the Cancelled job, or **Cancel remaining descendants** on its dashboard page.
   A restart of the job also ends its walk, and the restarted job keeps the descendants the walk had not reached.
+- **Every run of a handler after the job's first reads all the job's steps, at its first step call.**
+  It keeps their results up to 4 MiB, and a result past that is read when its step is called.
+  A job that records steps without end therefore pays more on each run: go on in a new one ([Continuing as a new job](./developer-guide.md#continuing-as-a-new-job)).
 - **A permanent job keeps what it adds on each fire.**
   On a definition opting into `ScheduledDelivery.Permanent`, its steps stay as long as the job, which retention keeps while its definition is live, and the direct children it started stay until it has finished and is due, which an `Idle` one never is, so a child or a step named per period is never deleted while it runs.
   Keep the default `ScheduledDelivery.PerOccurrence` for scheduled work whose steps and children should drain with retention ([delivery and capacity](./scheduling.md#delivery-and-capacity)).
@@ -129,6 +133,10 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   A projector that is paused, cancelled, or held at an event it skipped as poison therefore keeps every job and event of its namespace from that instant on, however old, until it moves again; alerts, workers, locks, and lanes are swept as usual.
   Find why the projector stopped: resume `sys.alerts`, or fix the definition whose event it skipped (the `alerts-skip-` variables of the namespace's `sys.alerts` job name the events), or turn that definition's alerts off.
   The next hourly passes then catch up.
+- **An outbox row delivered again after its job was purged can become a new job.**
+  The relay enqueues a row's job in one transaction and deletes the row in a later one, so a relay that stops between the two delivers the row again.
+  That delivery is recognised by the job's ref or its key, and only while the job exists.
+  Give the definitions an outbox targets a `Retention` well past any stop of the relay ([Relay behaviour](./developer-guide.md#relay-behaviour)).
 - **A requeue command can requeue a row a second time.**
   A relay pass that stalls between planning the command and requeueing its rows, while another pass finishes it and the row is quarantined again, requeues that row once more and records no event for it.
   The row retries as the operator asked; nothing else changes.

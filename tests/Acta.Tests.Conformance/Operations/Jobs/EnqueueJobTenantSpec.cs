@@ -235,6 +235,28 @@ public sealed class EnqueueJobTenantSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(untenanted.JobRef, (await Jobs.EnqueueAsync(Request(tenantB, open), ct)).JobRef);
     }
 
+    [Theory(DisplayName = "A batch row whose idempotency key a job holds is answered by that job where one side has no tenant")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_batch_row_matches_a_held_key_where_one_side_has_no_tenant(bool holderHasTenant)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tenant = Unique("ten-key");
+        await Jobs.Tenants.RegisterAsync(tenant, null, null, ct);
+        var key = Unique("order-8");
+        var (holder, caller) = holderHasTenant ? (tenant, (string?)null) : (null, tenant);
+        var held = await EnqueueTestOps.EnqueueJobAsync(Services, Row(holder, idempotencyKey: key), ct);
+        var before = await CountJobsAsync(ct);
+
+        // The fresh row keeps this on the batch routine (single-row lists route to EnqueueJob).
+        JobEnqueueValues[] rows = [Row(caller, idempotencyKey: Unique("fresh")), Row(caller, idempotencyKey: key)];
+        var batch = (await EnqueueTestOps.EnqueueJobsAsync(Services, rows, ct)).Jobs;
+
+        Assert.Equal(EnqueueJobAction.Inserted, batch[0].Action);
+        Assert.Equal((EnqueueJobAction.Deduplicated, held.JobRef), (batch[1].Action, batch[1].JobRef));
+        Assert.Equal(before + 1, await CountJobsAsync(ct));
+    }
+
     [Fact(DisplayName = "ListJobs filters by tenant id")]
     public async Task ListJobs_filters_by_tenant()
     {

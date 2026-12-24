@@ -1072,6 +1072,7 @@
   - A child with a different TenantName and no override is rejected atomically
   - A child naming its tenant-less parent's namespace tenant explicitly lands without the override
   - An idempotency key another tenant's job holds is refused, one row or a batch, while a side with no tenant still matches
+  - A batch row whose idempotency key a job holds is answered by that job where one side has no tenant
   - ListJobs filters by tenant id
   - A replaying parent reads the child it started before the child's tenant was suspended, and one that starts a new child is refused
 

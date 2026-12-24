@@ -60,6 +60,7 @@ Docker notes (all optional):
 * `docker compose ps` shows container health; SQL Server needs ~20-30 s to become healthy on first start.
 * Already running your own Postgres / SQL Server?
   Don't start the containers; point `ACTA_TEST_PG` / `ACTA_TEST_MSSQL` at your instances instead.
+  Compose runs PostgreSQL with `max_connections=500`, and a PostgreSQL of your own needs the same for the conformance suites, which run in parallel.
 * Default host ports taken?
   Set `ACTA_PG_PORT` / `ACTA_MSSQL_PORT` in `.env` before `docker compose up`, and adjust the connection strings to match.
   Passwords override via `ACTA_POSTGRES_PASSWORD` / `ACTA_MSSQL_SA_PASSWORD`.
@@ -480,6 +481,7 @@ dotnet test tests/Acta.Tests.EntityFrameworkCore -c Release --settings tests/Act
 dotnet test learn/Learn.slnx -c Release --settings tests/Acta.runsettings
 dotnet csharpier check .
 dotnet run --project tools/Acta.Emit -- check
+dotnet run --project tools/Acta.Emit -- docs
 node --test "tests/LearnSearch/*.test.js"
 ```
 
