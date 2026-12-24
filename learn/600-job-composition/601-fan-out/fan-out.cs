@@ -51,7 +51,7 @@ namespace Acta.Learn.FanOut
             for (var i = 1; i <= input.PhotoCount; i++)
             {
                 var photo = i;
-                await jobs.EnqueueAsync(new MakeThumbnail(photo), o => o.IdempotencyKey($"thumbnail-{input.AlbumId}-{photo}"), ct);
+                await jobs.EnqueueAsync(new MakeThumbnail(photo), o => o.IdempotencyKey($"make-thumbnail:{input.AlbumId}-{photo}"), ct);
             }
             // learn: end
         }

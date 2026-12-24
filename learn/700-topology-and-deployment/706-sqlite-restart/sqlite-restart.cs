@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 // "first-run", which enqueues an export and is killed in the middle of it.
 var firstRun = args is ["first-run", _];
 var runId = firstRun ? args[1] : Guid.NewGuid().ToString("N");
-var exportKey = $"export-{runId}";
+var exportKey = $"export:{runId}";
 
 var builder = Host.CreateApplicationBuilder(firstRun ? [] : args);
 var provider = LocalDatabase.ResolveProvider(builder.Configuration);

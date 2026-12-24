@@ -23,12 +23,12 @@ if (args is ["worker", var number, var game, var killAt])
         }
     );
 
-    // The game's id is the idempotency key, so worker 2's enqueue finds the job that worker 1 made.
+    // The game's id is in the idempotency key, so worker 2's enqueue finds the job that worker 1 made.
     var line = new StatLine(game, PlayerNumber: 77, Points: 34, Rebounds: 12, Assists: 11);
-    await acta.Jobs.EnqueueAsync(line, o => o.IdempotencyKey(game));
+    await acta.Jobs.EnqueueAsync(line, o => o.IdempotencyKey($"triple-double:{game}"));
 
     // Worker 1 never gets past this line: its kill point ends the process.
-    var party = await acta.Jobs.WaitAsync(JobLookup.ByIdempotencyKey("triple-double", game), TimeSpan.FromMinutes(1));
+    var party = await acta.Jobs.WaitAsync(JobLookup.ByIdempotencyKey("triple-double", $"triple-double:{game}"), TimeSpan.FromMinutes(1));
     Console.WriteLine($"job: {party.Status}; pushes sent: {acta.Services.GetRequiredService<FanPushGateway>().Sends()}");
     Console.WriteLine($"database: {run.Database}");
     return;

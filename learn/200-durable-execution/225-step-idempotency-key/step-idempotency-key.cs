@@ -58,7 +58,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 
 if (firstRun)
 {
-    await jobs.EnqueueAsync(new ChargeOrder(orderId, "cus_ada", 25_00), o => o.IdempotencyKey(orderId));
+    await jobs.EnqueueAsync(new ChargeOrder(orderId, "cus_ada", 25_00), o => o.IdempotencyKey($"charge-order:{orderId}"));
     await host.WaitForShutdownAsync();
     return;
 }
@@ -70,7 +70,7 @@ var shop = host.Services.GetRequiredService<Shop>();
 // On SQLite the restarted app takes the killed run's job back at once, and the job's retry sends the key the first
 // run sent. `ListStepsAsync` reads each step's key back, the one to look the charge up by at the provider.
 // `payments` is the program's fake provider and `shop` its own payments table; both are read here to count.
-var order = JobLookup.ByIdempotencyKey(jobNamespace, orderId);
+var order = JobLookup.ByIdempotencyKey(jobNamespace, $"charge-order:{orderId}");
 (await jobs.WaitAsync(order)).ThrowIfFailed();
 var steps = (await jobs.ListStepsAsync(new ListJobStepsQuery(order))).Items;
 var chargeKey = steps.Single(s => s.Name == "charge-card").IdempotencyKey;

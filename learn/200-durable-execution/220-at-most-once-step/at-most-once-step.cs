@@ -19,6 +19,7 @@ const string jobNamespace = "at-most-once-step";
 var firstRun = args is ["first-run", _, ..];
 var orderId = firstRun ? args[1] : $"order-{Guid.NewGuid().ToString("N")[..8]}";
 var appArgs = firstRun ? args[2..] : args;
+var orderKey = $"charge-card:{orderId}";
 
 // Keep provider and configuration switches, but do not pass the lab's own to .NET's configuration parser.
 var builder = Host.CreateApplicationBuilder(appArgs.Where(a => a is not "--brief" and not "--pause" and not "--all-columns").ToArray());
@@ -62,18 +63,18 @@ if (!firstRun)
         """
         SELECT *
         FROM jobs_view
-        WHERE idempotency_key = @orderId
+        WHERE idempotency_key = @orderKey
         """,
-        new { orderId }
+        new { orderKey }
     );
     await lab.ShowAsync(
         "After the process loss: execution ownership remains, and the step outcome is pending",
         """
         SELECT job_ref, job_status, execution_number, leased_by_worker_id, lease_expires_at_utc
         FROM jobs_view
-        WHERE idempotency_key = @orderId
+        WHERE idempotency_key = @orderKey
         """,
-        new { orderId }
+        new { orderKey }
     );
     await lab.ShowAsync(
         "The durable start exists, but no completion was recorded",
@@ -81,9 +82,9 @@ if (!firstRun)
         SELECT s.step_name, s.step_status, s.failure_message
         FROM steps_view s
         JOIN jobs_view j ON j.job_id = s.job_id
-        WHERE j.idempotency_key = @orderId
+        WHERE j.idempotency_key = @orderKey
         """,
-        new { orderId }
+        new { orderKey }
     );
 }
 
@@ -93,7 +94,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 
 if (firstRun)
 {
-    await jobs.EnqueueAsync(new ChargeCard(orderId, 125_00), o => o.IdempotencyKey(orderId));
+    await jobs.EnqueueAsync(new ChargeCard(orderId, 125_00), o => o.IdempotencyKey(orderKey));
     await host.WaitForShutdownAsync();
     return;
 }
@@ -102,7 +103,7 @@ Console.WriteLine(
     "Waiting for recovery: on SQLite this host's start releases the killed process's job at once; on a server database the heartbeat takes the pass once the short lab lease lapses..."
 );
 
-var charge = JobLookup.ByIdempotencyKey(jobNamespace, orderId);
+var charge = JobLookup.ByIdempotencyKey(jobNamespace, orderKey);
 using var recoveryTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 var outcome = await jobs.WaitAsync(charge, ct: recoveryTimeout.Token);
 var recovered = await jobs.GetAsync(charge);

@@ -94,7 +94,7 @@ namespace Acta.Learn.JobInAnotherDatabase
             // first attempt started.
             var description = await jobs.For("ai")
                 .EnqueueAsync(AiJobs.WriteDescription(new WriteDescription(product.Sku)), o =>
-                    o.IdempotencyKey($"describe-{ctx.JobRef.Bare}")
+                    o.IdempotencyKey($"write-description:{ctx.JobRef.Bare}")
                 );
             // learn: end
 

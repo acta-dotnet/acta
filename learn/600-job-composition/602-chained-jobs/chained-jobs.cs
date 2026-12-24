@@ -52,7 +52,7 @@ namespace Acta.Learn.ChainedJobs
             // learn: 1. Enqueue the next stage as the last act of this one
             // The enqueue happens before this stage completes, so a replay repeats it. The key, taken from the
             // document, makes the repeat answer the existing job.
-            await jobs.EnqueueAsync(new RenderPdf(input.FileName), o => o.IdempotencyKey($"render-{input.FileName}"), ct);
+            await jobs.EnqueueAsync(new RenderPdf(input.FileName), o => o.IdempotencyKey($"render-pdf:{input.FileName}"), ct);
             // learn: end
         }
     }
@@ -65,7 +65,7 @@ namespace Acta.Learn.ChainedJobs
             Console.WriteLine($"rendered {input.FileName} -> PDF");
             // learn: 2. Let the next stage hand on the same way
             // Every stage enqueues the one after it under a key of its own; the last stage enqueues nothing.
-            await jobs.EnqueueAsync(new ArchiveFile(input.FileName), o => o.IdempotencyKey($"archive-{input.FileName}"), ct);
+            await jobs.EnqueueAsync(new ArchiveFile(input.FileName), o => o.IdempotencyKey($"archive-file:{input.FileName}"), ct);
             // learn: end
         }
     }

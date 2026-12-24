@@ -172,7 +172,7 @@ dotnet run
 
 Two things in `Program.cs` are Acta's. `ActaHost.OpenSqliteAsync` opens the SQLite file, creates Acta's tables the first time, and starts a worker for the jobs in this project. `SupportJobs` is a class you did not write: at build time Acta's source generator lists every `[Job]` method in the project under the namespace in `[assembly: JobNamespace("support")]`.
 
-Every worker enqueues the ticket with the ticket's id as its idempotency key, so the first worker creates the job and each later one finds it. If your help desk delivers a ticket twice, the customer still gets one agent. A run that stops early leaves no process behind for long: a worker ends by itself after a minute.
+Every worker enqueues the ticket with the ticket's id in its idempotency key, so the first worker creates the job and each later one finds it. If your help desk delivers a ticket twice, the customer still gets one agent. A run that stops early leaves no process behind for long: a worker ends by itself after a minute.
 
 ## From this program to your application
 

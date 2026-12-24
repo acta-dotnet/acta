@@ -23,18 +23,18 @@ if (args is ["worker", var number, var workerTicket, var killAt])
                 .AddSingleton<SupportTools>()
     );
 
-    // The ticket's id is the idempotency key, so a ticket that arrives again finds the job it already has.
+    // The ticket's id is in the idempotency key, so a ticket that arrives again finds the job it already has.
     var text = "My espresso machine, order 1042, never arrived. I want my money back.";
-    await worker.Jobs.EnqueueAsync(new Ticket(workerTicket, text), o => o.IdempotencyKey(workerTicket));
+    await worker.Jobs.EnqueueAsync(new Ticket(workerTicket, text), o => o.IdempotencyKey($"support-ticket:{workerTicket}"));
 
     // A worker runs until the ticket is answered, or until it is killed.
-    _ = await worker.Jobs.WaitAsync(JobLookup.ByIdempotencyKey("support", workerTicket), TimeSpan.FromMinutes(1));
+    _ = await worker.Jobs.WaitAsync(JobLookup.ByIdempotencyKey("support", $"support-ticket:{workerTicket}"), TimeSpan.FromMinutes(1));
     return;
 }
 
 // Started plainly, it is the desk: it starts the workers, kills one of them, and plays the person who approves.
 var ticket = $"ticket-{Guid.NewGuid().ToString("N")[..8]}";
-var job = JobLookup.ByIdempotencyKey("support", ticket);
+var job = JobLookup.ByIdempotencyKey("support", $"support-ticket:{ticket}");
 var desk = new WorkerRun("desk", ticket, "never");
 
 Console.WriteLine("Kill 1: the worker dies after the first model response is recorded");

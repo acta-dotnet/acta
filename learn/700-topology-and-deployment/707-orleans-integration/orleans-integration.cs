@@ -66,14 +66,15 @@ Console.WriteLine($"balance after the payment was confirmed: {await wallet.GetBa
 // The grain holds the balance in memory. What the job did is rows in the database the application already has:
 // one job for the top-up, though it was asked for twice, each step recorded once, and each attempt with its error.
 // `lab.ShowAsync` is this program's helper that runs a query and prints its rows.
+var topUpKey = $"top-up-wallet:{topUpId}";
 await lab.ShowAsync(
     "One job for the top-up, though it was asked for twice",
     """
     SELECT definition_name, job_status, execution_number
     FROM jobs_view
-    WHERE idempotency_key = @topUpId
+    WHERE idempotency_key = @topUpKey
     """,
-    new { topUpId }
+    new { topUpKey }
 );
 await lab.ShowAsync(
     "Each step recorded once, though the job ran twice",
@@ -127,7 +128,9 @@ namespace Acta.Learn.Wallets
         // already asked. It answers with the job's ref as a Guid, which a grain call carries and IJobs takes as it is.
         public async Task<Guid> TopUpAsync(string topUpId, decimal amount)
         {
-            var job = await jobs.EnqueueAsync(new TopUpWallet(this.GetPrimaryKeyLong(), topUpId, amount), o => o.IdempotencyKey(topUpId));
+            var job = await jobs.EnqueueAsync(new TopUpWallet(this.GetPrimaryKeyLong(), topUpId, amount), o =>
+                o.IdempotencyKey($"top-up-wallet:{topUpId}")
+            );
             return job.JobRef.Value;
         }
 

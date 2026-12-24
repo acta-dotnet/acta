@@ -131,7 +131,7 @@ dotnet run
 
 Two things in it are Acta's. `ActaHost.OpenSqliteAsync` opens the SQLite file, creates Acta's tables the first time, and starts a worker for the jobs in this project. `TripleDoubleJobs` is a class you did not write: at build time Acta's source generator lists every `[Job]` method in the project under the namespace in `[assembly: JobNamespace("triple-double")]`.
 
-Each worker enqueues the game with the game id as its idempotency key, so worker 2's enqueue finds the job that worker 1 made and starts no second party.
+Each worker enqueues the game with the game id in its idempotency key, so worker 2's enqueue finds the job that worker 1 made and starts no second party.
 
 ## From this program to your application
 
