@@ -493,6 +493,77 @@ public sealed class DurableNameGeneratorTests
         Assert.Contains(Assert.Single(outputs).Reason, new[] { IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged });
     }
 
+    [Fact]
+    public void An_edit_to_one_handler_leaves_the_file_of_another_cached()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var kept = CSharpSyntaxTree.ParseText(Source("await ctx.WaitSignalAsync(\"go\");"), cancellationToken: ct);
+        var written = CSharpSyntaxTree.ParseText(OtherHandler("before"), cancellationToken: ct);
+        var compilation = Compile(kept, written);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new DurableNameGenerator().AsSourceGenerator()],
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true)
+        );
+
+        driver = driver.RunGenerators(compilation, ct);
+        var edited = CSharpSyntaxTree.ParseText(OtherHandler("after"), cancellationToken: ct);
+        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(written, edited), ct);
+
+        var reasons = driver
+            .GetRunResult()
+            .Results.Single()
+            .TrackedOutputSteps.SelectMany(steps => steps.Value)
+            .SelectMany(step => step.Outputs)
+            .Select(output => output.Reason);
+        Assert.Equal([IncrementalStepRunReason.Modified, IncrementalStepRunReason.Cached], reasons.Order());
+
+        static string OtherHandler(string signal) =>
+            $$"""
+                using System.Threading.Tasks;
+                using Acta;
+
+                namespace GeneratorTests;
+
+                public static class Other
+                {
+                    [Job("other")]
+                    public static Task Run(JobContext ctx) => ctx.WaitSignalAsync("{{signal}}");
+                }
+                """;
+    }
+
+    // A copy of a file in the project: the errors are the compiler's on the two files and ACTA0101 on both handlers.
+    [Fact]
+    public void A_handler_declared_twice_fails_no_generator_and_no_generated_file()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string Handler = """
+            using System.Threading.Tasks;
+            using Acta;
+
+            namespace GenTests;
+
+            public static class Handler
+            {
+                [Job("ship")]
+                public static Task Run(JobContext ctx) => ctx.WaitSignalAsync("go");
+            }
+            """;
+        var project = ManifestGeneratorDiagnosticTests
+            .Compile(Handler)
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(Handler, path: "Source - Copy.cs", cancellationToken: ct));
+
+        var driver = CSharpGeneratorDriver
+            .Create(new ActaManifestGenerator(), new DurableNameGenerator(), new JobContractGenerator())
+            .RunGeneratorsAndUpdateCompilation(project, out var output, out var reported, ct);
+
+        Assert.All(driver.GetRunResult().Results, result => Assert.Null(result.Exception));
+        Assert.Equal(["ACTA0101", "ACTA0101"], reported.Select(diagnostic => diagnostic.Id));
+        var errors = output.GetDiagnostics(ct).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.NotEmpty(errors);
+        Assert.All(errors, error => Assert.Contains(error.Location.SourceTree, project.SyntaxTrees));
+    }
+
     // The handler's text is read again when only a helper's file changes.
     [Fact]
     public void An_edit_to_a_helper_in_another_file_changes_the_handler_text()
