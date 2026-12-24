@@ -5,10 +5,9 @@ namespace Acta;
 
 /// <summary>
 /// Handler-facing per-attempt context (<c>ctx</c>): the job's identity, the per-attempt cancellation token, and the
-/// durable operations (progress, variables, sleeps, signals, children, steps, locks, alerts, notes). The framework
-/// supplies it: <c>RuntimeJobContext</c> is the production implementation, only Acta's own assemblies derive from it,
-/// and a test drives a handler through the <c>Acta.Testing</c> host. Steps and signals are durable and replay-safe,
-/// timers suspend the job budget-neutrally, and a concrete subclass supplies the storage behind each <c>Core</c> sink.
+/// durable operations (progress, variables, sleeps, signals, children, steps, locks, alerts, notes). Acta supplies
+/// it and no application derives from it; a test drives a handler through the <c>Acta.Testing</c> host. Steps and
+/// signals are durable and replay-safe, and timers suspend the job budget-neutrally.
 /// </summary>
 public abstract partial class JobContext
 {
@@ -372,13 +371,14 @@ public abstract partial class JobContext
     /// a log sink not joined to the job row. Annotation, not logging: use <c>ILogger</c> for volume. A note is written
     /// each time this line runs, so one before a wait or a sleep is written again when the job resumes: put it in a
     /// step, or after the last wait. Notes ignore <c>EventRecording</c>, since dropping an explicit call would be data
-    /// loss. Notes are the only event code an application can write and the runtime never emits, so an application can
-    /// annotate the job's history but never forge an attempt's outcome; do not widen this to a second code.
+    /// loss. A note is the one event an application writes itself and the runtime never emits, so an application can
+    /// annotate the job's history but never forge an attempt's outcome.
     /// </summary>
     public async Task NoteAsync(string message)
     {
         ThrowIfRefused(nameof(NoteAsync));
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        // The note stays the only event code an application can write: a second one would let it forge an outcome.
         await WriteNoteCoreAsync<object>(message, null, CancellationToken);
     }
 

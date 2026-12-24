@@ -72,7 +72,7 @@ public interface IJobs
         where TResult : notnull;
 
     /// <summary>
-    /// Wait for the job identified by <paramref name="job"/> to reach a terminal state, up to <paramref name="timeout"/>
+    /// Wait for the job to reach a terminal state, up to <paramref name="timeout"/>
     /// (30 seconds when null). The outcome reports success, failure, cancellation, or timeout and is returned, never
     /// thrown; a timeout or a cancelled <paramref name="ct"/> stops the wait, never the job. Throws when no job matches,
     /// which includes a job enqueued in a transaction that has not committed.
@@ -233,8 +233,8 @@ public interface IJobs
     Task<GetJobIdResponse?> GetIdAsync(JobLookup job, CancellationToken ct = default);
 
     /// <summary>
-    /// Read the full <see cref="GetJobResponse"/> for the job identified by <paramref name="job"/>.
-    /// Returns <c>null</c> when no row matches. Resolves <paramref name="job"/> to a
+    /// Read the full <see cref="GetJobResponse"/> for the job.
+    /// Returns <c>null</c> when no row matches. Resolves the lookup to a
     /// <c>JobId</c> first; pin the resolved id when polling.
     /// </summary>
     Task<GetJobResponse?> GetAsync(JobLookup job, CancellationToken ct = default);
@@ -243,22 +243,22 @@ public interface IJobs
     Task<ListJobsResponse> ListAsync(ListJobsQuery? query = null, CancellationToken ct = default);
 
     /// <summary>
-    /// Explain the durable state of the job identified by <paramref name="job"/> in plain English:
+    /// Explain the durable state of the job in plain English:
     /// its status and what it means, the signal or timer it waits on, which steps ran, its execution
     /// lease and the owning worker's liveness, what crash recovery will do, and the operator's
     /// next move. Returns <c>null</c> when no row matches. Composed from the same durable rows an
-    /// operator could read directly - SQL is the operational interface. Resolves <paramref name="job"/> to a
+    /// operator could read directly - SQL is the operational interface. Resolves the lookup to a
     /// <c>JobId</c> first; pin the resolved id when polling.
     /// </summary>
     Task<ExplainJobResponse?> ExplainAsync(JobLookup job, CancellationToken ct = default);
 
     /// <summary>
-    /// Read a compact lineage map for the job identified by <paramref name="job"/>: its nearest ancestors toward the lineage
+    /// Read a compact lineage map for the job: its nearest ancestors toward the lineage
     /// root, the job itself with its newest steps and the durable wait it is blocked on, and its direct children (capped at
     /// <see cref="GetJobLineageMapOptions.ChildLimit"/>), each set saying when it was cut. Returns <c>null</c> when no row
     /// matches. V1 is shallow: ancestors are context only and children are not expanded recursively. On SQL Server it
     /// reads without locks, so it never waits and can show an uncommitted child.
-    /// Resolves <paramref name="job"/> to a <c>JobId</c> first; pin the resolved id when polling.
+    /// Resolves the lookup to a <c>JobId</c> first; pin the resolved id when polling.
     /// </summary>
     Task<GetJobLineageMapResponse?> GetLineageMapAsync(
         JobLookup job,
@@ -267,14 +267,13 @@ public interface IJobs
     );
 
     /// <summary>
-    /// Cheap status probe. Returns the current <see cref="JobStatus"/> in <see cref="GetJobStatusResponse"/> for the job identified
-    /// by <paramref name="job"/>, or <c>null</c> when no row matches. Resolves
-    /// <paramref name="job"/> to a <c>JobId</c> first; pin the resolved id when polling.
+    /// Cheap status probe. Returns the current <see cref="JobStatus"/> in <see cref="GetJobStatusResponse"/> for the job,
+    /// or <c>null</c> when no row matches. Resolves the lookup to a <c>JobId</c> first; pin the resolved id when polling.
     /// </summary>
     Task<GetJobStatusResponse?> GetStatusAsync(JobLookup job, CancellationToken ct = default);
 
     /// <summary>
-    /// Fetch the stored input payload the job identified by <paramref name="job"/> was enqueued with,
+    /// Fetch the stored input payload the job was enqueued with,
     /// or <c>null</c> when no row matches or the job carries no input (a no-input job). Non-blocking
     /// point-in-time read: it does not wait for completion and reflects any <see cref="UpdateInputAsync"/>
     /// update already applied.
@@ -300,7 +299,7 @@ public interface IJobs
         where TInput : notnull;
 
     /// <summary>
-    /// Fetch the result payload the job identified by <paramref name="job"/> stored, or <c>null</c> when it
+    /// Fetch the result payload the job stored, or <c>null</c> when it
     /// holds none (still running, failed, restarted, or a handler that declares no result or returned null). A job keeps one result: a
     /// recurring job's successful occurrence replaces the last one, and every claim and restart clears it.
     /// Non-blocking point-in-time read: it does not wait for completion. To await the answer, use
@@ -453,7 +452,7 @@ public interface IJobs
     IJobs For(string ledgerName);
 
     /// <summary>
-    /// Cancel the job identified by <paramref name="job"/>: any non-terminal status moves to <c>Cancelled</c>, and the cancel cascades
+    /// Cancel the job: any non-terminal status moves to <c>Cancelled</c>, and the cancel cascades
     /// to its non-terminal descendants (event reason <c>parent-cancelled</c>), running to the end when <paramref name="ct"/> stops the
     /// wait for it. <paramref name="reasonMessage"/> is the message of the job.cancelled event, written at every recording level (a
     /// descendant's only at Audit). A Cancelled job is <see cref="ControlAction.AlreadyInState"/> and left as it is, its descendants walked again;
@@ -467,7 +466,7 @@ public interface IJobs
     );
 
     /// <summary>
-    /// Pause the job identified by <paramref name="job"/>: a job at or before <c>Ready</c> moves to <c>Paused</c>.
+    /// Pause the job: a job at or before <c>Ready</c> moves to <c>Paused</c>.
     /// <paramref name="reasonMessage"/> is the audit event's message. A Paused job is
     /// <see cref="ControlAction.AlreadyInState"/> and is left as it is; a running or terminal job is
     /// <see cref="ControlAction.Rejected"/>. <see cref="ResumeAsync"/> is the way out: back to <c>Ready</c> at its kept next run
@@ -481,7 +480,7 @@ public interface IJobs
     );
 
     /// <summary>
-    /// Resume the job identified by <paramref name="job"/>: a <c>Paused</c> job moves to <c>Ready</c> at the next run time it
+    /// Resume the job: a <c>Paused</c> job moves to <c>Ready</c> at the next run time it
     /// kept, or now when that has passed or the job was paused while <c>Suspended</c> on a signal or child wait, so its handler
     /// sees a signal raised meanwhile or suspends again until the wait's timeout. A paused permanent job with no firing
     /// outstanding returns to <c>Idle</c>; <see cref="RescheduleAsync"/> with no instant runs a job now. <paramref name="reasonMessage"/>
@@ -495,7 +494,7 @@ public interface IJobs
     );
 
     /// <summary>
-    /// Restart the job identified by <paramref name="job"/>: any status except <c>Executing</c> moves to <c>Ready</c>
+    /// Restart the job: any status except <c>Executing</c> moves to <c>Ready</c>
     /// to run now, with the failure budget reset, the retention deadline cleared, and the attempt counter unchanged; a
     /// permanent job returns to <c>Idle</c>, and is rejected while a firing is outstanding. Succeeded steps are kept and
     /// failed ones cleared, so a failed at-most-once body runs again: reconcile it first. <paramref name="reasonMessage"/>
@@ -510,7 +509,7 @@ public interface IJobs
     );
 
     /// <summary>
-    /// Move the job identified by <paramref name="job"/>'s next-run instant to <paramref name="nextRunAtUtc"/>, or to
+    /// Move the job's next-run instant to <paramref name="nextRunAtUtc"/>, or to
     /// now when null: the job page's "run now". Applies to Paused/Suspended/Ready rows (a paused or suspended row is
     /// re-armed Ready so the new instant actually fires); an in-flight or terminal row is rejected. An <c>Idle</c>
     /// permanent job, or a Paused one with no firing outstanding, takes a manual firing at the instant, as a schedule
@@ -526,7 +525,7 @@ public interface IJobs
     );
 
     /// <summary>
-    /// Change the claim priority of the job identified by <paramref name="job"/>: any non-terminal
+    /// Change the claim priority of the job: any non-terminal
     /// row (including in-flight) accepts <paramref name="priority"/>, which affects only its next
     /// claim; status and cursor are unchanged. A terminal job is <see cref="ControlAction.Rejected"/>.
     /// The transition is audited (job.reprioritized); <paramref name="reasonMessage"/> is the audit event's message.
@@ -540,7 +539,7 @@ public interface IJobs
     );
 
     /// <summary>
-    /// Update the stored input of the job identified by <paramref name="job"/>, in any status except <c>Executing</c>, where
+    /// Update the stored input of the job, in any status except <c>Executing</c>, where
     /// a handler may already have read it, compare-and-set on <paramref name="expectedVersion"/> when given; the outcomes
     /// are on <see cref="UpdateJobInputResponse.Action"/>. Completed steps keep what they computed from the old input, so a
     /// restart replays them, and a recompute is a new job. The event (<c>job.input-updated</c>) carries the previous
