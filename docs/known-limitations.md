@@ -71,6 +71,7 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   A call to a provider, or a write to another database, inside its body can still repeat, and is guarded as in an ordinary step.
   Its transaction holds its locks from the body's first read of `step.Transaction` to the commit, so a slow body holds them long.
   On SQLite that is the database's one write lock: every other write waits for the commit, a cancel of the running job among them, so a cancel from outside reaches the body only after it.
+  A database step also stands outside the in-process queue that Acta's other writes on SQLite take turns in: it waits for that lock by itself, in no order, so when hundreds of handlers reach a database step in the same second one can take seconds, where an ordinary step's record takes its turn in the queue.
 - **A database step whose commit fails ends its attempt without knowing the outcome.**
   The next attempt reads the step's record and either replays it or runs the body again, so the write is never doubled.
   On the last attempt the job fails, and the step's record, where the commit landed, says the write is stored.

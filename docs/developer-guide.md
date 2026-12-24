@@ -486,6 +486,7 @@ The rules of the body:
 - **The part after the first read stays short.**
   The open transaction holds its locks until the commit.
   On PostgreSQL it also holds back vacuum, and on SQLite it holds the database's one write lock, so every other write to that database, Acta's own included, waits for the commit.
+  On SQLite the step waits for that lock by itself, outside the in-process queue Acta's other writes take turns in, so a burst of hundreds of database steps in one second can take seconds each, where an ordinary step's record takes its turn in the queue.
 - **A child is enqueued after the step.**
   An enqueue on the step's transaction that names the running job as its parent is refused; `ctx.EnqueueChildAsync` after the step starts the child once.
 - **A commit that fails ends the attempt.**
