@@ -92,6 +92,9 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
 - **A permanent job keeps what it adds on each fire.**
   On a definition opting into `ScheduledDelivery.Permanent`, its steps stay as long as the job, which retention keeps while its definition is live, and the direct children it started stay until it has finished and is due, which an `Idle` one never is, so a child or a step named per period is never deleted while it runs.
   Keep the default `ScheduledDelivery.PerOccurrence` for scheduled work whose steps and children should drain with retention ([delivery and capacity](./scheduling.md#delivery-and-capacity)).
+- **A wait for a child that finished before a state reset waits for the next recovery pass.**
+  `ctx.ResetStateAsync` clears the outcome the job holds of a finished child, and nothing asks the child again: a wait for it afterwards is answered by the next recovery pass, once a lease, and never where the namespace's recovery is switched off.
+  A wait with a bound shorter than that reports a timeout for a child that succeeded, so wait for a child before the reset.
 - **A child restarted while its parent is mid-attempt costs the parent one retry.**
   A parent that has already read a child's outcome when that child is restarted finds the result cleared and spends one retry before it waits again; restart a child while its parent is parked.
   A bounded wait keeps its deadline through a restart: a child restarted after that deadline has passed is timed out and cancelled when the parent next runs.
@@ -203,7 +206,7 @@ A ledger is one Acta database, and its name is optional ([ledger identity](./ope
   A peer ledger ([Peer Ledgers](./developer-guide.md#peer-ledgers)) is checked until it first carries its registered name, and after that the host does not read its row again.
 - **A service container nobody started hands out bare refs.**
   The ledger loads when the host starts, so code that resolves `IJobs` from a container it never starts gets bare refs on a named ledger until something reads the ledger, such as `jobs.Ledger.GetAsync()`.
-  A bare ref passes everywhere, and it equals the job's address only by `Bare`.
+  A bare ref passes everywhere, and it equals the job's address, because refs compare by their UUID alone.
 
 ## Dashboard and API exposure
 
@@ -250,7 +253,7 @@ Acta does not depend on snapshot isolation: every mutation is guarded by explici
 On SQL Server it runs and is tested with READ_COMMITTED_SNAPSHOT on and off: no Acta statement waits on an application's open transaction, except the write-write waits RCSI has too (the same lane, parent row, or idempotency key), a lookup of the very job that transaction is still enqueuing, and a statement of that transaction that locks a whole page or table, which no read can skip.
 Without RCSI these differ: Explain is not one snapshot, and the read of the `ledgers` row that every deploy, host start and CLI verb makes waits for a transaction that holds the row, such as a hand edit left open, up to the command timeout.
 In both modes a dashboard page or count can briefly miss a row another transaction is changing, and a retire can leave a job another transaction holds at that instant unfinished under the retired definition.
-Acta turns READ_COMMITTED_SNAPSHOT on only in a database its development flag has just created, and leaves the setting as it is everywhere else.
+Acta turns READ_COMMITTED_SNAPSHOT on only in a database that a start under `MigrateOnStartup` has just created, and leaves the setting as it is everywhere else.
 PostgreSQL runs plain `READ COMMITTED` and SQLite runs WAL journal mode; reverting SQLite to a rollback journal reintroduces a global write lock.
 An application-imposed `SERIALIZABLE` level on PostgreSQL is untested and refuses laned enqueues.
 On **CockroachDB**, **`READ COMMITTED` is required**: CockroachDB ignores `FOR SHARE` row locks under `SERIALIZABLE`, which breaks Acta's execution fences, and refuses laned enqueues.

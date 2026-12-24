@@ -23,7 +23,7 @@ Every job, step, wait, and schedule is a row in the PostgreSQL, SQL Server, or S
 There is no broker, sidecar, or separate server to run.
 It is free under Apache-2.0: no paid edition, no feature limits.
 
-> **Stable since 1.0.0.** The data model is frozen: the schema and the persisted codes change only by additive migrations, so every upgrade is a migration on the database you have.
+> **Stable since 1.0.0.** The data model is frozen: the schema and the persisted codes change only by additive migrations, so every upgrade runs on the database you have.
 > Storage a release candidate provisioned is drained and provisioned again first: the [release notes](./docs/release-notes.md#100) give the steps, which drop only what Acta created.
 > Bring a real workload; the evidence behind each tag is in the repository.
 

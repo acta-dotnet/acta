@@ -218,8 +218,8 @@ Reopening an entry means writing a proposal, not editing this file.
   *Reason:* numeric ids leak ordering/volume and exceed JavaScript safe integers, so the two that cross the wire cross as text; a GUID on every execution event is width nothing reads back.
 - **A ref leaves the engine addressed to its ledger and is stored bare.**
   On a named ledger every job, worker, and alert ref Acta reads from the ledger and hands out carries `@` and the ledger's name, while no row, key, or text Acta itself builds holds it.
-  Equality is of addresses: `==` compares the ledger's name with the identity, and an address that does not name the ledger is refused before its identity is used.
-  *Reason:* a name that is only printed is given to a ledger with no data fix, and an equality of addresses keeps a ref of one ledger from passing for the same job in a copy of it.
+  Equality is of identities: `==` compares the UUID alone, so a bare ref equals its address, and an address that does not name the ledger is refused before its identity is used.
+  *Reason:* a name that is only printed is given to a ledger with no data fix, and a ref read back bare, from a stored row or a JSON payload, still equals the address the engine handed out; the refusal at use is what keeps a ref addressed to one ledger from being served by another.
 - **`JobNamespace` is the service-owned execution boundary.**
   Each worker owns exactly one namespace; a host can run several workers, one per `AddWorker<TManifest>()`, each on a distinct namespace, and the replicas of a service run the same namespace names.
   *Reason:* namespace identity = deployment unit, not tenant marker.

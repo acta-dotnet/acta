@@ -1130,7 +1130,7 @@ The rest is this checklist.
 - The TLA+ models report what they must, when anything under `tests/TlaModels` or a file their action maps name changed since the previous tag: `tests/TlaModels/run-all.sh` ([the models](tests/TlaModels/README.md), "Keeping the models and the engine in step").
 - The dashboard's manual accessibility pass is done: keyboard, focus, a screen reader, and zoom, as `src/Acta.Dashboard/DESIGN.md`, "Verification", lists them.
   The smoke suite's scan covers only what a machine can decide.
-- The packed packages build as an external consumer would, and their metadata and SBOM are complete: `tests/PackageSmoke/run.ps1`, which CI runs on every push.
+- The packed packages build as an external consumer would, and their metadata and SBOM are complete: `tests/PackageSmoke/run.ps1`, which CI runs on every pull request, on a push to `main` or `next` and on a tag.
 - An upgrade from the previous release holds in both directions: `tests/UpgradeProof/run.ps1 -PreviousVersion <version> -Provider <Sqlite|Postgres|SqlServer>`, once for each provider, with the latest version on nuget.org.
   The packed build applies its migrations and finishes the work the previous release left in flight, and the previous release then starts again on that database: its deploy changes nothing, and it runs one more job.
   On PostgreSQL and SQL Server both are also at work on one database: the migrations are applied while the previous release's worker runs, each build claims jobs the other enqueued, and each worker is killed inside its jobs and the other finishes them.
@@ -1168,7 +1168,7 @@ dotnet run -c Release --project tools/Acta.Verify -- release --db all --output a
 - `dotnet run` gives the managed build, which covers SQL Server; a native publish covers only PostgreSQL and SQLite.
 - The run passes when it exits 0 for the requested scope.
   Every trial's ledger is checked against the certification checks, and the chaos scenario is the certification run under the shipped lease timings.
-  Every suite's verdict rests on correctness (safety, liveness, coverage, the ledger checks, and chaos) and on the storage limit the endurance scenario writes, so a PASS says nothing of speed: the comparison with the previous tag does, below.
+  A suite's verdict rests on correctness (safety, liveness, coverage, the ledger checks, and chaos), and where the suite holds the endurance scenario, as the release suite does, on the storage limit that scenario writes, so a PASS says nothing of speed: the comparison with the previous tag does, below.
 - The release notes' evidence paragraph names the suite and the scope that ran, and any resume.
 - It ends with the release record, so a reader can follow a claim back to what ran: the tag commit; the tree the run and the gates ran on, when its commit is not the tag's; each gate with its result and the CI runs; the bundle's run id and the `result.json` line of its `checksums.sha256`; each database server's version, the `version` in the bundle's `histories/*-settings.json`; and that each package's nuspec names the tag commit.
   It carries no machine name, no local path, and no package hash: nuget.org signs a package on arrival, so the bytes it serves are not the bytes that were packed.
@@ -1181,7 +1181,7 @@ dotnet run -c Release --project tools/Acta.Verify -- release --db all --output a
 ### Release notes and docs
 
 - `docs/release-notes.md` has a section for the version, leading with what a consumer must change.
-- Flip its header from "(unreleased)" to "Tagged <date>" in B, before tagging: the tag captures the header forever.
+- Flip its header from "Unreleased." to "Tagged <date>." in B, before tagging: the tag captures the header forever.
 - Review the README, the guides, and known limitations against the release, including the stability statement.
 - Read each sentence on the site that says what the release run checks beside the check it names in `tools/Acta.Verify/Certification/certify.sql`: it claims what the check's comment claims, and carries the blind spot the comment states.
 - Set the header of `site/llms.txt` to the release and the date it was verified, and the release details on the front page, `site/index.html`, to the release.

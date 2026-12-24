@@ -543,7 +543,7 @@ Next actions:
         <div><dt>Can it wait a week for a person?</dt><dd><code>var answer = await ctx.WaitSignalAsync("approved", TimeSpan.FromDays(7));</code> The job waits as a row and holds no worker. If the week passes without an answer, the handler goes on and <code>answer.TimedOut</code> is true.</dd></div>
         <div><dt>Can the whole thing have a deadline?</dt><dd><code>[Job("process-order", Deadline = "7d")]</code> Past the deadline, the job is cancelled when a worker would next run it, and no retry is scheduled.</dd></div>
       </dl>
-      <p class="hint"><b>Keep your broker</b> for what it does well: fan-out to many consumers, streams you replay, services in other languages. Its consumer enqueues a job with the message id as the idempotency key and acknowledges, so a message delivered twice finds the same job. <a href="/choosing#messaging">When a broker is the better tool</a>.</p>
+      <p class="hint"><b>Keep your broker</b> for what it does well: fan-out to many consumers, streams you replay, services in other languages. Its consumer enqueues a job with the message id in its idempotency key and acknowledges, so a message delivered twice finds the same job. <a href="/choosing#messaging">When a broker is the better tool</a>.</p>
     </section>
 
     <section class="wrap" id="hosting">
@@ -751,7 +751,7 @@ app.<span class="f">MapActa</span>(<span class="s">"/acta"</span>);</code></pre>
 <details class="release-details"><summary><span class="release-dot" aria-hidden="true"></span> 1.0.2 <span class="release-summary">Release &amp; compatibility</span><span class="release-chevron" aria-hidden="true">⌄</span></summary>          <dl class="status" aria-label="Release status">
             <dt>Release</dt><dd>1.0.2, with the data model frozen since 1.0.0</dd>
             <dt>Runs on</dt><dd>.NET&nbsp;10 and .NET&nbsp;11 with PostgreSQL&nbsp;16+, SQL&nbsp;Server&nbsp;2019+, or SQLite&nbsp;3.51+; <code>Acta.Postgres</code> also runs on CockroachDB and YugabyteDB (conformance on one node and 3-node failover verified locally; release validation and benchmark stay on PostgreSQL, SQL&nbsp;Server, and SQLite)</dd>
-            <dt>Upgrades</dt><dd>From 1.0.0, every upgrade is a migration on the database you have. Storage a release candidate provisioned is drained and provisioned again first, dropping only what Acta created. <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a></dd>
+            <dt>Upgrades</dt><dd>From 1.0.0, every upgrade runs on the database you have. Storage a release candidate provisioned is drained and provisioned again first, dropping only what Acta created. <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a></dd>
           </dl></details>
     </div>
   </main>

@@ -510,7 +510,7 @@ Only the dashboard needs a web host.
 
 ## Where to go next
 
-- Production: add `j.AddCli()` inside `AddActa(...)`, and a deploy step runs `<app> jobs migrate` in place of `MigrateOnStartup`.
+- With a deploy step: add `j.AddCli()` inside `AddActa(...)`, and the step runs `<app> jobs migrate` in place of `MigrateOnStartup`.
   See [Deploying jobs](./operator-guide.md#deploying-jobs).
   Once it or `jobs deploy` has deployed a namespace, a `MigrateOnStartup` start writes no definition or schedule there, on a local database too, so a new or changed job takes `jobs deploy`, or a fresh local database.
 - Durable steps, signals, sleeps, and child jobs, so a handler survives a crash mid-work: [Concepts](./developer-guide.md#concepts-and-glossary) and the [Engineering Labs](./engineering-labs.md).

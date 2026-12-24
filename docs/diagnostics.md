@@ -1,6 +1,6 @@
 # Job-authoring diagnostics
 
-The `[Job]` source generator reports every problem it finds in a handler, a schedule, or a payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and the analyzers in the same package report a catch or delegate wrapper that can take Acta's control flow, a recorded name that can never be valid, a discarded wait or child outcome, a wait raced with `Task.WhenAny`, and a step or a get-or-set variable declared as `object`.
+The `[Job]` source generator reports every problem it finds in a handler, a schedule, or a payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and the analyzers in the same package report a catch or delegate wrapper that can take Acta's control flow, a recorded name that can never be valid, a discarded wait or child outcome, a wait raced with `Task.WhenAny`, and a step or a get-or-set variable declared as `object` or as a job handle.
 Each section below is one id: what the generator found, what to change, and the smallest example that clears it.
 The message you see in the build output names the exact member and variant; the id is the same for every variant of a section.
 An error stops the manifest from being generated for the offending job; a warning leaves the manifest usable.
@@ -74,7 +74,7 @@ Give each job its own input record, or enqueue those jobs through the generated 
 
 **Invalid `[Job]` or `[Schedule]` policy value.**
 A duration argument such as `ExecutionTimeout`, `Deadline`, `Retention`, or a schedule's `ExpireAfter` is not a non-negative Acta duration, or `Backoff` is not a backoff, or a numeric knob such as `MaxAttempts` or `ConcurrencyLimit` is out of bounds, or an `ExecutionTimeout` is outside one second to 2,147,483 seconds, or a code argument is undefined.
-The framework default applies until it is corrected.
+It is a build error, and the job's manifest is not generated until it is corrected.
 
 Durations are a number and a lowercase unit (`30s`, `5m`, `2h`, `1d`) or ISO 8601 (`PT5M`).
 A backoff is one delay (`"30s"`) or a curve of first delay, longest delay, factor and jitter (`"1m..8h x2 ~10%"`).
@@ -381,7 +381,8 @@ A `Permanent` job is one job for all its firings, and `ResetStateAsync` makes it
 A step of one fixed name there hands its body the same key each time it runs, so a provider that still holds the key answers a later firing with the first firing's result and does nothing new.
 
 The rule reads one handler: the job declares `ScheduledDelivery.Permanent`, the handler calls `ResetStateAsync`, a `RunStepAsync` or `RunDbStepAsync` in it has a name that is a constant or an interpolation with no hole, and that step's body reads `step.IdempotencyKey`, or `step.IdempotencyKeyFor` with a constant.
-A reset or a step body in a method the handler calls is not read, and neither is a reset inside a lambda or a local function, or a discriminator built at run time.
+A reset or a step body in a method the handler calls is not read, and neither is a reset inside a lambda or a local function, or a discriminator built at run time; a step inside a lambda is read.
+The key is seen where it is read from the step's own parameter, so a read through another variable (`var s = step;`) is not.
 The handler's paths are not followed, so a step on a branch that ends the job before the reset is reported too.
 
 Put the firing or the period into the name.
@@ -463,7 +464,9 @@ What is not followed:
 - a wait under an `await` in the value, as in `var outcome = await ctx.WaitChildAsync(child)`: what is put into the local is the outcome and not the task.
   An async lambda is followed all the same, since the task of `async child => await ctx.WaitChildAsync(child)` ends as its wait does;
 - a local that is assigned something else, not made from the local itself, between the last wait put into it and the race;
-- a task that comes through a field, a parameter or a helper, and one that passes through two locals before the raced one.
+- a task that comes through a field, a parameter or a helper, and one that passes through two locals before the raced one;
+- a wait wrapped where the argument is written, in a call or a conditional (`Task.Run(async () => await ctx.WaitSignalAsync("approved"))`, `late ? wait : other`), though the same value kept in a local first is followed;
+- a wait that reaches the raced local through a task local given it after its declaration (`Task approved; approved = ctx.WaitSignalAsync("approved");`).
 
 The statements are otherwise not followed: a wait put into the local on one branch, or after the race, is reported.
 
@@ -499,7 +502,7 @@ The result is stored as JSON, and JSON does not say which .NET type it was writt
 A step returns the object its body made to the attempt that runs the body, and the `JsonElement` after a retry or a wait, when the handler runs again and the stored result stands in for the body.
 A cast of the result to its real type therefore works at first and throws `InvalidCastException` later.
 A get-or-set variable is always read back from what is stored, so it never returns the object its factory made.
-On a host without reflection, as under Native AOT, whose JSON context holds the value's type and not `object`, the value is written and cannot be read back as `object` at all.
+On a host without reflection, as under Native AOT, whose JSON context holds the value's type and not `object`, such a step is refused before its body runs.
 
 Declare the type the value has.
 A step whose result the handler does not use returns none: `async () => { await mail.SendAsync(message, ct); }`.
@@ -512,9 +515,10 @@ A step whose body is a lone enqueue, `step => jobs.EnqueueAsync(new ShipOrder(id
 A get-or-set variable that holds a handle throws on every execution, the first included.
 Await the call in a body that returns nothing, or return the handle's `JobRef`, which is stored as its text and is what every `IJobs` call takes.
 
-What is reported: a call to `RunStepAsync`, `RunDbStepAsync` or `GetOrSetVariableAsync` whose type argument, written out or inferred from the body, is `object`, `object?`, `dynamic`, `JobHandle` or `JobHandle<TResult>`.
+What is reported: a call to `RunStepAsync`, `RunDbStepAsync` or `GetOrSetVariableAsync` whose type argument, written out or inferred from the body, is `object`, `object?`, `dynamic`, `JobHandle`, `JobHandle<TResult>` or a type derived from one.
 A type that only holds one of them, such as `Dictionary<string, object>` or a record with an `object` property, is not reported, though the same happens to what it holds.
 The type parameter of a generic helper is not judged, because the call does not say what it will be, and a call the compiler binds at run time, because one of its arguments is `dynamic`, is not seen.
+A variable written with `SetVariableAsync` and read back as `object` comes back as a `JsonElement` as well, and is not reported.
 A host whose own serializer or converter does restore the object switches the rule off where that holds (`#pragma warning disable ACTA0163`).
 
 ```csharp

@@ -896,7 +896,7 @@ Acta stores JSON compact and with only the escapes JSON requires, so `Vončina's
 The `Encoder` and `WriteIndented` of the options or context you give Acta's JSON serializer do not apply to stored bytes: escaping and indentation are Acta's, and naming, converters and what is left out stay your options'. .NET writes a character outside the basic plane, an emoji for one, as its escape pair.
 A payload a client sends over HTTP or the CLI is stored as sent.
 
-Explicit knobs override inference: `[Job(Format = "...")]` sets input and result formats together; `[Job(InputFormat = "...")]` and `[Job(ResultFormat = "...")]` set one side.
+Explicit knobs override inference: `Format = "..."` on `[Job]` sets input and result formats together; `InputFormat = "..."` and `ResultFormat = "..."` set one side.
 `Format` is mutually exclusive with the per-side knobs; `ResultFormat` on a no-result handler is rejected (`ACTA0132`).
 
 Built-in formats:

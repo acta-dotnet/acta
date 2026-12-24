@@ -449,7 +449,7 @@ What each job verb does to a permanent job from each status is in the operator g
 ## Deploying schedules and calendars
 
 - `<app> jobs deploy` and `<app> jobs migrate` write the definitions and schedules this build declares and record its version; a worker start writes none of them ([deploying jobs](./operator-guide.md#deploying-jobs)).
-  In development, `MigrateOnStartup = true` does the deploy at startup.
+  Under `MigrateOnStartup` a start does the deploy, in a namespace neither verb has deployed.
 - A deploy with an unchanged schedule changes nothing.
   A changed expression, expression kind, time-zone id, interval anchor, availability calendar name, or bound retimes the schedule and discards its undecided occurrences; the zone's rules are not compared, only its id.
   No deploy decides an occurrence, the running fleet does ([catch-up, misfire, and expiration](#catch-up-misfire-and-expiration)).

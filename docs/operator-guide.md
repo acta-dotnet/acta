@@ -541,7 +541,7 @@ The data model, the schema and the persisted codes, is frozen at 1.0, and schema
 - Apply Acta migrations and deploy the app's jobs in a deployment step before workers start, with `<app> jobs migrate` ([Migration ownership](#migration-ownership), [Deploying jobs](#deploying-jobs)).
   The host calls `j.AddCli()` for it ([Built-in control CLI](#built-in-control-cli)).
   Whether `MigrateOnStartup` is on depends on whether the application's login may run DDL and on how your organisation applies migrations: keep it `false` where a deploy step or a DBA applies them, and an application that owns its database and migrates it at its own start, such as a service with a SQLite file of its own, may set it.
-  A start under it records no version, so every start writes its own build's definitions, and with builds that overlap an older one that restarts writes its definitions back.
+  A start under it records no version, so in a namespace no `jobs migrate` or `jobs deploy` has deployed every start writes its own build's definitions, and with builds that overlap an older one that restarts writes its definitions back.
   A worker start writes no definition or schedule, and refuses to start in a namespace its build has not deployed in.
 - Run one Acta package version across the workers of a namespace, apart from the overlap of a rolling deploy.
 - Deploy with a rolling restart: run `<app> jobs migrate`, start the new build, stop the old one.
@@ -588,7 +588,7 @@ SQLite is useful for how-tos, local exploration, tests, and small single-process
 Several processes can share one SQLite file on one machine, as the demos do, but it is discouraged: they take turns at its one write lock, and an enqueue wakes only its own process.
 On SQLite, Acta's tables share `main` with the application's under the schema's prefix (`acta_jobs`), so keep those names free in that file; [known limitations](./known-limitations.md#storage-and-providers) lists what a clash does.
 
-A worker learns of a job another process enqueued at its next poll, at most `Advanced.SafetyPollInterval` later (1 second by default); an enqueue in the worker's own process wakes it at once.
+An idle worker learns of a job another process enqueued at its next poll, at most `Advanced.SafetyPollInterval` later (1 second by default); an enqueue in the worker's own process wakes it at once.
 
 ### Migration ownership
 
@@ -990,10 +990,10 @@ A shorter heartbeat shortens both:
 | 2 min | 8 min | 8 to 18 min | 5 min | 14 min |
 
 - **A lost attempt is runnable again** four to nine heartbeats after its worker's last one: the lease lapses after four, and the recovery pass that reclaims it runs once a lease, on a worker's heartbeat ([What maintenance does for you](#what-maintenance-does-for-you)).
-- **A running attempt is cancelled** by its own worker two and a half heartbeats after the last renewal the database answered, and the cancelled attempt counts as a failed one ([…the database is unavailable?](#the-database-is-unavailable)).
+- **A running attempt is cancelled** by its own worker two and a half heartbeats after the last renewal the database answered: the worker cancels the attempt's token, which a handler that passes it on obeys, and the attempt counts as a failed one ([…the database is unavailable?](#the-database-is-unavailable)).
   An outage longer than the figure costs every running job an attempt, and a shorter one can, because that last renewal may be a heartbeat old when the outage starts.
   A failover of your database should fit well inside it.
-- **A silent worker is marked Dead** seven heartbeats after its last one.
+- **A silent worker is marked Dead** by the first recovery pass that runs seven heartbeats or more after its last one.
 
 On SQLite a starting worker releases the work of ended processes on the same machine at once, whatever the heartbeat.
 
