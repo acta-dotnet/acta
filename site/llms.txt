@@ -817,6 +817,29 @@ curl -X POST http://localhost:5090/acta/api/v1/jobs -H "Content-Type: applicatio
   -d '{"jobNamespace":"shipping","jobName":"ship-order","input":{"json":{"orderId":1042}}}'   # 201, {"jobRef":"job_...","action":"inserted"}
 ```
 
+## Reviewing a job
+
+The build reports what a compiler can decide, and `docs/diagnostics.md` lists every rule.
+Asked to review a handler, or before handing one back, put these questions to it; each names the section that explains it.
+
+- Can every step's body run again without harm?
+  A call to another system carries `step.IdempotencyKey`, an undo call (a cancel, a refund, a release) too, and a write of your own goes through `RunDbStepAsync`, a unique column or an upsert ("Steps").
+- What happens when the awaited event never comes?
+  A wait takes a timeout, its outcome is read, and the `TimedOut` branch says what becomes of the work already done ("Waiting for an outside event").
+- Is the undo safe when one of its own calls fails?
+  Order it so that a refusal leaves nothing half released: cancel the payment before the stock goes back, and a cancel the provider refuses, because the money did arrive, leaves the stock held.
+- Does the sender of a signal read the raise's answer?
+  `Rejected` tells a webhook that its event came after the deadline or after the job ended, which is when the sender has to act itself, such as refunding a payment that came too late ("Waiting for an outside event").
+- After a fan-out, is every child's outcome read, and is it decided what one failed child means for the parent?
+  `ThrowIfAnyFailed()` before the results, or a branch on the failed ones ("Child jobs and fan-out").
+- Does a lane hold only jobs that end soon?
+  A head that waits days for a person holds every job behind it, and the job behind a failed head runs all the same ("Running jobs in order").
+- Is the job reached by the ref its enqueue answered, kept with the application's own row ("Watch a job")?
+- Must the job exist whenever the application's row does?
+  Then the enqueue goes into that row's transaction ("A job in your own transaction").
+- Does anything the handler needs live in a field, a static, or a value computed in a bare line?
+  The handler runs again from the top, so what must stay the same is a step's result or a variable ("Do this, not that").
+
 ## When you are unsure
 
 Every pattern above exists as a compiled, runnable example under `learn/` in the repository: numbered how-tos from fundamentals to chaos recovery, each a small project for one task, its program usually one file named after the folder (`learn/200-durable-execution/215-map-wait-children/map-wait-children.cs`); the web hosts keep theirs in `Program.cs`, and the testing how-tos hold test classes.
