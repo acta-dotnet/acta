@@ -23,9 +23,10 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 // learn: Build the requests and enqueue them together
-// EnqueueJobsAsync writes the whole batch in one round-trip; outcomes return in request order. Two requests with one
-// idempotency key in the same batch throw before anything is written.
-var requests = Enumerable.Range(1, 500).Select(_ => new EnqueueJobRequest("batch-enqueue", "ping")).ToList();
+// `CreateRequest` takes what `EnqueueAsync` takes, an input or, as here, the job's generated call, and answers the
+// request without writing it. `EnqueueJobsAsync` writes the whole batch in one round-trip; outcomes return in request
+// order. Two requests with one idempotency key in the same batch throw before anything is written.
+var requests = Enumerable.Range(1, 500).Select(_ => jobs.CreateRequest(BatchEnqueueJobs.Ping())).ToList();
 
 var sw = Stopwatch.StartNew();
 var outcomes = (await jobs.EnqueueJobsAsync(requests)).Jobs;

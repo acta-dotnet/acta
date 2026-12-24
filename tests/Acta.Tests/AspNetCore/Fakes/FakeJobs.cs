@@ -432,6 +432,15 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
         CancellationToken ct
     ) => throw new NotSupportedException();
 
+    EnqueueJobRequest IJobs.CreateRequest<TInput>(TInput input, Action<JobEnqueueOptionsBuilder>? configure) =>
+        throw new NotSupportedException();
+
+    EnqueueJobRequest IJobs.CreateRequest<TInput>(JobCall<TInput> job, Action<JobEnqueueOptionsBuilder>? configure) =>
+        throw new NotSupportedException();
+
+    EnqueueJobRequest IJobs.CreateRequest<TInput, TResult>(JobCall<TInput, TResult> job, Action<JobEnqueueOptionsBuilder>? configure) =>
+        throw new NotSupportedException();
+
     Task<EnqueueJobsResponse> IJobs.EnqueueJobsAsync(IReadOnlyList<EnqueueJobRequest> requests, CancellationToken ct)
     {
         EnqueueActors.Add(Actor);

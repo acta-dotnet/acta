@@ -1591,6 +1591,27 @@ if (job.Action == EnqueueJobAction.Deduplicated && await jobs.GetInputAsync<Send
 Two records compare by the values of their properties, and a list in one compares by reference: compare what such a list holds.
 The comparison takes the key to be one that only this job's definition uses: a key that a job of another definition holds answers that job, and `GetInputAsync<SendInvoice>` throws where this host knows that job's input to be of another type.
 
+### Enqueue a batch
+
+```csharp
+var requests = orders
+    .Select(order => jobs.CreateRequest(new ShipOrder(order.Id), o => o.IdempotencyKeyFor(order.Number)))
+    .ToList();
+var enqueued = (await jobs.EnqueueJobsAsync(requests)).Jobs;   // one EnqueueJobResponse per request, in the same order
+```
+
+- `CreateRequest` takes what a typed enqueue takes, an input or a job's generated call and the same `configure` callback, and answers the `EnqueueJobRequest` that enqueue would write.
+  It serializes the input with the registered serializer and makes no database call.
+  It throws, as the typed enqueue does, when no job takes the input type or several do.
+- One batch can hold requests for different jobs, and `EnqueueJobsAsync` writes all of them in one round trip, or none when it refuses one.
+  A call takes at most 1,000 requests, and several requests at most 64 MiB of payload between them.
+  Two of its requests with one idempotency key throw `DuplicateIdempotencyKeyInBatchException` before anything is written, when both are children of one parent, or both have no parent and name one namespace.
+  A key that a stored job already holds answers that job with `Action` `Deduplicated`, beside the others' `Inserted`.
+  Held by a job of another tenant, it refuses the whole call with `EnqueueRejectedException` and the reason `TenantMismatch`.
+- Making a request does not accept it: the enqueue checks the namespace, the definition, the tenant and the parent, and a `Delayed` time counts from the enqueue.
+- A request names no transaction and no ledger, so the call that sends it does: `jobs.EnqueueJobsAsync(transaction, requests, ct)` in [your own transaction](#direct-transactional-enqueue), `jobs.For("analytics").EnqueueJobsAsync(requests)` on a [peer ledger](#peer-ledgers).
+- It carries no result type either, so a wait for the result of a job in a batch names it: `jobs.WaitAsync<Receipt>(jobRef)`.
+
 ### Traces
 
 ```csharp

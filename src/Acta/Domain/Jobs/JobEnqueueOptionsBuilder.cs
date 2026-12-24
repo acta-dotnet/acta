@@ -2,8 +2,8 @@ namespace Acta;
 
 /// <summary>
 /// Fluent builder for <see cref="JobEnqueueOptions"/>: the <c>configure</c> callback of the typed and call
-/// <c>EnqueueAsync</c>, <c>ScheduleAsync</c>, and the child-start verbs. Validation is eager at each setter; tag
-/// dedupe is last-write-wins; <see cref="Build"/> snapshots repeatably.
+/// <c>EnqueueAsync</c>, <c>ScheduleAsync</c>, <c>CreateRequest</c>, and the child-start verbs. Validation is eager at
+/// each setter; tag dedupe is last-write-wins; <see cref="Build"/> snapshots repeatably.
 /// </summary>
 public sealed class JobEnqueueOptionsBuilder
 {

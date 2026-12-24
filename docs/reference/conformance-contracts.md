@@ -1088,6 +1088,7 @@
 - **Contract:** Every transactional enqueue overload joins the caller transaction, rejects invalid transactions, publishes no wakeup, and leaves completion to the caller.
 - **Guarantees:**
   - Typed and call transactional overloads persist and vanish with the caller transaction
+  - A batch of typed requests persists and vanishes with the caller transaction
   - A deduplicated transactional outcome is provisional so rollback leaves no durable row
   - An enqueue of a key an open transaction holds waits for its commit and returns that job
   - An enqueue of another key never waits on an open transaction, even when its key sorts next

@@ -64,14 +64,14 @@ internal sealed class JobsOperations(
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => EnqueueAsync(routing.FromInput(input, Options(configure)), ct);
+        where TInput : notnull => EnqueueAsync(CreateRequest(input, configure), ct);
 
     public Task<JobHandle> EnqueueAsync<TInput>(
         JobCall<TInput> job,
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => EnqueueAsync(routing.FromCall(job, Options(configure)), ct);
+        where TInput : notnull => EnqueueAsync(CreateRequest(job, configure), ct);
 
     public Task<JobHandle<TResult>> EnqueueAsync<TInput, TResult>(
         JobCall<TInput, TResult> job,
@@ -79,13 +79,26 @@ internal sealed class JobsOperations(
         CancellationToken ct = default
     )
         where TInput : notnull
-        where TResult : notnull => HandleAsync<TResult>(routing.FromCall(job, Options(configure)), ct);
+        where TResult : notnull => HandleAsync<TResult>(CreateRequest(job, configure), ct);
 
     public Task<JobOutcome> WaitAsync(JobLookup job, TimeSpan? timeout = null, CancellationToken ct = default) =>
         JobRunAndWait.WaitAsync(this, wakeup, job, timeout, ct);
 
     public Task<JobOutcome<TResult>> WaitAsync<TResult>(JobLookup job, TimeSpan? timeout = null, CancellationToken ct = default)
         where TResult : notnull => JobRunAndWait.WaitAsync<TResult>(this, wakeup, routing, getJobResult, job, timeout, ct);
+
+    public EnqueueJobRequest CreateRequest<TInput>(TInput input, Action<JobEnqueueOptionsBuilder>? configure = null)
+        where TInput : notnull => routing.FromInput(input, Options(configure));
+
+    public EnqueueJobRequest CreateRequest<TInput>(JobCall<TInput> job, Action<JobEnqueueOptionsBuilder>? configure = null)
+        where TInput : notnull => routing.FromCall(job, Options(configure));
+
+    public EnqueueJobRequest CreateRequest<TInput, TResult>(
+        JobCall<TInput, TResult> job,
+        Action<JobEnqueueOptionsBuilder>? configure = null
+    )
+        where TInput : notnull
+        where TResult : notnull => routing.FromCall(job, Options(configure));
 
     public Task<EnqueueJobsResponse> EnqueueJobsAsync(IReadOnlyList<EnqueueJobRequest> requests, CancellationToken ct = default) =>
         enqueueJobs.HandleAsync(new EnqueueJobsCommand(requests), ct);
@@ -99,7 +112,7 @@ internal sealed class JobsOperations(
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => EnqueueAsync(transaction, routing.FromInput(input, Options(configure)), ct);
+        where TInput : notnull => EnqueueAsync(transaction, CreateRequest(input, configure), ct);
 
     public Task<EnqueueJobResponse> EnqueueAsync<TInput>(
         DbTransaction transaction,
@@ -107,7 +120,7 @@ internal sealed class JobsOperations(
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => EnqueueAsync(transaction, routing.FromCall(job, Options(configure)), ct);
+        where TInput : notnull => EnqueueAsync(transaction, CreateRequest(job, configure), ct);
 
     public Task<EnqueueJobResponse> EnqueueAsync<TInput, TResult>(
         DbTransaction transaction,
@@ -116,7 +129,7 @@ internal sealed class JobsOperations(
         CancellationToken ct = default
     )
         where TInput : notnull
-        where TResult : notnull => EnqueueAsync(transaction, routing.FromCall(job, Options(configure)), ct);
+        where TResult : notnull => EnqueueAsync(transaction, CreateRequest(job, configure), ct);
 
     public Task<EnqueueJobsResponse> EnqueueJobsAsync(
         DbTransaction transaction,
@@ -130,7 +143,7 @@ internal sealed class JobsOperations(
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => JobRunAndWait.RunAsync(this, wakeup, () => routing.FromInput(input, Options(configure)), timeout, ct);
+        where TInput : notnull => JobRunAndWait.RunAsync(this, wakeup, () => CreateRequest(input, configure), timeout, ct);
 
     public Task<JobOutcome> CallAsync<TInput>(
         JobCall<TInput> job,
@@ -138,7 +151,7 @@ internal sealed class JobsOperations(
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => JobRunAndWait.RunAsync(this, wakeup, () => routing.FromCall(job, Options(configure)), timeout, ct);
+        where TInput : notnull => JobRunAndWait.RunAsync(this, wakeup, () => CreateRequest(job, configure), timeout, ct);
 
     public Task<JobOutcome<TResult>> CallAsync<TInput, TResult>(
         JobCall<TInput, TResult> job,
@@ -148,7 +161,7 @@ internal sealed class JobsOperations(
     )
         where TInput : notnull
         where TResult : notnull =>
-        JobRunAndWait.RunAsync<TResult>(this, wakeup, routing, getJobResult, () => routing.FromCall(job, Options(configure)), timeout, ct);
+        JobRunAndWait.RunAsync<TResult>(this, wakeup, routing, getJobResult, () => CreateRequest(job, configure), timeout, ct);
 
     public Task<GetJobIdResponse?> GetIdAsync(JobLookup job, CancellationToken ct = default) =>
         getJobId.HandleAsync(new GetJobIdQuery(job), ct);

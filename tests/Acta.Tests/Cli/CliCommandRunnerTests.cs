@@ -777,6 +777,19 @@ public sealed class CliCommandRunnerTests
             where TInput : notnull
             where TResult : notnull => throw new NotSupportedException();
 
+        public EnqueueJobRequest CreateRequest<TInput>(TInput input, Action<JobEnqueueOptionsBuilder>? configure = null)
+            where TInput : notnull => throw new NotSupportedException();
+
+        public EnqueueJobRequest CreateRequest<TInput>(JobCall<TInput> job, Action<JobEnqueueOptionsBuilder>? configure = null)
+            where TInput : notnull => throw new NotSupportedException();
+
+        public EnqueueJobRequest CreateRequest<TInput, TResult>(
+            JobCall<TInput, TResult> job,
+            Action<JobEnqueueOptionsBuilder>? configure = null
+        )
+            where TInput : notnull
+            where TResult : notnull => throw new NotSupportedException();
+
         public Task<EnqueueJobsResponse> EnqueueJobsAsync(IReadOnlyList<EnqueueJobRequest> requests, CancellationToken ct = default) =>
             throw new NotSupportedException();
 

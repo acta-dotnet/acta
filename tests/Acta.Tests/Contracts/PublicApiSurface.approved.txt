@@ -1158,6 +1158,9 @@ interface Acta.IJobPayloadSerializerRegistry
 interface Acta.IJobPipelineBehavior
     System.Threading.Tasks.ValueTask<Acta.JobHandlerOutput> InvokeAsync(System.Object request, Acta.JobContext ctx, Acta.JobBehaviorDelegate next, System.Threading.CancellationToken ct)
 interface Acta.IJobs
+    Acta.EnqueueJobRequest CreateRequest<TInput, TResult>(Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
+    Acta.EnqueueJobRequest CreateRequest<TInput>(Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    Acta.EnqueueJobRequest CreateRequest<TInput>(TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
     Acta.IAlerts Alerts { get; }
     Acta.ICalendars Calendars { get; }
     Acta.IDefinitions Definitions { get; }

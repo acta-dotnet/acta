@@ -44,10 +44,7 @@ var jobs = host.Services.GetRequiredService<IJobs>();
 
 // Enqueue a batch; the wakeup signal fires as soon as the first claim poll reads them.
 const int BatchSize = 12;
-var requests = Enumerable
-    .Range(1, BatchSize)
-    .Select(i => new EnqueueJobRequest("worker-tuning", "slow-task", JobPayload.Json(new SlowTask(i))))
-    .ToList();
+var requests = Enumerable.Range(1, BatchSize).Select(i => jobs.CreateRequest(new SlowTask(i))).ToList();
 
 Console.WriteLine($"Enqueuing {BatchSize} jobs (cap={Cap})...");
 await jobs.EnqueueJobsAsync(requests);

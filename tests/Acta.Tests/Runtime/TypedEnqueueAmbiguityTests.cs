@@ -8,8 +8,9 @@ namespace Acta.Tests.Runtime;
 
 /// <summary>
 /// Every door that routes by input type answers an ambiguous type with the registry's one message: the typed enqueue,
-/// its transaction form, the typed call, a handler's child enqueue, and a map. The graph is the one <c>AddActa</c> builds,
-/// over a scripted session, so each door runs its own code up to the throw and the throw comes before any write.
+/// its transaction form, a request made of an input, the typed call, a handler's child enqueue, and a map. The graph is
+/// the one <c>AddActa</c> builds, over a scripted session, so each door runs its own code up to the throw and the throw
+/// comes before any write.
 /// </summary>
 public sealed class TypedEnqueueAmbiguityTests
 {
@@ -38,6 +39,18 @@ public sealed class TypedEnqueueAmbiguityTests
         );
 
         Assert.Equal(RegistryMessage(services), ex.Message);
+    }
+
+    [Fact]
+    public void A_created_request_answers_the_registry_message_until_the_options_name_a_namespace()
+    {
+        using var services = Services();
+        var jobs = services.GetRequiredService<IJobs>();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => jobs.CreateRequest(new AddNumbers(1, 2)));
+
+        Assert.Equal(RegistryMessage(services), ex.Message);
+        Assert.Equal("payments", jobs.CreateRequest(new AddNumbers(1, 2), o => o.JobNamespace("payments")).JobNamespace);
     }
 
     [Fact]

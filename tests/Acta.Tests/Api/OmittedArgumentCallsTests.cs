@@ -48,5 +48,10 @@ public sealed class OmittedArgumentCallsTests
         await jobs.Ledger.ListAsync();
         await jobs.Outbox.ListSourcesAsync();
         await jobs.EnqueueJobsAsync([new EnqueueJobRequest("probe", "noop")]);
+        await jobs.EnqueueJobsAsync([
+            jobs.CreateRequest(new AddNumbers(1, 2)),
+            jobs.CreateRequest(TestJobsManifest.Cancellable()),
+            jobs.CreateRequest(TestJobsManifest.AddNumbers(new AddNumbers(1, 2))),
+        ]);
     }
 }

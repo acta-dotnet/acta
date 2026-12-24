@@ -132,9 +132,36 @@ public interface IJobs
         where TResult : notnull;
 
     /// <summary>
+    /// The request a typed enqueue of <paramref name="input"/> writes, for a batch or any other call that takes a request:
+    /// <c>orders.Select(order =&gt; jobs.CreateRequest(new ShipOrder(order.Id), o =&gt; o.IdempotencyKeyFor(order.Number)))</c>.
+    /// It finds the job and serializes the input as the typed enqueue does, throwing where that would, and runs
+    /// <paramref name="configure"/> once, with no database call. The request names no ledger and no transaction: the call
+    /// that enqueues it brings them and makes every check against the database, and a delay counts from that call. A
+    /// <c>byte[]</c> input is held, not copied, so it must not change while the request is in use.
+    /// </summary>
+    EnqueueJobRequest CreateRequest<TInput>(TInput input, Action<JobEnqueueOptionsBuilder>? configure = null)
+        where TInput : notnull;
+
+    /// <summary>
+    /// The request for a generated call, by the job it names, one that takes no input included:
+    /// <c>jobs.CreateRequest(ShippingJobs.CloseDay())</c>.
+    /// </summary>
+    EnqueueJobRequest CreateRequest<TInput>(JobCall<TInput> job, Action<JobEnqueueOptionsBuilder>? configure = null)
+        where TInput : notnull;
+
+    /// <summary>
+    /// The request for a generated call of a job that returns a result. The request does not carry
+    /// <typeparamref name="TResult"/>, so a wait for the result names it: <see cref="WaitAsync{TResult}"/>.
+    /// </summary>
+    EnqueueJobRequest CreateRequest<TInput, TResult>(JobCall<TInput, TResult> job, Action<JobEnqueueOptionsBuilder>? configure = null)
+        where TInput : notnull
+        where TResult : notnull;
+
+    /// <summary>
     /// Batched enqueue. One round-trip writes every <paramref name="requests"/> row and answers each in
     /// <see cref="EnqueueJobsResponse.Jobs"/>, positionally aligned, so <c>Jobs[i]</c> corresponds to <c>requests[i]</c>.
     /// Each carries the internal <c>JobId</c>, the public <c>JobRef</c>, and the coarse <see cref="EnqueueJobAction"/>.
+    /// <see cref="CreateRequest{TInput}(TInput, Action{JobEnqueueOptionsBuilder})"/> makes a request from a typed input.
     /// </summary>
     Task<EnqueueJobsResponse> EnqueueJobsAsync(IReadOnlyList<EnqueueJobRequest> requests, CancellationToken ct = default);
 

@@ -90,6 +90,52 @@ public sealed class EnqueueJobTransactionalSpec : ActaRuntimeTestBase<Conformanc
         Assert.Null(await Db.From<JobEntity>().Where(j => j.JobRef == callRolledBack).SingleOrDefaultAsync(ct));
     }
 
+    [Fact(DisplayName = "A batch of typed requests persists and vanishes with the caller transaction")]
+    public async Task A_batch_of_typed_requests_follows_the_caller_transaction()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var key = Unique("txn-typed-batch");
+        IReadOnlyList<EnqueueJobRequest> requests =
+        [
+            Jobs.CreateRequest(new AddNumbers(2, 3), o => o.IdempotencyKeyFor(key)),
+            Jobs.CreateRequest(TestJobsManifest.AddNumbers(new AddNumbers(4, 5))),
+        ];
+
+        await using var conn = await Db.OpenConnectionAsync(ct);
+
+        // One list serves both transactions: a request holds nothing of the enqueue that sent it.
+        var rolledBack = await InCallerTransactionAsync(
+            conn,
+            async tx =>
+            {
+                var sent = (await Jobs.EnqueueJobsAsync(tx, requests, ct)).Jobs;
+                await tx.RollbackAsync(ct);
+                return sent;
+            },
+            ct
+        );
+        Assert.Equal(requests.Count, rolledBack.Count);
+        foreach (var job in rolledBack)
+        {
+            Assert.Null(await Db.From<JobEntity>().Where(j => j.JobRef == job.JobRef.Value).SingleOrDefaultAsync(ct));
+        }
+
+        var committed = await InCallerTransactionAsync(
+            conn,
+            async tx =>
+            {
+                var sent = (await Jobs.EnqueueJobsAsync(tx, requests, ct)).Jobs;
+                await tx.CommitAsync(ct);
+                return sent;
+            },
+            ct
+        );
+        Assert.All(committed, job => Assert.Equal(EnqueueJobAction.Inserted, job.Action));
+        Assert.Equal(new AddNumbers(2, 3), await Jobs.GetInputAsync<AddNumbers>(committed[0].JobRef, ct));
+        Assert.Equal(new AddNumbers(4, 5), await Jobs.GetInputAsync<AddNumbers>(committed[1].JobRef, ct));
+        Assert.Equal($"add-numbers:{key}", (await Jobs.GetAsync(committed[0].JobRef, ct))!.IdempotencyKey);
+    }
+
     [Fact(DisplayName = "A deduplicated transactional outcome is provisional so rollback leaves no durable row")]
     public async Task Deduplicated_outcomes_are_provisional()
     {
