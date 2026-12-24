@@ -230,7 +230,7 @@ aws sts get-caller-identity --query Arn --output text
   It prints when the stack deletes the box.
 - The conformance suite runs in the database `acta_test`, which the stack creates, and makes its own schema on first run.
 - `check` runs every scenario briefly.
-  Its verdict, like every suite's, rests on correctness, so a small box passes with smaller numbers.
-  `on_box "acta-run run throughput endurance"` adds the four-worker ladder at `release` timings, which finds the rate this box and database hold, and the endurance run.
+  Its verdict rests on correctness, so a small box passes with smaller numbers.
+  `on_box "acta-run run throughput endurance"` adds the four-worker ladder at `release` timings, which finds the rate this box and database hold, and the endurance run, which also fails when the database's dead rows grow past the limit its file writes.
 - Both build with `-p:ActaDashboardSkipNpm=true`, which skips the dashboard's npm build; the box has no Node.js.
 - However the run ends, `run.sh` zips `artifacts/`, Verify's bundles and the conformance results, into the bucket.

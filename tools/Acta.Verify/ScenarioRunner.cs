@@ -81,7 +81,7 @@ public static class ScenarioRunner
     /// <summary>The settings each runner reads.</summary>
     private static readonly Dictionary<string, string[]> SettingNames = new(StringComparer.Ordinal)
     {
-        ["rate-ladder"] = ["background", "background_state", "queries_per_second"],
+        ["rate-ladder"] = ["background", "background_state", "queries_per_second", "storage_limit"],
         ["drain"] = ["hold_snapshot"],
         ["competitive-parity"] = ["drain_10ms_jobs", "unpaced_jobs", "unpaced_calls", "latency_seconds"],
         ["verify"] = ["send_signal", "signal_copies"],
@@ -578,7 +578,8 @@ public static class ScenarioRunner
                     StorageCases.PrepareBackgroundAsync(plan, scenario, state, jobs, resources, background, ct)
                 : null,
             background > 0 ? (state, population, ct) => StorageCases.CheckBackgroundAsync(state, scenario, population, ct) : null,
-            scenario.PausesJobs
+            scenario.PausesJobs,
+            StorageLimit: scenario.SettingOrNull("storage_limit", provider)
         );
     }
 }

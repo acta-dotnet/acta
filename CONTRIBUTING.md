@@ -1165,7 +1165,7 @@ dotnet run -c Release --project tools/Acta.Verify -- release --db all --output a
 - `dotnet run` gives the managed build, which covers SQL Server; a native publish covers only PostgreSQL and SQLite.
 - The run passes when it exits 0 for the requested scope.
   Every trial's ledger is checked against the certification checks, and the chaos scenario is the certification run under the shipped lease timings.
-  Every suite's verdict rests on correctness (safety, liveness, coverage, the ledger checks, and chaos), so a PASS says nothing of speed: the comparison with the previous tag does, below.
+  Every suite's verdict rests on correctness (safety, liveness, coverage, the ledger checks, and chaos) and on the storage limit the endurance scenario writes, so a PASS says nothing of speed: the comparison with the previous tag does, below.
 - The release notes' evidence paragraph names the suite and the scope that ran, and any resume.
 - It ends with the release record, so a reader can follow a claim back to what ran: the tag commit; the tree the run and the gates ran on, when its commit is not the tag's; each gate with its result and the CI runs; the bundle's run id and the `result.json` line of its `checksums.sha256`; each database server's version, the `version` in the bundle's `histories/*-settings.json`; and that each package's nuspec names the tag commit.
   It carries no machine name, no local path, and no package hash: nuget.org signs a package on arrival, so the bytes it serves are not the bytes that were packed.

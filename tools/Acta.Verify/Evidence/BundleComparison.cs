@@ -277,17 +277,25 @@ internal static class BundleComparison
             [.. PerformanceSummary.Create(result.Cases).Where(c => c.CaseId == id && c.Provider == provider && c.Phase == phase)];
         PerformanceCellSummary[] before = [.. Cells(a).Where(c => c.Held)];
         PerformanceCellSummary[] after = [.. Cells(b).Where(c => c.Held)];
-        if (before.Length == 0 && after.Length == 0)
+        if (before.Length == 0 || after.Length == 0)
         {
-            return phase == "measure" ? ("held no rate | held no rate | | no rate held either time |", false) : null;
-        }
-        if (after.Length == 0)
-        {
-            return (Invariant($"{Result(before)} | held no rate | | slower: held only before |"), true);
-        }
-        if (before.Length == 0)
-        {
-            return (Invariant($"held no rate | {Result(after)} | | faster: held only after |"), false);
+            if (before.Length == 0 && after.Length == 0 && phase != "measure")
+            {
+                return null;
+            }
+            // A run with no held rate missed every one or failed a trial, which may have held its rate and broken a limit.
+            string Side(RunResult run, PerformanceCellSummary[] held) =>
+                held.Length > 0 ? Result(held)
+                : run.Cases.Any(c => c.Id == id && c.Provider == provider && c.Phase == phase && Verdicts.RateOutcome(c) == "failed")
+                    ? "failed"
+                : "held no rate";
+            var (first, second) = (Side(a, before), Side(b, after));
+            var outcome =
+                first == "failed" || second == "failed" ? "not compared: a trial failed"
+                : before.Length > 0 ? "slower: held only before"
+                : after.Length > 0 ? "faster: held only after"
+                : "no rate held either time";
+            return (Invariant($"{first} | {second} | | {outcome} |"), outcome.StartsWith("slower", StringComparison.Ordinal));
         }
         var (was, now) = (Value(before), Value(after));
         var change = now / was - 1;

@@ -197,7 +197,7 @@ internal static class CompetitiveParityCase
         Console.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"  PARITY {run.Provider} {phase}: steady={steadyRate:N0} jobs/s | whole={wholeRate:N0} jobs/s | db_span={dbDrainSeconds:F2}s{(workMs > 0 ? $" | util={metrics["slot_utilization_pct"].Value:F1}%" : "")}{(footprint is not null ? $" | db={footprint.LiveBytes / 1048576.0:F1}MB" : "")}"
+                $"  PARITY {run.Provider} {phase}: steady={steadyRate:N0} jobs/s | whole={wholeRate:N0} jobs/s | db_span={dbDrainSeconds:F2}s{(workMs > 0 ? $" | util={metrics["slot_utilization_pct"].Value:F1}%" : "")}{(footprint?.LiveBytes is { } live ? $" | db={live / 1048576.0:F1}MB" : "")}"
             )
         );
         return BuildResult(run, phase, passed, drained, failed, jobCount - completed, metrics, evidence);

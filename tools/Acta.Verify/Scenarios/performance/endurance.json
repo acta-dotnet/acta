@@ -1,6 +1,6 @@
 {
   "title": "Fifteen-minute endurance, every durable write",
-  "question": "Does a fifteen-minute workload that makes every durable write a handler can make keep a flat backlog and a bounded p99?",
+  "question": "Does a fifteen-minute workload that makes every durable write a handler can make keep a flat backlog, a bounded p99 and storage within its limit?",
   "runner": "rate-ladder",
   "work": [
     {},
@@ -74,5 +74,12 @@
       56
     ]
   },
-  "p99_ms": 5000
+  "p99_ms": 5000,
+  "settings": {
+    "storage_limit": {
+      "pg": 0.10,
+      "mssql": 1073741824,
+      "sqlite": 67108864
+    }
+  }
 }

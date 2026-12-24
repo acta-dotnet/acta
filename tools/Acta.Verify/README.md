@@ -5,7 +5,8 @@ Each scenario is a written file that states its question, its workload, its topo
 
 The two answers are separate.
 PASS means Acta was correct: every accepted job reconciled, every fault recovered, every ledger check held.
-How fast is a number of the machine the run names, and no number fails a run, so a laptop and a server that are both correct both pass, each with its own rates.
+How fast is a number of the machine the run names, and no speed fails a run, so a laptop and a server that are both correct both pass, each with its own rates.
+One number that is not a speed can fail a run: how much a trial of the `endurance` scenario adds to its database's dead rows or log, against a limit the scenario writes.
 
 ## Running
 
@@ -66,6 +67,17 @@ dotnet run -c Release --project tools/Acta.Verify -- run throughput --db pg
   - A headline holds its rate again over the confirmation window, going down until one holds.
     A stall that comes once a minute can miss a 60 s window, so the confirmed rate is the one to quote.
   - A headline that held under half its written rate says the machine is slower than the one the rates were written on, and the ladders after it on that database start lower by as much.
+  - A ladder may write a `storage_limit` for each database, as `endurance` does.
+    A trial that held its rate then fails when its storage grew by more than the limit.
+    A trial that missed its rate is not judged, and a ladder that held no rate leaves the run incomplete.
+    - The figure is the dead rows in the trial's schema on PostgreSQL, the used log bytes on SQL Server, and the bytes of the `-wal` file on SQLite.
+    - It is read after the checkpoint, before the first arrival, and again when the drain ends, and the growth between the two is judged.
+      On PostgreSQL the growth is taken as a share of all rows at the drain's end.
+    - A figure that could not be read, at either end, fails the trial and never counts as zero.
+      On PostgreSQL that includes statistics that count fewer live rows than the trial completed jobs, since they were reset or never filled.
+    - A figure that fell passes: a vacuum lowers the dead rows, and a truncation lowers the used log.
+    - The report prints both readings, the growth and the limit, and on PostgreSQL the WAL bytes the server wrote per job, which are not judged.
+    - The `check` suite writes limits of its own for `endurance`: its trials end before a vacuum has run, so on PostgreSQL its limit is every row, and the trial shows only that the figure is read and judged.
   - A ladder that holds nothing down to one job a second reports that.
     A trial that measured nothing (a worker that exited, a clock that stepped) leaves the ladder incomplete.
 - **Overload:** the scenario first doubles its written rate until it misses, which shows what its workers complete at most.
@@ -193,7 +205,7 @@ acta-verify learn
   A passing run over it prints the overrun, writes `logs/evidence-budget.txt`, and ends INCOMPLETE with a harness error.
 - **The external effect service:** it runs outside the workers with its own SQLite store, so idempotent effects are attributed to it, not to the engine.
 - **Exit codes:**
-  - 1: a contract failure.
+  - 1: a contract failure, or storage that grew past its limit or could not be judged.
     It outranks every other outcome.
   - 130: an interruption.
   - 3: a harness or setup error.

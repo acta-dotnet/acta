@@ -39,6 +39,22 @@ public static class CoveragePolicy
                     {
                         Add($"The ladder stopped before its {phase} trial at {rate}/s.");
                     }
+                    else if (scenario.SettingOrNull("storage_limit", provider) is { } limit)
+                    {
+                        if (trials.All(r => Verdicts.RateOutcome(r) == "missed"))
+                        {
+                            Add("No rate held, so no trial was judged by the scenario's storage limit.");
+                        }
+                        // A trial that held its rate and passed owes a growth that was read and is within the limit.
+                        else if (
+                            trials.Any(r =>
+                                Verdicts.RateOutcome(r) == "held" && !(r.Metrics.GetValueOrDefault("storage_growth")?.Value <= limit)
+                            )
+                        )
+                        {
+                            Add("A trial held its rate and passed with no storage growth within the scenario's limit on record.");
+                        }
+                    }
                     if (trials.FirstOrDefault(r => Verdicts.RateOutcome(r) == "harness error") is { } stopped)
                     {
                         Add($"The ladder stopped on a harness error at {stopped.Metrics.GetValueOrDefault("offered_rate")?.Value ?? 0}/s.");

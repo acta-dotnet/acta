@@ -274,6 +274,231 @@ public sealed class EvidenceTests
         Assert.Equal("The read of sys.dm_db_log_space_usage failed.", log.Reason);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("INSERT INTO pg_stat_wal VALUES (NULL); INSERT INTO sys.dm_db_log_space_usage VALUES (NULL);")]
+    public async Task A_storage_read_that_answers_no_row_or_null_is_missing_and_not_zero(string answer)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await OpenAsync(
+            $"CREATE TABLE pg_stat_wal (wal_bytes); ATTACH ':memory:' AS sys; CREATE TABLE sys.dm_db_log_space_usage (used_log_space_in_bytes); {answer}"
+        );
+
+        Assert.Null(await StorageFootprintCollector.ReadWalBytesAsync(db, ct));
+        Assert.Null(await StorageFootprintCollector.ReadLogBytesAsync(db, ct));
+    }
+
+    [Fact]
+    public async Task Dead_rows_are_summed_over_the_trials_schema_and_missing_when_it_lists_no_table()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = await OpenAsync(
+            """
+            CREATE TABLE pg_stat_user_tables (schemaname, n_live_tup, n_dead_tup);
+            INSERT INTO pg_stat_user_tables VALUES ('trial', 90, 10), ('trial', 40, 2), ('neighbour', 1, 1000);
+            CREATE TABLE pg_stat_wal (wal_bytes);
+            INSERT INTO pg_stat_wal VALUES (5000);
+            """
+        );
+
+        Assert.Equal(new StorageReading(12, 130, 5000), await StorageGrowth.ReadDeadRowsAsync(db, "trial", ct));
+        Assert.Null(await StorageGrowth.ReadDeadRowsAsync(db, "dropped", ct));
+    }
+
+    [Fact]
+    public async Task A_sqlite_files_storage_is_read_while_it_is_open_and_missing_once_its_wal_file_is_gone()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dir = Path.Combine(Path.GetTempPath(), "acta-verify-storage-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        await using var state = new OwnedProvider("sqlite", dir);
+        try
+        {
+            await state.ProvisionAsync(Protocol.Plan("quick", ["sqlite"], 1), false, ct);
+            await using (var db = await state.OpenAsync(ct))
+            {
+                await using var command = db.CreateCommand();
+                command.CommandText = "CREATE TABLE rows (value TEXT);";
+                await command.ExecuteNonQueryAsync(ct);
+
+                var wal = new FileInfo(Path.Combine(dir, "engine.db-wal")).Length;
+                Assert.True(wal > 0);
+                Assert.Equal(new StorageReading(wal), await StorageGrowth.ReadAsync(state, ct));
+                var open = (await StorageFootprintCollector.CaptureAsync(state, ct))!;
+                Assert.Equal(wal, open.WalOrLogBytes);
+                Assert.True(open.LiveBytes > 0);
+                Assert.True(open.AllocatedBytes >= open.LiveBytes + wal);
+                Assert.Equal(0, open.BloatRatio);
+                Assert.Null(open.DeadTuples);
+            }
+            // The last connection to close checkpoints the -wal file and deletes it.
+            using (var pool = new SqliteConnection(state.ConnectionString))
+            {
+                SqliteConnection.ClearPool(pool);
+            }
+
+            Assert.Null(await StorageGrowth.ReadAsync(state, ct));
+        }
+        finally
+        {
+            await state.DropAsync(CancellationToken.None);
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task A_storage_read_that_failed_whole_leaves_every_metric_missing()
+    {
+        // A server that was never provisioned has no connection string, so opening it throws.
+        await using var state = new OwnedProvider("pg", "unprovisioned");
+
+        var footprint = await StorageFootprintCollector.CaptureAsync(state, TestContext.Current.CancellationToken);
+
+        Assert.All(footprint!.ToMetrics(completedRoots: 1000).Values, metric =>
+        {
+            Assert.Null(metric.Value);
+            Assert.StartsWith("The storage read failed (", metric.Reason);
+        });
+        Assert.Null(await StorageGrowth.ReadAsync(state, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Storage_is_judged_by_its_growth_against_the_limit()
+    {
+        // The 50 dead rows of the start are not the trial's: 100 more among 1,000 rows are 10%.
+        Assert.True(StorageGrowth.Judge("pg", new(50, 20), new(150, 850), 100, 0.1).Passed);
+        var breach = StorageGrowth.Judge("pg", new(50, 20), new(190, 810), 100, 0.1);
+        Assert.False(breach.Passed);
+        Assert.Equal(
+            "Storage is over its limit: the dead rows went from 50 to 190, a growth of 14% of all rows; the limit is 10% of all rows.",
+            breach.Detail
+        );
+        Assert.Equal(0.14, breach.Metrics["storage_growth"].Value);
+
+        const long mb = 1048576;
+        var log = StorageGrowth.Judge("mssql", new(200 * mb), new(1200 * mb), 100, 1000 * mb);
+        Assert.True(log.Passed);
+        Assert.Equal(
+            "Storage is within its limit: the used log went from 200.0 MB to 1,200.0 MB, a growth of 1,000.0 MB; the limit is 1,000.0 MB.",
+            log.Detail
+        );
+        Assert.False(StorageGrowth.Judge("mssql", new(200 * mb), new(1200 * mb + 1), 100, 1000 * mb).Passed);
+        Assert.False(StorageGrowth.Judge("sqlite", new(0), new(65 * mb), 100, 64 * mb).Passed);
+        // A vacuum lowers the dead rows, and a truncation lowers the used log.
+        Assert.True(StorageGrowth.Judge("pg", new(50, 20), new(0, 810), 100, 0.1).Passed);
+        Assert.True(StorageGrowth.Judge("mssql", new(200 * mb), new(mb), 100, 1000 * mb).Passed);
+    }
+
+    [Theory]
+    [InlineData("pg", "dead rows", "pg_stat_user_tables")]
+    [InlineData("mssql", "used log", "sys.dm_db_log_space_usage")]
+    [InlineData("sqlite", "-wal file", "the file beside the database")]
+    public void A_storage_figure_unread_at_either_end_fails_and_is_no_number(string provider, string figure, string source)
+    {
+        var read = new StorageReading(1, 1000);
+        foreach (
+            var (verdict, when) in new[]
+            {
+                (StorageGrowth.Judge(provider, null, read, 100, 1e12), "before the first arrival"),
+                (StorageGrowth.Judge(provider, read, null, 100, 1e12), "at the drain's end"),
+            }
+        )
+        {
+            Assert.False(verdict.Passed);
+            Assert.Equal($"Storage could not be judged: the {figure} could not be read {when} ({source}).", verdict.Detail);
+            Assert.Null(verdict.Metrics["storage_growth"].Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(99)]
+    public void Statistics_that_count_fewer_live_rows_than_completed_jobs_were_reset_and_fail(long live)
+    {
+        var verdict = StorageGrowth.Judge("pg", new(5, 20), new(0, live), 100, 0.1);
+
+        Assert.False(verdict.Passed);
+        Assert.Equal(
+            $"Storage could not be judged: PostgreSQL counts {live} live rows after 100 completed jobs, so its statistics were reset or never filled (pg_stat_user_tables).",
+            verdict.Detail
+        );
+    }
+
+    [Fact]
+    public void Wal_written_per_job_is_missing_when_its_count_was_reset_or_not_read()
+    {
+        Assert.Equal(70, PerJob(1000, 8000).Value);
+        Assert.Null(PerJob(8000, 1000).Value);
+        Assert.Null(PerJob(null, 1000).Value);
+        Assert.Null(PerJob(1000, null).Value);
+
+        static Metric PerJob(long? start, long? end) =>
+            StorageGrowth.Judge("pg", new(0, 20, start), new(0, 800, end), 100, 0.1).Metrics["database_wal_bytes_per_root"];
+    }
+
+    private static async Task<SqliteConnection> OpenAsync(string setup)
+    {
+        var db = new SqliteConnection("Data Source=:memory:");
+        await db.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = db.CreateCommand();
+        command.CommandText = setup;
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        return db;
+    }
+
+    [Fact]
+    public void A_trial_that_completed_nothing_on_unfilled_statistics_writes_no_growth()
+    {
+        // No dead row among no rows is no number, and a metric that is no number cannot be written.
+        var verdict = StorageGrowth.Judge("pg", new(0, 0), new(0, 0), 0, 0.1);
+
+        Assert.False(verdict.Passed);
+        Assert.Null(verdict.Metrics["storage_growth"].Value);
+    }
+
+    [Fact]
+    public void A_server_footprint_is_summed_over_its_tables_and_is_not_read_when_there_are_none()
+    {
+        var pg = StorageFootprintCollector.Postgres([new("jobs", 800, 200, 1200, 90, 10), new("events", 300, 100, 500, 40, 2)], 5000, 7);
+        Assert.Equal(1700, pg.LiveBytes);
+        Assert.Equal(5000, pg.AllocatedBytes);
+        Assert.Equal(12, pg.DeadTuples);
+        Assert.Equal(12 / 142.0, pg.BloatRatio);
+        // Statistics that count no row were never filled, so they say nothing of dead rows.
+        var unfilled = StorageFootprintCollector.Postgres([new("jobs", 800, 200, 1200, 0, 0)], 5000, 7);
+        Assert.Equal(1200, unfilled.LiveBytes);
+        Assert.Null(unfilled.DeadTuples);
+        Assert.Null(unfilled.BloatRatio);
+        var dropped = StorageFootprintCollector.Postgres([], 5000, 7);
+        Assert.Null(dropped.LiveBytes);
+        Assert.Null(dropped.AllocatedBytes);
+        Assert.Null(dropped.DeadTuples);
+
+        var mssql = StorageFootprintCollector.SqlServer([new("jobs", 800, 200, 1200, 90, null), new("events", 300, 100, 500, 40, null)], 9);
+        Assert.Equal(1400, mssql.LiveBytes);
+        Assert.Equal(1700, mssql.AllocatedBytes);
+        Assert.Equal(300 / 1700.0, mssql.BloatRatio);
+        Assert.Null(mssql.ToMetrics(completedRoots: 10)["database_dead_tuples"].Value);
+        var none = StorageFootprintCollector.SqlServer([], 9);
+        Assert.Null(none.LiveBytes);
+        Assert.Null(none.AllocatedBytes);
+        Assert.Null(none.BloatRatio);
+    }
+
+    [Fact]
+    public void Endurance_writes_a_storage_limit_for_each_database_and_the_check_suite_widens_postgres_to_every_row()
+    {
+        var release = Protocol.Plan("release", Protocol.AllProviders, 1729).Scenario("endurance");
+        Assert.Equal(0.1, release.SettingOrNull("storage_limit", "pg"));
+        Assert.Equal(1073741824, release.SettingOrNull("storage_limit", "mssql"));
+        Assert.Equal(67108864, release.SettingOrNull("storage_limit", "sqlite"));
+        // A check trial ends before a vacuum has run.
+        var check = Protocol.Plan("check", Protocol.AllProviders, 1729).Scenario("endurance");
+        Assert.Equal(1, check.SettingOrNull("storage_limit", "pg"));
+        Assert.Equal(1073741824, check.SettingOrNull("storage_limit", "mssql"));
+        Assert.Equal(67108864, check.SettingOrNull("storage_limit", "sqlite"));
+    }
+
     [Fact]
     public void Competitive_parity_is_standalone_and_endurance_makes_every_handler_write()
     {

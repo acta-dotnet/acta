@@ -160,7 +160,12 @@
       }
     },
     "endurance": {
-      "seconds": 20
+      "seconds": 20,
+      "settings.storage_limit": {
+        "pg": 1,
+        "mssql": 1073741824,
+        "sqlite": 67108864
+      }
     },
     "competitive-parity": {
       "jobs": {

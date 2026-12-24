@@ -226,10 +226,10 @@ public sealed class RecoveryTests : IDisposable
 
         var failing = Measured(Protocol.Plan("quick", ["pg"], 1729, ["three-steps"]), "FAIL", (50, "VALID", 900));
         Assert.Equal(1, await VerifyCommand.RunAsync(["compare", baseline, failing], ct));
-        Assert.Contains(
-            "- **Three persisted steps** on PostgreSQL: fail, before pass.",
-            File.ReadAllText(Path.Combine(failing, "compare.md"))
-        );
+        var compared = File.ReadAllText(Path.Combine(failing, "compare.md"));
+        Assert.Contains("- **Three persisted steps** on PostgreSQL: fail, before pass.", compared);
+        // The failed trial held its rate, so nothing calls it slower.
+        Assert.Contains("| 50/s offered | failed | | not compared: a trial failed |", compared);
 
         // A value written for another database leaves this one's scenario as it was.
         var other = Protocol.Plan("quick", ["pg"], 1729, ["three-steps"]);
@@ -312,6 +312,52 @@ public sealed class RecoveryTests : IDisposable
         Assert.Contains("Scenario did not finish.", report);
         Assert.DoesNotContain("on SQLite, ", report);
         Assert.DoesNotContain("busy kills", report);
+    }
+
+    [Fact]
+    public void Storage_is_reported_with_its_limit_and_a_breach_is_worded_as_one()
+    {
+        var plan = Protocol.Plan("release", ["pg", "mssql", "sqlite"], 1729, ["endurance"]);
+        var bundle = new EvidenceBundle(_root, plan.RunId);
+        bundle.Write("resolved-plan.json", plan, VerifyJson.Default.RunPlan);
+        bundle.Write("histories/trial-checks.json", new[] { new Check("trial", "root", true, "") }, VerifyJson.Default.CheckArray);
+        CaseResult Trial(string provider, StorageReading? start, StorageReading? end)
+        {
+            var storage = StorageGrowth.Judge(provider, start, end, 100, plan.Scenarios[0].Setting("storage_limit", provider));
+            return new(
+                "endurance",
+                provider,
+                "measure",
+                1,
+                storage.Passed ? "PASS" : "FAIL",
+                storage.Passed ? null : storage.Detail,
+                "PASS",
+                "PASS",
+                "COMPLETE",
+                "VALID",
+                new(storage.Metrics) { ["offered_rate"] = new(plan.Scenarios[0].Rates[provider][0], "roots/second") },
+                ["histories/trial-checks.json"]
+            );
+        }
+        Finish(
+            bundle,
+            "FAIL",
+            [
+                Trial("pg", new(50, 20, 1000), new(190, 810, 8000)),
+                Trial("mssql", new(3 * 1048576), null),
+                Trial("sqlite", new(0), new(4 * 1048576)),
+            ]
+        );
+
+        var report = Report.Markdown(bundle.DirectoryPath, BundleVerifier.Load(bundle.DirectoryPath));
+
+        Assert.Contains("| PostgreSQL | 700 | dead rows | 50 | 190 | 14% of all rows | 10% of all rows | 70 |", report);
+        Assert.Contains("| SQL Server | 350 | used log | 3.0 MB | not read | not read | 1,024.0 MB | - |", report);
+        Assert.Contains("| SQLite | 56 | -wal file | 0.0 MB | 4.0 MB | 4.0 MB | 64.0 MB | - |", report);
+        Assert.Contains("on PostgreSQL, fail: Storage is over its limit: the dead rows went from 50 to 190,", report);
+        Assert.Contains("on SQL Server, fail: Storage could not be judged: the used log could not be read at the drain's end", report);
+        Assert.Contains("Result: PostgreSQL failed; SQL Server failed; SQLite held 56/s offered.", report);
+        Assert.DoesNotContain("on SQLite, fail", report);
     }
 
     [Fact]

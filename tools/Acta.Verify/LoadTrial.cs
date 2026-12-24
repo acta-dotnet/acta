@@ -52,7 +52,8 @@ internal sealed record LoadSpec(
     Func<IJobs, OwnedProvider, ResourceSampler, CancellationToken, Task<int>>? PrepareBackground = null,
     Func<OwnedProvider, int, CancellationToken, Task<Check[]>>? CheckBackground = null,
     bool PausesJobs = false,
-    bool HoldSnapshot = false
+    bool HoldSnapshot = false,
+    double? StorageLimit = null
 );
 
 /// <summary>
@@ -179,6 +180,8 @@ internal static class LoadTrial
         var backgroundTicks = Stopwatch.GetTimestamp() - seeding;
         // A cohort checkpoints after its enqueue instead.
         var checkpointed = !cohort && await state.CheckpointAsync(ct);
+        var storageStart = spec.StorageLimit is null ? null : await StorageGrowth.ReadAsync(state, ct);
+        StorageReading? storageEnd = null;
         var clock = await reader.ClockAsync(ct);
         var deadlocksBefore = await DeadlockCounter.ReadAsync(state, ct);
         var streamStart = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 10;
@@ -266,6 +269,7 @@ internal static class LoadTrial
                     ct
                 );
                 drainEnded = Stopwatch.GetTimestamp();
+                storageEnd = spec.StorageLimit is null ? null : await StorageGrowth.ReadAsync(state, ct);
                 if (snapshot is not null)
                 {
                     await OwnedProvider.ProveSnapshotHeldAsync(snapshot, ct);
@@ -525,6 +529,21 @@ internal static class LoadTrial
             safety > 0 || unresolved > 0 ? "FAIL"
             : refused > 0 || !state.SettingsVerified || !overloaded || workerExit || !exercised ? "INCONCLUSIVE"
             : "PASS";
+        Check[] storageChecks = [];
+        if (spec.StorageLimit is { } limit)
+        {
+            var storage = StorageGrowth.Judge(state.Provider, storageStart, storageEnd, completedRoots, limit);
+            foreach (var (name, metric) in storage.Metrics)
+            {
+                metrics[name] = metric;
+            }
+            // Judged only at a rate the machine held: one too slow for the rate would fail on storage as well.
+            if (status == "PASS" && measurement == "VALID")
+            {
+                storageChecks = [new("storage-limit", "trial", storage.Passed, storage.Detail)];
+                status = storage.Passed ? "PASS" : "FAIL";
+            }
+        }
         // The checks stream in pages and keep only failures; a trial with none records what held, in aggregate.
         Check[] checks =
             failureCount > 0
@@ -538,6 +557,7 @@ internal static class LoadTrial
                         true,
                         $"The top-level jobs imply {expected.Descendants} descendants, {expected.Steps} steps and the rows their handlers' writes leave, and the trial holds them."
                     ),
+                    .. storageChecks,
                 ];
         bundle.Write($"histories/{tag}-checks.json", checks, VerifyJson.Default.CheckArray);
         bundle.WriteLines(
@@ -606,7 +626,7 @@ internal static class LoadTrial
                 : workerExit ? "An owned worker exited unexpectedly; this trial cannot establish clean performance."
                 : !exercised ? "No submitted logical workload was observed in durable state; the required workload was not exercised."
                 : clockStepped ? $"The database clock moved {drift:F0} ms against the stopwatch during the trial."
-                : null,
+                : storageChecks.FirstOrDefault(c => !c.Passed)?.Detail,
             safety > 0 ? "FAIL"
                 : unresolved > 0 || !exercised ? "UNVERIFIED"
                 : "PASS",

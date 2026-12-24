@@ -27,75 +27,88 @@ internal sealed record WorkerSettings(
         );
 }
 
-/// <summary>Per-table storage and tuple statistics captured at the end of a trial.</summary>
-public sealed record TableFootprint(string TableName, long LiveBytes, long IndexBytes, long TotalBytes, long LiveTuples, long DeadTuples);
+/// <summary>Per-table storage and tuple statistics captured at the end of a trial; only PostgreSQL counts dead tuples.</summary>
+public sealed record TableFootprint(string TableName, long LiveBytes, long IndexBytes, long TotalBytes, long LiveTuples, long? DeadTuples);
 
-/// <summary>Database disk footprint and bloat telemetry captured at the end of a trial before schema teardown.</summary>
+/// <summary>
+/// Database disk footprint and bloat telemetry captured at the end of a trial before schema teardown. A figure that was
+/// not read is null, and <paramref name="Unread"/> says why when the whole read failed.
+/// </summary>
 public sealed record StorageFootprint(
     string Provider,
-    long LiveBytes,
-    long AllocatedBytes,
+    long? LiveBytes,
+    long? AllocatedBytes,
     long? WalOrLogBytes,
-    long DeadTuples,
+    long? DeadTuples,
     double? BloatRatio,
-    IReadOnlyList<TableFootprint> Tables
+    IReadOnlyList<TableFootprint> Tables,
+    string? Unread = null
 )
 {
     /// <summary>Formats storage and bloat measurements as trial metrics.</summary>
     public Dictionary<string, Metric> ToMetrics(long completedRoots)
     {
-        var metrics = new Dictionary<string, Metric>(StringComparer.Ordinal)
+        return new(StringComparer.Ordinal)
         {
-            ["database_live_storage"] = new(
+            ["database_live_storage"] = Read(
                 LiveBytes,
                 "bytes",
-                Reason: "Logical used table and index storage captured at trial end before schema drop."
+                "Logical used table and index storage captured at trial end before schema drop.",
+                "The read found no tables or pages."
             ),
-            ["database_allocated_storage"] = new(
+            ["database_allocated_storage"] = Read(
                 AllocatedBytes,
                 "bytes",
-                Reason: "Allocated database storage (data + index + WAL/log files where applicable) at trial end."
+                "Allocated database storage (data + index + WAL/log files where applicable) at trial end.",
+                "The read did not find every size this figure adds up."
             ),
-            ["database_wal_or_log_bytes"] = WalOrLogBytes is { } walOrLog
-                ? new(
-                    walOrLog,
-                    "bytes",
-                    Reason: "WAL file size (SQLite), used transaction log bytes (SQL Server), or the server's running count of WAL bytes written (PostgreSQL), at trial end."
-                )
-                : Metric.Missing(
-                    "bytes",
-                    Provider == "mssql"
-                        ? "The read of sys.dm_db_log_space_usage failed."
-                        : "The read of pg_stat_wal failed: PostgreSQL before 14 has no such view, and a role can lack the right to read it."
-                ),
-            ["database_dead_tuples"] =
+            ["database_wal_or_log_bytes"] = Read(
+                WalOrLogBytes,
+                "bytes",
+                "WAL file size (SQLite), used transaction log bytes (SQL Server), or the server's running count of WAL bytes written (PostgreSQL), at trial end.",
+                Provider switch
+                {
+                    "mssql" => "The read of sys.dm_db_log_space_usage failed.",
+                    "sqlite" => "The database has no -wal file.",
+                    _ => "The read of pg_stat_wal failed: PostgreSQL before 14 has no such view, and a role can lack the right to read it.",
+                }
+            ),
+            ["database_dead_tuples"] = Read(
+                DeadTuples,
+                "tuples",
+                "Sum of pg_stat_user_tables.n_dead_tup across the trial schema.",
                 Provider == "pg"
-                    ? new(DeadTuples, "tuples", Reason: "Sum of pg_stat_user_tables.n_dead_tup across the trial schema.")
-                    : Metric.Missing("tuples", $"Dead-tuple counter is PostgreSQL-specific (provider is {Provider})."),
-            ["database_bloat_ratio"] = BloatRatio is { } bloat
-                ? new(
-                    bloat,
-                    "ratio",
-                    Reason: Provider switch
-                    {
-                        "sqlite" => "SQLite freelist_count / page_count at trial end.",
-                        "pg" => "PostgreSQL n_dead_tup / (n_live_tup + n_dead_tup) across the trial schema.",
-                        _ => "SQL Server (allocated_pages - used_pages) / allocated_pages across the trial schema.",
-                    }
-                )
-                : Metric.Missing("ratio", "Zero pages or tuples recorded; bloat ratio undefined."),
-            ["database_bytes_per_root"] =
-                completedRoots > 0
-                    ? new(LiveBytes / (double)completedRoots, "bytes/root", Reason: "Live schema bytes per completed root job.")
-                    : Metric.Missing("bytes/root", "No completed roots."),
+                    ? "pg_stat_user_tables counts no row in the trial schema, so its statistics were never filled."
+                    : $"Dead-tuple counter is PostgreSQL-specific (provider is {Provider})."
+            ),
+            ["database_bloat_ratio"] = Read(
+                BloatRatio,
+                "ratio",
+                Provider switch
+                {
+                    "sqlite" => "SQLite freelist_count / page_count at trial end.",
+                    "pg" => "PostgreSQL n_dead_tup / (n_live_tup + n_dead_tup) across the trial schema.",
+                    _ => "SQL Server (allocated_pages - used_pages) / allocated_pages across the trial schema.",
+                },
+                "Zero pages or tuples recorded; bloat ratio undefined."
+            ),
+            ["database_bytes_per_root"] = Read(
+                completedRoots > 0 ? LiveBytes / (double)completedRoots : null,
+                "bytes/root",
+                "Live schema bytes per completed root job.",
+                completedRoots > 0 ? "The read found no tables or pages." : "No completed roots."
+            ),
         };
-        return metrics;
+
+        Metric Read(double? value, string unit, string reason, string missing) =>
+            value is { } read ? new(read, unit, Reason: reason) : Metric.Missing(unit, Unread ?? missing);
     }
 }
 
 /// <summary>Collects provider-native database footprint and bloat telemetry for a live trial database.</summary>
 internal static class StorageFootprintCollector
 {
+    /// <summary>The footprint, or null where Verify reads none.</summary>
     public static async Task<StorageFootprint?> CaptureAsync(OwnedProvider state, CancellationToken ct)
     {
         try
@@ -110,7 +123,7 @@ internal static class StorageFootprintCollector
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return null;
+            return new(state.Provider, null, null, null, null, null, [], $"The storage read failed ({ex.GetType().Name}).");
         }
     }
 
@@ -126,10 +139,10 @@ internal static class StorageFootprintCollector
         var walBytes = FileBytes(dataSource + "-wal");
         var shmBytes = FileBytes(dataSource + "-shm");
 
-        var liveBytes = Math.Max(0L, pageCount - freelistCount) * pageSize;
-        var allocatedBytes = Math.Max(pageCount * pageSize, dbBytes) + walBytes + shmBytes;
-        double? bloat = pageCount > 0 ? freelistCount / (double)pageCount : 0.0;
-        return new("sqlite", liveBytes, allocatedBytes, walBytes, 0, bloat, []);
+        var liveBytes = (pageCount - freelistCount) * pageSize;
+        var allocatedBytes = pageCount * pageSize is { } paged && dbBytes is { } file ? Math.Max(paged, file) + walBytes + shmBytes : null;
+        var bloat = pageCount > 0 ? freelistCount / (double?)pageCount : null;
+        return new("sqlite", liveBytes, allocatedBytes, walBytes, null, bloat, []);
     }
 
     private static async Task<StorageFootprint> CapturePostgresAsync(OwnedProvider state, CancellationToken ct)
@@ -142,8 +155,8 @@ internal static class StorageFootprintCollector
                 pg_relation_size(s.relid),
                 pg_indexes_size(s.relid),
                 pg_total_relation_size(s.relid),
-                COALESCE(s.n_live_tup, 0),
-                COALESCE(s.n_dead_tup, 0)
+                s.n_live_tup,
+                s.n_dead_tup
             FROM pg_stat_user_tables s
             WHERE s.schemaname = @schema
             ORDER BY pg_total_relation_size(s.relid) DESC, s.relname;
@@ -172,16 +185,21 @@ internal static class StorageFootprintCollector
         }
 
         var dbSize = await ScalarInt64Async(connection, "SELECT pg_database_size(current_database());", ct);
-        var walBytes = await ReadWalBytesAsync(connection, ct);
-
-        var liveBytes = tables.Sum(t => t.TotalBytes);
-        var liveTuples = tables.Sum(t => t.LiveTuples);
-        var deadTuples = tables.Sum(t => t.DeadTuples);
-        double? bloat = liveTuples + deadTuples > 0 ? deadTuples / (double)(liveTuples + deadTuples) : 0.0;
-        return new("pg", liveBytes, Math.Max(liveBytes, dbSize), walBytes, deadTuples, bloat, tables);
+        return Postgres(tables, dbSize, await ReadWalBytesAsync(connection, ct));
     }
 
-    /// <summary>PostgreSQL's running count of WAL bytes, or null when the read fails.</summary>
+    /// <summary>PostgreSQL's footprint from the rows its statistics hold for the trial's schema; no row is nothing read.</summary>
+    internal static StorageFootprint Postgres(IReadOnlyList<TableFootprint> tables, long? databaseBytes, long? walBytes)
+    {
+        long? liveBytes = tables.Count > 0 ? tables.Sum(t => t.TotalBytes) : null;
+        var allocatedBytes = liveBytes is { } live && databaseBytes is { } size ? Math.Max(live, size) : (long?)null;
+        var tuples = tables.Sum(t => t.LiveTuples + t.DeadTuples);
+        // Statistics that count no row at all were never filled: a trial's schema is not empty at its end.
+        var deadTuples = tuples > 0 ? tables.Sum(t => t.DeadTuples) : null;
+        return new("pg", liveBytes, allocatedBytes, walBytes, deadTuples, deadTuples / (double?)tuples, tables);
+    }
+
+    /// <summary>PostgreSQL's running count of WAL bytes, or null when the read fails or answers nothing.</summary>
     internal static async Task<long?> ReadWalBytesAsync(DbConnection connection, CancellationToken ct)
     {
         try
@@ -229,21 +247,25 @@ internal static class StorageFootprintCollector
                         Convert.ToInt64(reader.GetValue(2), CultureInfo.InvariantCulture),
                         Convert.ToInt64(reader.GetValue(3), CultureInfo.InvariantCulture),
                         Convert.ToInt64(reader.GetValue(4), CultureInfo.InvariantCulture),
-                        0
+                        null
                     )
                 );
             }
         }
 
-        var logBytes = await ReadLogBytesAsync(connection, ct);
-
-        var liveBytes = tables.Sum(t => t.LiveBytes + t.IndexBytes);
-        var allocatedBytes = tables.Sum(t => t.TotalBytes);
-        double? bloat = allocatedBytes > 0 ? Math.Max(0L, allocatedBytes - liveBytes) / (double)allocatedBytes : 0.0;
-        return new("mssql", liveBytes, allocatedBytes, logBytes, 0, bloat, tables);
+        return SqlServer(tables, await ReadLogBytesAsync(connection, ct));
     }
 
-    /// <summary>SQL Server's used transaction log bytes, or null when the read fails.</summary>
+    /// <summary>SQL Server's footprint from the tables of the trial's schema; no table is nothing read.</summary>
+    internal static StorageFootprint SqlServer(IReadOnlyList<TableFootprint> tables, long? logBytes)
+    {
+        long? liveBytes = tables.Count > 0 ? tables.Sum(t => t.LiveBytes + t.IndexBytes) : null;
+        long? allocatedBytes = tables.Count > 0 ? tables.Sum(t => t.TotalBytes) : null;
+        var bloat = allocatedBytes > 0 ? (allocatedBytes - liveBytes) / (double?)allocatedBytes : null;
+        return new("mssql", liveBytes, allocatedBytes, logBytes, null, bloat, tables);
+    }
+
+    /// <summary>SQL Server's used transaction log bytes, or null when the read fails or answers nothing.</summary>
     internal static async Task<long?> ReadLogBytesAsync(DbConnection connection, CancellationToken ct)
     {
         try
@@ -256,15 +278,15 @@ internal static class StorageFootprintCollector
         }
     }
 
-    private static async Task<long> ScalarInt64Async(DbConnection connection, string sql, CancellationToken ct)
+    private static async Task<long?> ScalarInt64Async(DbConnection connection, string sql, CancellationToken ct)
     {
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
-        var value = await cmd.ExecuteScalarAsync(ct);
-        return value is null or DBNull ? 0L : Convert.ToInt64(value, CultureInfo.InvariantCulture);
+        return await cmd.ExecuteScalarAsync(ct) is { } value and not DBNull ? Convert.ToInt64(value, CultureInfo.InvariantCulture) : null;
     }
 
-    private static long FileBytes(string path) => File.Exists(path) ? new FileInfo(path).Length : 0L;
+    /// <summary>The length of the file at <paramref name="path"/>, or null when there is none.</summary>
+    internal static long? FileBytes(string path) => File.Exists(path) ? new FileInfo(path).Length : null;
 }
 
 /// <summary>Reads the database server's running count of the deadlocks it has detected.</summary>

@@ -390,6 +390,44 @@ public sealed class PolicyTests
     }
 
     [Fact]
+    public void A_ladder_with_a_storage_limit_that_holds_no_rate_leaves_a_gap()
+    {
+        var plan = Protocol.Plan("release", ["pg"], 1729, ["endurance"]);
+
+        var trials = Climb(plan, capacity: 0.5);
+        Assert.Equal(
+            "No rate held, so no trial was judged by the scenario's storage limit.",
+            Assert.Single(CoveragePolicy.Missing(plan, "pg", trials)).Reason
+        );
+
+        // A trial that failed on storage was judged.
+        var breach = Trial(plan, "measure", plan.Scenarios[0].Rates["pg"][0]) with { Status = "FAIL" };
+        Assert.Empty(CoveragePolicy.Missing(plan, "pg", [breach]));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(0.11, false)]
+    [InlineData(0.1, true)]
+    public void A_trial_that_held_its_rate_under_a_storage_limit_owes_a_growth_within_it(double? growth, bool covered)
+    {
+        var plan = Protocol.Plan("release", ["pg"], 1729, ["endurance"]);
+        var trials = Climb(plan, capacity: 100);
+        // With no growth the trials carry no storage metric at all, as when the limit never reached the trial.
+        foreach (var trial in growth is null ? [] : trials)
+        {
+            trial.Metrics["storage_growth"] = new(growth, "ratio");
+        }
+
+        var missing = CoveragePolicy.Missing(plan, "pg", trials);
+
+        Assert.Equal(
+            covered ? [] : ["A trial held its rate and passed with no storage growth within the scenario's limit on record."],
+            missing.Select(m => m.Reason)
+        );
+    }
+
+    [Fact]
     public void A_harness_error_stops_the_ladder_and_leaves_a_gap()
     {
         CaseResult[] rows = [Trial(Release, "measure", Written), Trial(Release, "measure", Written * 1.15, "UNAVAILABLE")];

@@ -208,6 +208,7 @@ public static partial class Report
         return trials.Length == 0 ? "not run"
             : Confirmed(trials) is { } confirmed ? $"{Number(Sustained(confirmed))} jobs/s"
             : Highest(trials) is { } held ? $"held {Number(held)}/s offered"
+            : trials.Any(t => Verdicts.RateOutcome(t) == "failed") ? "failed"
             : "held no rate";
     }
 
@@ -393,6 +394,29 @@ public static partial class Report
             var found = ran.Select(p => $"{Name(p)} {Headline(scenario, cases, p)}");
             text.Append(CultureInfo.InvariantCulture, $"Result: {string.Join("; ", found)}.\n\n");
         }
+        StorageTable(text, cases.Where(c => c.Id == scenario.Id && c.Metrics.ContainsKey("storage_limit")).ToArray());
+    }
+
+    /// <summary>The figure each trial of a scenario with a storage limit is judged by, or nothing when it has no such trial.</summary>
+    private static void StorageTable(StringBuilder text, CaseResult[] trials)
+    {
+        if (trials.Length == 0)
+        {
+            return;
+        }
+        text.Append(
+            "Storage, read before the first arrival and at the drain's end. A trial that held its rate fails when the growth is over the limit or was not read.\n\n"
+                + "| Database | Offered/s | Figure | Start | End | Growth | Limit | WAL bytes per job |\n|---|---:|---|---:|---:|---:|---:|---:|\n"
+        );
+        foreach (var trial in trials)
+        {
+            string Figure(string name) => trial.Metrics.GetValueOrDefault(name) is { } metric ? StorageGrowth.Text(metric) : "-";
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"| {Name(trial.Provider)} | {Number(Value(trial, "offered_rate"))} | {StorageGrowth.Figure(trial.Provider).Name} | {Figure("storage_start")} | {Figure("storage_end")} | {Figure("storage_growth")} | {Figure("storage_limit")} | {Figure("database_wal_bytes_per_root")} |\n"
+            );
+        }
+        text.Append('\n');
     }
 
     /// <summary>The topology a scenario runs, per database where it differs.</summary>
