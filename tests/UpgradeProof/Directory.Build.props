@@ -1,0 +1,8 @@
+<!-- Isolation stub: the app must build like a real external one, untouched by the repo's build conventions, so this file
+     shadows the root's and switches the other two imports off. -->
+<Project>
+  <PropertyGroup>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+    <ImportDirectoryPackagesProps>false</ImportDirectoryPackagesProps>
+  </PropertyGroup>
+</Project>

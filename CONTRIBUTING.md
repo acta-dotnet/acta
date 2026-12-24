@@ -495,9 +495,9 @@ The root `Directory.Build.props` sets `TreatWarningsAsErrors` together with a cu
 A rule that does not apply to a particular tree is switched off in `.editorconfig`, path-scoped, with the reason written beside it; see the `[learn/**/*.cs]` and `[demos/**/*.cs]` blocks for the shape.
 Do not add a `[SuppressMessage]` attribute, `#pragma warning disable`, or `unsafe` block to production code: the ruling belongs where the next reader will look for it, not at the site (`SuppressionPolicyTests` enforces this mechanically over `src/`).
 
-Two trees are exempt on purpose.
-`learn/` and `tests/PackageSmoke/` carry their own `Directory.Build.props` that does not chain to the root: how-tos are executable documentation whose shape is dictated by what they teach, and the package smoke exists to build the way a real external consumer would, untouched by this repository's build conventions.
-Holding either to the repo's analyzer tier would defeat the reason it exists.
+These trees are exempt on purpose.
+`learn/`, `tests/PackageSmoke/` and `tests/UpgradeProof/` carry their own `Directory.Build.props` that does not chain to the root: how-tos are executable documentation whose shape is dictated by what they teach, and the package smoke and the upgrade proof exist to build the way a real external consumer would, untouched by this repository's build conventions.
+Holding any of them to the repo's analyzer tier would defeat the reason it exists.
 
 ## Markdown style
 
@@ -1115,6 +1115,10 @@ The rest is this checklist.
 - The dashboard's manual accessibility pass is done: keyboard, focus, a screen reader, and zoom, as `src/Acta.Dashboard/DESIGN.md`, "Verification", lists them.
   The smoke suite's scan covers only what a machine can decide.
 - The packed packages build as an external consumer would, and their metadata is complete: `tests/PackageSmoke/run.ps1`, which CI runs on every push.
+- The packed build finishes the work the previous release left in flight, and the previous release then runs a job on the same database: `tests/UpgradeProof/run.ps1 -PreviousVersion <version>`, with the latest version on nuget.org.
+  Keep its output with the release's evidence, and give its result in the release notes.
+  It runs one process at a time, on SQLite only.
+  Two versions at work on one server database stay a run by hand, from the packages [After publishing](#after-publishing) keeps.
 
 ### Two commits
 
@@ -1200,6 +1204,6 @@ Where to start reading, by area:
 | Provider conformance | `tests/Acta.Tests.Conformance` (specs and test infrastructure); each of `tests/Acta.Tests.Conformance.{Postgres,SqlServer,Sqlite}` compiles the specs against its own `ConformanceFixture` alias, [`docs/reference/conformance-contracts.md`](./docs/reference/conformance-contracts.md) |
 | Source generators | `src/Acta.Generators` |
 | Dashboard / API | `src/Acta.Dashboard` (`MapActa(...)`), `src/Acta.AspNetCore` (`MapActaApi(...)`) |
-| CI, packaging, smoke checks | `.github/workflows/ci.yml`, `tests/PackageSmoke/` |
+| CI, packaging, smoke checks | `.github/workflows/ci.yml`, `tests/PackageSmoke/`, `tests/UpgradeProof/` |
 
 Settled design decisions live in [`docs/architecture-decisions.md`](./docs/architecture-decisions.md).

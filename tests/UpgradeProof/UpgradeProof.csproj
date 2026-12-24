@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- run.ps1 builds the app twice, with -p:ActaBuild=previous and =current. Each build restores through a NuGet
+         configuration and into a package folder of its own; the folder set here outranks NUGET_PACKAGES. -->
+    <RestoreConfigFile>$(MSBuildProjectDirectory)/nuget.$(ActaBuild).config</RestoreConfigFile>
+    <RestorePackagesPath>$(MSBuildProjectDirectory)/.work/$(ActaBuild)/packages</RestorePackagesPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- An exact version: a floor resolves to a later release when the one asked for is missing. -->
+    <PackageReference Include="Acta.Sqlite" Version="[$(ActaPackageVersion)]" />
+  </ItemGroup>
+</Project>

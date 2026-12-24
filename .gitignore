@@ -488,6 +488,9 @@ scripts/set-dev-env.ps1
 tests/PackageSmoke/feed/
 tests/PackageSmoke/.packages/
 
+# Everything one run of the upgrade proof writes: its feed, packages, builds, and ledger
+tests/UpgradeProof/.work/
+
 # Dashboard Vite build output (rebuilt by Acta.Dashboard.csproj when Node is present)
 src/Acta.Dashboard/DashboardApp/dist/
 
