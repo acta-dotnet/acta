@@ -16,9 +16,11 @@ public sealed class SqlProviderOptions
     public string Schema { get; set; } = "acta";
 
     /// <summary>
-    /// Development only: when <c>true</c>, startup creates the database if it is missing and applies the migrations it
-    /// lacks before any catalog write. Default <c>false</c>: production applies them from a deploy step, with
-    /// <c>&lt;app&gt; jobs migrate</c> or the published script, and treats the schema as a precondition of the runtime.
+    /// When <c>true</c>, startup creates the database if it is missing and applies the migrations it lacks before any
+    /// catalog write, then writes the app's jobs and schedules. Whether to set it depends on whether the application may
+    /// run DDL and on how its organisation applies migrations: where a deploy step or a DBA does, leave it <c>false</c>,
+    /// the default, and run <c>&lt;app&gt; jobs migrate</c> or the published script. A start under it records no
+    /// version, so every start writes its own build's definitions, in a namespace no deploy verb has deployed.
     /// </summary>
     public bool MigrateOnStartup { get; set; }
 

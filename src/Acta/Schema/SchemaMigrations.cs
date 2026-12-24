@@ -274,9 +274,9 @@ internal static partial class SchemaMigrations
     internal static InvalidOperationException NotProvisioned(string schemaName, string dialectToken, DbException? cause = null) =>
         new(
             $"The Acta schema is not provisioned: schema '{schemaName}' has no migrations table this principal can read. "
-                + $"Apply the migrations under a principal that may run DDL: {HowToApply(dialectToken)}. In development, "
-                + "MigrateOnStartup does it at startup. If the schema does exist, the host is pointed at the wrong "
-                + "database or the wrong schema name, or this principal cannot read it."
+                + $"Apply the migrations under a principal that may run DDL: {HowToApply(dialectToken)}. Where this "
+                + "application may run DDL, MigrateOnStartup does it at startup. If the schema does exist, the host is "
+                + "pointed at the wrong database or the wrong schema name, or this principal cannot read it."
                 + (cause is null ? "" : $" The database said: {cause.Message}"),
             cause
         );

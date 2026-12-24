@@ -204,7 +204,7 @@ builder.Services.<span class="f">AddActa</span>(j =&gt;
     j.<span class="f">UseSqlite</span>(sqlite =&gt;
     {
         sqlite.ConnectionString = <span class="s">"Data Source=acta-local.db"</span>;
-        sqlite.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
+        sqlite.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// applies the schema at start; with a deploy step, run "jobs migrate" there instead</span>
     });
     j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();
     j.<span class="f">AddCli</span>();   <span class="c">// lets you ask the app about a job: dotnet run -- jobs explain &lt;job-ref&gt;</span>
@@ -246,7 +246,7 @@ builder.Services.<span class="f">AddActa</span>(j =&gt;
     j.<span class="f">UsePostgres</span>(pg =&gt;
     {
         pg.ConnectionString = <span class="s">"Host=127.0.0.1;Database=shipping;Username=postgres;Password=your-password"</span>;
-        pg.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
+        pg.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// applies the schema at start; with a deploy step, run "jobs migrate" there instead</span>
     });
     j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();
     j.<span class="f">AddCli</span>();   <span class="c">// lets you ask the app about a job: dotnet run -- jobs explain &lt;job-ref&gt;</span>
@@ -288,7 +288,7 @@ builder.Services.<span class="f">AddActa</span>(j =&gt;
     j.<span class="f">UseSqlServer</span>(sql =&gt;
     {
         sql.ConnectionString = <span class="s">"Server=localhost;Database=shipping;User Id=sa;Password=your-password;TrustServerCertificate=true"</span>;
-        sql.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// local development only; in production a deploy step runs "jobs migrate"</span>
+        sql.MigrateOnStartup = <span class="k">true</span>;   <span class="c">// applies the schema at start; with a deploy step, run "jobs migrate" there instead</span>
     });
     j.<span class="f">AddWorker</span>&lt;<span class="t">ShippingJobs</span>&gt;();
     j.<span class="f">AddCli</span>();   <span class="c">// lets you ask the app about a job: dotnet run -- jobs explain &lt;job-ref&gt;</span>

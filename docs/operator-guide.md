@@ -540,7 +540,8 @@ The data model, the schema and the persisted codes, is frozen at 1.0, and schema
   Use SQLite for embedded single-node deployments, local development, demos, and tests.
 - Apply Acta migrations and deploy the app's jobs in a deployment step before workers start, with `<app> jobs migrate` ([Migration ownership](#migration-ownership), [Deploying jobs](#deploying-jobs)).
   The host calls `j.AddCli()` for it ([Built-in control CLI](#built-in-control-cli)).
-  Keep `MigrateOnStartup = false` outside development.
+  Whether `MigrateOnStartup` is on depends on whether the application's login may run DDL and on how your organisation applies migrations: keep it `false` where a deploy step or a DBA applies them, and an application that owns its database and migrates it at its own start, such as a service with a SQLite file of its own, may set it.
+  A start under it records no version, so every start writes its own build's definitions, and with builds that overlap an older one that restarts writes its definitions back.
   A worker start writes no definition or schedule, and refuses to start in a namespace its build has not deployed in.
 - Run one Acta package version across the workers of a namespace, apart from the overlap of a rolling deploy.
 - Deploy with a rolling restart: run `<app> jobs migrate`, start the new build, stop the old one.
@@ -591,12 +592,12 @@ A worker learns of a job another process enqueued at its next poll, at most `Adv
 
 ### Migration ownership
 
-In production a deploy step applies Acta's migrations, never application startup.
+Who applies Acta's migrations follows how your organisation applies its own: a deploy step, a DBA, or application startup where the application's login may run DDL.
 Each way applies exactly what the database lacks:
 
 | Where | How |
 | --- | --- |
-| Development | `MigrateOnStartup = true`: startup creates the database if it is missing, then applies. |
+| Application startup, in development or where the application's login may run DDL and your organisation lets it migrate | `MigrateOnStartup = true`: startup creates the database if it is missing, then applies. |
 | Deploy step | `<app> jobs migrate`, or `{Provider}Migrations.ApplyAsync` from code. A server database must exist; SQLite creates the file. |
 | A DBA | The script for your provider: [`schema-pg.sql`](./reference/schema-pg.sql) (PostgreSQL and YugabyteDB), [`schema-cockroach.sql`](./reference/schema-cockroach.sql), [`schema-mssql.sql`](./reference/schema-mssql.sql), [`schema-sqlite.sql`](./reference/schema-sqlite.sql). |
 

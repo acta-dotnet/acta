@@ -23,7 +23,7 @@ builder.Services.AddActa(j =>
     j.UseSqlite(sqlite =>
     {
         sqlite.ConnectionString = "Data Source=acta-local.db";
-        sqlite.MigrateOnStartup = true; // local development only; in production a deploy step runs "jobs migrate"
+        sqlite.MigrateOnStartup = true; // applies the schema at start; with a deploy step, run "jobs migrate" there instead
     });
     j.AddWorker<ShippingJobs>();
 });

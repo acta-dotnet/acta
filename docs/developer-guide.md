@@ -1392,7 +1392,7 @@ SQLite is embedded and has no schemas, so there the schema is the prefix of ever
 | `Description` | none | Notes about the ledger, up to 512 characters, written as `DisplayName` is. |
 | `Advanced.CommandTimeout` | 30 seconds | Runtime operation timeout applied by the store. |
 | `Advanced.DeadlockRetryAttempts` | 5 | How many times a store operation is tried, the first included, when the database aborts it as a deadlock victim or with a serialization failure, or on SQL Server when a state reset finds a signal or a child latch first stored after it began; on PostgreSQL and SQL Server also the schema apply the host runs at startup or for `jobs migrate`. Set `1` to disable retry; `ctx.ResetStateAsync` then throws when it finds such a signal or latch. |
-| `MigrateOnStartup` | `false` | Development only: startup creates the database if it is missing and applies. Production runs `<app> jobs migrate` from its deploy step ([Migration ownership](operator-guide.md#migration-ownership)). Either way, startup verifies the migration history and refuses an unprovisioned or mismatched database. |
+| `MigrateOnStartup` | `false` | Startup creates the database if it is missing and applies. Whether to set it depends on whether the application's login may run DDL and on how the organisation applies migrations: where a deploy step or a DBA does, leave it off and run `<app> jobs migrate` from the deploy step ([Migration ownership](operator-guide.md#migration-ownership)). Either way, startup verifies the migration history and refuses an unprovisioned or mismatched database. |
 
 Local how-tos, demos, and Anvil use `UseLocalDatabase(...)`, which selects a provider from explicit argument, `Acta:Provider`, `ACTA_LOCAL_PROVIDER`, then SQLite as the zero-setup default.
 

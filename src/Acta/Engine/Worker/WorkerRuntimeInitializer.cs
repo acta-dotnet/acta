@@ -258,7 +258,7 @@ internal sealed class WorkerRuntimeInitializer(
                 $"Worker namespace '{ns}' cannot start: nothing has been deployed there. Run this app with the arguments 'jobs deploy' "
                     + $"('dotnet run -- jobs deploy' from its project; {ActaBuilder.CliVerbNeeds}), or 'jobs migrate', which also applies the "
                     + "schema, before the workers "
-                    + "start, or set MigrateOnStartup in development."
+                    + "start, or set MigrateOnStartup where this application applies its own schema."
             );
         if (started.WorkerId is not { } workerId)
         {

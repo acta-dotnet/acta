@@ -95,7 +95,7 @@ async Task<WebApplication> StartApplicationAsync(string name)
         j.UseSqlite($"Data Source={Path.Combine(Path.GetTempPath(), $"acta-dashboard-without-database-{name}.db")}", sqlite =>
         {
             sqlite.LedgerName = name;
-            sqlite.MigrateOnStartup = true; // local development only; in production a deploy step runs "jobs migrate"
+            sqlite.MigrateOnStartup = true; // applies the schema at start; with a deploy step, run "jobs migrate" there instead
         });
         // learn: end
         j.AddWorker<NotificationsJobs>();
