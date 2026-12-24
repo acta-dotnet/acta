@@ -12,7 +12,7 @@ namespace Acta.Tests.EntityFrameworkCore;
 /// the commit (after Acta wrote its jobs, since this interceptor is added after <c>UseActa()</c>), after a commit that
 /// landed, or on the order insert.
 /// </summary>
-public sealed class Faults(Provider provider) : IDbTransactionInterceptor, IDbCommandInterceptor
+public sealed class Faults(DbProvider provider) : IDbTransactionInterceptor, IDbCommandInterceptor
 {
     private int _begun;
     private int _beforeCommit;
@@ -98,9 +98,9 @@ public sealed class Faults(Provider provider) : IDbTransactionInterceptor, IDbCo
     {
         switch (provider)
         {
-            case Provider.Postgres:
+            case DbProvider.Postgres:
                 throw new PostgresException("injected transient failure", "ERROR", "ERROR", "40001");
-            case Provider.SqlServer:
+            case DbProvider.SqlServer:
                 // SqlException has no public constructor, so the server raises a real one, with a number the strategy retries.
                 await using (var command = connection.CreateCommand())
                 {

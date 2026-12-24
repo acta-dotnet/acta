@@ -12,7 +12,7 @@ namespace Acta.Tests.EntityFrameworkCore;
 /// its rows and staged jobs are stored with the step's record or not at all, and a body that would leave the step
 /// unable to promise that is refused. Each spec runs <see cref="DbStepOrders"/> once under a number of its own.
 /// </summary>
-public abstract class DatabaseStepSpec(Provider provider, TestDatabases databases)
+public abstract class DatabaseStepSpec(DbProvider provider, TestDatabases databases)
 {
     private string TestId { get; } = Random.Shared.NextInt64(1L << 48).ToString("x12", CultureInfo.InvariantCulture);
 
@@ -134,7 +134,7 @@ public abstract class DatabaseStepSpec(Provider provider, TestDatabases database
     [Fact]
     public async Task A_body_that_gives_the_contexts_connection_back_fails_the_step_and_the_pools_next_user_keeps_its_transaction()
     {
-        Assert.SkipUnless(provider == Provider.Postgres, "Only Npgsql hands a pooled connection's transaction object to its next user.");
+        Assert.SkipUnless(provider == DbProvider.Postgres, "Only Npgsql hands a pooled connection's transaction object to its next user.");
         var number = Unique("given-back");
         var sentinel = Unique("sentinel");
 
@@ -240,8 +240,8 @@ public sealed class PooledConnectionAlone
 }
 
 [Collection(PooledConnectionAlone.Name)]
-public sealed class PostgresDatabaseStepSpec(TestDatabases databases) : DatabaseStepSpec(Provider.Postgres, databases);
+public sealed class PostgresDatabaseStepSpec(TestDatabases databases) : DatabaseStepSpec(DbProvider.Postgres, databases);
 
-public sealed class SqlServerDatabaseStepSpec(TestDatabases databases) : DatabaseStepSpec(Provider.SqlServer, databases);
+public sealed class SqlServerDatabaseStepSpec(TestDatabases databases) : DatabaseStepSpec(DbProvider.SqlServer, databases);
 
-public sealed class SqliteDatabaseStepSpec(TestDatabases databases) : DatabaseStepSpec(Provider.Sqlite, databases);
+public sealed class SqliteDatabaseStepSpec(TestDatabases databases) : DatabaseStepSpec(DbProvider.Sqlite, databases);

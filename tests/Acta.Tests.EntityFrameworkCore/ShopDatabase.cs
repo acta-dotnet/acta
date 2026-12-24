@@ -22,7 +22,7 @@ public sealed class ShopDatabase : IAsyncDisposable
     /// <summary>The outbox table the host's relay drains; every other outbox spec stages into <c>acta_outbox</c>, which nothing drains.</summary>
     public const string RelayTable = "shop_relay";
 
-    private ShopDatabase(Provider provider, string connectionString, string jobNamespace, IActaTestHost host)
+    private ShopDatabase(DbProvider provider, string connectionString, string jobNamespace, IActaTestHost host)
     {
         Provider = provider;
         ConnectionString = connectionString;
@@ -30,7 +30,7 @@ public sealed class ShopDatabase : IAsyncDisposable
         Host = host;
     }
 
-    public Provider Provider { get; }
+    public DbProvider Provider { get; }
 
     public string ConnectionString { get; }
 
@@ -38,7 +38,7 @@ public sealed class ShopDatabase : IAsyncDisposable
 
     public IActaTestHost Host { get; }
 
-    public static async Task<ShopDatabase> StartAsync(Provider provider, string connectionString, string jobNamespace)
+    public static async Task<ShopDatabase> StartAsync(DbProvider provider, string connectionString, string jobNamespace)
     {
         // A migrating start creates the database when it is missing and installs the schema, then deploys the namespace.
         var host = await ActaTestHost.StartAsync(
@@ -72,17 +72,17 @@ public sealed class ShopDatabase : IAsyncDisposable
         return database;
     }
 
-    public static DbContextOptionsBuilder UseShop(DbContextOptionsBuilder o, Provider provider, string connectionString, bool retry) =>
+    public static DbContextOptionsBuilder UseShop(DbContextOptionsBuilder o, DbProvider provider, string connectionString, bool retry) =>
         provider switch
         {
-            Provider.Postgres => o.UseNpgsql(connectionString, n =>
+            DbProvider.Postgres => o.UseNpgsql(connectionString, n =>
             {
                 if (retry)
                 {
                     n.EnableRetryOnFailure(3, TimeSpan.FromMilliseconds(50), ["40001"]);
                 }
             }),
-            Provider.SqlServer => o.UseSqlServer(connectionString, s =>
+            DbProvider.SqlServer => o.UseSqlServer(connectionString, s =>
             {
                 if (retry)
                 {
@@ -99,14 +99,14 @@ public sealed class ShopDatabase : IAsyncDisposable
         };
 
     /// <summary>The connection string with another database's name in it. Nothing opens it, so no such database exists.</summary>
-    private static string Elsewhere(Provider provider, string connectionString) =>
+    private static string Elsewhere(DbProvider provider, string connectionString) =>
         provider switch
         {
-            Provider.Postgres => new NpgsqlConnectionStringBuilder(connectionString)
+            DbProvider.Postgres => new NpgsqlConnectionStringBuilder(connectionString)
             {
                 Database = "acta-test-ef-elsewhere",
             }.ConnectionString,
-            Provider.SqlServer => new SqlConnectionStringBuilder(connectionString)
+            DbProvider.SqlServer => new SqlConnectionStringBuilder(connectionString)
             {
                 InitialCatalog = "acta-test-ef-elsewhere",
             }.ConnectionString,
@@ -119,7 +119,7 @@ public sealed class ShopDatabase : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Host.DisposeAsync();
-        if (Provider == Provider.Sqlite)
+        if (Provider == DbProvider.Sqlite)
         {
             SqliteConnection.ClearAllPools();
             var path = new SqliteConnectionStringBuilder(ConnectionString).DataSource;
@@ -130,7 +130,7 @@ public sealed class ShopDatabase : IAsyncDisposable
         }
     }
 
-    private static IActaBuilder UseActa(IActaBuilder j, Provider provider, string connectionString)
+    private static IActaBuilder UseActa(IActaBuilder j, DbProvider provider, string connectionString)
     {
         void Configure(SqlProviderOptions o)
         {
@@ -139,17 +139,17 @@ public sealed class ShopDatabase : IAsyncDisposable
         }
         return provider switch
         {
-            Provider.Postgres => j.UsePostgres(Configure),
-            Provider.SqlServer => j.UseSqlServer(Configure),
+            DbProvider.Postgres => j.UsePostgres(Configure),
+            DbProvider.SqlServer => j.UseSqlServer(Configure),
             _ => j.UseSqlite(Configure),
         };
     }
 
-    private static IOutboxSourceBuilder UseSource(IOutboxSourceBuilder source, Provider provider, string connectionString) =>
+    private static IOutboxSourceBuilder UseSource(IOutboxSourceBuilder source, DbProvider provider, string connectionString) =>
         provider switch
         {
-            Provider.Postgres => source.UsePostgres(connectionString),
-            Provider.SqlServer => source.UseSqlServer(connectionString),
+            DbProvider.Postgres => source.UsePostgres(connectionString),
+            DbProvider.SqlServer => source.UseSqlServer(connectionString),
             _ => source.UseSqlite(connectionString),
         };
 
@@ -157,19 +157,19 @@ public sealed class ShopDatabase : IAsyncDisposable
     {
         await using DbConnection connection = Provider switch
         {
-            Provider.Postgres => new NpgsqlConnection(ConnectionString),
-            Provider.SqlServer => new SqlConnection(ConnectionString),
+            DbProvider.Postgres => new NpgsqlConnection(ConnectionString),
+            DbProvider.SqlServer => new SqlConnection(ConnectionString),
             _ => new SqliteConnection(ConnectionString),
         };
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = Provider switch
         {
-            Provider.Postgres => """
+            DbProvider.Postgres => """
                 CREATE TABLE IF NOT EXISTS shop_orders ("Id" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, "Number" varchar(64) NOT NULL UNIQUE);
                 CREATE TABLE IF NOT EXISTS shop_notes ("Id" integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, "Text" varchar(64) NOT NULL);
                 """,
-            Provider.SqlServer => """
+            DbProvider.SqlServer => """
                 IF OBJECT_ID(N'dbo.shop_orders', N'U') IS NULL
                     CREATE TABLE dbo.shop_orders (Id int IDENTITY PRIMARY KEY, Number nvarchar(64) NOT NULL UNIQUE);
                 IF OBJECT_ID(N'dbo.shop_notes', N'U') IS NULL
@@ -185,8 +185,8 @@ public sealed class ShopDatabase : IAsyncDisposable
         {
             _ = Provider switch
             {
-                Provider.Postgres => await PostgresMigrations.ApplyOutboxAsync(ConnectionString, table),
-                Provider.SqlServer => await SqlServerMigrations.ApplyOutboxAsync(ConnectionString, table),
+                DbProvider.Postgres => await PostgresMigrations.ApplyOutboxAsync(ConnectionString, table),
+                DbProvider.SqlServer => await SqlServerMigrations.ApplyOutboxAsync(ConnectionString, table),
                 _ => await SqliteMigrations.ApplyOutboxAsync(ConnectionString, table),
             };
         }

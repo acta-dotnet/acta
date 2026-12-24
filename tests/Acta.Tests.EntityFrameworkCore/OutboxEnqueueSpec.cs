@@ -16,7 +16,7 @@ namespace Acta.Tests.EntityFrameworkCore;
 /// only with them, on one provider. A spec's container holds the context alone: staging needs no Acta container. Every
 /// row a spec stages carries a correlation key of its own.
 /// </summary>
-public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databases) : IAsyncLifetime
+public abstract class OutboxEnqueueSpec(DbProvider provider, TestDatabases databases) : IAsyncLifetime
 {
     private readonly List<ServiceProvider> _containers = [];
 
@@ -442,7 +442,7 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
     [Fact]
     public async Task A_context_on_a_connection_of_a_derived_SQLite_type_stages_its_row()
     {
-        if (provider != Provider.Sqlite)
+        if (provider != DbProvider.Sqlite)
         {
             Assert.Skip("Only SQLite's connection type is open to derivation.");
         }
@@ -666,8 +666,8 @@ public abstract class OutboxEnqueueSpec(Provider provider, TestDatabases databas
 /// <summary>An application's own SQLite connection type, which still opens SQLite transactions.</summary>
 public sealed class ShopSqliteConnection(string connectionString) : SqliteConnection(connectionString);
 
-public sealed class PostgresOutboxEnqueueSpec(TestDatabases databases) : OutboxEnqueueSpec(Provider.Postgres, databases);
+public sealed class PostgresOutboxEnqueueSpec(TestDatabases databases) : OutboxEnqueueSpec(DbProvider.Postgres, databases);
 
-public sealed class SqlServerOutboxEnqueueSpec(TestDatabases databases) : OutboxEnqueueSpec(Provider.SqlServer, databases);
+public sealed class SqlServerOutboxEnqueueSpec(TestDatabases databases) : OutboxEnqueueSpec(DbProvider.SqlServer, databases);
 
-public sealed class SqliteOutboxEnqueueSpec(TestDatabases databases) : OutboxEnqueueSpec(Provider.Sqlite, databases);
+public sealed class SqliteOutboxEnqueueSpec(TestDatabases databases) : OutboxEnqueueSpec(DbProvider.Sqlite, databases);

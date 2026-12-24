@@ -21,7 +21,7 @@ public enum Registration
 /// A job staged on a context with <c>db.Enqueue(...)</c> commits with the save's rows and only with them, on one provider.
 /// The specs share the run's database and namespace, and every key a spec invents carries its <see cref="TestId"/>.
 /// </summary>
-public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databases) : IAsyncLifetime
+public abstract class StagedEnqueueSpec(DbProvider provider, TestDatabases databases) : IAsyncLifetime
 {
     private readonly List<ServiceProvider> _containers = [];
 
@@ -719,7 +719,7 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
     [Fact]
     public async Task On_SQLite_saves_with_staged_jobs_beside_a_running_worker_complete()
     {
-        if (provider != Provider.Sqlite)
+        if (provider != DbProvider.Sqlite)
         {
             Assert.Skip("SQLite's one writer is what this proves.");
         }
@@ -1046,8 +1046,8 @@ public abstract class StagedEnqueueSpec(Provider provider, TestDatabases databas
     }
 }
 
-public sealed class PostgresStagedEnqueueSpec(TestDatabases databases) : StagedEnqueueSpec(Provider.Postgres, databases);
+public sealed class PostgresStagedEnqueueSpec(TestDatabases databases) : StagedEnqueueSpec(DbProvider.Postgres, databases);
 
-public sealed class SqlServerStagedEnqueueSpec(TestDatabases databases) : StagedEnqueueSpec(Provider.SqlServer, databases);
+public sealed class SqlServerStagedEnqueueSpec(TestDatabases databases) : StagedEnqueueSpec(DbProvider.SqlServer, databases);
 
-public sealed class SqliteStagedEnqueueSpec(TestDatabases databases) : StagedEnqueueSpec(Provider.Sqlite, databases);
+public sealed class SqliteStagedEnqueueSpec(TestDatabases databases) : StagedEnqueueSpec(DbProvider.Sqlite, databases);
