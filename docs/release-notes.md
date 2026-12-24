@@ -1,5 +1,157 @@
 # Release notes
 
+## 1.0.3
+
+Unreleased.
+1.0.3 is a release of fixes and corrected documents, with one small addition.
+It adds one public member, `Backoff.DelayFor`, and changes no member and no default, so an application on 1.0.2 upgrades as it is, unless its code relied on a defect that is fixed here.
+An at-most-once step now stays started when its unknown outcome arrives inside another exception, a step whose result type has no JSON metadata is refused before its body runs, and a restart from the dashboard or the CLI names the failed steps it will run again.
+The release changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.2 provisioned runs 1.0.3 as it is.
+
+From this release a patch release asks nothing of an application that builds and runs on the release before it, and a change an application must act on waits for a minor release ([freeze policy](./compatibility-and-support.md#freeze-policy)).
+1.0.1 and 1.0.2 came before that rule and did ask for changes, all listed in their sections below.
+Three of those changes corrected something 1.0.0 would otherwise have carried through all of 1.x: how a step's idempotency key is made and what a schedule does when it names no misfire strategy, in 1.0.1, and the name of a job's retention, in 1.0.2.
+Such a correction costs every deployment that holds work stored, or code written, under the old rule, so its price only rises.
+Both releases were out within three days of 1.0.0, when the project knew of no deployment that held stored work, so the changes would never cost less.
+The step key could not wait at all: the service a step calls keeps an effect under the key it was sent, so the derivation had to be right before it was frozen, and 1.0.1 froze it.
+
+### What a consumer must change
+
+Nothing, for an application that does not rely on a defect fixed here.
+Two kinds of code have something to check, and the next section says what: a handler that catches `StepFailedException` around an at-most-once step, and a step or a variable whose type Acta's JSON serializer has no metadata for, as under Native AOT or with reflection off when no registered `JsonSerializerContext` holds it.
+Upgrade every Acta package together, as 1.0.2 requires: a host refuses to start on a provider package of another version than `Acta`.
+An application on 1.0.1 reads [what 1.0.2 asks](#102) first.
+One on 1.0.0 reads [what 1.0.1 asks](#101) as well, and before the upgrade, because it concerns steps that are in flight.
+
+### Fixes that change what a defect did
+
+A fix changes what the defect did, and code, a test or an alert can have come to expect the defect.
+These are the fixes that application code or a test is most likely to notice, each with what it sees now; the rest are under Fixes.
+
+- An at-most-once step stays started when its unknown outcome arrives inside another exception.
+  A body that threw `OutcomeUnknownException`, or let out the `StepInterruptedException` of a step inside it, left its step started only when that exception came out bare.
+  Inside another exception, a client library's own error or one of an `AggregateException`, it was recorded as an ordinary failure, and a restart ran the body again although nobody knew whether its effect had happened.
+  Acta now looks through all that the body throws: an inner exception at any depth, and every exception an aggregate holds ([at-most-once steps](./developer-guide.md#at-most-once-steps)).
+  What the body does not throw is not seen, as the second fault of an awaited `Task.WhenAll`.
+  A cancellation of the attempt that comes out of the body is not searched either: it ends the attempt, and the step stays started as after any lost attempt.
+  Where one is found, the step's call throws `StepInterruptedException`, which names it and keeps what the body threw as its inner exception, where 1.0.2 threw `StepFailedException`.
+  Where a handler catches `StepFailedException` around such a step to reconcile or compensate, add a catch for `StepInterruptedException`.
+  Uncaught, it fails the job at once with the reason `step-interrupted`, as a bare one always did, where the wrapped one failed it with `non-retryable-exception`.
+  On a `Permanent` job that stops the job, where 1.0.2 failed the firing and left the job `Idle` for its next one.
+  `acta.steps` counts such a step as `interrupted` where it counted `failed`, and the worker's warning for a failed at-most-once step is no longer logged for it.
+  Left uncaught, it is logged with the worker's warning for an unhandled step interruption, where it was logged as a handler that threw, and the execution's span holds the error without an exception event.
+  A wrapped unknown outcome that a worker of 1.0.2 or earlier recorded, before the upgrade or during the rolling deploy, is stored `Failed`, and a restart runs it again: reconcile such a step before restarting its job.
+  An unknown outcome that shared state throws again in another job, as an open circuit breaker does with the exception that opened it, now leaves that job's step started as well.
+- A step whose result type has no JSON metadata is refused before its body runs.
+  Where Acta's JSON serializer has no metadata for a step's result type, as under Native AOT or with reflection off for a type that no registered `JsonSerializerContext` holds, the body ran and its result then failed to serialize: the effect had happened and its result was lost.
+  A host with reflection is in that place only when it builds Acta's JSON serializer from options of its own whose resolver leaves the type out, as options that resolve types from a context alone do.
+  An at-most-once step was left started, so a restart could not run it again.
+  The factory of `GetOrSetVariableAsync` ran the same way.
+  The guide requires a host without reflection to put each such type into its context, and says that a step's or a variable's type is checked when first used.
+  That check now comes at the call, where it came with the first value: the serializer is asked for the type first, and the body or the factory is not run when it has no metadata.
+  The step's call throws `StepFailedException` and the variable's `NotSupportedException`, each naming the type.
+  Uncaught, either fails the job at once, and on a `Permanent` job its firing, which leaves the job `Idle` for its next one.
+  An at-most-once step records that failure, so it ends `Failed`, and a restart runs it once the type is in the `JsonSerializerContext` the host registers with `UseJsonPayloads`.
+  For that step the worker now logs its warning for a failed at-most-once step.
+  An ordinary step that stores its start, with `recordStart: true`, has stored it by then and stays `pending` though its body did not run, and a refused step makes no span.
+  A host that left such a type out of its context sees one difference: a step that declares the type and whose body never returned a value, because each time it returned null, threw, or ended the attempt with a wait or another control call, ran in 1.0.2 and is refused now, and so is a variable whose factory only ever returned null, threw or ended the attempt.
+  Add the type to the context.
+  A type whose metadata cannot be built at all, as one with two properties of the same JSON name, is not refused: its body runs, and the serializer refuses a value of it afterwards, as in 1.0.2.
+  A JSON serializer the host registered in place of Acta's cannot be asked and is trusted.
+- An `H` in a cron expression is refused as any expression that does not parse.
+  Cronos, which parses the expression, refuses an `H` given no seed with an exception of its own, `MissingSeedException`, which the callers that turn a format error into theirs did not catch.
+  `AddSchedule`, a host start, a deploy and a schedule upsert let it out, and the HTTP upsert answered 500.
+  Nothing was stored.
+  An `H` in a `[Schedule]` attribute was and is refused at build, so a host start and a deploy meet one only in a manifest written by hand.
+  Each path now answers what it answers for any cron that does not parse: `ArgumentException` from `AddSchedule` and the upsert, `InvalidOperationException` at a host start or a deploy, 400 over HTTP and exit code 64 from the CLI's schedule upsert.
+  Where code caught `MissingSeedException` there, catch those.
+  Acta passes no seed, so an `H` is not accepted ([scheduling](./scheduling.md)).
+- `Acta.Testing` forces a deadline by the database's clock.
+  `ForceTimerDueAsync`, `ForceWaitTimeoutDueAsync`, `ForceGroupWaitTimeoutDueAsync`, and `ForceDueAsync` on a parked job, read the machine's clock twice, once for the deadline and once for the job's due time.
+  Recovery and resume know the signal or child wait a job is parked on by the two being equal, so a test that lost an attempt right after a forced timeout saw the job charged a failure, where a real timeout costs it nothing.
+  Each now reads the database's clock once and writes that one instant to both, so such a test sees the attempt uncharged.
+  `ForceJobDueAsync` and `ExpireExecutionLeaseAsync` read the database's clock as well: a machine clock more than a minute ahead of the database's left a forced job not yet due, and one more than five minutes ahead left an expired lease live.
+
+### Additions
+
+- `Backoff.DelayFor(attempt)` answers the delay a backoff curve gives an attempt, the one an automatic retry on that curve waits.
+  A handler that asks an outside system again until it is ready slows down in one line, and charges no failure: `await ctx.RescheduleAsync(Poll.DelayFor(ctx.ExecutionNumber), "export not ready");`.
+  The execution number counts every claim of the job, a resume after a wait among them, and on a `Permanent` job it never goes back to one, so the guide shows how such a job counts the polls of each firing ([polling until something is ready](./developer-guide.md#polling-until-something-is-ready)).
+  The delays of the automatic retry are unchanged.
+- An upgrade from the previous release is proven before a release.
+  `tests/UpgradeProof` builds one small application twice from packages alone: on the previous release from nuget.org, and on what the tree packs.
+  The previous release writes a SQLite ledger and stops with work in flight, and the packed build deploys over it and finishes that work.
+  A step that lost its attempt sends the same idempotency key again, a finished step's typed result is read back after a signal wait and its body does not run again, a started at-most-once step ends interrupted, and the deploy changes no stored definition.
+  The previous release then runs one more job on the same file.
+  Started from 1.0.0 the proof fails on the step key and on the misfire default, the two things 1.0.1 changed.
+  It runs one process at a time and on SQLite alone, so two versions at work on one server database stay a run by hand ([the candidate](../CONTRIBUTING.md#the-candidate)).
+- The developer guide shows how a job that records steps without end goes on in a new job: a database step enqueues the next one as the handler's last line, in one transaction with its own record ([continuing as a new job](./developer-guide.md#continuing-as-a-new-job)).
+- The developer guide shows how an endpoint refuses an idempotency key that is sent again with another input: an enqueue whose key a job holds answers that job and drops its own input, so the endpoint compares the two ([same key, different input](./developer-guide.md#same-key-different-input)).
+- The developer guide states the tenant rule for idempotency keys in both directions.
+  An enqueue for one tenant whose key another tenant's job holds is refused, and where one side has no tenant the key matches, so `IdempotencyKey.ForTenant` is what keeps a tenant's keys apart.
+  A conformance theory now pins the side with no tenant for a batch enqueue, which only the single enqueue had.
+- The known limitations name two more.
+  Every run of a handler after the job's first reads all the job's steps at its first step call.
+  An outbox row delivered again after its job was purged can become a new job, so the definitions an outbox targets take a `Retention` well past any stop of the relay.
+- The support page cites a benchmark the project did not run: the authors of BackWave, another .NET job library, measured .NET job libraries on their own machine with their own public harness, Acta among them ([evidence behind the claims](./compatibility-and-support.md#evidence-behind-the-claims)).
+  The page says what that run found and what it does not test, and repeats no figure from it, because the results are theirs and can be rerun.
+- The release checklist reads a patch release against the rule above.
+  The approved API file sees only signatures, so the checklist names what is read in the diff beside it: defaults, analyzer rules, dependency versions, interface members, CLI output, metric names and log fields.
+- Dependabot now watches the dashboard's npm packages and proposes their updates weekly as one pull request.
+  NuGet versions stay out of it: the version a package ships with is the floor every application inherits, so raising one is a decision of its own.
+
+### Fixes
+
+- On SQL Server `ctx.ResetStateAsync` no longer leaves behind a signal the handler has read, or the latch of a child it has waited for.
+  A completion reads the signal or the latch its attempt waited for under a lock, and on SQL Server it did so before it knew whether that attempt still held the job.
+  So a completion that a worker sent again after a lost answer, or late after a stall, for an attempt the job had left held it until its own write ended, and a reset by the job's current attempt in that time passed it.
+  The job's next wait under that name was then answered at once, with the value the handler had already read.
+  The reset now takes the lock of each signal and child latch the job holds as it starts, before it locks the job, as clearing a signal does, so it waits for such a completion and then deletes them.
+  It took a lost answer or a stalled worker and a reset while that completion was still open; reading the wait model against the SQL Server routine found it, and a conformance test now stages it.
+  PostgreSQL's completion reads the signal only for an attempt that still holds the job, and SQLite runs one writer, so neither was affected.
+  The change is in a statement the package runs and in no installed routine, so there is nothing to apply.
+  A worker still on 1.0.2 resets as before, so the fix holds once every worker runs 1.0.3.
+- A restart from the dashboard or the CLI says which failed at-most-once steps it will run again.
+  A restart clears a job's failed at-most-once steps, so their bodies run again, and neither the dashboard's confirmation nor the CLI's restart said so; only the job's explanation and the operator guide did.
+  The dashboard's restart confirmation now names each failed step among the steps the page's explanation holds, on a permanent job's Reset as well, and says so when older steps were not checked.
+  A screen reader reads the warning together with the dialog's text.
+  A finished job's page does not read the job again on its own, so its confirmation can name the steps of an older reading.
+  The dashboard therefore sends a restart with the version the page showed when the confirmation opened: a job whose version moved since, as one that somebody else restarted, is not restarted, and the page says so and reads the job again.
+  What the job page's main button did is now said beside the job's state, where the Actions menu's results already are, so it is still there when the page puts another control in the button's place.
+  `jobs restart`, and the restart inside `jobs debug`, write the names once the restart applied: `Failed at-most-once steps will run again: "charge-card".`
+  That line is new on stderr, under `--json` too; stdout and the exit code are as before, and when the read of the steps fails, the restart goes on without the line.
+  The CLI reads the job's newest steps, as the dashboard does, and says so on a line of its own when older ones were not checked.
+  The answer to `POST /jobs/{jobRef}/restart` names none, so its caller reads the job's steps first ([restarting a job](./operator-guide.md#an-operator-restarts-a-failed-or-cancelled-job)).
+  The job's explanation now also says that a restart leaves an interrupted step alone, and that a started step runs again unless its call says at most once.
+  The same sentences appear in `jobs explain` and in the HTTP answers that carry a step's explanation.
+- A `#` in the target of a request that a host sends on to another ledger is refused with 400.
+  A host sends such a request on with its target as written, and a `#` there ends the request at that point, so the ledger would have received a shorter path or query than the one the host matched and checked.
+  Only the server's own refusal of the character stood in the way.
+  An escaped `%23` is sent on byte for byte, as before.
+- A payload that a host serves from another ledger keeps `X-Content-Type-Options: nosniff`.
+  The host set the header on a stored payload of its own ledger, because the bytes are the application's and can be markup, and a payload it sent on from another ledger arrived without it.
+- The manifest generator no longer runs again on an unrelated edit.
+  Its model of a job held the compiler's symbols, which are equal only within one compilation, so any edit in a project generated the manifest again, and the cached model kept the old compilation in memory.
+  The model now holds names and values, and the generated files are the same, byte for byte.
+  An edit in a job's own file still generates the manifest again, because a `#pragma` silences only a diagnostic that keeps its real place in the source, and so does an edit in a file that declares a payload format, or one that moves a `[JobNamespace]` or a type named `...Jobs` or `...Manifest`.
+- The `failed` step status and the worker's log line for a failed at-most-once step said that such a step does not run again.
+  Both now say that no retry runs it and a restart of the job does.
+  The status's description stands in the code reference and in both OpenAPI documents; the code itself and the log line's fields are unchanged.
+- Acta Verify's report prints a command that makes its run again.
+  A run of as many scenarios as its suite holds was printed as the whole suite, whichever scenarios they were, the databases were printed in display order, and the command of a run on the Compose servers or on a server of the operator's own read like that of a run on owned containers.
+  The suite is now named only when the run's scenarios are the suite's, the databases keep the order they ran in, `--use-compose-servers` is printed, and a run on an external server says that `ACTA_VERIFY_PG` was set, never its value.
+- Acta Verify records a WAL figure it could not read as missing.
+  A failed read of `pg_stat_wal` was recorded as zero bytes, so a PostgreSQL server without that view looked like one that had written no WAL.
+  A failed read of SQL Server's log figure was recorded as zero as well, and the figure's description in the evidence now says what each database gives.
+- Texts the code did not bear out are corrected.
+  The XML documentation of `RateLimit` gave a looser bound than the meter holds, and now gives the guide's: at a rate of R a second, any T seconds hold at most R*T+B starts, B being one second's worth of the rate and at least one.
+  The developer guide, the known limitations and `llms.txt` said that an at-most-once step never repeats: it never repeats on a retry or after a crash, and an operator's restart runs one again that failed outright.
+  The endurance scenario's question no longer names bloat and WAL, which a run samples and reports and no verdict judges.
+  That file is part of the hash of Acta Verify's written standard, so a plan that 1.0.2's build wrote is replayed with that build.
+  The support page said that `schema-upgrade` applies an additive migration until a second 1.x release exists, and says now that the migration is written for the scenario and is not one a release shipped.
+  The dashboard's architecture page described a layout that was never built, and now describes the source as it is.
+  `CONTRIBUTING.md` says how many connections a PostgreSQL server of your own needs for the conformance suites.
+
 ## 1.0.2
 
 Tagged 2026-12-23.
