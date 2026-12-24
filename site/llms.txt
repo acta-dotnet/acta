@@ -852,11 +852,11 @@ Mark a member `required` when leaving it out must be refused, and give an enum a
   To recompute, enqueue a new job under a new idempotency key (`send-invoice:77.r2`) with the old job's correlation key; its steps and children start fresh, since a child's name is unique only within its parent.
 - Tags are for finding jobs, not for carrying data: input is typed and versioned, tags are searchable labels.
 - A permanent job (declared with `ScheduledDelivery = ScheduledDelivery.Permanent`) keeps its step results, variables and signals from one fire to the next: a step that succeeded on Monday returns Monday's result on Tuesday, and Monday's signal answers Tuesday's wait.
-  Put the period in the step or signal name (`$"invoice.{period}"`), or call `ctx.ResetStateAsync` as the handler's last action so the next fire starts clean.
-  Never at the top: a reset there also runs on every retry and replay of the same fire, erasing its own progress, so succeeded steps run again and an at-most-once body can run twice.
-  The reset clears variables too and commits by itself, so a value written after it is lost when the attempt ends between the two, and the next fire starts from none.
-  A watermark that is carried across fires is kept where the reset does not reach: in a row of your own, written in a `ctx.RunDbStepAsync` step before the reset, or in a job that names its steps by the fire and does not reset.
-  A fire that fails for good never reaches its reset and leaves its steps to the next one, so name a fire's steps by the fire: `$"plan.{ctx.FiringId:N}"`.
+  Put the period or the fire in the step or signal name (`$"invoice.{period}"`, `$"plan.{ctx.FiringId:N}"`): that is what a permanent job needs, and its variables, a watermark among them, then live on from fire to fire.
+  Do not call `ctx.ResetStateAsync` unless you know what it takes away: it clears every step, variable and signal of the job at once, and is for the rare job that must drop all a fire recorded, such as a full resync, or one that fires so often that steps named by the fire would pile up on it.
+  Such a job calls it as the handler's last action, never at the top: a reset there also runs on every retry and replay of the same fire, erasing its own progress, so succeeded steps run again and an at-most-once body can run twice.
+  The reset commits by itself, so a value written after it is lost when the attempt ends between the two, and the next fire starts from none: a job that resets keeps a watermark in a row of its own, written in a `ctx.RunDbStepAsync` step before the reset.
+  A fire that fails for good never reaches its reset and leaves its steps to the next one, so a job that resets names a fire's steps by the fire all the same.
   A reset does not change a step's idempotency key, so a step that sends its key and acts at every fire takes the fire or the period in its name as well: under one name every fire sends the first fire's key.
 - Children a permanent job starts stay until it has finished and is due, which an Idle one never is, since retention deletes a child only once its parent has finished and is due.
   For per-occurrence fan-out, use the default `PerOccurrence` delivery: each occurrence is then a root job of its own, and the children it starts drain with it.
