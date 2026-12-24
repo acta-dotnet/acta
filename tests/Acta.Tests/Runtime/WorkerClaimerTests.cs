@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -495,6 +496,103 @@ public sealed class WorkerClaimerTests
         Assert.Empty(log.Entries);
     }
 
+    [Fact(DisplayName = "A worker below its most with no free executor says so once, and again only after it found nothing to claim")]
+    public async Task A_worker_with_no_free_executor_says_so_once_until_it_finds_nothing_to_claim()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var guard = TimeSpan.FromSeconds(30);
+        using var cts = new CancellationTokenSource();
+        var log = new RecordingLogger();
+        var notice = TimeSpan.FromMilliseconds(20);
+        // While there is work every claim comes back full, whatever the worker asks for; the loop's idle sleep brings
+        // the work back, so one claim finds nothing.
+        var work = true;
+        long jobId = 0;
+        ClaimStore store = null!;
+        store = new ClaimStore(_ =>
+            Volatile.Read(ref work)
+                ? [.. Enumerable.Range(0, store.Limits[^1]).Select(_ => ClaimRow(Interlocked.Increment(ref jobId)))]
+                : []
+        );
+        var wakeup = new IdleWakeup(_ => Volatile.Write(ref work, true));
+        var (claimer, registry) = Claimer(store, log, TimeSpan.FromMinutes(10), 1024, wakeup, initialExecutors: 2, busyNotice: notice);
+        int Warnings() => log.Entries.Count(e => e.Level == LogLevel.Warning);
+        void FreeOneExecutor()
+        {
+            Assert.True(registry.Claimed.Reader.TryRead(out var claimed));
+            registry.Remove(claimed);
+        }
+
+        var run = claimer.RunAsync(cts.Token, cts.Token);
+        await WaitUntil(() => Warnings() == 1, guard);
+        var executors = claimer.Executors;
+
+        // A claim that takes a job leaves the warning said.
+        var calls = store.Calls;
+        FreeOneExecutor();
+        await WaitUntil(() => store.Calls > calls, guard);
+        await SpecWaits.OutlastAsync(notice * 5, ct);
+        Assert.Equal(1, Warnings());
+
+        // A claim that finds nothing arms it again.
+        Volatile.Write(ref work, false);
+        FreeOneExecutor();
+        await WaitUntil(() => Warnings() == 2, guard);
+        cts.Cancel();
+        await run.WaitAsync(guard, ct);
+
+        var warning = log.Entries.First(e => e.Level == LogLevel.Warning);
+        Assert.Contains(
+            $"(orders) has had no free executor for 20ms ({executors} of at most 1024 executors)",
+            warning.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("JobsOptions.MinConcurrentExecutors", warning.Message, StringComparison.Ordinal);
+        while (registry.Claimed.Reader.TryRead(out var left))
+        {
+            registry.Remove(left);
+        }
+    }
+
+    [Fact(DisplayName = "A worker at its most with no free executor logs nothing: it has no executor to add")]
+    public async Task A_worker_at_its_most_with_no_free_executor_logs_nothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var cts = new CancellationTokenSource();
+        var log = new RecordingLogger();
+        var store = new ClaimStore(_ => [ClaimRow(1), ClaimRow(2)]);
+        var notice = TimeSpan.FromMilliseconds(1);
+        var (claimer, registry) = Claimer(store, log, TimeSpan.FromMinutes(10), executors: 2, busyNotice: notice);
+
+        var run = claimer.RunAsync(cts.Token, cts.Token);
+        await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(30), ct);
+        // Long enough for a notice armed by mistake to be written.
+        await SpecWaits.OutlastAsync(notice * 50, ct);
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+        Assert.DoesNotContain(log.Entries, e => e.Level == LogLevel.Warning);
+        Assert.Equal(1, store.Calls);
+    }
+
+    [Theory(DisplayName = "The notice is its floor, or two handler runs when that is longer")]
+    [InlineData(-1, 10)]
+    [InlineData(0, 10)]
+    [InlineData(4, 10)]
+    [InlineData(30, 60)]
+    public void The_busy_notice_is_its_floor_or_two_handler_runs(int handlerSeconds, int noticeSeconds) =>
+        Assert.Equal(
+            TimeSpan.FromSeconds(noticeSeconds),
+            WorkerClaimer.BusyNotice(TimeSpan.FromSeconds(10), handlerSeconds * Stopwatch.Frequency)
+        );
+
+    [Fact(DisplayName = "Handlers that run for weeks leave a notice the semaphore still takes")]
+    public void The_busy_notice_is_never_more_than_a_semaphore_waits() =>
+        Assert.Equal(
+            TimeSpan.FromMilliseconds(int.MaxValue),
+            WorkerClaimer.BusyNotice(TimeSpan.FromSeconds(10), TimeSpan.FromDays(30).Ticks / TimeSpan.TicksPerSecond * Stopwatch.Frequency)
+        );
+
     [Fact]
     public void Lowering_only_MaxConcurrentExecutors_clamps_effective_minimum_to_ceiling()
     {
@@ -698,7 +796,8 @@ public sealed class WorkerClaimerTests
         int executors = Executors,
         IWorkerWakeup? wakeup = null,
         int? initialExecutors = null,
-        ActaMetrics? metrics = null
+        ActaMetrics? metrics = null,
+        TimeSpan? busyNotice = null
     )
     {
         var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, new("default", []), []));
@@ -715,6 +814,11 @@ public sealed class WorkerClaimerTests
                 MinFailedPollBackoff = TimeSpan.Zero,
             },
         };
+        if (busyNotice is { } notice)
+        {
+            options.ExecutorsBusyNotice = notice;
+        }
+
         var registry = new InFlightJobRegistry(options);
         return (new WorkerClaimer(store.Execution(), options, context, registry, wakeup ?? new IdleWakeup(), log, metrics), registry);
     }

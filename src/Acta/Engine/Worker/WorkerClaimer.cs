@@ -41,6 +41,9 @@ internal sealed class WorkerClaimer(
     private int _doubledFrom;
     private double _rateBeforeDoubling;
 
+    // Whether this rush of work has been reported as holding every executor.
+    private bool _allBusyLogged;
+
     // Windows left before the next doubling, and how many the next doubling taken back waits.
     private int _waitWindows;
     private int _retryWindows = FirstRetryWindows;
@@ -91,7 +94,7 @@ internal sealed class WorkerClaimer(
                 ClaimJobsResponse? result = null;
                 try
                 {
-                    await registry.Permits.WaitAsync(stop.Token);
+                    await WaitForExecutorAsync(ns, stop.Token);
                     if (_surplusPermits > 0)
                     {
                         _surplusPermits--;
@@ -194,6 +197,7 @@ internal sealed class WorkerClaimer(
                     {
                         continue;
                     }
+                    _allBusyLogged = false;
                     var sleep = ComputeSleep(
                         result.Horizon,
                         options.Advanced.SafetyPollInterval,
@@ -215,6 +219,41 @@ internal sealed class WorkerClaimer(
             registry.Claimed.Writer.TryComplete();
         }
     }
+
+    /// <summary>
+    /// Waits for a free executor. A worker below its most whose one wait outlasts <see cref="BusyNotice"/> has had none
+    /// free all that time, and <see cref="AdjustExecutors"/> cannot add any, since it judges only after a claim: the
+    /// worker says so once, until it next finds nothing to claim.
+    /// </summary>
+    private async ValueTask WaitForExecutorAsync(string ns, CancellationToken ct)
+    {
+        if (_executors < options.MaxConcurrentExecutors && !_allBusyLogged)
+        {
+            var notice = BusyNotice(options.ExecutorsBusyNotice, registry.HandlerEmaTicks);
+            if (await registry.Permits.WaitAsync(notice, ct))
+            {
+                return;
+            }
+
+            _allBusyLogged = true;
+            if (_log.IsEnabled(LogLevel.Warning))
+            {
+                var detail = $"{_executors} of at most {options.MaxConcurrentExecutors} executors";
+                ActaLog.WorkerExecutorsAllBusy(_log, ns, (long)notice.TotalMilliseconds, detail);
+            }
+        }
+
+        await registry.Permits.WaitAsync(ct);
+    }
+
+    /// <summary>
+    /// How long a wait for a free executor lasts before the worker says so: <paramref name="floor"/>, or two handler
+    /// runs when that is longer, and never more than a semaphore waits.
+    /// </summary>
+    internal static TimeSpan BusyNotice(TimeSpan floor, long handlerEmaTicks) =>
+        TimeSpan.FromMilliseconds(
+            Math.Clamp(Stopwatch.GetElapsedTime(0, handlerEmaTicks * 2).TotalMilliseconds, floor.TotalMilliseconds, int.MaxValue)
+        );
 
     /// <summary>
     /// Moves the executors in use between the worker's initial count and its most, after each claim. Once a window has

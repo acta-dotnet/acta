@@ -900,6 +900,9 @@ A worker left unset starts at `MinConcurrentExecutors` (four executors per proce
   The next doubling then waits five windows, and twice as many after each one taken back in a row.
 - When a claim finds nothing and fewer than half its starting executors are busy, it returns to `MinConcurrentExecutors`.
 - Each change logs one line, `changed its executors`, with the count before, the count after and the reason: a doubling or a return to the start at Debug, a doubling taken back at Information.
+- The rule judges only after a claim, and a worker claims only while an executor is free, so one whose executors are all held adds none.
+  Below its ceiling such a worker logs one Warning, `has had no free executor`, once it has waited ten seconds for one, or two handler runs when that is longer, and again only after it has next found nothing to claim.
+  An executor is held from the claim until its handler's completion is handed on to be written, so the warning also comes when those writes fall behind.
 
 The count is per worker, and every `AddWorker(...)` in a process is its own worker: two workers in a process each find their own count, and six replicas of a namespace run up to six times one worker's ceiling before job-level limits apply.
 
@@ -909,7 +912,7 @@ Tune them only in these cases:
 
 - **One job at a time**: `MaxConcurrentExecutors = 1` on the namespace's only worker (which clamps the start to `1` as well) is the developer guide's [best-effort serial dispatch](./developer-guide.md#ordering-and-exclusion).
 - **CockroachDB and YugabyteDB**: set `MaxConcurrentExecutors` from what the cluster sustains ([Production checklist](#production-checklist)).
-- **Handlers that run for minutes**: the adaptive rule judges by handlers that finish, so each doubling takes two handler runs; set `MinConcurrentExecutors` (or `MinConcurrentExecutors = MaxConcurrentExecutors = N`) when the worker must hold a larger pool immediately at startup.
+- **Handlers that run for minutes, or that wait long on outside calls**: the adaptive rule's window is then two handler runs, so each doubling takes that long, and while every executor is held by a call that has not returned there is no claim and no doubling; set `MinConcurrentExecutors` (or `MinConcurrentExecutors = MaxConcurrentExecutors = N`) when the worker must hold a larger pool immediately at startup.
 
 A downstream system's limit belongs on the job: `[Job(ConcurrencyLimit = N)]` and `RateLimit` count across every worker of the namespace, where a worker's number multiplies with each replica.
 The connection pool bounds a worker too: a doubling the pool cannot serve finishes no more handlers and is taken back, so raise the pool's maximum where a worker should go higher.
