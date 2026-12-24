@@ -13,4 +13,37 @@
   <PropertyGroup>
     <Features>$(Features);nullablePublicOnly</Features>
   </PropertyGroup>
+
+  <!-- Each package carries an SBOM, the list of what it was built from, in SPDX 2.2 under _manifest/. Microsoft.Sbom.Targets
+       adds it to the finished package. The tool lists what it finds under one folder, by default the project's, where it
+       also reads the nuspecs earlier packs left in obj, so PrepareSbom fills a folder of its own. -->
+  <PropertyGroup>
+    <GenerateSBOM>true</GenerateSBOM>
+    <SbomGenerationBuildComponentPath>$(MSBuildProjectDirectory)/obj/sbom</SbomGenerationBuildComponentPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <PackageReference Include="Microsoft.Sbom.Targets" PrivateAssets="all" />
+  </ItemGroup>
+  <Target Name="PrepareSbom" BeforeTargets="GenerateSbomTarget">
+    <PropertyGroup>
+      <!-- MinVer sets the version in a target, after the tool has taken its default from the project. -->
+      <SbomGenerationPackageVersion>$(PackageVersion)</SbomGenerationPackageVersion>
+    </PropertyGroup>
+    <Copy SourceFiles="$(ProjectAssetsFile)" DestinationFolder="$(SbomGenerationBuildComponentPath)" />
+    <!-- The tool stops at a project reference, which is an Acta package to whoever installs this one: a nuspec names that
+         package, and its restore graph names what it brings. -->
+    <ItemGroup>
+      <_SbomReference Include="@(ProjectReference)" Condition="'%(ProjectReference.ReferenceOutputAssembly)' != 'false'" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(_SbomReference->'%(RootDir)%(Directory)obj/project.assets.json')"
+      DestinationFiles="@(_SbomReference->'$(SbomGenerationBuildComponentPath)/%(Filename)/project.assets.json')"
+    />
+    <WriteLinesToFile
+      File="$(SbomGenerationBuildComponentPath)/%(_SbomReference.Filename)/package.nuspec"
+      Lines="&lt;package&gt;&lt;metadata&gt;&lt;id&gt;%(_SbomReference.Filename)&lt;/id&gt;&lt;version&gt;$(PackageVersion)&lt;/version&gt;&lt;/metadata&gt;&lt;/package&gt;"
+      Overwrite="true"
+      Condition="'@(_SbomReference)' != ''"
+    />
+  </Target>
 </Project>

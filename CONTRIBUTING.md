@@ -1130,7 +1130,7 @@ The rest is this checklist.
 - The TLA+ models report what they must, when anything under `tests/TlaModels` or a file their action maps name changed since the previous tag: `tests/TlaModels/run-all.sh` ([the models](tests/TlaModels/README.md), "Keeping the models and the engine in step").
 - The dashboard's manual accessibility pass is done: keyboard, focus, a screen reader, and zoom, as `src/Acta.Dashboard/DESIGN.md`, "Verification", lists them.
   The smoke suite's scan covers only what a machine can decide.
-- The packed packages build as an external consumer would, and their metadata is complete: `tests/PackageSmoke/run.ps1`, which CI runs on every push.
+- The packed packages build as an external consumer would, and their metadata and SBOM are complete: `tests/PackageSmoke/run.ps1`, which CI runs on every push.
 - The packed build finishes the work the previous release left in flight, and the previous release then runs a job on the same database: `tests/UpgradeProof/run.ps1 -PreviousVersion <version>`, with the latest version on nuget.org.
   Keep its output with the release's evidence, and give its result in the release notes.
   It runs one process at a time, on SQLite only.

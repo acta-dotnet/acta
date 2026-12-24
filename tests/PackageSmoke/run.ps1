@@ -144,6 +144,19 @@ foreach ($package in Get-ChildItem $feed -Filter '*.nupkg') {
         if ($package.Name -match '^Acta\.\d' -and $entries -notcontains 'analyzers/dotnet/cs/Acta.Generators.dll') {
             $failures += 'analyzers/dotnet/cs/Acta.Generators.dll missing from Acta package'
         }
+        # Every package carries the SBOM of this very build: it names the package as the nuspec does, and the
+        # dependency check below looks each dependency up in it.
+        $sbom = $null
+        $sbomEntry = $zip.Entries | Where-Object { $_.FullName -eq '_manifest/spdx_2.2/manifest.spdx.json' }
+        if (-not $sbomEntry) { $failures += 'SBOM not packed' }
+        else {
+            $sbomReader = New-Object System.IO.StreamReader($sbomEntry.Open())
+            try { $sbom = $sbomReader.ReadToEnd() | ConvertFrom-Json } finally { $sbomReader.Dispose() }
+            $described = $sbom.packages | Where-Object { $_.SPDXID -eq 'SPDXRef-RootPackage' }
+            if ($described.name -ne $meta.id -or $described.versionInfo -ne $meta.version) {
+                $failures += "SBOM describes $($described.name) $($described.versionInfo)"
+            }
+        }
         # The dashboard bundles open-source components; the notices generated from the bundle ship at
         # the package root and must name the packages known to survive minification. The API package
         # bundles none, so it carries no notices file.
@@ -162,6 +175,11 @@ foreach ($package in Get-ChildItem $feed -Filter '*.nupkg') {
                 foreach ($removed in @('@tanstack/svelte-virtual', '@tanstack/virtual-core')) {
                     if ($notices -match [regex]::Escape($removed)) { $failures += "THIRD-PARTY-NOTICES.txt unexpectedly names removed $removed" }
                 }
+                # The SBOM's npm packages are the bundled ones, version for version, as each notice is headed.
+                $noticed = ([regex]::Matches($notices, '(?m)^-{80}\n(.+)$') | ForEach-Object { $_.Groups[1].Value } | Sort-Object) -join ', '
+                $listed = ($sbom.packages | Where-Object { $_.externalRefs.referenceLocator -like 'pkg:npm/*' } |
+                        ForEach-Object { "$($_.name) $($_.versionInfo)" } | Sort-Object) -join ', '
+                if (-not $listed -or $listed -ne $noticed) { $failures += "SBOM lists the npm packages '$listed', and the notices name '$noticed'" }
             }
         }
 
@@ -177,13 +195,16 @@ foreach ($package in Get-ChildItem $feed -Filter '*.nupkg') {
             if ($dependency.version -ne $floor) {
                 $failures += "$($dependency.ParentNode.targetFramework) dependency $($dependency.id) declares '$($dependency.version)', not its floor '$floor'"
             }
+            if ($sbom -and -not ($sbom.packages | Where-Object { $_.name -eq $dependency.id -and $_.versionInfo -eq $dependency.version })) {
+                $failures += "SBOM does not list dependency $($dependency.id) $($dependency.version)"
+            }
         }
 
         if ($failures) { throw "package metadata failed for $($package.Name): $($failures -join '; ')" }
     }
     finally { $zip.Dispose() }
 }
-Write-Host "PackageSmoke: metadata verified for $((Get-ChildItem $feed -Filter '*.nupkg').Count) packages"
+Write-Host "PackageSmoke: metadata and SBOM verified for $((Get-ChildItem $feed -Filter '*.nupkg').Count) packages"
 
 # A private packages folder for the consumer only: the freshly packed version must never be shadowed
 # by an immutable copy in the user/machine global cache (NUGET_PACKAGES outranks nuget.config).

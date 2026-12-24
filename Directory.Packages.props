@@ -21,6 +21,10 @@
   <ItemGroup>
     <PackageVersion Include="MinVer" Version="8.0.0" />
   </ItemGroup>
+  <!-- Build-time only: writes the SBOM each package carries (see src/Directory.Build.props). -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Sbom.Targets" Version="4.1.13" />
+  </ItemGroup>
   <!-- Hosting + DI/Options surface. Acta depends on DI/Options abstractions to define
        AddActa(IServiceCollection); consumers bring the full Hosting. -->
   <ItemGroup>

@@ -1,12 +1,13 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // The notices are generated from the modules that actually land in the bundle, never listed by
 // hand: a transitive package that survives minification still owes its copyright line. The file is
-// embedded with the other dist files and packed at the root of Acta.Dashboard.
+// embedded with the other dist files and packed at the root of Acta.Dashboard. The package.json of each
+// bundled package goes to dist/sbom, where the package's SBOM is read from.
 function thirdPartyNotices(): Plugin {
   return {
     name: 'acta-third-party-notices',
@@ -68,6 +69,10 @@ function thirdPartyNotices(): Plugin {
       });
       const outDir = outputOptions.dir ?? 'dist';
       writeFileSync(join(outDir, 'THIRD-PARTY-NOTICES.txt'), [header, ...sections].join('\n' + '-'.repeat(80) + '\n'), 'utf8');
+
+      for (const dir of packageDirs) {
+        cpSync(join(dir, 'package.json'), join(outDir, 'sbom', relative('node_modules', dir), 'package.json'));
+      }
     }
   };
 }

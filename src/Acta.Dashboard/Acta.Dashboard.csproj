@@ -12,6 +12,8 @@
     <Description>Acta.Dashboard is the embedded web dashboard for Acta, a Svelte app the host serves beside the HTTP API of Acta.AspNetCore. The host owns authentication and authorization.</Description>
     <PackageTags>$(PackageTags);dashboard;aspnetcore;operations</PackageTags>
     <DashboardAppDir>$(MSBuildProjectDirectory)\DashboardApp</DashboardAppDir>
+    <!-- The dashboard build puts the package.json of each npm package in the bundle here, so the SBOM lists them. -->
+    <SbomGenerationBuildComponentPath>$(DashboardAppDir)\dist\sbom</SbomGenerationBuildComponentPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -101,7 +103,7 @@
        separators to dots so EmbeddedDashboardAssets can resolve request paths directly. -->
   <Target Name="EmbedDashboardAssets" AfterTargets="BuildDashboardApp" BeforeTargets="PrepareForBuild">
     <ItemGroup>
-      <_DashboardDistFile Include="DashboardApp\dist\**\*.*" />
+      <_DashboardDistFile Include="DashboardApp\dist\**\*.*" Exclude="DashboardApp\dist\sbom\**" />
     </ItemGroup>
     <ItemGroup>
       <DeflatedResource Include="@(_DashboardDistFile)">
