@@ -176,7 +176,7 @@ Each line links to a how-to: a small program you can run on your own machine.
 | [Save a record and start its job in one transaction](https://useacta.net/learn/029-enqueue-in-transaction) | `await jobs.EnqueueAsync(transaction, new ShipOrder(1042));` |
 | [Do the same in one EF Core save](https://useacta.net/learn/030-enqueue-with-ef-core) | `db.Enqueue(order, o => new ShipOrder(o.Id));` |
 | [Run a job once, later](https://useacta.net/learn/011-delayed-job) | `await jobs.ScheduleAsync(new ShipOrder(1042), TimeSpan.FromHours(1));` |
-| [Keep a repeated request from creating a second job](https://useacta.net/learn/010-idempotency-key) | `await jobs.EnqueueAsync(new ShipOrder(1042), o => o.IdempotencyKey("order-1042"));` |
+| [Keep a repeated request from creating a second job](https://useacta.net/learn/010-idempotency-key) | `await jobs.EnqueueAsync(new ShipOrder(1042), o => o.IdempotencyKey("ship-order:1042"));` |
 | [Run every day at a set hour in your time zone](https://useacta.net/learn/104-timezone-schedule) | `[Schedule("morning", "0 8 * * *", TimeZoneId = "Europe/Berlin")]` |
 | [Keep a schedule inside office hours](https://useacta.net/learn/112-office-hours) | `[Schedule("quarter-hourly", "*/15 * * * *", Availability = "office-hours")]` |
 | [Keep another system in sync](https://useacta.net/learn/109-continuous-synchronization) | `[Job("sync-orders", ScheduledDelivery = ScheduledDelivery.Permanent)]` |

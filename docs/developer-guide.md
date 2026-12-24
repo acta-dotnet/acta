@@ -58,6 +58,8 @@ Under per-occurrence delivery each scheduled occurrence is a root job of its own
 - `IdempotencyKey`: the caller's key for a root job, unique within the namespace while the job holding it exists; retention frees it.
   A key names one job: an enqueue whose key a job already holds answers that job with `Action` `Deduplicated`, and its own input is not compared with the stored one and is dropped.
   Put whatever makes a request a different one into its key, or compare the two inputs yourself ([Same key, different input](#same-key-different-input)).
+  Write a key as the job's name, a colon and the id of what the job works on (`process-order:48211`): the key is the namespace's, so a bare id is shared by every kind of job and by every kind of thing that carries that number.
+  A new GUID for each call is no key, since no two calls then share one.
 
 The static `IdempotencyKey` helpers (`ForDefinition`, `PerHour`, `PerDay`, `PerTimeBucket`, `ForTenant`, `AcrossDefinitions`) compose a final key for `JobEnqueueOptionsBuilder.IdempotencyKey(key)`.
 A key is any text, as a customer's name is: surrounding whitespace is trimmed and the rest is kept exactly, with no case folding or normalization, so `Order-1` and `order-1` are two keys; an empty key, a control character such as a tab or a line break, and half of a surrogate pair are refused, and a key holds at most 128 UTF-16 units, which is what `string.Length` counts.
@@ -1526,10 +1528,10 @@ A hard cap per second therefore needs half of it declared, `10/s` for a cap of 2
 ## Enqueue, schedule, and follow a job
 
 ```csharp
-var job = await jobs.EnqueueAsync(new ShipOrder(1042));                                      // run now
-var later = await jobs.ScheduleAsync(new ShipOrder(1043), TimeSpan.FromMinutes(10));         // run once, later
-var invoice = await jobs.EnqueueAsync(BillingJobs.SendInvoice(new SendInvoice(7)));          // JobHandle<Receipt>
-var once = await jobs.EnqueueAsync(new SendInvoice(8), o => o.IdempotencyKey("invoice-8"));  // JobHandle
+var job = await jobs.EnqueueAsync(new ShipOrder(1042));                                           // run now
+var later = await jobs.ScheduleAsync(new ShipOrder(1043), TimeSpan.FromMinutes(10));              // run once, later
+var invoice = await jobs.EnqueueAsync(BillingJobs.SendInvoice(new SendInvoice(7)));               // JobHandle<Receipt>
+var once = await jobs.EnqueueAsync(new SendInvoice(8), o => o.IdempotencyKey("send-invoice:8"));  // JobHandle
 
 JobOutcome shipped = await job.WaitAsync();
 Receipt sent = (await invoice.WaitAsync()).ValueOrThrow();
@@ -1574,8 +1576,8 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - `IJobs.WaitAsync(jobRef)` waits on a job another process enqueued, and `IJobs.GetHandleAsync(jobRef)` rebuilds a handle for it, or answers null when no job matches; `GetHandleAsync<Receipt>(jobRef)` rebuilds the typed handle a call of a result job answers.
 - `ScheduleAsync` takes a `TimeSpan`, counted on the database clock and rounded up to whole seconds, or a `DateTimeOffset`, and it accepts the same `configure` callback as `EnqueueAsync`; the time wins over one set there.
   It creates one job; a recurring schedule is `[Schedule]`.
-- `CallAsync` is enqueue then wait in one call, taking an optional wait timeout and the same `configure` callback as `EnqueueAsync`: `jobs.CallAsync(new SendInvoice(8), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("invoice-8"))`.
-  A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("invoice-7"))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
+- `CallAsync` is enqueue then wait in one call, taking an optional wait timeout and the same `configure` callback as `EnqueueAsync`: `jobs.CallAsync(new SendInvoice(8), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("send-invoice:8"))`.
+  A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("send-invoice:7"))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
 - The raw `EnqueueJobRequest` enqueue answers a `JobHandle` too; the batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.
 - To start work as the app starts, enqueue from an `IHostedService` registered after `AddActa`.
   Hosted services start in the order they were registered, and the one `AddActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one.
@@ -1588,7 +1590,7 @@ An endpoint that must refuse a key sent again with another input compares the tw
 
 ```csharp
 var input = new SendInvoice(8);
-var job = await jobs.EnqueueAsync(input, o => o.IdempotencyKey("invoice-8"));
+var job = await jobs.EnqueueAsync(input, o => o.IdempotencyKey("send-invoice:8"));
 if (job.Action == EnqueueJobAction.Deduplicated && await jobs.GetInputAsync<SendInvoice>(job) != input)
 {
     return Results.Conflict("This key was used for another invoice.");

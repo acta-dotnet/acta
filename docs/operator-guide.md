@@ -241,7 +241,7 @@ Rules the table cannot show:
 | --- | --- |
 | Retry under the job's own policy | None: the policy retries a failed attempt by itself. `reschedule` brings a waiting retry forward, and `restart` gives a Failed job a new budget. |
 | Run again, keeping what already ran | `restart`: succeeded steps, signals, variables and children stay; failed steps run again, and the expired wait that ended the job waits again under a fresh bound, unless an instant bounded it, which it meets again at once. |
-| New work from a changed input | A new job, enqueued under a new idempotency key (`invoice-77.r2`) with the old job's correlation key, so every revision is found together. Its steps and children start fresh. |
+| New work from a changed input | A new job, enqueued under a new idempotency key (`send-invoice:77.r2`) with the old job's correlation key, so every revision is found together. Its steps and children start fresh. |
 | Settle an interrupted external call first | An at-most-once step hands its handler the interrupted state to reconcile; `restart` runs again an at-most-once step that is stored `failed`, and never one that is `interrupted` or still started (`pending`), which is where a body that threw `OutcomeUnknownException`, bare or inside another exception, leaves its step. |
 
 A restart of a parent leaves its failed children failed.
