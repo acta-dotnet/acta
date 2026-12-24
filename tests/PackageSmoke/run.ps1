@@ -98,6 +98,12 @@ foreach ($case in @(
     }
 }
 
+# The minimum each dependency must declare: the Floor its pin names, or its Version where it names none.
+$floors = @{}
+foreach ($pin in ([xml](Get-Content "$root/Directory.Packages.props" -Raw)).SelectNodes('//PackageVersion[@Include]')) {
+    $floors[$pin.Include] = if ($pin.Floor) { $pin.Floor } else { $pin.Version }
+}
+
 # Metadata gate: every packed nupkg must carry the shared NuGet metadata and a MinVer tag-derived
 # version. The release checklist in CONTRIBUTING.md relies on this check.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -160,11 +166,16 @@ foreach ($package in Get-ChildItem $feed -Filter '*.nupkg') {
         }
 
         # Dependencies are floors and nothing else (see Test-UpperBoundedRange above for why, and for
-        # the self-test that keeps this accurate). Group-agnostic, so every target-framework group of
-        # every shipped package is covered.
+        # the self-test that keeps this accurate), and each is the floor its pin names: a package that
+        # declares the version the repository runs on would raise every application to it. Group-agnostic,
+        # so every target-framework group of every shipped package is covered.
         foreach ($dependency in $nuspec.SelectNodes('//*[local-name()="dependency"]')) {
             if (Test-UpperBoundedRange $dependency.version) {
                 $failures += "dependency $($dependency.id) declares the upper-bounded range '$($dependency.version)'"
+            }
+            $floor = if ($dependency.id -match '^Acta(\.|$)') { $meta.version } else { $floors[$dependency.id] }
+            if ($dependency.version -ne $floor) {
+                $failures += "$($dependency.ParentNode.targetFramework) dependency $($dependency.id) declares '$($dependency.version)', not its floor '$floor'"
             }
         }
 

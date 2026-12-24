@@ -41,6 +41,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" />
   </ItemGroup>
+  <!-- A native publish carries the SQL Server driver's floor, for the reason tools/Acta.Verify/Acta.Verify.csproj gives. -->
+  <ItemGroup Condition="'$(_IsPublishing)' == 'true' and '$(PublishAot)' == 'true'">
+    <PackageVersion Update="Microsoft.Data.SqlClient" Version="%(Floor)" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="wwwroot\**" />
     <!-- The committed API contract, served to the Scalar reference page. -->

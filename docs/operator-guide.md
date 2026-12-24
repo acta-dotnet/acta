@@ -834,11 +834,11 @@ Until then, a long run of such jobs slows the claims of every worker that lacks 
 
 ### Coexisting with your application's packages
 
-Acta declares only minimum versions for its database drivers (`Npgsql`, `Microsoft.Data.SqlClient`, `Microsoft.Data.Sqlite`): floors, never upper bounds.
+Acta declares only minimum versions for its database drivers (`Npgsql`, `Microsoft.Data.SqlClient`, `Microsoft.Data.Sqlite`): floors, never upper bounds ([how a floor is set](./compatibility-and-support.md#dependency-minimums)).
 Your application stays free to pin the driver version it needs, including through Central Package Management; NuGet resolves one driver for the process and Acta uses whatever it resolves.
 
 An upper bound in package metadata would not actually protect you: NuGet demotes a version-range conflict to a warning that most builds never read.
-So the check runs at startup instead: the provider compares the major version of the driver actually loaded against the major Acta was tested with, and on a mismatch logs one warning naming both.
+So the check runs at startup instead: the provider compares the major version of the driver actually loaded against the majors Acta was tested with, and logs one warning naming the loaded major and the tested ones when it is not among them.
 The host keeps running, because a driver often moves when another library pulls in its next major; the warning tells an operator which version is running untested, and the conformance suite is what clears a new one.
 
 Acta's own packages are one version in a process.

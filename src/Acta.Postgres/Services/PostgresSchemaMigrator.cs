@@ -33,7 +33,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
 
     protected override Assembly DriverAssembly => typeof(NpgsqlConnection).Assembly;
 
-    protected override int CertifiedMajor => CertifiedDriverMajor;
+    protected override int[] CertifiedMajors => [CertifiedDriverMajor];
 
     protected override Task<IReadOnlyList<string>> ApplyOnStartupAsync(string connectionString, string schemaName, CancellationToken ct) =>
         EnsureDatabaseAndApplyAsync(connectionString, schemaName, _retryAttempts, ct);

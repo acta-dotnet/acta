@@ -6,13 +6,17 @@ namespace Acta;
 
 /// <summary>
 /// The startup every provider's schema migrator runs as its <see cref="IProviderBootstrap"/>. Each provider supplies its
-/// driver assembly, the driver major it is certified against, and its three migrator entry points.
+/// driver assembly, the driver majors it is certified against, and its three migrator entry points.
 /// </summary>
 internal abstract class SchemaBootstrap(SqlProviderOptions options, ILogger? log) : IProviderBootstrap
 {
     protected abstract Assembly DriverAssembly { get; }
 
-    protected abstract int CertifiedMajor { get; }
+    /// <summary>
+    /// Not abstract: a provider package released before this member must still load beside this engine, so that the
+    /// registration's version check can refuse the pair and name both versions.
+    /// </summary>
+    protected virtual int[] CertifiedMajors => [];
 
     /// <summary>The deploy step's apply: a server provider's database must exist, and SQLite's open creates the file.</summary>
     protected abstract Task<IReadOnlyList<string>> ApplyOnDeployAsync(string connectionString, string schemaName, CancellationToken ct);
@@ -32,7 +36,7 @@ internal abstract class SchemaBootstrap(SqlProviderOptions options, ILogger? log
         // this build. The second check runs whether or not this host applies migrations - the apply
         // path makes the same comparisons, and a host that never applies would otherwise never make
         // them at all.
-        DriverVersionPreflight.Run(DriverAssembly, CertifiedMajor, log);
+        DriverVersionPreflight.Run(DriverAssembly, CertifiedMajors, log);
 
         if (options.MigrateOnStartup)
         {
@@ -64,30 +68,30 @@ internal abstract class SchemaBootstrap(SqlProviderOptions options, ILogger? log
 
 /// <summary>
 /// Compares the ADO driver assembly actually loaded into the process against each provider's certified major
-/// version at bootstrap and warns once on a mismatch in either direction. Because package dependencies use an
+/// versions at bootstrap and warns once when it is none of them. Because package dependencies use an
 /// unbounded floor, this surfaces an uncertified major without blocking startup.
 /// </summary>
 internal static class DriverVersionPreflight
 {
-    /// <summary>Logs one warning when <paramref name="driverAssembly"/>'s major version is not <paramref name="certifiedMajor"/>.</summary>
-    public static void Run(Assembly driverAssembly, int certifiedMajor, ILogger? log)
+    /// <summary>Logs one warning when <paramref name="driverAssembly"/>'s major version is none of <paramref name="certifiedMajors"/>.</summary>
+    public static void Run(Assembly driverAssembly, int[] certifiedMajors, ILogger? log)
     {
         var name = driverAssembly.GetName();
         var loadedMajor = name.Version?.Major ?? 0;
-        if (loadedMajor == certifiedMajor)
+        if (certifiedMajors.Contains(loadedMajor))
         {
             return;
         }
 
         if (log?.IsEnabled(LogLevel.Warning) == true)
         {
-            ActaLog.UncertifiedDriver(log, Detail(name.Name ?? driverAssembly.ToString(), loadedMajor, certifiedMajor));
+            ActaLog.UncertifiedDriver(log, Detail(name.Name ?? driverAssembly.ToString(), loadedMajor, certifiedMajors));
         }
     }
 
-    internal static string Detail(string driverName, int loadedMajor, int certifiedMajor) =>
+    internal static string Detail(string driverName, int loadedMajor, int[] certifiedMajors) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"{driverName} major {loadedMajor} is loaded, but this Acta provider package was built and certified against major {certifiedMajor}"
+            $"{driverName} major {loadedMajor} is loaded, but this Acta provider package was certified against major {string.Join(", ", certifiedMajors)}"
         );
 }

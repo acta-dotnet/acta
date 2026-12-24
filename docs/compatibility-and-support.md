@@ -30,7 +30,7 @@ On CockroachDB and YugabyteDB, worker concurrency is sized to the cluster's writ
 Dates copied from [the Microsoft .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) on 2026-11-13; that page is authoritative.
 
 A database driver often moves to its next major with the runtime.
-Acta is tested with the driver majors it declares as floors, and a provider that loads a different major says so in one warning at startup: see [coexisting with your application's packages](./operator-guide.md#coexisting-with-your-applications-packages).
+Acta is tested with major 10 of `Npgsql` and `Microsoft.Data.Sqlite` and with majors 6, 7 and 8 of `Microsoft.Data.SqlClient`, and a provider that loads another major says so in one warning at startup: see [coexisting with your application's packages](./operator-guide.md#coexisting-with-your-applications-packages).
 
 ## Packages
 
@@ -46,6 +46,14 @@ Published on [nuget.org](https://www.nuget.org/packages?q=Acta):
 Source-generated dispatch (`Acta.Generators`) ships bundled inside these packages; there is no separate reference.
 Repository tooling (`Acta.Verify`, `Acta.Emit`) is not published to NuGet.
 
+### Dependency minimums
+
+A package declares a minimum for each dependency, its floor, and no upper bound.
+Every floor is a version CI runs the suites on, with no known advisory against it.
+A patch release never raises one.
+A minor raises one for an advisory or a fix it needs, and its notes say so.
+A minor may lower a dependency minimum, which changes what a host that names no version resolves.
+
 ## Freeze policy
 
 From 1.0.0 the data model is frozen: the schema, the persisted codes, the stored names, and the stored serialized contracts.
@@ -58,6 +66,7 @@ From 1.0.3 a patch release asks nothing of an application that builds and runs o
 It renames and removes nothing, changes no default, adds no warning that is on by default, raises no dependency floor, and adds no member to an interface an application implements.
 A fix can change what a defect did, and the release notes name each such change.
 A change an application must act on waits for a minor release, whose notes name it first.
+A minor may add required members to `IJobs`, so an application that implements, decorates or fakes the interface adds them and rebuilds.
 1.0.1 and 1.0.2 came before this rule, and the 1.0.3 section of the [release notes](./release-notes.md#103) says why.
 
 | Change | After 1.0 |

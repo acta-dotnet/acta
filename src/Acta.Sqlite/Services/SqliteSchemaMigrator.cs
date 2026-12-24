@@ -34,7 +34,7 @@ internal sealed class SqliteSchemaMigrator(SqlProviderOptions options, ILogger<S
 
     protected override Assembly DriverAssembly => typeof(SqliteConnection).Assembly;
 
-    protected override int CertifiedMajor => CertifiedDriverMajor;
+    protected override int[] CertifiedMajors => [CertifiedDriverMajor];
 
     protected override Task<IReadOnlyList<string>> ApplyOnDeployAsync(string connectionString, string schemaName, CancellationToken ct) =>
         ApplyToDatabaseAsync(connectionString, schemaName, ct);

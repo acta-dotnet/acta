@@ -11,12 +11,11 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
     : SchemaBootstrap(options, log)
 {
     /// <summary>
-    /// The Microsoft.Data.SqlClient major this package is built and certified against. Bound to the
-    /// <c>Microsoft.Data.SqlClient</c> version pinned in <c>Directory.Packages.props</c>:
-    /// <c>DriverMajorParityTests</c> fails the build if the two ever say different things, so bump
-    /// them together and only after the suite has run against the new major.
+    /// The Microsoft.Data.SqlClient majors the SQL Server suite has run on with this package as it ships. A major joins
+    /// only after such a run. <c>DriverMajorParityTests</c> fails the build when the floor or the version pinned in
+    /// <c>Directory.Packages.props</c> is of a major missing here.
     /// </summary>
-    internal const int CertifiedDriverMajor = 7;
+    internal static readonly int[] CertifiedDriverMajors = [6, 7, 8];
 
     internal const string DialectToken = "mssql";
 
@@ -29,7 +28,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
 
     protected override Assembly DriverAssembly => typeof(SqlConnection).Assembly;
 
-    protected override int CertifiedMajor => CertifiedDriverMajor;
+    protected override int[] CertifiedMajors => CertifiedDriverMajors;
 
     protected override Task<IReadOnlyList<string>> ApplyOnStartupAsync(string connectionString, string schemaName, CancellationToken ct) =>
         EnsureDatabaseAndApplyAsync(connectionString, schemaName, _retryAttempts, ct);

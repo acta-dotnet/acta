@@ -1,6 +1,12 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)..'))" />
 
+  <!-- What ships is compiled against the floor of each dependency, the minimum its package declares
+       (Directory.Packages.props). -->
+  <PropertyGroup>
+    <ActaFloors>true</ActaFloors>
+  </PropertyGroup>
+
   <!-- Omit [Nullable]/[NullableContext] metadata on internal and private members: consumers only
        compile against the public surface, so internal nullability attributes add ~120 KB across the
        shipped assemblies for no consumer benefit. -->

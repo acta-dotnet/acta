@@ -3,6 +3,9 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
+  <!-- Version is what the repository itself runs on: the tests, Acta Verify, the benchmark, the how-tos. Floor stands
+       where the shipped packages declare less: they compile against it, and every application inherits it as its minimum.
+       The groups at the end of this file choose between the two. -->
   <ItemGroup>
     <!-- Held at 5.0.0 on purpose, not stale. This is the Roslyn the source generator compiles
          against, and that version is the floor on the SDK a consumer needs to load it: 5.0.0 is the
@@ -10,7 +13,9 @@
          here - no later API is used - and fails every consumer on an SDK older than its compiler
          with CS9057. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
-    <PackageVersion Include="Cronos" Version="0.13.0" />
+    <!-- The floor is the first Cronos with MissingSeedException, which the engine catches by name where it parses a
+         cron expression. -->
+    <PackageVersion Include="Cronos" Version="0.13.0" Floor="0.12.0" />
   </ItemGroup>
   <!-- Build-time only: derives the package version from git tags (see Directory.Build.props). -->
   <ItemGroup>
@@ -19,21 +24,24 @@
   <!-- Hosting + DI/Options surface. Acta depends on DI/Options abstractions to define
        AddActa(IServiceCollection); consumers bring the full Hosting. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" Floor="10.0.0" />
     <PackageVersion Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" Floor="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" Floor="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" Floor="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.16" Floor="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" Floor="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" Floor="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" Floor="10.0.0" />
   </ItemGroup>
   <!-- DB clients used by the provider migration runners + parameter binders. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" Floor="6.1.8" />
+    <!-- Pinned above the 10.0.15 that SqlClient 8.0.0 brings in: it carries GHSA-jhxf-6qff-p2jg, and the repo audits
+         transitives as errors. SqlClient 6.1 does not bring it in, so no shipped package declares it. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageVersion Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
@@ -69,5 +77,15 @@
   <!-- The model interface the AI agent tutorial under learn/ is written against. No shipped package references it. -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
+  </ItemGroup>
+  <!-- src/Directory.Build.props sets ActaFloors for what ships. Set to true in the environment, it puts a whole test run
+       on the floors. -->
+  <ItemGroup Condition="'$(ActaFloors)' == 'true'">
+    <PackageVersion Update="@(PackageVersion->HasMetadata('Floor'))" Version="%(Floor)" />
+  </ItemGroup>
+  <!-- Set to a version in the environment, ActaSqlClientVersion runs the tests on that driver, over shipped projects
+       that keep their floor. -->
+  <ItemGroup Condition="'$(ActaFloors)' != 'true' and '$(ActaSqlClientVersion)' != ''">
+    <PackageVersion Update="Microsoft.Data.SqlClient" Version="$(ActaSqlClientVersion)" />
   </ItemGroup>
 </Project>

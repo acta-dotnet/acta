@@ -72,7 +72,7 @@ Docker notes (all optional):
 | `ACTA_TEST_MSSQL_RCSI` | SQL Server conformance tests | `off` runs the suite with `READ_COMMITTED_SNAPSHOT` off, against the `ACTA_TEST_MSSQL` catalog name plus `-rcsioff`, which each run drops and provisions afresh |
 | `ACTA_LOCAL_PROVIDER` | how-tos, demos | provider selector; SQLite default, `postgres` or `sqlserver` to opt in |
 
-Maintainer / CI variables: `ACTA_EMIT_DOCS` (regenerate conformance contract docs), `ACTA_EMIT_API` (regenerate the public API baseline), `ACTA_EMIT_OPENAPI` (regenerate `docs/reference/openapi.json` and `docs/reference/openapi-3.0.json`), `ACTA_AOT_PUBLISH_TEST`, `ACTA_TEST_DOTNET_MAJOR` (the runtime major a run that rolls its test hosts forward must start on), `ASPNETCORE_ENVIRONMENT`.
+Maintainer / CI variables: `ACTA_EMIT_DOCS` (regenerate conformance contract docs), `ACTA_EMIT_API` (regenerate the public API baseline), `ACTA_EMIT_OPENAPI` (regenerate `docs/reference/openapi.json` and `docs/reference/openapi-3.0.json`), `ACTA_AOT_PUBLISH_TEST`, `ACTA_TEST_DOTNET_MAJOR` (the runtime major a run that rolls its test hosts forward must start on), `ActaFloors` and `ActaSqlClientVersion` ([Other dependency versions](#other-dependency-versions)), `ASPNETCORE_ENVIRONMENT`.
 Compose binds SQL Server to IPv4 loopback only, so connection strings name `127.0.0.1`, not `localhost` (`.env.example` has the full set).
 
 ## Local setup problems
@@ -153,6 +153,21 @@ dotnet test learn/Learn.slnx -c Release --settings tests/Acta.runsettings
 
 One SQL Server suite runs against an instance at a time, because its deadlock counter is instance-wide (see [Tests and time](#tests-and-time)).
 `dotnet test Acta.slnx` runs its test projects at once, and both `Acta.Tests.Conformance.SqlServer` and `Acta.Tests.EntityFrameworkCore` use SQL Server, so the solution-wide run filters the EF Core tests out and they run on their own after it, in CI as here.
+
+### Other dependency versions
+
+A pin in `Directory.Packages.props` can hold two versions: `Version` is what the repository runs on, and `Floor` is what the packages declare and are compiled against ([the rule for a floor](./docs/compatibility-and-support.md#dependency-minimums)).
+Two environment variables, which the build reads as properties, put a run on other versions:
+
+```bash
+ActaFloors=true dotnet test tests/Acta.Tests
+ActaFloors=true dotnet test tests/Acta.Tests.Conformance.SqlServer --settings tests/Acta.runsettings
+ActaSqlClientVersion=7.1.2 dotnet test tests/Acta.Tests.Conformance.SqlServer --settings tests/Acta.runsettings
+```
+
+The first two are the floor run, which CI repeats on every change.
+The third runs the shipped provider, still on its floor, under another SQL Server driver.
+A test fails when the run loaded a driver other than the one these name, so set the variable for the build too when it is a separate command.
 
 ### Other PostgreSQL servers
 
@@ -1108,6 +1123,7 @@ The rest is this checklist.
   - A stopped worker leaves one `worker.stopped` event and its unfinished work to recovery: `StopWorkerSpec`, `WorkerFinalizerTests`.
   - Over HTTP each permission passes exactly the routes that name it, a control needs its confirmation header, and a missing credential is challenged: `PermissionTests`, `ControlEndpointTests`, `DashboardAuthorizationTests`.
 - Incidents at the failures-only recording level close on the success that answers the failure, and only that one: `FailuresAuditFailureEventSpec`.
+- The SQL Server suite passes on the driver major that CI does not run, the newest 7.1 release for as long as Microsoft supports it ([Other dependency versions](#other-dependency-versions)).
 - A build refuses a database it cannot run on, and a script-provisioned database runs and re-runs: `MigrationHistoryPreflightTests`, `MigrationHistoryPreflightSpec`, and the `*ProvisionScriptSpec` classes.
 - Every runnable how-to shows its task: `dotnet run -c Release --project tools/Acta.Verify -- learn`.
   Keep its `result.md` with the release's evidence.
