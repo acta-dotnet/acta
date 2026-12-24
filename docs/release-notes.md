@@ -169,6 +169,8 @@ These are the fixes that application code or a test is most likely to notice, ea
 - CI runs the fast tests and the SQL Server suite on the declared minimums before anything is published, and the package smoke test checks every minimum a package declares.
 - The fast gate compiles the programs a newcomer pastes: the first-run program of the README, `llms.txt` and the start page, the start page's PostgreSQL and SQL Server programs, and the console program of the first-job guide, each as the project its page has the reader create.
 - The operator guide gains two sections: what a shorter heartbeat buys and costs in recovery time ([heartbeat and recovery time](./operator-guide.md#heartbeat-and-recovery-time)), and where Acta's migrations run beside an application's own ([beside EF Core migrations](./operator-guide.md#beside-ef-core-migrations)).
+- The developer guide shows a payload codec that encrypts ([an encrypting codec](./developer-guide.md#an-encrypting-codec)), and `llms.txt` carries the same class.
+  It is AES-GCM over JSON with the key's id in front, so a rotated key still reads the jobs stored under an older one, and the section names what such a codec does not cover.
 - The release checklist reads a patch release against the rule above.
   The approved API file sees only signatures, so the checklist names what is read in the diff beside it: defaults, analyzer rules, dependency versions, interface members, CLI output, metric names and log fields.
 - Dependabot now watches the dashboard's npm packages and proposes their updates weekly as one pull request.

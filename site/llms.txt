@@ -807,6 +807,48 @@ By default an input with no data uses the `none` format, `byte[]`/`ReadOnlyMemor
 A codec of your own (MessagePack, Protobuf, compression, encryption) is one `IJobPayloadSerializer` class marked `[JobPayloadFormatDeclaration(140, "messagepack")]`, ids 128 to 255, registered with `j.AddPayloadSerializer<T>()` and named by `Format = "messagepack"` on the job's `[Job]` attribute.
 The class has three members: `public JobPayloadFormat Format { get; } = JobPayloadFormat.Custom(140, "messagepack");`, with the id and the name the attribute has, `public JobPayload Serialize<T>(T value)`, which returns `JobPayload.FromBytes(Format, bytes)`, and `public T Deserialize<T>(JobPayload payload)`, which reads the bytes in `payload.Data`.
 `j.AddPayloadSerializer<T>()` registers the class as a singleton in the container, so its constructor takes registered services, such as the class that holds an encryption key; that one instance serves every enqueue, execution and read, and its methods are called from several threads at once.
+A codec that encrypts keeps the input and the result unreadable in the database, in a backup, on the dashboard and in the SQL views; write the key's id first, so a rotated key still reads the jobs stored under an older one (`IPayloadKeys` is a class of your own that reads the keys from a vault):
+
+```csharp
+public interface IPayloadKeys
+{
+    byte CurrentId { get; }
+    byte[] Get(byte id);
+}
+
+[JobPayloadFormatDeclaration(141, "encrypted-json")]
+public sealed class EncryptedJsonSerializer(IPayloadKeys keys) : IJobPayloadSerializer
+{
+    private const int Nonce = 12, Tag = 16, Header = 1 + Nonce + Tag;
+
+    public JobPayloadFormat Format { get; } = JobPayloadFormat.Custom(141, "encrypted-json");
+
+    // Stored as: the key's id, the nonce, the tag, the encrypted JSON.
+    public JobPayload Serialize<T>(T value)
+    {
+        var plain = JsonSerializer.SerializeToUtf8Bytes(value);
+        var stored = new byte[Header + plain.Length];
+        stored[0] = keys.CurrentId;
+        RandomNumberGenerator.Fill(stored.AsSpan(1, Nonce));
+        using var aes = new AesGcm(keys.Get(stored[0]), Tag);
+        aes.Encrypt(stored.AsSpan(1, Nonce), plain, stored.AsSpan(Header), stored.AsSpan(1 + Nonce, Tag));
+        return JobPayload.FromBytes(Format, stored);
+    }
+
+    public T Deserialize<T>(JobPayload payload)
+    {
+        var stored = payload.Data.Span;
+        var plain = new byte[stored.Length - Header];
+        using var aes = new AesGcm(keys.Get(stored[0]), Tag);
+        aes.Decrypt(stored.Slice(1, Nonce), stored[Header..], stored.Slice(1 + Nonce, Tag), plain);
+        return JsonSerializer.Deserialize<T>(plain)!;
+    }
+}
+```
+
+Register both, `services.AddSingleton<IPayloadKeys, VaultPayloadKeys>(); j.AddPayloadSerializer<EncryptedJsonSerializer>();`, and name the format on the job, `[Job("charge-card", Format = "encrypted-json")]`.
+A changed or cut payload fails to decrypt: the handler does not run, and the attempt fails with `Input deserialization failed` in its reason; keep an old key for as long as jobs stored under it remain.
+The codec stores other bytes each time it serializes the same value, and a deploy compares a job's default input by its stored bytes, so every deploy reports a job in this format as changed when its input type has a parameterless constructor: give a job you enqueue a positional record as its input, and a scheduled job `ResultFormat = "encrypted-json"` in place of `Format`, which leaves its input, built with `new T()`, in JSON.
 Nothing at build compares the attribute with the `Format` property or checks that the serializer is registered: a job whose format finds none builds, and its enqueue throws `InvalidOperationException`.
 A format of your own covers the job's input and result and nothing else.
 Step results, progress, a note's detail, and a variable or a signal value written through the typed calls are JSON whatever the job's format, and a note's message, the reason of `ctx.FailAsync`, the message of an exception that failed an attempt, keys, tags and names are plain text: keep a secret out of them, or encrypt the value in the handler before you store it.

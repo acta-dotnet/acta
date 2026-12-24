@@ -990,15 +990,74 @@ public Task<Thumbnail> Handle(Photo photo, CancellationToken ct) => ...
 - Register the codec in every process that enqueues the job, runs it, or reads its result.
 - The format's id is stored with each payload.
   Never give it to another codec, and keep an old codec registered while jobs stored with it remain.
-- To encrypt, serialize the value and encrypt the bytes in `Serialize`, and reverse both in `Deserialize`.
-  Write the key's id in front of the bytes, so jobs stored under an older key are still read after a rotation.
-  The database, the dashboard and the SQL views then hold only the encrypted bytes, and the keys never leave the application.
+- To encrypt, serialize the value and encrypt the bytes in `Serialize`, and reverse both in `Deserialize` ([An encrypting codec](#an-encrypting-codec)).
 - A signal raised with a `JobPayload` of your own keeps that payload's format.
   The typed `RaiseSignalAsync` sends JSON.
 - Variables, progress, step results and structured notes are always JSON, and tags, keys and failure messages are plain text.
   Keep a secret out of them, or encrypt the value in the handler before you store it.
 
 `learn/500-payloads/501-payload-formats` runs two custom codecs beside JSON and compares their stored sizes.
+
+#### An encrypting codec
+
+A codec that encrypts keeps a job's input and result unreadable wherever the row goes: the database, a backup, the dashboard and the SQL views hold only the encrypted bytes, and the keys never leave the application.
+This one is AES-GCM over JSON:
+
+```csharp
+public interface IPayloadKeys
+{
+    byte CurrentId { get; }
+    byte[] Get(byte id);
+}
+
+[JobPayloadFormatDeclaration(141, "encrypted-json")]
+public sealed class EncryptedJsonSerializer(IPayloadKeys keys) : IJobPayloadSerializer
+{
+    private const int Nonce = 12, Tag = 16, Header = 1 + Nonce + Tag;
+
+    public JobPayloadFormat Format { get; } = JobPayloadFormat.Custom(141, "encrypted-json");
+
+    // Stored as: the key's id, the nonce, the tag, the encrypted JSON.
+    public JobPayload Serialize<T>(T value)
+    {
+        var plain = JsonSerializer.SerializeToUtf8Bytes(value);
+        var stored = new byte[Header + plain.Length];
+        stored[0] = keys.CurrentId;
+        RandomNumberGenerator.Fill(stored.AsSpan(1, Nonce));
+        using var aes = new AesGcm(keys.Get(stored[0]), Tag);
+        aes.Encrypt(stored.AsSpan(1, Nonce), plain, stored.AsSpan(Header), stored.AsSpan(1 + Nonce, Tag));
+        return JobPayload.FromBytes(Format, stored);
+    }
+
+    public T Deserialize<T>(JobPayload payload)
+    {
+        var stored = payload.Data.Span;
+        var plain = new byte[stored.Length - Header];
+        using var aes = new AesGcm(keys.Get(stored[0]), Tag);
+        aes.Decrypt(stored.Slice(1, Nonce), stored[Header..], stored.Slice(1 + Nonce, Tag), plain);
+        return JsonSerializer.Deserialize<T>(plain)!;
+    }
+}
+
+services.AddSingleton<IPayloadKeys, VaultPayloadKeys>();
+j.AddPayloadSerializer<EncryptedJsonSerializer>();
+
+[Job("charge-card", Format = "encrypted-json")]
+public Task<Receipt> Handle(CardCharge charge, CancellationToken ct) => ...
+```
+
+- The first byte names the key, so after a rotation `CurrentId` moves on and a job stored under an older key is still read.
+  Keep an old key for as long as jobs stored under it remain, which their retention decides.
+- Each payload takes a nonce of its own, and the tag makes a changed or cut payload fail to decrypt: the handler does not run, and the attempt fails with `Input deserialization failed` in its reason.
+- `IPayloadKeys` is a class of your own, registered in the container, that reads the keys from a vault or the host's secret store.
+  Every process that enqueues the job, runs it or reads its result needs it.
+- The codec is one instance for the whole process and is called from several threads at once, so it keeps no cipher between calls.
+- Under Native AOT pass the type's `JsonTypeInfo` to both JSON calls.
+- It covers the input and the result only: a secret in a step result, a variable, a signal value, a tag or a key is stored as written, so encrypt such a value in the handler before you store it.
+- It stores other bytes each time it serializes the same value, and a deploy compares a job's default input by its stored bytes.
+  A job whose input type has a parameterless constructor is stored with a default input, so in this format each deploy of an unchanged build reports the job as changed, writes its definition again and warns that it wrote changes at the same version, and a permanent job's stored input is written again as well.
+  Give a job you enqueue an input type without that constructor, such as a positional record.
+  A scheduled job needs the constructor, so give it `ResultFormat = "encrypted-json"` in place of `Format`: its input, built with `new T()`, stays JSON.
 
 ### Large payloads
 
