@@ -8,7 +8,7 @@ namespace Acta.Tests.Generators;
 internal static class GeneratorRerun
 {
     /// <summary>Asserts the second run ran no source output again: the values the outputs read compare equal to the first run's.</summary>
-    public static void AssertNoOutputReruns(IIncrementalGenerator generator, Compilation compilation)
+    public static void AssertNoOutputReruns(IIncrementalGenerator generator, Compilation compilation, params AdditionalText[] files)
     {
         var ct = TestContext.Current.CancellationToken;
         var options = (CSharpParseOptions)compilation.SyntaxTrees.First().Options;
@@ -20,6 +20,7 @@ internal static class GeneratorRerun
         );
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [generator.AsSourceGenerator()],
+            files,
             parseOptions: options,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true)
         );

@@ -474,23 +474,9 @@ public sealed class DurableNameGeneratorTests
     public void An_edit_to_another_file_leaves_the_handler_step_unchanged()
     {
         var ct = TestContext.Current.CancellationToken;
-        var unrelated = CSharpSyntaxTree.ParseText("namespace GeneratorTests; public static class Unrelated { }", cancellationToken: ct);
         var handler = CSharpSyntaxTree.ParseText(Source("await ctx.WaitSignalAsync(\"go\");"), cancellationToken: ct);
-        var compilation = Compile(handler, unrelated);
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            [new DurableNameGenerator().AsSourceGenerator()],
-            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true)
-        );
 
-        driver = driver.RunGenerators(compilation, ct);
-        var edited = CSharpSyntaxTree.ParseText(
-            "namespace GeneratorTests; public static class Unrelated { public const int Edited = 1; }",
-            cancellationToken: ct
-        );
-        driver = driver.RunGenerators(compilation.ReplaceSyntaxTree(unrelated, edited), ct);
-
-        var outputs = driver.GetRunResult().Results.Single().TrackedSteps[nameof(DurableNameGenerator)].SelectMany(step => step.Outputs);
-        Assert.Contains(Assert.Single(outputs).Reason, new[] { IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged });
+        GeneratorRerun.AssertNoOutputReruns(new DurableNameGenerator(), Compile(handler));
     }
 
     [Fact]
