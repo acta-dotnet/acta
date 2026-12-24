@@ -11,6 +11,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- An exact version: a floor resolves to a later release when the one asked for is missing. -->
+    <PackageReference Include="Acta.Postgres" Version="[$(ActaPackageVersion)]" />
     <PackageReference Include="Acta.Sqlite" Version="[$(ActaPackageVersion)]" />
+    <PackageReference Include="Acta.SqlServer" Version="[$(ActaPackageVersion)]" />
   </ItemGroup>
 </Project>

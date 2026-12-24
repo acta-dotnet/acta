@@ -1131,10 +1131,13 @@ The rest is this checklist.
 - The dashboard's manual accessibility pass is done: keyboard, focus, a screen reader, and zoom, as `src/Acta.Dashboard/DESIGN.md`, "Verification", lists them.
   The smoke suite's scan covers only what a machine can decide.
 - The packed packages build as an external consumer would, and their metadata and SBOM are complete: `tests/PackageSmoke/run.ps1`, which CI runs on every push.
-- The packed build finishes the work the previous release left in flight, and the previous release then runs a job on the same database: `tests/UpgradeProof/run.ps1 -PreviousVersion <version>`, with the latest version on nuget.org.
+- An upgrade from the previous release holds in both directions: `tests/UpgradeProof/run.ps1 -PreviousVersion <version> -Provider <Sqlite|Postgres|SqlServer>`, once for each provider, with the latest version on nuget.org.
+  The packed build applies its migrations and finishes the work the previous release left in flight, and the previous release then starts again on that database: its deploy changes nothing, and it runs one more job.
+  On PostgreSQL and SQL Server both are also at work on one database: the migrations are applied while the previous release's worker runs, each build claims jobs the other enqueued, and each worker is killed inside its jobs and the other finishes them.
+  The servers are those of `tests/Acta.runsettings`, or of the file `-Settings` names, and the proof drops and creates two databases of its own there.
   Keep its output with the release's evidence, and give its result in the release notes.
-  It runs one process at a time, on SQLite only.
-  Two versions at work on one server database stay a run by hand, from the packages [After publishing](#after-publishing) keeps.
+  Run it as well before a commit that adds a migration, or that changes what a claim, a completion or a recovery writes.
+  Two versions at work on one server database are also run by hand, from the packages [After publishing](#after-publishing) keeps.
 
 ### Two commits
 
