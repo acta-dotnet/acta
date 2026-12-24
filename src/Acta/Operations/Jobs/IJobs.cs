@@ -347,7 +347,7 @@ public interface IJobs
     /// <summary>
     /// The progress the job's handler last reported with <c>ctx.SetProgressAsync</c>, read as <typeparamref name="T"/>,
     /// while the job runs or after it: <c>await jobs.GetProgressOrDefaultAsync&lt;int&gt;(jobRef, ct)</c>. Answers
-    /// <c>default</c> when no progress is stored or no job matches, so read <c>int?</c> to tell a reported 0 from none.
+    /// <c>default</c> when no progress is stored or no job matches; <c>TryGetProgressAsync</c> tells a reported 0 from none.
     /// Non-blocking point-in-time read.
     /// </summary>
     Task<T?> GetProgressOrDefaultAsync<T>(JobLookup job, CancellationToken ct = default);

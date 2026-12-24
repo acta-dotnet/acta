@@ -4,11 +4,11 @@ public abstract partial class JobContext
 {
     /// <summary>
     /// Durable, replay-safe wait for a child enqueued by
-    /// <see cref="EnqueueChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder})"/>, given
-    /// what the enqueue answered, to reach a terminal status. Returns the child's terminal outcome immediately when it
-    /// already finished; otherwise suspends this Job (budget-neutral) until the child's terminal landing releases it.
-    /// Never throws on a failed or cancelled child; branch on <see cref="JobOutcome.Succeeded"/>.
-    /// The outcome latch lives on this Job and survives the child row's retention purge.
+    /// <see cref="EnqueueChildAsync{TInput}(string, TInput, Action{JobEnqueueOptionsBuilder})"/>, given what the enqueue
+    /// answered, to reach a terminal status. Answers at once when the child has finished, and otherwise suspends this Job
+    /// (budget-neutral) until the child's landing releases it. Never throws on a failed or cancelled child; branch on
+    /// <see cref="JobOutcome.Succeeded"/>. The outcome is kept on this Job and outlives the child's purge, until a state
+    /// reset clears it: a child that finished before one is answered by the next recovery pass.
     /// </summary>
     public async Task<JobOutcome> WaitChildAsync(EnqueueJobResponse child)
     {

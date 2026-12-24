@@ -257,7 +257,7 @@ internal static class ManifestSourceWriter
             sb.AppendLine();
             sb.AppendLine("    /// <summary>");
             sb.AppendLine(
-                $"    /// Call of job <c>{j.JobName}</c>, for <c>IJobs.EnqueueAsync</c>, <c>ScheduleAsync</c>, and <c>CallAsync</c>."
+                $"    /// Call of job <c>{j.JobName}</c>, for <c>IJobs.EnqueueAsync</c>, <c>ScheduleAsync</c>, <c>CallAsync</c>, and <c>CreateRequest</c>."
             );
             sb.AppendLine("    /// </summary>");
             sb.AppendLine($"    {j.ContractAccessibility} static global::Acta.JobCall<{types}> {PascalCase(j.JobName)}({parameters}) =>");
