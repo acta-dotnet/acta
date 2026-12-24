@@ -9,10 +9,11 @@ namespace Acta.Generators;
 
 /// <summary>
 /// ACTA0162: <c>Task.WhenAny</c> given the task of a durable wait. A wait that is still pending ends the attempt by
-/// throwing, so the task the race hands back says nothing about what happened first. A wait is reported where it is
-/// written in the argument, alone or in a list, and where the argument is a local declared with one and written nowhere
-/// else. No flow is followed: a task that comes through a field, a parameter, a helper or a local written again is left
-/// alone.
+/// throwing, so the task the race hands back says nothing about what happened first. A wait is reported where the argument
+/// writes it, alone, in a list or in a LINQ projection, and where the argument is, or is reached from, a local task or
+/// collection of tasks that the member puts one into, written there or kept in a task local of its own. That is all that
+/// is followed: a wait awaited where it is written, and a task that comes through a field, a parameter or a helper, are
+/// left alone.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 internal sealed class RacedWaitAnalyzer : DiagnosticAnalyzer
@@ -63,7 +64,15 @@ internal sealed class RacedWaitAnalyzer : DiagnosticAnalyzer
 
         foreach (var raced in call.Arguments.SelectMany(argument => Listed(argument.Value)))
         {
-            if (IsWait(raced, jobContext) || (raced is ILocalReferenceOperation { Local: var local } && HoldsWait(local, call, jobContext)))
+            var chain = Chain(raced).ToArray();
+            if (
+                chain.Any(link => IsWait(link, jobContext) || ProjectsWait(link, jobContext))
+                || (
+                    chain.Last() is ILocalReferenceOperation { Local: var local }
+                    && HoldsTasks(local.Type, task)
+                    && ReceivesWait(local, call, jobContext, task)
+                )
+            )
             {
                 context.ReportDiagnostic(Diagnostic.Create(ManifestDiagnostics.RacedWait, raced.Syntax.GetLocation(), Message));
             }
@@ -81,46 +90,134 @@ internal sealed class RacedWaitAnalyzer : DiagnosticAnalyzer
             _ => [value],
         };
 
+    /// <summary>
+    /// <paramref name="value"/> and what it is reached from, one element access or call at a time: <c>waits.ToArray()[0]</c>,
+    /// <c>waits.ToArray()</c>, <c>waits</c>.
+    /// </summary>
+    private static IEnumerable<IOperation> Chain(IOperation? value)
+    {
+        for (; value is not null; value = From(value))
+        {
+            yield return value;
+        }
+
+        static IOperation? From(IOperation link) =>
+            link switch
+            {
+                IConversionOperation conversion => conversion.Operand,
+                IArrayElementReferenceOperation element => element.ArrayReference,
+                IPropertyReferenceOperation { Property.IsIndexer: true } element => element.Instance,
+                IImplicitIndexerReferenceOperation element => element.Instance,
+                IInvocationOperation { TargetMethod.IsExtensionMethod: true } call => call.Arguments.FirstOrDefault(IsReceiver)?.Value,
+                IInvocationOperation call => call.Instance,
+                _ => null,
+            };
+    }
+
+    private static bool IsReceiver(IArgumentOperation argument) => argument.Parameter?.Ordinal == 0;
+
     private static bool IsWait(IOperation operation, INamedTypeSymbol jobContext) =>
         operation is IInvocationOperation { TargetMethod: var method }
         && Waits.Contains(method.Name)
         && GeneratorSymbols.IsOrDerives(method.ContainingType, jobContext);
 
-    /// <summary>
-    /// Whether <paramref name="local"/> is declared with a wait, or with a list that holds one, and written nowhere else
-    /// in the member that holds <paramref name="within"/>.
-    /// </summary>
-    private static bool HoldsWait(ILocalSymbol local, IOperation within, INamedTypeSymbol jobContext)
-    {
-        if (
-            local.DeclaringSyntaxReferences.FirstOrDefault() is not { } declared
-            || within.SemanticModel?.GetOperation(declared.GetSyntax()) is not IVariableDeclaratorOperation declarator
-            || declarator.GetVariableInitializer() is not { Value: var value }
-            || !Listed(value).Any(held => IsWait(held, jobContext))
-        )
-        {
-            return false;
-        }
+    /// <summary>Whether <paramref name="link"/> is a LINQ call one of whose arguments holds a wait, as a <c>Select</c> over children does.</summary>
+    private static bool ProjectsWait(IOperation link, INamedTypeSymbol jobContext) =>
+        link is IInvocationOperation call
+        && call.TargetMethod.ContainingType.ToDisplayString() == "System.Linq.Enumerable"
+        && call.Arguments.Any(argument => !IsReceiver(argument) && Holds(argument.Value, jobContext));
 
-        var member = within;
+    /// <summary>
+    /// Whether <paramref name="value"/> holds a wait at any depth, a lambda's body included, or one of the locals in
+    /// <paramref name="kept"/>. One under an <c>await</c> is that wait's value and no task, except in an async lambda,
+    /// whose own task ends as its wait does.
+    /// </summary>
+    private static bool Holds(IOperation value, INamedTypeSymbol jobContext, HashSet<ILocalSymbol>? kept = null) =>
+        value switch
+        {
+            IAwaitOperation => false,
+            IAnonymousFunctionOperation { Symbol.IsAsync: true } lambda => lambda.Descendants().Any(inner => IsWait(inner, jobContext)),
+            ILocalReferenceOperation reference => kept?.Contains(reference.Local) == true,
+            _ => IsWait(value, jobContext) || value.ChildOperations.Any(child => Holds(child, jobContext, kept)),
+        };
+
+    /// <summary>Whether <paramref name="type"/> is a task, or an array or a collection of tasks.</summary>
+    private static bool HoldsTasks(ITypeSymbol type, INamedTypeSymbol task) =>
+        GeneratorSymbols.IsOrDerives(type, task)
+        || type.AllInterfaces.Concat(type is INamedTypeSymbol self ? [self] : [])
+            .Any(implemented =>
+                implemented.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T
+                && GeneratorSymbols.IsOrDerives(implemented.TypeArguments[0], task)
+            );
+
+    /// <summary>
+    /// Whether the member that holds <paramref name="race"/> puts a wait into <paramref name="local"/>: by its initializer,
+    /// an assignment to it or to an element of it, or an <c>Add</c>, <c>AddRange</c> or <c>Insert</c>. The wait is written
+    /// there, or kept in a task local that was declared with it. A local that is given something else between the last of
+    /// these and the race is left alone.
+    /// </summary>
+    private static bool ReceivesWait(ILocalSymbol local, IOperation race, INamedTypeSymbol jobContext, INamedTypeSymbol task)
+    {
+        var member = race;
         while (member.Parent is { } parent)
         {
             member = parent;
         }
 
-        return !member
-            .Descendants()
-            .OfType<ILocalReferenceOperation>()
-            .Any(reference => SymbolEqualityComparer.Default.Equals(reference.Local, local) && IsWritten(reference));
-    }
+        var kept = new HashSet<ILocalSymbol>(
+            member
+                .Descendants()
+                .OfType<IVariableDeclaratorOperation>()
+                .Where(declared =>
+                    HoldsTasks(declared.Symbol.Type, task)
+                    && declared.GetVariableInitializer() is { } initial
+                    && Holds(initial.Value, jobContext)
+                )
+                .Select(declared => declared.Symbol),
+            SymbolEqualityComparer.Default
+        );
 
-    /// <summary>Whether <paramref name="target"/> is assigned, alone or in a deconstruction, or handed over by ref or out.</summary>
-    private static bool IsWritten(IOperation target) =>
-        target.Parent switch
+        var received = -1;
+        var replaced = new List<int>();
+        foreach (var operation in member.Descendants())
         {
-            IAssignmentOperation assignment => assignment.Target == target,
-            ITupleOperation tuple => IsWritten(tuple),
-            IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } => true,
-            _ => false,
-        };
+            var at = operation.Syntax.SpanStart;
+            var receives = operation switch
+            {
+                IVariableDeclaratorOperation declared => Is(declared.Symbol)
+                    && declared.GetVariableInitializer() is { } initial
+                    && Holds(initial.Value, jobContext, kept),
+                IAssignmentOperation assignment => IsLocal(Chain(assignment.Target).Last()) && Holds(assignment.Value, jobContext, kept),
+                IInvocationOperation { TargetMethod.Name: "Add" or "AddRange" or "Insert", Instance: { } instance } call => IsLocal(
+                    instance
+                ) && call.Arguments.Any(argument => Holds(argument.Value, jobContext, kept)),
+                _ => false,
+            };
+            if (receives)
+            {
+                received = System.Math.Max(received, at);
+            }
+            else if (IsLocal(operation) && IsReplaced(operation))
+            {
+                replaced.Add(at);
+            }
+        }
+
+        return received >= 0 && !replaced.Any(at => at > received && at < race.Syntax.SpanStart);
+
+        bool Is(ILocalSymbol symbol) => SymbolEqualityComparer.Default.Equals(symbol, local);
+
+        bool IsLocal(IOperation operation) => operation is ILocalReferenceOperation reference && Is(reference.Local);
+
+        // Handed over by ref or out, or assigned, alone or in a deconstruction, what is not made from the local itself, as
+        // `waits = waits.Where(...)` is.
+        bool IsReplaced(IOperation target) =>
+            target.Parent switch
+            {
+                IAssignmentOperation assignment => assignment.Target == target && !assignment.Value.DescendantsAndSelf().Any(IsLocal),
+                ITupleOperation tuple => IsReplaced(tuple),
+                IArgumentOperation { Parameter.RefKind: RefKind.Ref or RefKind.Out } => true,
+                _ => false,
+            };
+    }
 }

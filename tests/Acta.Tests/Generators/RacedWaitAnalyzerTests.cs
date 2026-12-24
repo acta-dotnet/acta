@@ -7,8 +7,9 @@ using Xunit;
 namespace Acta.Tests.Generators;
 
 /// <summary>
-/// ACTA0162 reports a durable wait handed to <c>Task.WhenAny</c>, written in the argument or held in a local declared
-/// with it, and leaves alone every other task, every other way of combining waits, and a task it would have to follow.
+/// ACTA0162 reports a durable wait handed to <c>Task.WhenAny</c>, written in the argument or put into the local task or
+/// collection of tasks that is raced, and leaves alone every other task, every other way of combining waits, a wait
+/// awaited where it is written, and a task it would have to follow.
 /// </summary>
 public sealed class RacedWaitAnalyzerTests
 {
@@ -91,12 +92,127 @@ public sealed class RacedWaitAnalyzerTests
     [InlineData("await Task.WhenAny(ctx.RunStepAsync(\"charge\", step => Task.CompletedTask), Task.Delay(1000, ct));")]
     public async Task Another_task_another_combinator_or_a_namesake_is_quiet(string body) => Assert.Empty(await ReportedAsync(body));
 
-    // No flow is followed, so a task that may be another by the time it is raced is left alone.
+    // How a loop over children is written: the waits go into a collection, and the collection or its elements are raced.
+    [Theory]
+    [InlineData(
+        "var waits = new List<Task<JobOutcome>>(); foreach (var each in children) waits.Add(ctx.WaitChildAsync(each)); await Task.WhenAny(waits);",
+        new[] { "waits" }
+    )]
+    [InlineData(
+        "var waits = new List<Task<JobOutcome>>(); foreach (var each in children) waits.Add(ctx.WaitChildAsync(each)); await Task.WhenAny(waits[0], waits[1]);",
+        new[] { "waits[0]", "waits[1]" }
+    )]
+    [InlineData(
+        "var waits = new List<Task> { Task.Delay(1000, ct) }; waits.Insert(0, ctx.WaitSignalAsync(\"a\")); await Task.WhenAny(waits.ToArray());",
+        new[] { "waits.ToArray()" }
+    )]
+    [InlineData(
+        "var waits = new List<Task>(); waits.AddRange(children.Select(each => ctx.WaitChildAsync(each))); await Task.WhenAny(waits.Where(wait => !wait.IsCompleted));",
+        new[] { "waits.Where(wait => !wait.IsCompleted)" }
+    )]
+    [InlineData("var tasks = children.Select(each => ctx.WaitChildAsync(each)).ToList(); await Task.WhenAny(tasks);", new[] { "tasks" })]
+    [InlineData(
+        "IEnumerable<Task> tasks = children.Select(each => { return ctx.WaitChildAsync(each); }); await Task.WhenAny(tasks);",
+        new[] { "tasks" }
+    )]
+    [InlineData(
+        "var waits = new List<Task> { ctx.WaitSignalAsync(\"a\"), Task.Delay(1000, ct) }; await Task.WhenAny(waits);",
+        new[] { "waits" }
+    )]
+    [InlineData(
+        "var waits = new Task[children.Count]; for (var i = 0; i < waits.Length; i++) waits[i] = ctx.WaitChildAsync(children[i]); await Task.WhenAny(waits); await Task.WhenAny(waits[0], waits[^1]);",
+        new[] { "waits", "waits[0]", "waits[^1]" }
+    )]
+    [InlineData(
+        "var waits = new List<Task> { Save() }; waits[0] = ctx.WaitSignalAsync(\"a\"); await Task.WhenAny(waits);",
+        new[] { "waits" }
+    )]
+    // The race of a loop that keeps the list short stands before the wait it lists.
+    [InlineData(
+        "var running = new List<Task>(); foreach (var each in children) { if (running.Count == 4) running.Remove(await Task.WhenAny(running)); running.Add(ctx.WaitChildAsync(each)); }",
+        new[] { "running" }
+    )]
+    // What is left of the waits is still waits.
+    [InlineData(
+        "var left = children.Select(each => ctx.WaitChildAsync(each)).ToList(); while (left.Count > 0) { var first = await Task.WhenAny(left); left = left.Where(wait => wait != first).ToList(); }",
+        new[] { "left" }
+    )]
+    [InlineData(
+        "Task approved; approved = ctx.WaitSignalAsync(\"approved\"); await Task.WhenAny(approved, Task.Delay(1000, ct));",
+        new[] { "approved" }
+    )]
+    [InlineData(
+        "Task next = Save(); if (ct.CanBeCanceled) next = ctx.WaitSignalAsync(\"a\"); await Task.WhenAny(next, Task.Delay(1000, ct));",
+        new[] { "next" }
+    )]
+    [InlineData(
+        "var all = Task.WhenAll(children.Select(each => ctx.WaitChildAsync(each))); await Task.WhenAny(all, Task.Delay(1000, ct));",
+        new[] { "all" }
+    )]
+    // Waits kept in locals of their own, then listed.
+    [InlineData(
+        "var first = ctx.WaitChildAsync(children[0]); var second = ctx.WaitChildAsync(children[1]); var waits = new List<Task<JobOutcome>> { first, second }; await Task.WhenAny(waits);",
+        new[] { "waits" }
+    )]
+    [InlineData(
+        "var approved = ctx.WaitSignalAsync(\"approved\"); var waits = new List<Task> { Task.Delay(1000, ct) }; waits.Add(approved); await Task.WhenAny(waits);",
+        new[] { "waits" }
+    )]
+    // An async lambda's task ends as the wait it awaits does.
+    [InlineData(
+        "var tasks = children.Select(async each => await ctx.WaitChildAsync(each)).ToList(); await Task.WhenAny(tasks);",
+        new[] { "tasks" }
+    )]
+    public async Task A_local_that_a_wait_is_put_into_is_reported_where_it_is_raced(string body, string[] reported) =>
+        Assert.Equal(reported, await ReportedAsync(body));
+
+    [Theory]
+    [InlineData(
+        "await Task.WhenAny(children.Select(each => ctx.WaitChildAsync(each)));",
+        new[] { "children.Select(each => ctx.WaitChildAsync(each))" }
+    )]
+    [InlineData(
+        "await Task.WhenAny(children.Select(each => ctx.WaitChildAsync(each)).ToList());",
+        new[] { "children.Select(each => ctx.WaitChildAsync(each)).ToList()" }
+    )]
+    public async Task A_projection_to_waits_written_in_the_race_is_reported(string body, string[] reported) =>
+        Assert.Equal(reported, await ReportedAsync(body));
+
+    // A wait awaited where it is written is its value, and the tasks made from the value are ordinary ones.
+    [Theory]
+    [InlineData(
+        "var outcome = await ctx.WaitChildAsync(child); var calls = new List<Task> { Save() }; calls.Add(Post(outcome)); await Task.WhenAny(calls);"
+    )]
+    [InlineData(
+        "var calls = new List<Task>(); foreach (var each in children) calls.Add(Post(await ctx.WaitChildAsync(each))); await Task.WhenAny(calls);"
+    )]
+    [InlineData(
+        "var done = await Task.WhenAll(children.Select(each => ctx.WaitChildAsync(each))); await Task.WhenAny(done.Select(outcome => Post(outcome)));"
+    )]
+    [InlineData(
+        "var calls = (await Task.WhenAll(children.Select(each => ctx.WaitChildAsync(each)))).Select(outcome => Post(outcome)).ToList(); await Task.WhenAny(calls);"
+    )]
+    [InlineData(
+        "var waits = children.Select(each => ctx.WaitChildAsync(each)).ToList(); await Task.WhenAll(waits); await Task.WhenAny(Save(), Task.Delay(1000, ct));"
+    )]
+    [InlineData(
+        "var waits = new List<Task> { ctx.WaitSignalAsync(\"a\") }; waits.Add(ctx.WaitSignalAsync(\"b\")); await Task.WhenAll(waits);"
+    )]
+    // The local is no task: what a call on it hands back is not the wait.
+    [InlineData("var names = new Names(ctx.WaitSignalAsync(\"a\")); await Task.WhenAny(names.LoadAsync(), Task.Delay(1000, ct));")]
+    public async Task A_race_of_ordinary_tasks_beside_durable_waits_is_quiet(string body) => Assert.Empty(await ReportedAsync(body));
+
+    // A local given another task before the race, and a task that reaches it from outside the member's own statements.
     [Theory]
     [InlineData(
         "var approved = ctx.WaitSignalAsync(\"approved\"); approved = Task.CompletedTask; await Task.WhenAny(approved, Task.Delay(1000, ct));"
     )]
-    [InlineData("Task approved; approved = ctx.WaitSignalAsync(\"approved\"); await Task.WhenAny(approved, Task.Delay(1000, ct));")]
+    [InlineData(
+        "var waits = new List<Task> { ctx.WaitSignalAsync(\"a\") }; await Task.WhenAll(waits); waits = new List<Task> { Save() }; await Task.WhenAny(waits);"
+    )]
+    [InlineData(
+        "var approved = ctx.WaitSignalAsync(\"approved\"); await approved; var calls = new List<Task> { Save() }; calls.Add(Save()); await Task.WhenAny(calls);"
+    )]
     [InlineData(
         "var approved = ctx.WaitSignalAsync(\"approved\"); (approved, _) = (Task.CompletedTask, 0); await Task.WhenAny(approved, Task.Delay(1000, ct));"
     )]
@@ -133,6 +249,8 @@ public sealed class RacedWaitAnalyzerTests
     {
         var source = $$"""
             using System;
+            using System.Collections.Generic;
+            using System.Linq;
             using System.Threading;
             using System.Threading.Tasks;
             using Acta;
@@ -141,14 +259,27 @@ public sealed class RacedWaitAnalyzerTests
 
             public static class Handler
             {
-                public static async Task Run(JobContext ctx, EnqueueJobResponse child, Task pending, CancellationToken ct)
+                public static async Task Run(
+                    JobContext ctx,
+                    EnqueueJobResponse child,
+                    List<EnqueueJobResponse> children,
+                    Task pending,
+                    CancellationToken ct
+                )
                 {
                     {{body}}
                 }
 
                 private static Task Save() => Task.CompletedTask;
 
+                private static Task Post(JobOutcome outcome) => Task.CompletedTask;
+
                 private static Task Guarded(Task wait) => wait;
+            }
+
+            public sealed record Names(Task Source)
+            {
+                public Task LoadAsync() => Task.CompletedTask;
             }
 
             public sealed class Other

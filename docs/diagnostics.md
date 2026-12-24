@@ -357,7 +357,7 @@ for (var round = 1; round <= 3; round++)
 ```csharp
 for (var pass = 1; !await ctx.RunStepAsync($"check-{pass}", () => carrier.HasArrivedAsync(order, ct)); pass++)
 {
-    // Reported as "wait": the first pass sleeps an hour, and every later one checks again at once.
+    // Named "wait" on every pass this is reported: the first pass sleeps an hour, and every later one checks again at once.
     await ctx.SleepAsync($"wait-{pass}", TimeSpan.FromHours(1));
 }
 ```
@@ -450,8 +450,21 @@ Write what the race was for:
 
 `Task.WhenAll` is not reported: the job needs every wait handed to it and parks on one of them at a time until all are there, so a timeout on another wait is noticed only when the job next wakes.
 
-What is reported: a call to `SleepAsync`, `SleepUntilAsync`, `WaitSignalAsync`, `WaitChildAsync`, `CallChildAsync`, `WaitChildrenAsync` or `MapAsync` written as an argument of `Task.WhenAny`, alone or in an array or a collection expression written there, and a local that is declared with such a call, or with such a list that holds one, and written nowhere else in the method.
-A task that reaches the race through a field, a parameter, a helper, a collection built with an initializer or a local written again is not followed.
+What is reported is a call to `SleepAsync`, `SleepUntilAsync`, `WaitSignalAsync`, `WaitChildAsync`, `CallChildAsync`, `WaitChildrenAsync` or `MapAsync` that reaches `Task.WhenAny` in one of these ways:
+
+- it is written as an argument, alone, in an array or a collection expression written there, or in a LINQ call such as `children.Select(child => ctx.WaitChildAsync(child))`;
+- the argument is a local of the method that is a task, or an array or a collection of tasks, and the method puts such a call into it: by its initializer, by an assignment to it or to one of its elements, or by `Add`, `AddRange` or `Insert`, with the call at any depth of the value, a lambda handed to `Select` included;
+- the call is first kept in a task local of its own, `var approved = ctx.WaitSignalAsync("approved")`, and that local is put into the raced one;
+- the argument is reached from such a local, or from such a call, by an index or by calls on it: `waits[0]`, `waits.ToArray()`, `waits.Where(...)`.
+
+What is not followed:
+
+- a wait under an `await` in the value, as in `var outcome = await ctx.WaitChildAsync(child)`: what is put into the local is the outcome and not the task.
+  An async lambda is followed all the same, since the task of `async child => await ctx.WaitChildAsync(child)` ends as its wait does;
+- a local that is assigned something else, not made from the local itself, between the last wait put into it and the race;
+- a task that comes through a field, a parameter or a helper, and one that passes through two locals before the raced one.
+
+The statements are otherwise not followed: a wait put into the local on one branch, or after the race, is reported.
 
 ```csharp
 // Reported: the job parks on the call that came back first, and the hour can pass with nobody woken.
@@ -462,6 +475,20 @@ await await Task.WhenAny(approved, deadline);
 // Not reported: the wait carries its own deadline.
 var approval = await ctx.WaitSignalAsync("approved", TimeSpan.FromHours(1));
 var timedOut = approval.TimedOut;
+```
+
+```csharp
+var waits = new List<Task<JobOutcome>>();
+foreach (var child in children)
+{
+    waits.Add(ctx.WaitChildAsync(child));
+}
+
+// Reported: the job parks on one child, which need not be the one that finishes first.
+await Task.WhenAny(waits);
+
+// Not reported: the job needs every child.
+var outcomes = await Task.WhenAll(waits);
 ```
 
 ## ACTA0163 <a id="acta0163"></a>
