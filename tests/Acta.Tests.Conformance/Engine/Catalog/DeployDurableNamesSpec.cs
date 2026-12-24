@@ -539,7 +539,11 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
             renamed.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct)
         );
 
-        Assert.Contains(DurableNamesFirstManifest.Job, thrown.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            $"namespace '{ns}': {DurableNamesFirstManifest.Job}: removed step charge-card, added step charge. The deploy is refused",
+            thrown.Message,
+            StringComparison.Ordinal
+        );
 
         await using var unguarded = Build(
             j => j.OverrideNamespace<DurableNamesUnguardedManifest>(ns).AddWorker<DurableNamesUnguardedManifest>(),
@@ -550,7 +554,7 @@ public sealed class DeployDurableNamesSpec : DeployDurableNamesBase
             unguarded.GetRequiredService<CatalogDeployer>().DeployUnrecordedAsync(ct)
         );
 
-        Assert.Contains($"for: {DurableNamesFirstManifest.Job}:", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains($"{DurableNamesFirstManifest.Job}: weakened step charge-card.", thrown.Message, StringComparison.Ordinal);
         var after = await ReadDefinitionAsync(ns, ct);
         Assert.Equal((before.Version, DurableNamesFirstManifest.Names), (after.Version, after.Manifest));
     }

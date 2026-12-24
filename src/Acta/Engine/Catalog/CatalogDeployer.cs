@@ -59,13 +59,9 @@ internal sealed class CatalogDeployer(
             return;
         }
 
-        var jobs = refused.Select(d =>
-            $"namespace '{d.NamespaceName}' for: "
-            + string.Join(", ", d.PayloadDrifts.Select(p => p.JobName).Union(d.NameDrifts.Where(n => n.Refusable).Select(n => n.JobName)))
-        );
+        var drifts = refused.Select(d => $"namespace '{d.NamespaceName}': {ContractDriftPolicy.Refused(d.PayloadDrifts, d.NameDrifts)}");
         throw new ContractDriftException(
-            $"Contract drift in {string.Join("; ", jobs)}: a payload contract changed, a durable name was removed, or a step lost its at-most-once guard. "
-                + "The deploy is refused because ContractDriftMode is Fail; nothing was written."
+            $"Contract drift in {string.Join("; ", drifts)}. The deploy is refused because ContractDriftMode is Fail; nothing was written."
         );
     }
 

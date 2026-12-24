@@ -77,6 +77,19 @@ internal static class ContractDriftPolicy
         IReadOnlyList<DurableNameDrift> names
     ) => mode == ContractDriftMode.Fail && !force && (payload.Count > 0 || names.Any(n => n.Refusable));
 
+    /// <summary>
+    /// What <see cref="ContractDriftMode.Fail"/> refuses in one namespace, job by job, in the words of the warnings and
+    /// of the dry run: <c>send-invoice: input type A -> B; ship-order: removed step charge, added step charge-card</c>.
+    /// </summary>
+    public static string Refused(IReadOnlyList<ContractDrift> payload, IReadOnlyList<DurableNameDrift> names) =>
+        string.Join(
+            "; ",
+            payload
+                .Select(p => $"{p.JobName}: {Changes(p.Stored, p.Incoming)}")
+                .Append(DurableNameDrift.Summary([.. names.Where(n => n.Refusable)]))
+                .Where(part => part is not null)
+        );
+
     /// <summary>Warns of each drift a deploy wrote in <paramref name="ns"/>.</summary>
     public static void Warn(ILogger log, string ns, IReadOnlyList<ContractDrift> payload, IReadOnlyList<DurableNameDrift> names)
     {
