@@ -1,10 +1,3 @@
-using System.Collections.Immutable;
-using Acta.Generators;
-using Acta.Tests.Generators;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Xunit;
 
 namespace Acta.Tests.Docs;
@@ -20,68 +13,6 @@ public sealed class TutorialListingTests
     private const string FirstVersion = "first version";
     private const string FinalVersion = "final version";
     private const string JobLineVersion = "replace the [Job] line";
-
-    /// <summary>The usings the Web SDK adds to every file of a project with ImplicitUsings on.</summary>
-    private const string ImplicitUsings = """
-        global using global::Microsoft.AspNetCore.Builder;
-        global using global::Microsoft.AspNetCore.Hosting;
-        global using global::Microsoft.AspNetCore.Http;
-        global using global::Microsoft.AspNetCore.Routing;
-        global using global::Microsoft.Extensions.Configuration;
-        global using global::Microsoft.Extensions.DependencyInjection;
-        global using global::Microsoft.Extensions.Hosting;
-        global using global::Microsoft.Extensions.Logging;
-        global using global::System;
-        global using global::System.Collections.Generic;
-        global using global::System.IO;
-        global using global::System.Linq;
-        global using global::System.Net.Http;
-        global using global::System.Net.Http.Json;
-        global using global::System.Threading;
-        global using global::System.Threading.Tasks;
-        """;
-
-    private static readonly CSharpParseOptions ParseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
-
-    /// <summary>The folders of the two frameworks a Web SDK project references.</summary>
-    private static readonly string?[] Frameworks =
-    [
-        Path.GetDirectoryName(typeof(object).Assembly.Location),
-        Path.GetDirectoryName(typeof(WebApplication).Assembly.Location),
-    ];
-
-    /// <summary>
-    /// What the reader's project references: the two frameworks, and the Acta assemblies its two packages bring. The
-    /// test host loads more (the other providers, the test libraries), and a listing that needs one of those must fail.
-    /// </summary>
-    private static readonly MetadataReference[] References =
-    [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Where(path =>
-                Frameworks.Contains(Path.GetDirectoryName(path))
-                || Path.GetFileNameWithoutExtension(path) is "Acta" or "Acta.Sqlite" or "Acta.AspNetCore" or "Acta.Dashboard"
-            )
-            .Select(path => TestReferences.FromFile(path)),
-    ];
-
-    /// <summary>Every generator in the assembly the Acta package ships as its analyzer, all run in one pass as a build runs them.</summary>
-    private static readonly ISourceGenerator[] Generators =
-    [
-        .. typeof(ActaManifestGenerator)
-            .Assembly.GetTypes()
-            .Where(type => type.IsDefined(typeof(GeneratorAttribute), inherit: false))
-            .Select(type => ((IIncrementalGenerator)Activator.CreateInstance(type)!).AsSourceGenerator()),
-    ];
-
-    /// <summary>The analyzers that same assembly ships, whose errors stop the reader's build as a compiler error does.</summary>
-    private static readonly ImmutableArray<DiagnosticAnalyzer> Analyzers =
-    [
-        .. typeof(ActaManifestGenerator)
-            .Assembly.GetTypes()
-            .Where(type => type.IsDefined(typeof(DiagnosticAnalyzerAttribute), inherit: false))
-            .Select(type => (DiagnosticAnalyzer)Activator.CreateInstance(type)!),
-    ];
 
     [Fact]
     public void The_tutorial_shows_each_csharp_listing_once()
@@ -111,7 +42,7 @@ public sealed class TutorialListingTests
     public async Task The_tutorial_program_builds_at_each_stage(int stage)
     {
         var files = Stage(DocSampleExtraction.Read(Tutorial), stage);
-        var errors = await ErrorsAsync(files);
+        var errors = await ReaderProject.WebErrorsAsync("Reports", "Acta.Sqlite", files.Select(f => (f.File, f.Code)));
 
         Assert.True(
             errors.Count == 0,
@@ -143,41 +74,6 @@ public sealed class TutorialListingTests
             3 => [Listing("SalesFiles.cs", ""), Listing("SalesReportJobs.cs", FinalVersion), Listing("Program.cs", FinalVersion)],
             _ => throw new ArgumentOutOfRangeException(nameof(stage)),
         };
-    }
-
-    /// <summary>
-    /// Builds the files as the reader's project builds them and returns every error, each with its source line: the
-    /// generators' errors, then the compiler's, then the analyzers'. A generator or an analyzer that throws reports only a
-    /// warning and checks nothing more, so that warning counts as an error here.
-    /// </summary>
-    private static async Task<IReadOnlyList<string>> ErrorsAsync(IEnumerable<(string File, string Note, string Code)> files)
-    {
-        var compilation = CSharpCompilation.Create(
-            "Reports",
-            [
-                .. files.Select(file => CSharpSyntaxTree.ParseText(file.Code, ParseOptions, path: file.File)),
-                CSharpSyntaxTree.ParseText(ImplicitUsings, ParseOptions, path: "Reports.GlobalUsings.g.cs"),
-            ],
-            References,
-            new CSharpCompilationOptions(OutputKind.ConsoleApplication, nullableContextOptions: NullableContextOptions.Enable)
-        );
-
-        CSharpGeneratorDriver
-            .Create(Generators, parseOptions: ParseOptions, optionsProvider: new TestConfigOptionsProvider("Reports"))
-            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
-
-        return
-        [
-            .. generatorDiagnostics
-                .Concat(output.GetDiagnostics())
-                .Concat(await output.WithAnalyzers(Analyzers).GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken))
-                .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id is "CS8784" or "CS8785" or "AD0001")
-                .Select(d =>
-                    d.Location.SourceTree is { } tree
-                        ? $"{d}\n      {tree.GetText().Lines[d.Location.GetLineSpan().StartLinePosition.Line].ToString().Trim()}"
-                        : d.ToString()
-                ),
-        ];
     }
 
     /// <summary>The listing with its one <c>[Job(...)]</c> line swapped for <paramref name="line"/>, as the reader is told to.</summary>
