@@ -1,6 +1,6 @@
 # Job-authoring diagnostics
 
-The `[Job]` source generator reports every problem it finds in a handler, a schedule, or a payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and the analyzers in the same package report a catch or delegate wrapper that can take Acta's control flow, a recorded name that can never be valid, a discarded wait or child outcome, and a wait raced with `Task.WhenAny`.
+The `[Job]` source generator reports every problem it finds in a handler, a schedule, or a payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and the analyzers in the same package report a catch or delegate wrapper that can take Acta's control flow, a recorded name that can never be valid, a discarded wait or child outcome, a wait raced with `Task.WhenAny`, and a step or a get-or-set variable declared as `object`.
 Each section below is one id: what the generator found, what to change, and the smallest example that clears it.
 The message you see in the build output names the exact member and variant; the id is the same for every variant of a section.
 An error stops the manifest from being generated for the offending job; a warning leaves the manifest usable.
@@ -449,4 +449,32 @@ await await Task.WhenAny(approved, deadline);
 // Not reported: the wait carries its own deadline.
 var approval = await ctx.WaitSignalAsync("approved", TimeSpan.FromHours(1));
 var timedOut = approval.TimedOut;
+```
+
+## ACTA0163 <a id="acta0163"></a>
+
+**A step's result or a get-or-set variable is declared as `object`.**
+The result is stored as JSON, and JSON does not say which .NET type it was written from, so by default what is stored for an `object` is read back as a `JsonElement`.
+A step returns the object its body made to the attempt that runs the body, and the `JsonElement` after a retry or a wait, when the handler runs again and the stored result stands in for the body.
+A cast of the result to its real type therefore works at first and throws `InvalidCastException` later.
+A get-or-set variable is always read back from what is stored, so it never returns the object its factory made.
+On a host without reflection, as under Native AOT, whose JSON context holds the value's type and not `object`, the value is written and cannot be read back as `object` at all.
+
+Declare the type the value has.
+A step whose result the handler does not use returns none: `async () => { await mail.SendAsync(message, ct); }`.
+For JSON whose shape the handler does not know, declare `JsonElement`, which a host without reflection registers in its JSON context like any other type.
+JSON that can be null is the exception: a null is stored as no result, so the body returns a `JsonElement?` that is null for it.
+A job in flight keeps what it stored, so the type declared now must read that JSON ([Renaming a step, variable, signal or timer](./developer-guide.md#renaming-a-step-variable-signal-or-timer)).
+
+What is reported: a call to `RunStepAsync`, `RunDbStepAsync` or `GetOrSetVariableAsync` whose type argument, written out or inferred from the body, is `object`, `object?` or `dynamic`.
+A type that only holds an `object`, such as `Dictionary<string, object>` or a record with an `object` property, is not reported, though what it holds is read back in the same way.
+The type parameter of a generic helper is not judged, because the call does not say what it will be, and a call the compiler binds at run time, because one of its arguments is `dynamic`, is not seen.
+A host whose own serializer or converter does restore the object switches the rule off where that holds (`#pragma warning disable ACTA0163`).
+
+```csharp
+// Reported: an Order on the first run, a JsonElement after a retry or a wait, and then the cast throws.
+var order = (Order)await ctx.RunStepAsync<object>("load-order", async () => await orders.LoadAsync(id, ct));
+
+// Not reported: an Order on every run.
+var order = await ctx.RunStepAsync("load-order", () => orders.LoadAsync(id, ct));
 ```

@@ -330,4 +330,14 @@ internal static partial class ManifestDiagnostics
         isEnabledByDefault: true,
         helpLinkUri: HelpBase + "acta0162"
     );
+
+    internal static readonly DiagnosticDescriptor StoredObject = new(
+        id: "ACTA0163",
+        title: "A step's result or a get-or-set variable is declared as object",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0163"
+    );
 }
