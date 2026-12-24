@@ -194,12 +194,12 @@ public abstract partial class JobContext
     private protected abstract Task<bool> DeleteVariableCoreAsync(string name, CancellationToken ct);
 
     /// <summary>
-    /// Clears this Job's durable state (every step, result row, and checkpoint other than the scheduler's firing
-    /// envelope) so the next execution starts as new; the status, lease, failure budget, and schedule stay, the attempt
-    /// completes normally, and <c>job.state-reset</c> is emitted. Meant as a handler's final action: mid-handler it discards
-    /// what the rest of the attempt would read, a finished child still dedupes by name and is raised again only by the next
-    /// recovery pass (use per-fire child names), and an already-run <c>AtMostOnce</c> step can run twice if the attempt aborts.
-    /// Once a wait or sleep has suspended the attempt it throws, as in a finally around one: the job waits on that checkpoint.
+    /// For advanced use: most jobs never need it, and a recurring job puts the firing or the period in a step's name instead.
+    /// Clears the job's durable state, every step, variable, signal and other checkpoint but the scheduler's firing envelope,
+    /// so the next execution starts as new; status, lease, failure budget and schedule stay, and <c>job.state-reset</c> is
+    /// emitted. Call it last: mid-handler it discards what the rest of the attempt reads, a finished child still dedupes by
+    /// name and is raised again only by the next recovery pass, an at-most-once step can run twice if the attempt aborts, and
+    /// a value written after it is lost if the attempt ends in between. Once a wait or sleep has suspended the attempt it throws.
     /// </summary>
     public async Task ResetStateAsync()
     {
