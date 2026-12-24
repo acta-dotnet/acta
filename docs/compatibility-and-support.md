@@ -93,12 +93,17 @@ The code is Apache-2.0 and forkable, the packages call no hosted service, and ev
 
 ## Evidence behind the claims
 
-Everything that supports Acta's reliability and performance claims today is first-party: it was produced by the project, on the project's machine, and published in this repository.
+Nearly everything that supports Acta's reliability and performance claims is first-party: it was produced by the project, on the project's machine, and published in this repository.
+One measurement is not.
 
 - The test suites: a fast unit gate and a conformance suite run against PostgreSQL, SQL Server, and SQLite in CI on every change, and locally against CockroachDB and YugabyteDB ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 - Cluster failover and stamp checks: [Acta Verify](../tools/Acta.Verify/README.md) runs owned 3-node CockroachDB and YugabyteDB member-stop failover (`node-stop`) and cross-node timestamp comparison (`cross-node-stamps`) locally for each release.
 - The release validation: chaos runs that kill a worker every five seconds, then reconcile every job with its expected outcome and judge the database's own events, on PostgreSQL, SQL Server, and SQLite; each release's notes record the scale that ran and the verdicts ([release notes](./release-notes.md)).
 - The benchmark round: an [Acta Verify](../tools/Acta.Verify/README.md) run on one machine on PostgreSQL, SQL Server, and SQLite, the latest kept in [benchmark.md](./reference/benchmark.md).
+- An independent benchmark: on 2026-12-04 and 2026-12-05 the authors of BackWave, another .NET job library, ran .NET job libraries against one PostgreSQL server, on their machine and with their own harness, which is public ([results](https://backwave.app/docs/advanced/benchmark-results/)).
+  In that run their audit found that every job of Acta 1.0.0-rc.15 succeeded and that every handler ran once, and Acta's throughput was among the highest measured.
+  The run injects no failure, so it says nothing about recovery.
+  The page is theirs and can be rerun with other versions and other results, so no figure from it is repeated here.
 
 ### What to test first, and where it is already tested
 
@@ -115,5 +120,5 @@ Run one yourself with `dotnet run -c Release --project tools/Acta.Verify -- run 
 | A handler that runs long and ignores cancellation | `timeout-late-attempt`, `pause-beyond-lease` | [What such a handler holds until it returns](./known-limitations.md) is a documented limit, not a scenario |
 | Retention and database growth | `retention-during-load`, `retained-history`, `retention-live-dependencies`, `schema-upgrade` | Release runs record live and total on-disk database size per trial, but do not run multi-day steady-state bloat soaks; `schema-upgrade` applies an additive migration over live baseline state until a second shipped 1.x release exists |
 
-There is no independent evidence yet: no third-party audit, no published production case study, no benchmark someone else ran.
+There is no third-party audit and no published production case study yet.
 If you run Acta in production, an issue describing the workload and what went right or wrong is the most useful contribution the project can receive.
