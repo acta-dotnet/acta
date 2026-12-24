@@ -454,7 +454,7 @@ var timedOut = approval.TimedOut;
 
 ## ACTA0163 <a id="acta0163"></a>
 
-**A step's result or a get-or-set variable is declared as `object`.**
+**A step's result or a get-or-set variable is declared as `object` or as a job handle.**
 The result is stored as JSON, and JSON does not say which .NET type it was written from, so by default what is stored for an `object` is read back as a `JsonElement`.
 A step returns the object its body made to the attempt that runs the body, and the `JsonElement` after a retry or a wait, when the handler runs again and the stored result stands in for the body.
 A cast of the result to its real type therefore works at first and throws `InvalidCastException` later.
@@ -467,8 +467,13 @@ For JSON whose shape the handler does not know, declare `JsonElement`, which a h
 JSON that can be null is the exception: a null is stored as no result, so the body returns a `JsonElement?` that is null for it.
 A job in flight keeps what it stored, so the type declared now must read that JSON ([Renaming a step, variable, signal or timer](./developer-guide.md#renaming-a-step-variable-signal-or-timer)).
 
-What is reported: a call to `RunStepAsync`, `RunDbStepAsync` or `GetOrSetVariableAsync` whose type argument, written out or inferred from the body, is `object`, `object?` or `dynamic`.
-A type that only holds an `object`, such as `Dictionary<string, object>` or a record with an `object` property, is not reported, though what it holds is read back in the same way.
+A `JobHandle` cannot be read back at all, because it holds the `IJobs` its calls go through.
+A step whose body is a lone enqueue, `step => jobs.EnqueueAsync(new ShipOrder(id))`, has the handle as its result: the attempt that runs the body goes on, and the next execution fails the job for good with `StepResultContractMismatchException`.
+A get-or-set variable that holds a handle throws on every execution, the first included.
+Await the call in a body that returns nothing, or return the handle's `JobRef`, which is stored as its text and is what every `IJobs` call takes.
+
+What is reported: a call to `RunStepAsync`, `RunDbStepAsync` or `GetOrSetVariableAsync` whose type argument, written out or inferred from the body, is `object`, `object?`, `dynamic`, `JobHandle` or `JobHandle<TResult>`.
+A type that only holds one of them, such as `Dictionary<string, object>` or a record with an `object` property, is not reported, though the same happens to what it holds.
 The type parameter of a generic helper is not judged, because the call does not say what it will be, and a call the compiler binds at run time, because one of its arguments is `dynamic`, is not seen.
 A host whose own serializer or converter does restore the object switches the rule off where that holds (`#pragma warning disable ACTA0163`).
 
@@ -478,4 +483,10 @@ var order = (Order)await ctx.RunStepAsync<object>("load-order", async () => awai
 
 // Not reported: an Order on every run.
 var order = await ctx.RunStepAsync("load-order", () => orders.LoadAsync(id, ct));
+
+// Reported: the step's result is the JobHandle the enqueue answers.
+await ctx.RunStepAsync("start-shipping", step => jobs.EnqueueAsync(new ShipOrder(id)));
+
+// Not reported: the result is the job's ref.
+var shipping = await ctx.RunStepAsync("start-shipping", async step => (await jobs.EnqueueAsync(new ShipOrder(id))).JobRef);
 ```

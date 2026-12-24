@@ -1,4 +1,5 @@
 using Acta.Generators;
+using Acta.Tests.AspNetCore.Fakes;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -7,9 +8,9 @@ using Xunit;
 namespace Acta.Tests.Generators;
 
 /// <summary>
-/// ACTA0163 reports a step or a get-or-set variable of a job's context whose stored type is <c>object</c> or
-/// <c>dynamic</c>, written out or inferred, and leaves alone every other type, one that only holds an <c>object</c>
-/// among them, a type parameter, and a namesake.
+/// ACTA0163 reports a step or a get-or-set variable of a job's context whose stored type is <c>object</c>,
+/// <c>dynamic</c> or a job handle, written out or inferred, and leaves alone every other type, one that only holds such a
+/// value among them, a type parameter, and a namesake.
 /// </summary>
 public sealed class StoredObjectAnalyzerTests
 {
@@ -35,6 +36,38 @@ public sealed class StoredObjectAnalyzerTests
     [InlineData("ctx.GetOrSetVariableAsync(\"order\", () => (object)new Order(1))")]
     [InlineData("ctx.GetOrSetVariableAsync(\"order\", () => LoadAsync())")]
     public async Task A_stored_type_inferred_as_object_is_reported(string call) => Assert.Equal(call, await ReportedAsync(call));
+
+    [Theory]
+    [InlineData("ctx.RunStepAsync(\"plan\", step => jobs.EnqueueAsync(new Order(1)))")]
+    [InlineData("ctx.RunStepAsync(\"plan\", () => jobs.EnqueueAsync(new Order(1)))")]
+    [InlineData("ctx.RunStepAsync(\"plan\", step => EnqueueTypedAsync(jobs))")]
+    [InlineData("ctx.RunStepAsync<JobHandle?>(\"plan\", async step => await jobs.EnqueueAsync(new Order(1)))")]
+    [InlineData("ctx.RunDbStepAsync(\"plan\", step => jobs.EnqueueAsync(new Order(1)))")]
+    [InlineData("ctx.GetOrSetVariableAsync(\"plan\", () => jobs.EnqueueAsync(new Order(1)))")]
+    public async Task A_stored_job_handle_is_reported(string call) => Assert.Equal(call, await ReportedAsync(call));
+
+    [Theory]
+    [InlineData("ctx.RunStepAsync(\"plan\", async step => { await jobs.EnqueueAsync(new Order(1)); })")]
+    [InlineData("ctx.RunStepAsync(\"plan\", async step => (await jobs.EnqueueAsync(new Order(1))).JobRef)")]
+    [InlineData("ctx.GetOrSetVariableAsync(\"plan\", async () => (await jobs.EnqueueAsync(new Order(1))).JobRef)")]
+    [InlineData("ctx.RunStepAsync(\"plan\", () => Task.FromResult(new List<JobHandle>()))")]
+    public async Task An_enqueue_that_stores_no_handle_is_quiet(string call) => Assert.Null(await ReportedAsync(call));
+
+    /// <summary>The premise of the rule and of what its error recommends.</summary>
+    [Fact]
+    public void A_handle_is_written_and_not_read_back_and_its_ref_is()
+    {
+        var json = JsonJobPayloadSerializer.Default;
+        var handle = new JobHandle(new FakeJobs(), 42, FakeJobs.FoundJobRef, EnqueueJobAction.Inserted);
+        var typed = new JobHandle<int>(new FakeJobs(), 42, FakeJobs.FoundJobRef, EnqueueJobAction.Inserted);
+
+        var written = json.Serialize(handle);
+        var writtenTyped = json.Serialize(typed);
+
+        Assert.Throws<InvalidOperationException>(() => json.Deserialize<JobHandle>(written));
+        Assert.Throws<InvalidOperationException>(() => json.Deserialize<JobHandle<int>>(writtenTyped));
+        Assert.Equal(handle.JobRef, json.Deserialize<JobRef>(json.Serialize(handle.JobRef)));
+    }
 
     [Theory]
     [InlineData("ctx.RunStepAsync(\"load\", () => LoadOrderAsync())")]
@@ -97,6 +130,20 @@ public sealed class StoredObjectAnalyzerTests
         Assert.EndsWith("Declare the type the value has, or JsonElement for JSON of any shape.", message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(
+        "ctx.RunStepAsync(\"plan\", step => jobs.EnqueueAsync(new Order(1)))",
+        "This step's result is declared as Acta.JobHandle, as a body that is a lone enqueue makes it. A handle is stored and cannot be "
+            + "read back, so the job fails at its next entry. Await the call in a body that returns nothing, or return the handle's JobRef."
+    )]
+    [InlineData(
+        "ctx.GetOrSetVariableAsync(\"plan\", () => EnqueueTypedAsync(jobs))",
+        "This variable is declared as Acta.JobHandle<int>. A handle is stored and cannot be read back, so this call throws on every "
+            + "execution. Store the handle's JobRef."
+    )]
+    public async Task The_error_on_a_handle_says_what_to_store_instead(string call, string message) =>
+        Assert.Equal(message, Assert.Single(await AnalyzeAsync(call)).GetMessage());
+
     /// <summary>The text the one report on <paramref name="call"/> stands on, or null when there is none.</summary>
     private static async Task<string?> ReportedAsync(string call) =>
         (await AnalyzeAsync(call)).SingleOrDefault() is { Location: var at }
@@ -121,10 +168,12 @@ public sealed class StoredObjectAnalyzerTests
 
             public static class Handler
             {
-                public static async Task Run(JobContext ctx)
+                public static async Task Run(JobContext ctx, IJobs jobs)
                 {
                     await {{call}};
                 }
+
+                private static Task<JobHandle<int>> EnqueueTypedAsync(IJobs jobs) => throw new NotSupportedException();
 
                 private static Task<T> KeepAsync<T>(JobContext ctx, Func<Task<T>> body) => ctx.RunStepAsync("keep", body);
 

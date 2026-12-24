@@ -333,7 +333,7 @@ internal static partial class ManifestDiagnostics
 
     internal static readonly DiagnosticDescriptor StoredObject = new(
         id: "ACTA0163",
-        title: "A step's result or a get-or-set variable is declared as object",
+        title: "A step's result or a get-or-set variable is declared as object or as a job handle",
         messageFormat: "{0}",
         category: "Acta",
         defaultSeverity: DiagnosticSeverity.Error,
