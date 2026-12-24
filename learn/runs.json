@@ -191,7 +191,12 @@
   "303-pause-job": ["status=Paused", "[v042] migration applied", "status=Succeeded"],
   "304-execution-timeout": ["[q3] generating report (this runs too long)...", "status=Failed"],
   "305-operator-cancel": ["[export-1] export started", "cancel result: Applied", "final status: Cancelled"],
-  "306-reschedule": ["[api.example.com/report] not ready, rescheduling...", "[api.example.com/report] ready - processed"],
+  "306-reschedule": [
+    "api.example.com/report is not ready on execution 1",
+    "api.example.com/report is not ready on execution 2",
+    "api.example.com/report is ready on execution 3",
+    "Succeeded"
+  ],
   "307-deadline-strict": ["enqueued; 2s deadline, but the first execution is held 4s.", "] status=Cancelled failureCount=0"],
   "308-deadline-advisory": ["emitting a quick q3 summary.", "] status=Succeeded"],
   "309-operator-resume": [

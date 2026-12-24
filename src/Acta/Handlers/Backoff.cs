@@ -3,10 +3,10 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary>
-/// Typed retry-backoff policy: a capped exponential curve with symmetric jitter, the single growth
-/// shape the engine applies. It is a constructor for the four persisted scalars (initial delay, max
-/// delay, multiplier, jitter), not a runtime evaluator; the delay math lives in one place on the
-/// engine side. <see cref="Parse"/> reads the DSL a <c>[Job]</c> <c>Backoff</c> or an operator override carries, and
+/// Typed backoff policy: a capped exponential curve with symmetric jitter, the single growth shape the engine
+/// applies, held as its four persisted scalars (initial delay, max delay, multiplier, jitter).
+/// <see cref="DelayFor"/> answers the delay it gives an attempt, the one an automatic retry waits.
+/// <see cref="Parse"/> reads the DSL a <c>[Job]</c> <c>Backoff</c> or an operator override carries, and
 /// <see cref="ToString"/> writes it back for one built with <see cref="Fixed"/> or <see cref="Exponential"/>.
 /// </summary>
 public readonly record struct Backoff
@@ -84,6 +84,15 @@ public readonly record struct Backoff
             ? throw new ArgumentOutOfRangeException(nameof(fraction), fraction, "Jitter must be in [0, 1].")
             : new Backoff(InitialDelay, MaxDelay, Multiplier, fraction);
     }
+
+    /// <summary>
+    /// The delay after <paramref name="attempt"/>, in the whole seconds an automatic retry waits: <see cref="InitialDelay"/>
+    /// after the first, then <see cref="Multiplier"/> times longer after each, up to <see cref="MaxDelay"/>. An attempt below
+    /// one counts as one. Jitter is drawn at each call, so a handler that also logs the delay calls this once. A handler
+    /// that polls passes its execution number: <c>ctx.RescheduleAsync(Poll.DelayFor(ctx.ExecutionNumber))</c>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="MaxDelay"/> is longer than <see cref="int.MaxValue"/> seconds.</exception>
+    public TimeSpan DelayFor(long attempt) => TimeSpan.FromSeconds(BackoffSchedule.ComputeDelaySeconds(attempt, this));
 
     /// <summary>Parses Acta's backoff DSL, e.g. <c>1m..8h x2 ~10%</c>.</summary>
     public static Backoff Parse(string expression)

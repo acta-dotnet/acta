@@ -357,7 +357,7 @@
     "225-step-idempotency-key": "charge card once stripe payment idempotency key idempotent twice duplicate provider request options unique column",
     "301-fail-job": "permanent fail no retry reject poison invalid unrecoverable disable",
     "304-execution-timeout": "timeout too slow hang stuck time limit execution timeout",
-    "306-reschedule": "poll reschedule not ready yet check again service",
+    "306-reschedule": "poll reschedule not ready yet check again service polling growing delay",
     "307-deadline-strict": "deadline expire too late drop",
     "310-operator-restart": "retry failed restart rerun again operator run again",
     "312-backoff-curve": "backoff exponential delay between retries wait between interval jitter",

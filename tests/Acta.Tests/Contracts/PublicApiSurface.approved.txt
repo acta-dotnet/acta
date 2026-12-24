@@ -336,6 +336,7 @@ record struct Acta.Backoff
     System.Double Jitter { get; }
     System.Double Multiplier { get; }
     System.String ToString()
+    System.TimeSpan DelayFor(System.Int64 attempt)
     System.TimeSpan InitialDelay { get; }
     System.TimeSpan MaxDelay { get; }
     static Acta.Backoff Default { get; }

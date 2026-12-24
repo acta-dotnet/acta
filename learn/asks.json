@@ -67,6 +67,7 @@
     ],
     "last business day": "113",
     "backoff": "312",
+    "poll with a growing delay": "306",
     "deadline": "307",
     "lock": "207",
     "one at a time per customer": "223",

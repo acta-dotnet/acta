@@ -1098,6 +1098,54 @@ A replay starts only the children it has not started: one already started is ans
 Groups do not limit concurrency; use concurrency keys or worker capacity.
 How-to `215-map-wait-children` shows both.
 
+### Polling until something is ready
+
+A system that can call back raises [a signal](#steps-variables-signals-and-timers), and the job waits for it.
+One that cannot is asked again: the handler reschedules itself, each time with a longer delay.
+
+```csharp
+private static readonly Backoff Poll = Backoff.Parse("5s..5m x2");
+
+[Job("import-export", Deadline = "2d")]
+public async Task Handle(ImportExport input, JobContext ctx, CancellationToken ct)
+{
+    var export = await partner.FindExportAsync(input.ExportId, ct);
+    if (export is null)
+    {
+        await ctx.RescheduleAsync(Poll.DelayFor(ctx.ExecutionNumber), "export not ready");
+    }
+
+    await ctx.RunStepAsync("import", step => ImportAsync(export, ct));
+}
+```
+
+`RescheduleAsync` ends the execution, holds no worker while the job waits, and charges no failure, so `MaxAttempts` never ends a job that only polls.
+Bound it with a `Deadline`, which cancels the job when it would next run past it, or with `ctx.FailAsync` past a number of polls.
+
+`Backoff.DelayFor(attempt)` is the delay an automatic retry on the same curve would wait after that attempt: here 5 seconds after the first, then 10, then 20, up to 5 minutes, each moved by the curve's jitter, 10% unless the text says otherwise.
+Jitter is drawn at each call, so a handler that also logs the delay calls `DelayFor` once and keeps the answer.
+
+`ctx.ExecutionNumber` is 1, 2, 3 in a job that only polls, and it counts every claim of the job: a retry after a failure, a resume after a wait, the claim after a lost lease, and one that a full concurrency key or a rate limit turned away before the handler ran.
+So a job's first poll can sit later on the curve than its first point: a job that slept once before it asked is at 2, and waits about 10 seconds.
+
+A schedule's occurrence is a job of its own by default and starts at 1.
+A permanent job never goes back to 1, so after enough firings each poll would wait the longest delay.
+Its handler counts the polls of each firing itself, in one variable that holds the firing's id and the count, and starts again when `ctx.FiringId` changes:
+
+```csharp
+public sealed record PollCount(Guid? FiringId, int Count);
+
+var last = await ctx.GetVariableOrDefaultAsync("polls", new PollCount(ctx.FiringId, 0));
+var count = last.FiringId == ctx.FiringId ? last.Count + 1 : 1;
+await ctx.SetVariableAsync("polls", new PollCount(ctx.FiringId, count));
+await ctx.RescheduleAsync(Poll.DelayFor(count), "export not ready");
+```
+
+The read and the write are each a database call of their own, which a poll counted by `ctx.ExecutionNumber` does without.
+The handler also names a step by its firing, `$"import.f{ctx.FiringId:N}"`, because under one name every later firing gets the first one's result: [the step's idempotency key](#the-steps-idempotency-key).
+A permanent job declares no `Deadline`, and `ctx.FailAsync` stops it for good, so past a number of polls its handler throws a type declared with `DoNotRetry`: that firing fails, and the next one runs as usual unless the job's `FiringFailurePolicy` is `Pause`, which pauses its schedules.
+How-to [306-reschedule](../learn/300-failure-and-recovery/306-reschedule/) runs the first form.
+
 ### CancellationToken semantics
 
 An attempt has one cancellation token, not a logical-job token: the handler's `ct`, also `ctx.CancellationToken`.

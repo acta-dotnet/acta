@@ -232,6 +232,47 @@ public sealed class BackoffTests
     public void A_zero_first_delay_retries_at_once_at_any_attempt(string expression, int attempt) =>
         Assert.Equal(0, BackoffSchedule.ComputeDelaySeconds(attempt, Backoff.Parse(expression)));
 
+    [Theory(DisplayName = "DelayFor grows from the first attempt, takes one below it as the first, and stops at the cap")]
+    [InlineData(long.MinValue, 5)]
+    [InlineData(0, 5)]
+    [InlineData(1, 5)]
+    [InlineData(2, 10)]
+    [InlineData(6, 160)]
+    [InlineData(7, 300)]
+    [InlineData(int.MaxValue + 1L, 300)]
+    [InlineData(long.MaxValue, 300)]
+    public void DelayFor_grows_from_the_first_attempt_and_stops_at_the_cap(long attempt, int seconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(seconds), Backoff.Parse("5s..5m x2").WithJitter(0).DelayFor(attempt));
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(long.MaxValue)]
+    public void DelayFor_keeps_a_zero_first_delay_at_zero(long attempt) =>
+        Assert.Equal(TimeSpan.Zero, Backoff.Parse("0s..5m x2").DelayFor(attempt));
+
+    [Fact]
+    public void DelayFor_answers_the_whole_seconds_a_retry_waits()
+    {
+        var curve = Backoff.Parse("500ms..1m x1.5 ~0%");
+
+        Assert.Equal([1, 2, 2, 3, 5], Enumerable.Range(1, 5).Select(attempt => curve.DelayFor(attempt).TotalSeconds));
+        Assert.All(Enumerable.Range(1, 15), attempt =>
+            Assert.Equal(BackoffSchedule.ComputeDelaySeconds(attempt, curve), curve.DelayFor(attempt).TotalSeconds)
+        );
+    }
+
+    [Fact]
+    public void DelayFor_draws_its_jitter_at_each_call_and_never_passes_the_cap()
+    {
+        var curve = Backoff.Parse("1h..1d x2 ~50%");
+        List<TimeSpan> Draw(long attempt) => [.. Enumerable.Range(1, 32).Select(_ => curve.DelayFor(attempt))];
+
+        Assert.True(Draw(1).Distinct().Count() > 1);
+        Assert.All(Draw(1), delay => Assert.InRange(delay, TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(90)));
+        Assert.All(Draw(long.MaxValue), delay => Assert.InRange(delay, TimeSpan.FromHours(12), TimeSpan.FromDays(1)));
+        Assert.Contains(Draw(long.MaxValue), delay => delay < TimeSpan.FromDays(1));
+    }
+
     [Theory]
     [InlineData(1, "1ms ~10%")]
     [InlineData(10_000_400, "1001ms ~10%")]
