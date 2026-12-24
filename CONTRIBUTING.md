@@ -447,7 +447,8 @@ The how-to pages are generated too, but git ignores them, so they have no row he
 
 `dotnet run --project tools/Acta.Emit -- check` verifies the Emit-owned files.
 A regenerated baseline looks like a deliberate one once committed, so read each moved baseline and confirm the move was intended.
-From 1.0 the data model is frozen, from 1.0.2 the HTTP API under `/v1` only grows, and the .NET surface is not frozen: a diff that removes or renames a .NET member is a breaking change, kept minimal or not made, and one that removes a route, a field or a code under `/v1`, or changes what one means, is not made.
+From 1.0 the data model is frozen, and from 1.0.2 the HTTP API under `/v1` only grows: a diff that removes a route, a field or a code under `/v1`, or changes what one means, is not made.
+The .NET surface is not frozen, but a diff that removes or renames a .NET member is a breaking change, and it waits for a minor release ([freeze policy](./docs/compatibility-and-support.md#freeze-policy)).
 
 ### Changing the calendar definition format
 
@@ -623,7 +624,7 @@ Run that test class after any comment pass.
 
 The naming rules the public surface is held to, across every contract tier: the .NET surface, the HTTP surface, the SQL schema with its persisted codes, and the telemetry an operator queries.
 From 1.0.0 the schema and its persisted codes are frozen, and a name under `/v1` stays as it is.
-A name on the .NET surface can still change, and since a rename there breaks a caller, such a change is minimal or not made.
+A name on the .NET surface can still change, and since a rename there breaks a caller, such a change is minimal and waits for a minor release.
 
 A SQL name fits in 63 bytes, because PostgreSQL truncates a longer one without an error (`ProviderMigrationOwnershipTests`).
 A constraint or index name is used once in the schema, because SQL Server scopes constraint names and PostgreSQL index names to the schema, not the table (`EntitySchemaTests`).
@@ -1084,6 +1085,13 @@ The rest is this checklist.
 - Run the sequence in [Before opening a PR](#before-opening-a-pr) in Release.
   Write MSBuild properties as `-p:`, never `/p:`: Git Bash rewrites a leading slash into a path, and the build then compiles nothing and still exits 0.
 - The release diff holds no edit to a shipped migration and no destructive statement, renumbered code, reused retired id, or closed-family `255`.
+- A patch release asks nothing of an application ([freeze policy](./docs/compatibility-and-support.md#freeze-policy)).
+  The approved file sees only signatures, so the rest is read in the diff since the last tag:
+  - `PublicApiSurface.approved.txt` gains members and loses none, and none it gains is a member of an interface an application implements.
+  - No property initializer or option default changed.
+  - The analyzer release files, `src/Acta.Generators/AnalyzerReleases.*.md`, gain no rule.
+  - `Directory.Packages.props` raises no version a shipped package depends on.
+  - No CLI output, metric name or log field changed, except where a fix corrects it and the release notes say so.
 - The release names its analyzer rules: the rows of `src/Acta.Generators/AnalyzerReleases.Unshipped.md` move under a `## Release <version>` heading in `AnalyzerReleases.Shipped.md`.
 - The release records what it ships: run `dotnet run --project tools/Acta.Emit -- schema release`, commit `schema-released.json`, and see `dotnet run --project tools/Acta.Emit -- check --release` pass ([What a release shipped](#what-a-release-shipped)).
 - A completion write that keeps failing while the heartbeat renews the lease settles on the same worker once the database returns: `CompleteAndClockChaosSpec`, `WorkerCrashRecoveryChaosSpec`, and `WorkerFinalizerTests`.
