@@ -86,27 +86,43 @@
     carry();
   }
 
-  // The recovery demo: a worker stops in the last step and a second worker finishes the job.
+  // The recovery demo: an order whose worker is shut down while the order waits for its payment, and a second worker
+  // finishes it.
   const demo = document.querySelector('.demo');
   const part = (name) => demo.querySelector(`[data-demo-${name}]`);
   const button = part('button');
-  const show = ([state, , title, text, badge]) => {
-    demo.dataset.run = state;
+  const lines = [...demo.querySelectorAll('.clines [data-step]')];
+  const rows = [...demo.querySelectorAll('.steps li')];
+  const workers = [...demo.querySelectorAll('.workers i')];
+  // A frame: how long it stands, the bar's two lines, the two workers, the line the job is at, the lines that show a
+  // saved result, and each row's state and badge.
+  const show = ([, title, text, [first, second], now, saved, ...marks]) => {
     part('title').textContent = title;
     part('text').textContent = text;
-    part('badge').textContent = badge;
+    workers[0].dataset.w = first;
+    workers[1].dataset.w = second;
+    for (const line of lines) {
+      line.classList.toggle('now', line.dataset.step === now);
+      line.classList.toggle('saved', saved.includes(line.dataset.step));
+    }
+    rows.forEach((row, i) => {
+      row.dataset.s = marks[i][0];
+      row.querySelector('.badge').textContent = marks[i][1];
+    });
   };
-  const idle = ['idle', 0, ...['title', 'text', 'badge'].map((name) => part(name).textContent)];
+  const idle = [0, part('title').textContent, part('text').textContent, ['', ''], '', [], ...rows.map((row) => [row.dataset.s, row.querySelector('.badge').textContent])];
   const states = [
-    ['running', 2200, 'worker-01 is sending the receipt.', 'The first three steps are already rows in your database.', 'Running'],
-    ['stopped', 2200, 'worker-01 stopped.', 'Its lease on the job runs out. The three recorded steps are untouched.', 'Worker stopped'],
-    ['retrying', 2600, 'worker-02 runs the handler again.', 'The three finished steps return their saved results. Only the receipt is sent.', 'Retrying'],
-    ['done', 0, 'All four steps recorded.', 'The receipt carried the same delivery key both times, so the mail service sends it once.', 'Recorded'],
+    [1500,"worker-01 asks for the payment.","The request carries the step's key. A retry would send the same key.",["on",""],"payment",[],["run","Running"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
+    [2400,"The order waits for its payment.","A waiting job is a row. It holds no worker, for up to three days.",["",""],"paid",[],["done","Recorded"],["wait","Waiting"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
+    [2400,"worker-01 is shut down.","Nothing is lost: the job is in the database, not in a worker's memory.",["off",""],"paid",[],["done","Recorded"],["wait","Day 2"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
+    [2600,"The payment arrives. worker-02 runs the handler again.","The provider's webhook raised the signal. The finished step returns its saved result, so the payment is not requested twice.",["off","on"],"shipment",["payment"],["done","Recorded"],["done","Paid"],["run","Running"],["todo","Not yet"],["todo","Not yet"]],
+    [2000,"worker-02 books the shipment, issues the invoice and sends the receipt.","Each step is saved before the next one starts.",["off","on"],"receipt",["payment"],["done","Recorded"],["done","Paid"],["done","Recorded"],["done","Recorded"],["run","Running"]],
+    [0,"All four steps recorded.","Four finished steps and one wait, each a row you can read in SQL.",["off","on"],"",["payment"],["done","Recorded"],["done","Paid"],["done","Recorded"],["done","Recorded"],["done","Recorded"]],
   ];
   let timer;
   const step = (at) => {
     show(states[at]);
-    if (at + 1 < states.length) timer = setTimeout(step, states[at][1], at + 1);
+    if (at + 1 < states.length) timer = setTimeout(step, states[at][0], at + 1);
   };
   const play = () => {
     clearTimeout(timer);

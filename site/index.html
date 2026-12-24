@@ -73,7 +73,7 @@
       <div class="hero-copy">
         <p class="record">Durable execution for .NET</p>
         <h1>One runtime for<br /> jobs &amp; workflows<span class="full-stop">.</span></h1>
-        <p class="lede">Start with a background job. Grow into durable workflows. Keep your database. Plain C# inside your .NET app, with every job stored as a row in SQL.</p>
+        <p class="lede">Take a payment, call two APIs, wait three days for a webhook or a manager's approval, fan out to 20 child jobs, join their results, and run each customer's jobs one at a time, in order. Each is a few lines of C# that survive restarts, with every finished step a row in the database you already run.</p>
         <div class="actions">
           <a class="button primary" href="/start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 6 6-6 6M12 18h8" /></svg>Get started</a>
           <a class="button" href="#how" data-run-demo><svg class="play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.75c0-.96 1.05-1.57 1.88-1.07l12 7.25a1.24 1.24 0 0 1 0 2.14l-12 7.25C7.05 20.82 6 20.21 6 19.25Z" /></svg>Run demo</a>
@@ -102,38 +102,41 @@
     <section class="wrap" id="how">
       <p class="record">Recovery demo</p>
       <h2>Stop a worker. Watch it recover.</h2>
-      <div class="demo" data-run="idle">
+      <div class="demo">
         <div class="demo-code">
           <p class="demo-head"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14" /></svg>ProcessOrder.cs</span><span>C#</span></p>
           <ol class="clines">
             <li><code>[<span class="t">Job</span>(<span class="s">"process-order"</span>)]</code></li>
             <li><code><span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Process</span>(<span class="t">Order</span> order, <span class="t">JobContext</span> ctx, …)</code></li>
             <li><code>{</code></li>
-            <li class="in" data-step="1"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"book-shipment"</span>, …);</code></li>
-            <li class="in" data-step="2"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"charge-card"</span>, …);</code></li>
-            <li class="in" data-step="3"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"issue-invoice"</span>, …);</code></li>
-            <li class="in" data-step="4"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"send-receipt"</span>, …);</code></li>
+            <li class="in" data-step="payment"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"request-payment"</span>, …);</code></li>
+            <li class="in" data-step="paid"><code><span class="k">var</span> paid = <span class="k">await</span> ctx.<span class="f">WaitSignalAsync</span>(<span class="s">"paid"</span>, …);</code></li>
+            <li class="in"><code><span class="k">if</span> (paid.TimedOut) { … }</code></li>
+            <li class="in" data-step="shipment"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"book-shipment"</span>, …);</code></li>
+            <li class="in" data-step="invoice"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"issue-invoice"</span>, …);</code></li>
+            <li class="in" data-step="receipt"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"send-receipt"</span>, …);</code></li>
             <li><code>}</code></li>
           </ol>
         </div>
         <div class="demo-record">
-          <p class="demo-head"><span>Execution record</span><span class="workers" aria-hidden="true"><i data-worker="1">worker-01</i><i data-worker="2">worker-02</i></span></p>
+          <p class="demo-head"><span>Execution record</span><span class="workers" aria-hidden="true"><i>worker-01</i><i>worker-02</i></span></p>
           <ol class="steps">
-            <li><span class="mark" aria-hidden="true"></span><div><code>book-shipment</code><span>Confirmed booking saved</span></div><span class="badge">Recorded</span></li>
-            <li><span class="mark" aria-hidden="true"></span><div><code>charge-card</code><span>Confirmed payment saved</span></div><span class="badge">Recorded</span></li>
-            <li><span class="mark" aria-hidden="true"></span><div><code>issue-invoice</code><span>After booking and payment</span></div><span class="badge">Recorded</span></li>
-            <li class="live"><span class="mark" aria-hidden="true"></span><div><code>send-receipt</code><span>Same invoice, same delivery key</span></div><span class="badge" data-demo-badge>Ready</span></li>
+            <li data-s="done"><span class="mark" aria-hidden="true"></span><div><code>request-payment</code><span>One key, on every retry</span></div><span class="badge">Recorded</span></li>
+            <li data-s="wait"><span class="mark" aria-hidden="true"></span><div><code>paid</code><span>Waits, holding no worker</span></div><span class="badge">Waiting</span></li>
+            <li data-s="todo"><span class="mark" aria-hidden="true"></span><div><code>book-shipment</code><span>Calls the carrier API</span></div><span class="badge">Not yet</span></li>
+            <li data-s="todo"><span class="mark" aria-hidden="true"></span><div><code>issue-invoice</code><span>After booking and payment</span></div><span class="badge">Not yet</span></li>
+            <li data-s="todo"><span class="mark" aria-hidden="true"></span><div><code>send-receipt</code><span>Same invoice, same key</span></div><span class="badge">Not yet</span></li>
           </ol>
         </div>
         <div class="demo-bar">
-          <p class="demo-say" aria-live="polite"><b data-demo-title>Three steps saved. One left to send.</b><span data-demo-text>A worker stops while it sends the receipt, and another one finishes the job.</span></p>
+          <p class="demo-say" aria-live="polite"><b data-demo-title>One step saved. The order waits for its payment.</b><span data-demo-text>Its worker is shut down while it waits, and another worker finishes the order.</span></p>
           <div class="demo-controls">
             <button type="button" class="icon-button" data-demo-reset title="Back to the start" aria-label="Put the demo back to its start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg></button>
             <button type="button" class="button primary" data-demo-button>Run demo</button>
           </div>
         </div>
       </div>
-      <p class="hint">A simulation of what the engine does. Acta reads finished steps from your database. A step interrupted before it is saved runs again, so the mail service must recognize the delivery key it has already seen. <a href="#ex-workflow">See the full handler</a>.</p>
+      <p class="hint">A simulation of what the engine does. Acta reads finished steps from your database, and a job that waits is a row that holds no worker. A step interrupted before it is saved runs again, so the carrier must recognize the key it has already seen. <a href="#ex-workflow">See the full handler</a>.</p>
     </section>
 
     <section class="wrap" id="flagship">
@@ -142,9 +145,10 @@
       <p class="lede">Pick a handler to see the records it leaves in your database.</p>
       <div class="tabs" role="tablist" aria-label="Example handlers" hidden>
         <button type="button" role="tab" id="tab-job" aria-controls="ex-job" aria-selected="true">A · Background job</button>
-        <button type="button" role="tab" id="tab-workflow" aria-controls="ex-workflow" aria-selected="false" tabindex="-1">B · Order &amp; receipt</button>
+        <button type="button" role="tab" id="tab-workflow" aria-controls="ex-workflow" aria-selected="false" tabindex="-1">B · Order &amp; payment</button>
         <button type="button" role="tab" id="tab-sync" aria-controls="ex-sync" aria-selected="false" tabindex="-1">C · Recurring sync</button>
         <button type="button" role="tab" id="tab-proof" aria-controls="ex-proof" aria-selected="false" tabindex="-1">D · PDF approvals</button>
+        <button type="button" role="tab" id="tab-import" aria-controls="ex-import" aria-selected="false" tabindex="-1">E · Spreadsheet import</button>
       </div>
 
       <div class="panels">
@@ -185,46 +189,59 @@
       </div>
 
       <div class="example" id="ex-workflow" role="tabpanel" aria-labelledby="tab-workflow">
-        <h3 class="example-name">B · Order &amp; receipt</h3>
-        <p class="lede">Book a shipment, confirm payment, issue the invoice, then send its receipt. Each operation waits for the one it depends on. An unconfirmed booking stops the job before charging or invoicing.</p>
+        <h3 class="example-name">B · Order &amp; payment</h3>
+        <p class="lede">Ask for the payment and wait up to three days for it. The provider's webhook or a manager's "Mark as paid" lets the order go on to its shipment, invoice and receipt. With no payment, the request is cancelled and the reserved goods are released.</p>
         <div class="flow">
           <div class="panel">
-            <div class="panel-tab">C# · order completion with explicit dependencies</div>
+            <div class="panel-tab">C# · an order that waits for its payment</div>
             <pre><code>[<span class="t">Job</span>(<span class="s">"process-order"</span>)]
 <span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Process</span>(<span class="t">Order</span> order, <span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
 {
-    <span class="k">var</span> booking = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"book-shipment"</span>,
-        step =&gt; shipping.<span class="f">BookAsync</span>(order.Id, step.IdempotencyKey, ct));
-
-    <span class="k">if</span> (!booking.Confirmed)
-    {
-        <span class="k">await</span> ctx.<span class="f">FailAsync</span>(<span class="s">"Shipment booking was rejected"</span>);
-        <span class="k">return</span>;
-    }
-
-    <span class="k">var</span> charge = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"charge-card"</span>,
+    <span class="k">var</span> payment = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"request-payment"</span>,
         step =&gt; paymentIntents.<span class="f">CreateAsync</span>(order.<span class="f">ToPaymentIntent</span>(),
             <span class="k">new</span> <span class="t">RequestOptions</span> { IdempotencyKey = step.IdempotencyKey }, ct));
 
-    <span class="k">var</span> invoice = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"issue-invoice"</span>,
-        step =&gt; invoices.<span class="f">IssueAsync</span>(order.Id, booking.Id, charge.Id,
-            step.IdempotencyKey, ct));
+    <span class="k">var</span> paid = <span class="k">await</span> ctx.<span class="f">WaitSignalAsync</span>(<span class="s">"paid"</span>, <span class="t">TimeSpan</span>.<span class="f">FromDays</span>(<span class="n">3</span>));
+    <span class="k">if</span> (paid.TimedOut)
+    {
+        <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"cancel-payment"</span>,
+            step =&gt; paymentIntents.<span class="f">CancelAsync</span>(payment.Id,
+                requestOptions: <span class="k">new</span>() { IdempotencyKey = step.IdempotencyKey },
+                cancellationToken: ct));
+        <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"release-stock"</span>,
+            step =&gt; warehouse.<span class="f">ReleaseAsync</span>(order.Id, step.IdempotencyKey, ct));
+        <span class="k">await</span> ctx.<span class="f">CancelAsync</span>(<span class="s">"The order was not paid in three days"</span>);
+    }
 
+    <span class="k">var</span> booking = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"book-shipment"</span>,
+        step =&gt; shipping.<span class="f">BookAsync</span>(order.Id, step.IdempotencyKey, ct));
+    <span class="k">var</span> invoice = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"issue-invoice"</span>,
+        step =&gt; invoices.<span class="f">IssueAsync</span>(order.Id, booking.Id, payment.Id,
+            step.IdempotencyKey, ct));
     <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"send-receipt"</span>,
         step =&gt; mail.<span class="f">ReceiptAsync</span>(invoice.Id, step.IdempotencyKey, ct));
-}</code></pre>
+}
+
+<span class="c">// When the order is placed; the job's ref is kept with the order:</span>
+<span class="k">var</span> job = <span class="k">await</span> jobs.<span class="f">EnqueueAsync</span>(order,
+    o =&gt; o.<span class="f">IdempotencyKey</span>(<span class="s">$"process-order:</span>{order.Id}<span class="s">"</span>));
+
+<span class="c">// The provider's webhook, and the back office's "Mark as paid" button:</span>
+<span class="k">await</span> jobs.<span class="f">RaiseSignalAsync</span>(order.JobRef, <span class="s">"paid"</span>);</code></pre>
           </div>
-          <ol class="flow-rows" aria-label="Order steps and their dependencies">
-            <li><b>book-shipment</b><span class="v">steps_view</span><span class="d">Records the booking outcome. A rejected booking ends the job; charging, invoicing, and receipt delivery cannot run.</span></li>
-            <li><b>charge-card</b><span class="v">steps_view</span><span class="d">Runs after booking is confirmed. Stripe's PaymentIntentService gets the step's key as the request's idempotency key, so a retry after a crash sends the key the first try sent. An exception fails the step, and no invoice is issued.</span></li>
-            <li><b>issue-invoice</b><span class="v">steps_view</span><span class="d">Receives both the confirmed booking ID and charge ID. On replay, completed steps return their saved results.</span></li>
+          <ol class="flow-rows" aria-label="Order steps, the wait, and what each leaves in the database">
+            <li><b>request-payment</b><span class="v">steps_view</span><span class="d">Stripe's PaymentIntentService gets the step's key as the request's idempotency key, so a retry after a crash sends the key the first try sent. The customer pays on the shop's payment page.</span></li>
+            <li><b>paid</b><span class="v">checkpoints_view</span><span class="d">The job waits as a row and holds no worker. The deadline is stored when the wait begins and survives retries and worker restarts. The webhook and the button raise the same signal, and the first one counts.</span></li>
+            <li><b>cancel-payment, release-stock</b><span class="v">steps_view</span><span class="d">Run when three days pass without the signal, and the job then ends Cancelled, with the reason on its timeline. The payment is cancelled first: if the money did arrive and Stripe refuses, the goods stay reserved.</span></li>
+            <li><b>book-shipment</b><span class="v">steps_view</span><span class="d">Runs once the order is paid. The carrier gets the step's key, so it can recognize a booking it has already made.</span></li>
+            <li><b>issue-invoice</b><span class="v">steps_view</span><span class="d">Receives both the booking ID and the payment ID. On replay, completed steps return their saved results.</span></li>
             <li><b>send-receipt</b><span class="v">steps_view</span><span class="d">Starts only after the invoice exists. Its key, like every step's, is made from the job and the step's name, so it stays the same across a retry, a crash and a restart.</span></li>
           </ol>
         </div>
-        <p class="hint"><b>Application contract.</b> This example starts with a validated order whose stock is already reserved. Each external call must honor the key it is given. The charge must end in an exception unless the payment is confirmed. Booking cancellation, stock release, and refunds need explicit business recovery paths when an order cannot finish; Acta does not roll back external operations.</p>
+        <p class="hint"><b>Application contract.</b> This example starts with a validated order whose stock is already reserved. Each external call must honor the key it is given. Money that arrives after the order was cancelled or marked as paid is the application's to refund, and a raise after the cancellation answers Rejected. Acta does not roll back external operations.</p>
         <div class="actions">
           <a class="button primary" href="/learn/202-durable-step">Keep finished work from repeating on a retry</a>
-          <a class="button" href="https://github.com/acta-dotnet/acta/blob/main/docs/developer-guide.md#compensating-on-the-last-attempt">Read about compensation <span aria-hidden="true">↗</span></a>
+          <a class="button" href="/learn/204-wait-signal">Wait for a person or another system</a>
         </div>
       </div>
 
@@ -308,6 +325,53 @@
         <div class="actions">
           <a class="button primary" href="/how-it-works#steps">Explore durable workflows</a>
           <a class="button" href="/learn/215-map-wait-children">Fan out to child jobs with Map or WaitChildren</a>
+        </div>
+      </div>
+
+      <div class="example" id="ex-import" role="tabpanel" aria-labelledby="tab-import">
+        <h3 class="example-name">E · Spreadsheet import</h3>
+        <p class="lede">A customer uploads a spreadsheet of ten thousand products. Twenty child jobs write it in batches, and the parent collects the rows they refused and mails one report. One customer's files run one at a time, in the order they came.</p>
+        <div class="flow">
+          <div class="panel">
+            <div class="panel-tab">C# · the import, its batch, and the lines that enqueue it</div>
+            <pre><code>[<span class="t">Job</span>(<span class="s">"import-products"</span>)]
+<span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Import</span>(<span class="t">ImportFile</span> file, <span class="t">JobContext</span> ctx, <span class="t">CancellationToken</span> ct)
+{
+    <span class="k">var</span> batches = <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"split-file"</span>,
+        () =&gt; files.<span class="f">SplitAsync</span>(file.Id, rowsPerBatch: <span class="n">500</span>, ct));
+
+    <span class="k">var</span> imported = <span class="k">await</span> ctx.<span class="f">MapAsync</span>(<span class="s">"import-batch"</span>, batches, batch =&gt; batch,
+        batch =&gt; <span class="t">ShopJobs</span>.<span class="f">ImportBatch</span>(<span class="k">new</span> <span class="t">ImportBatch</span>(batch)));
+    imported.<span class="f">ThrowIfAnyFailed</span>();
+    <span class="t">RowError</span>[] refused =
+        [.. imported.Items.<span class="f">SelectMany</span>(batch =&gt; batch.Outcome.<span class="f">ValueOrThrow</span>())];
+
+    <span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"send-report"</span>,
+        step =&gt; mail.<span class="f">ImportReportAsync</span>(file.Id, file.UploadedBy, refused,
+            step.IdempotencyKey, ct));
+}
+
+[<span class="t">Job</span>(<span class="s">"import-batch"</span>)]
+<span class="k">public</span> <span class="t">Task</span>&lt;<span class="t">RowError</span>[]&gt; <span class="f">ImportBatch</span>(<span class="t">ImportBatch</span> batch, <span class="t">CancellationToken</span> ct) =&gt;
+    products.<span class="f">UpsertAsync</span>(batch.Id, ct);   <span class="c">// an upsert: a retry lands once</span>
+
+<span class="c">// When the file is uploaded:</span>
+<span class="k">await</span> jobs.<span class="f">EnqueueAsync</span>(file, o =&gt; o
+    .<span class="f">IdempotencyKey</span>(<span class="s">$"import-products:</span>{file.Id}<span class="s">"</span>)
+    .<span class="f">Lane</span>(<span class="s">$"customer-</span>{file.CustomerNumber}<span class="s">"</span>));</code></pre>
+          </div>
+          <ol class="flow-rows" aria-label="Import steps, child jobs and the lane">
+            <li><b>split-file</b><span class="v">steps_view</span><span class="d">Cuts the file into batches of 500 rows and saves their names. A replay reads the saved names, so the fan-out is the same every time.</span></li>
+            <li><b>import-batch × 20</b><span class="v">jobs_view</span><span class="d">One child job per batch, found again by its key on a replay, so none is enqueued twice. Each is an ordinary job with its own retries, and the parent holds no worker while it waits for them.</span></li>
+            <li><b>refused</b><span class="v">join</span><span class="d">Once every batch has ended, collects the rows they refused. A batch that failed for good fails the import, and the rows the other batches wrote stay.</span></li>
+            <li><b>send-report</b><span class="v">steps_view</span><span class="d">Mails the refused rows' numbers and reasons to the person who uploaded the file. The mail service gets the step's key, so it can recognize a report it has already sent.</span></li>
+            <li><b>customer-42</b><span class="v">lane</span><span class="d">The lane's value for this customer. Their next file waits as Blocked until this one ends, whether it succeeded, failed for good or was cancelled. Other customers' files run beside it.</span></li>
+          </ol>
+        </div>
+        <p class="hint"><b>Application contract.</b> Writing a batch is an upsert, so a batch that runs again lands once. An import that failed keeps the batches it wrote, and the customer's next file then starts.</p>
+        <div class="actions">
+          <a class="button primary" href="/learn/215-map-wait-children">Fan out to child jobs with Map or WaitChildren</a>
+          <a class="button" href="/learn/223-lane-per-customer">Keep each customer's jobs in order</a>
         </div>
       </div>
       </div>
@@ -447,7 +511,7 @@ Next actions:
           <figcaption><b>A chain of messages.</b> Four handlers and three message contracts. Each handler carries its own retry and duplicate handling, and no one place knows where an order is.</figcaption>
         </figure>
         <figure>
-          <div class="drawing"><svg class="dg dg-one-job" viewBox="0 0 320 240" role="img" aria-label="One job, process-order, holds four steps: book-shipment and charge-card are recorded, issue-invoice is running, send-receipt has not started. The job is stored in your database.">
+          <div class="drawing"><svg class="dg dg-one-job" viewBox="0 0 320 240" role="img" aria-label="One job, process-order, holds four steps: request-payment and book-shipment are recorded, issue-invoice is running, send-receipt has not started. The job is stored in your database.">
   <rect class="dg-db-bed" x="16" y="58" width="288" height="146" rx="8"/>
   <line class="dg-edge-rec" x1="40" y1="88" x2="40" y2="106"/>
   <line class="dg-edge-db" x1="40" y1="122" x2="40" y2="138.5"/>
@@ -457,9 +521,9 @@ Next actions:
   <circle class="dg-step-run-ring" cx="40" cy="148" r="6"/>
   <circle class="dg-step-run-core" cx="40" cy="148" r="2.3"/>
   <circle class="dg-step-wait" cx="40" cy="182" r="5.5"/>
-  <text class="dg-t-ink dg-mono" x="58" y="84.5">book-shipment</text>
+  <text class="dg-t-ink dg-mono" x="58" y="84.5">request-payment</text>
   <text class="dg-t-muted" x="286" y="84.5" text-anchor="end">recorded</text>
-  <text class="dg-t-ink dg-mono" x="58" y="118.5">charge-card</text>
+  <text class="dg-t-ink dg-mono" x="58" y="118.5">book-shipment</text>
   <text class="dg-t-muted" x="286" y="118.5" text-anchor="end">recorded</text>
   <text class="dg-t-ink dg-mono" x="58" y="152.5">issue-invoice</text>
   <text class="dg-t-muted" x="286" y="152.5" text-anchor="end">running</text>
@@ -477,7 +541,7 @@ Next actions:
         <div><dt>Can I cancel the whole thing?</dt><dd><code>jobs cancel &lt;job-ref&gt;</code> Cancels the job and every child job that has not finished.</dd></div>
         <div><dt>What happens after a crash?</dt><dd>Another worker runs the handler again, and each finished step returns its saved result.</dd></div>
         <div><dt>Can it wait a week for a person?</dt><dd><code>var answer = await ctx.WaitSignalAsync("approved", TimeSpan.FromDays(7));</code> The job waits as a row and holds no worker. If the week passes without an answer, the handler goes on and <code>answer.TimedOut</code> is true.</dd></div>
-        <div><dt>Can the whole thing have a deadline?</dt><dd><code>[Job("process-order", Deadline = "2h")]</code> Past the deadline, the job is cancelled when a worker would next run it, and no retry is scheduled.</dd></div>
+        <div><dt>Can the whole thing have a deadline?</dt><dd><code>[Job("process-order", Deadline = "7d")]</code> Past the deadline, the job is cancelled when a worker would next run it, and no retry is scheduled.</dd></div>
       </dl>
       <p class="hint"><b>Keep your broker</b> for what it does well: fan-out to many consumers, streams you replay, services in other languages. Its consumer enqueues a job with the message id as the idempotency key and acknowledges, so a message delivered twice finds the same job. <a href="/choosing#messaging">When a broker is the better tool</a>.</p>
     </section>

@@ -49,7 +49,7 @@
 .licence:hover { color: var(--link); }
 .licence svg { flex: none; width: 24px; height: 24px; }
 
-/* Recovery demo: the code on the left, the record it leaves on the right. data-run names the state on show. */
+/* Recovery demo: the code on the left, the record it leaves on the right. Each code line, worker and row carries its own state. */
 .demo { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); margin-top: 36px; border: 1px solid var(--outline); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .demo-code { min-width: 0; padding: 0 28px 22px; border-right: 1px solid var(--outline); background: var(--code-bg); color: var(--ink); overflow-x: auto; }
 .demo-record { min-width: 0; padding: 0 28px 8px; }
@@ -65,16 +65,15 @@
 .home .clines li:not(.in) code { padding-left: 0; }
 .clines li[data-step] { margin-inline: -28px; padding-inline: 28px; }
 .clines li[data-step]::after { content: ""; margin-left: auto; padding-left: 16px; color: var(--subtle); font: .75rem var(--sans); }
-.demo:is([data-run="running"], [data-run="retrying"]) .clines li[data-step="4"] { background: var(--pale); }
-.demo[data-run="stopped"] .clines li[data-step="4"] { background: var(--bad-pale); }
-.demo:is([data-run="retrying"], [data-run="done"]) .clines li[data-step]:not([data-step="4"])::after { content: "saved result returned"; }
+.clines li.now { background: var(--pale); }
+.clines li.saved::after { content: "saved result returned"; }
 .workers { display: flex; gap: 14px; font: 400 .75rem var(--mono); letter-spacing: 0; }
 .workers i { display: inline-flex; align-items: center; gap: 6px; color: var(--subtle); font-style: normal; }
 .workers i::before { content: ""; width: 7px; height: 7px; border: 1.5px solid var(--subtle); border-radius: 50%; }
-.demo[data-run="running"] [data-worker="1"], .demo:is([data-run="retrying"], [data-run="done"]) [data-worker="2"] { color: var(--ink); }
-.demo[data-run="running"] [data-worker="1"]::before, .demo:is([data-run="retrying"], [data-run="done"]) [data-worker="2"]::before { border-color: var(--accent); background: var(--accent); }
-.demo:is([data-run="stopped"], [data-run="retrying"], [data-run="done"]) [data-worker="1"] { color: var(--bad); text-decoration: line-through; }
-.demo:is([data-run="stopped"], [data-run="retrying"], [data-run="done"]) [data-worker="1"]::before { border-color: var(--bad); }
+.workers i[data-w="on"] { color: var(--ink); }
+.workers i[data-w="on"]::before { border-color: var(--accent); background: var(--accent); }
+.workers i[data-w="off"] { color: var(--bad); text-decoration: line-through; }
+.workers i[data-w="off"]::before { border-color: var(--bad); }
 .steps { padding: 0; list-style: none; }
 .steps li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 62px; border-bottom: 1px solid var(--outline); }
 .steps li:last-child { border-bottom: 0; }
@@ -83,11 +82,9 @@
 .mark { width: 22px; height: 22px; border-radius: 50%; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 11.3 3 3 6-6.4'/%3E%3C/svg%3E") center / contain no-repeat; }
 :root[data-theme="dark"] .mark { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none' stroke='%23131416' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 11.3 3 3 6-6.4'/%3E%3C/svg%3E"); }
 .badge { padding: 3px 9px; border-radius: var(--r-small); background: var(--pale); color: var(--link); font: 400 .75rem var(--mono); white-space: nowrap; }
-.demo:not([data-run="done"]) .live .mark { border: 1.5px solid var(--line); background: none; }
-.demo:not([data-run="done"]) .live .badge { background: var(--tint); color: var(--muted); }
-.demo:is([data-run="running"], [data-run="retrying"]) .live .mark { border-color: var(--outline); border-top-color: var(--accent); animation: turn .9s linear infinite; }
-.demo[data-run="stopped"] .live .mark { border-color: var(--bad); }
-.demo[data-run="stopped"] .live .badge { background: var(--bad-pale); color: var(--bad); }
+.steps li:not([data-s="done"]) .mark { border: 1.5px solid var(--line); background: none; }
+.steps li:not([data-s="done"]) .badge { background: var(--tint); color: var(--muted); }
+.steps li[data-s="run"] .mark { border-color: var(--outline); border-top-color: var(--accent); animation: turn .9s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 .demo-bar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 28px; border-top: 1px solid var(--outline); background: var(--tint); }
 .demo-say { display: grid; gap: 2px; align-content: center; min-height: 3em; }
@@ -226,5 +223,5 @@
   .clines li[data-step] { margin-inline: -16px; padding-inline: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .example.entering, .demo .live .mark { animation: none; }
+  .example.entering, .steps .mark { animation: none; }
 }
