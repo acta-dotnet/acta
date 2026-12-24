@@ -198,6 +198,7 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
 - Hide action controls that do not apply or that the operator cannot use.
   Once an operator could act on a page, keep its controls mounted, so a request refused by a revoked permission still shows its message.
 - Show the outcome of an action started from the Actions menu beside the state, as the last line of the state block, never inside the menu, which may be closed.
+  On the job page the primary action's outcome is said there too, because the page replaces that action when the job's state changes.
 - A control rendered in two places, beside the state and in the menu, shares one in-flight guard: a pending request disables both.
 - The menu leaves out only the action the state panel actually shows.
   When the panel holds something else, such as a failed child or a signal sender, the menu keeps every control.
@@ -292,6 +293,9 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
   One may remain when the page's read shows an active child, a child with children of its own, or more children than it lists; a Cancelled job with none of these offers no cancel.
   The action repeats the cancel at the version the page showed when its confirmation opened: the answer that the job is already cancelled is its success, and a version conflict cancels nothing, says the job changed, and reads the page again.
   Its confirmation asks for no reason, since none would be recorded: the repeat writes nothing for the job, and what a descendant's cancel records is its ancestor's cancel.
+- The confirmation of a restart, a permanent job's Reset included, names each failed step the page's explanation holds: a failed step is one that runs at most once, and a restart runs it again.
+  When the explanation leaves older steps out, the confirmation says they were not checked, whether or not a step it holds failed.
+  The restart is sent with the version the page showed when its confirmation opened: a version conflict restarts nothing, says the job changed, and reads the page again, so the confirmation opened next names the steps that are failed now.
 - A stored payload, the input, the result, or a checkpoint's value, is shown one way: a tools row over a body box.
   The job's read states its format and size, and its body is read from its own route (`application/octet-stream` with `X-Acta-Payload-Format`) only at or under the display limit: JSON as its exact text, any other format as a hex preview.
   Over the limit, by the job's read or by the answer's own length, nothing is held and the line reads "Payload is 400.0 KB; too large to display." with its Download right after it.
@@ -481,6 +485,7 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
   A label never replaces a control's own text, and a dropdown is named by its label and its value, as in "Namespace: billing".
   A compact reference is the one exception: it is named with the whole reference.
 - A labelled element that is not a control has a role: a drawn bar is an image, a set of cards a group.
+- A confirmation is described by its text and by its warning, so a screen reader reads both as it opens.
 - Every control shows keyboard focus as the same two-pixel accent ring, a form field included.
   The quick-search field, alone in its palette, shows its caret.
 - Placeholder text takes the muted text colour: it often carries a field's only hint.

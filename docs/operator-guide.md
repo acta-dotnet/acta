@@ -1339,6 +1339,8 @@ See [catch-up, misfire, and expiration](./scheduling.md#catch-up-misfire-and-exp
 Restart re-arms the same job and keeps its input and event history.
 Succeeded durable steps still do not rerun unless state was explicitly reset, but bare handler code and incomplete steps can run again, and a failed at-most-once step runs again.
 An interrupted at-most-once step still throws until the handler reconciles it.
+The dashboard's confirmation and `jobs restart` name the failed at-most-once steps among the job's newest steps, but the answer to `POST /jobs/{jobRef}/restart` names none, so its caller first reads every page of `GET /jobs/{jobRef}/steps` and reconciles each step whose status is `failed`.
+The dashboard sends the restart with the version the page showed when its confirmation opened, so a job whose version moved since answers a version conflict and is not restarted; a caller of the route gets the same by passing `expectedVersion`.
 Fix or understand the original cause before confirming restart.
 
 ### …the dashboard backend goes offline?

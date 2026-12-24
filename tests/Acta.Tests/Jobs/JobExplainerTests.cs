@@ -589,10 +589,10 @@ public class JobExplainerTests
         Assert.Equal(
             [
                 "succeeded and will not rerun",
-                "has started and has no recorded success",
+                "has started and has no recorded success: a retry or a restart runs it again, unless its call says at most once, which interrupts it",
                 $"{Failed}: carrier down",
                 Failed,
-                "was interrupted before its outcome was recorded; it may have run 0 or 1 times - reconcile externally",
+                "was interrupted before its outcome was recorded; it may have run 0 or 1 times, and a restart does not run it again - reconcile externally",
             ],
             x.Steps.Select(s => s.Explanation)
         );

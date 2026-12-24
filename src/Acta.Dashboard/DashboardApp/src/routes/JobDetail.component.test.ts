@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import JobDetailHarness from '../test/JobDetailHarness.svelte';
 
@@ -13,6 +13,37 @@ function serve(problem: Record<string, unknown>, status: number) {
         return new Response(JSON.stringify({ controlsEnabled: false, provider: 'sqlite', schema: 'acta', confirmationHeader: 'X-Acta-Control', permissions: ['acta.read'] }), { status: 200 });
       }
       return new Response(JSON.stringify(problem), { status });
+    })
+  );
+}
+
+// The job's detail read answers what `read` gives at that moment, a restart answers `restart`, the signal "approval"
+// answers `signal`, and capabilities answers an operator's.
+function serveJob(
+  read: () => { job?: object; explain?: object },
+  restart: () => Response = () => new Response(null, { status: 404 }),
+  signal: () => Response = () => new Response(null, { status: 404 })
+) {
+  const at = '2026-07-14T08:00:00Z';
+  const page = { items: [], nextCursor: null, hasMore: false, pageSize: 50, totalCount: null };
+  const answer = (path: string) => {
+    if (path.endsWith('/capabilities')) return { controlsEnabled: true, provider: 'sqlite', schema: 'acta', confirmationHeader: 'X-Acta-Control', permissions: ['acta.read', 'acta.control'] };
+    if (!path.endsWith('/detail')) return page;
+    const { job, explain } = read();
+    return {
+      job: { jobRef, jobName: 'send-invoice', jobNamespace: 'billing', kind: 'ordinary', status: 'failed', priority: 'normal', version: 3, executionNumber: 1, failureCount: 1, createdAtUtc: at, modifiedAtUtc: at, ...job },
+      checkpoints: page,
+      explain: { headline: 'Failed.', activeWait: null, lease: null, lastExecutedBy: null, steps: [], stepsHasMore: false, reason: null, nextActions: [], ...explain },
+      lineage: null, schedules: [], schedulesTotal: 0, resultTypeName: null, workers: null
+    };
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(input as string | URL);
+      if (pathname.endsWith('/restart')) return restart();
+      if (pathname.endsWith('/signals/approval')) return signal();
+      return new Response(JSON.stringify(answer(pathname)), { status: 200, headers: { 'Content-Type': 'application/json' } });
     })
   );
 }
@@ -56,5 +87,76 @@ describe('JobDetail', () => {
 
     expect(await screen.findByText(`Job ${jobRef} not found. ${hint}`)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  // The page renders the controls twice, and each status offers the restart from one of them.
+  it.each([
+    ['failed', 'beside the state', '.focus-inline-actions'],
+    ['cancelled', 'in the Actions menu', '.detail-actions']
+  ])('names the failed step a restart of a %s job runs again, %s', async (status, _, place) => {
+    const steps = [{ name: 'charge-card', status: 'failed', explanation: 'failed' }];
+    serveJob(() => ({ job: { status }, explain: { steps } }));
+    render(JobDetailHarness, { jobRef });
+
+    const restart = await screen.findByRole('button', { name: 'Run again', hidden: true });
+    expect(restart.closest(place)).toBeTruthy();
+    await fireEvent.click(restart);
+
+    expect(within(screen.getByRole('dialog', { hidden: true })).getByRole('note', { hidden: true }).textContent).toContain('"charge-card"');
+  });
+
+  it('keeps what a refused restart said beside the state once the signal control takes its place', async () => {
+    let waiting = false;
+    serveJob(
+      () => (waiting
+        ? { job: { status: 'suspended', version: 5 }, explain: { headline: 'Waiting for signal "approval".', activeWait: { kind: 'signal', name: 'approval' } } }
+        : {}),
+      () => {
+        waiting = true;
+        return new Response(JSON.stringify({ action: 'version-conflict', status: 'suspended', version: 5 }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+      }
+    );
+    render(JobDetailHarness, { jobRef });
+
+    const state = await screen.findByRole('region', { name: 'Job status' });
+    await fireEvent.click(await within(state).findByRole('button', { name: 'Run again' }));
+    const dialog = screen.getByRole('dialog');
+    await fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'provider recovered' } });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Run again' }));
+
+    expect(await within(state).findByRole('button', { name: 'Raise signal' })).toBeTruthy();
+    expect(within(state).queryByRole('button', { name: 'Run again' })).toBeNull();
+    const said = await within(state).findByRole('status');
+    expect(said.textContent).toBe('Nothing was restarted: the job changed after this page read it (version conflict). The page shows it as it is now.');
+    expect(said.classList.contains('warn')).toBe(true);
+    // One outcome is one live region on the whole page.
+    expect(screen.getAllByText(/^Nothing was restarted/)).toHaveLength(1);
+  });
+
+  it("keeps what a sent signal did beside the state once the job's own control takes the sender's place", async () => {
+    let waiting = true;
+    serveJob(
+      () => (waiting
+        ? { job: { status: 'suspended', version: 5 }, explain: { headline: 'Waiting for signal "approval".', activeWait: { kind: 'signal', name: 'approval' } } }
+        : { job: { status: 'ready', version: 6 }, explain: { headline: 'Ready to run.' } }),
+      undefined,
+      () => {
+        waiting = false;
+        return new Response(JSON.stringify({ action: 'applied', status: 'ready' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+    );
+    render(JobDetailHarness, { jobRef });
+
+    const state = await screen.findByRole('region', { name: 'Job status' });
+    await fireEvent.click(await within(state).findByRole('button', { name: 'Raise signal' }));
+    await fireEvent.click(within(state).getByRole('button', { name: 'Send signal' }));
+
+    expect(await within(state).findByRole('heading', { name: 'Ready to run.' })).toBeTruthy();
+    expect(within(state).queryByRole('button', { name: 'Raise signal' })).toBeNull();
+    const said = await within(state).findByRole('status');
+    expect(said.textContent).toBe('Signal applied.');
+    expect(said.classList.contains('ok')).toBe(true);
+    // One outcome is one live region on the whole page.
+    expect(screen.getAllByText('Signal applied.')).toHaveLength(1);
   });
 });

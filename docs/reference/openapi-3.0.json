@@ -5438,7 +5438,7 @@
                           {
                             "name": "post-invoice",
                             "status": "pending",
-                            "explanation": "has started and has no recorded success"
+                            "explanation": "has started and has no recorded success: a retry or a restart runs it again, unless its call says at most once, which interrupts it"
                           }
                         ],
                         "stepsHasMore": false,
@@ -5620,7 +5620,7 @@
                         {
                           "name": "post-invoice",
                           "status": "pending",
-                          "explanation": "has started and has no recorded success"
+                          "explanation": "has started and has no recorded success: a retry or a restart runs it again, unless its call says at most once, which interrupts it"
                         }
                       ],
                       "stepsHasMore": false,
@@ -15650,7 +15650,7 @@
           "interrupted"
         ],
         "type": "string",
-        "description": "Where a step stands. An ordinary step is stored once, succeeded, unless its call stores its start. A step with a stored start is pending from it until it succeeds; an at-most-once one ends failed when its body threw, or interrupted when it was re-entered before it completed.\n\nValues:\n- pending: A step whose start is stored has started, with no outcome recorded. An attempt lost here leaves an at-most-once step interrupted; any other runs again.\n- succeeded: Completed; its result, when it has one, is stored.\n- failed: An at-most-once step's body threw, so it does not run again; the job's handler receives the failure.\n- interrupted: A step that runs at most once was re-entered before it completed, so whether it ran is unknown; the job's handler receives the interruption.",
+        "description": "Where a step stands. An ordinary step is stored once, succeeded, unless its call stores its start. A step with a stored start is pending from it until it succeeds; an at-most-once one ends failed when its body threw, an unknown outcome aside, or was refused before it ran, or interrupted when it was re-entered before it completed.\n\nValues:\n- pending: A step whose start is stored has started, with no outcome recorded. An attempt lost here leaves an at-most-once step interrupted; any other runs again.\n- succeeded: Completed; its result, when it has one, is stored.\n- failed: An at-most-once step's body threw, or was refused before it ran, so no retry runs it, but a restart of the job does; the job's handler receives the failure.\n- interrupted: A step that runs at most once was re-entered before it completed, so whether it ran is unknown; the job's handler receives the interruption.",
         "example": "pending"
       },
       "SuspendNamespaceRequest": {

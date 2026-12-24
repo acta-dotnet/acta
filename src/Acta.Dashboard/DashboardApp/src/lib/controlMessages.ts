@@ -6,7 +6,7 @@ const title = (verb: string) => verb.charAt(0).toUpperCase() + verb.slice(1);
 // Job verbs at jobs/{jobRef}/{verb}: pause, resume, restart, cancel, reschedule, reprioritize,
 // signal, and clear-signal (DELETE jobs/{jobRef}/signals/{name}). Pause, cancel and the two signal verbs answer
 // already-in-state, and the signal verbs name the reason for a refusal. cancel-descendants is the cancel a Cancelled
-// job offers for its descendants, sent with expectedVersion, so it alone answers version-conflict.
+// job offers for its descendants. It and restart are sent with expectedVersion, so they alone answer version-conflict.
 export function jobControlMessage(verb: string, action: string, reason?: string | null): string {
   switch (action) {
     case 'applied':
@@ -30,6 +30,8 @@ export function jobControlMessage(verb: string, action: string, reason?: string 
         return "Reschedule rejected: the job's status does not allow it, its definition is retired, or its namespace is suspended.";
       return `${title(verb)} rejected: the job's current status does not allow it.`;
     case 'version-conflict':
+      if (verb === 'restart')
+        return 'Nothing was restarted: the job changed after this page read it (version conflict). The page shows it as it is now.';
       return 'Nothing was cancelled: the job changed after this page read it (version conflict).';
     default:
       return 'Job not found.';

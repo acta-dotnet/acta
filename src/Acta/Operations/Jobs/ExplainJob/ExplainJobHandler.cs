@@ -379,9 +379,10 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
             StepStatus.Failed => s.FailureMessage is { Length: > 0 } m
                 ? $"failed and runs at most once: no retry reruns it, but a restart does, so reconcile before restarting: {m}"
                 : "failed and runs at most once: no retry reruns it, but a restart does, so reconcile before restarting",
-            StepStatus.Pending => "has started and has no recorded success",
+            StepStatus.Pending =>
+                "has started and has no recorded success: a retry or a restart runs it again, unless its call says at most once, which interrupts it",
             StepStatus.Interrupted =>
-                "was interrupted before its outcome was recorded; it may have run 0 or 1 times - reconcile externally",
+                "was interrupted before its outcome was recorded; it may have run 0 or 1 times, and a restart does not run it again - reconcile externally",
             _ => s.StepStatus.Description,
         };
 

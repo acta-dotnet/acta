@@ -4,8 +4,8 @@ namespace Acta;
 
 /// <summary>
 /// Where a step stands. An ordinary step is stored once, succeeded, unless its call stores its start. A step with a stored
-/// start is pending from it until it succeeds; an at-most-once one ends failed when its body threw, or interrupted when it
-/// was re-entered before it completed.
+/// start is pending from it until it succeeds; an at-most-once one ends failed when its body threw, an unknown outcome aside,
+/// or was refused before it ran, or interrupted when it was re-entered before it completed.
 /// </summary>
 [JsonConverter(typeof(StepStatusJsonConverter))]
 [CodeKind("step-status")]
@@ -27,9 +27,12 @@ public enum StepStatus : byte
     [Code("succeeded", "Completed; its result, when it has one, is stored.")]
     Succeeded = 100,
 
-    /// <summary>Terminal failure of an <c>AtMostOnce</c> body. <c>Result</c> is NULL; <c>FailureMessage</c> carries
-    /// the body's failure; the handler receives <c>StepFailedException</c>.</summary>
-    [Code("failed", "An at-most-once step's body threw, so it does not run again; the job's handler receives the failure.")]
+    /// <summary>Terminal failure of an <c>AtMostOnce</c> step, whose body threw or was refused before it ran.
+    /// <c>Result</c> is NULL; <c>FailureMessage</c> says why; the handler receives <c>StepFailedException</c>.</summary>
+    [Code(
+        "failed",
+        "An at-most-once step's body threw, or was refused before it ran, so no retry runs it, but a restart of the job does; the job's handler receives the failure."
+    )]
     Failed = 200,
 
     /// <summary>Terminal ambiguity for an <c>AtMostOnce</c> step re-entered on replay before its outcome

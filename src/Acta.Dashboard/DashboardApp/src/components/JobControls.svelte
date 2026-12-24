@@ -12,38 +12,35 @@
   import type { JobControlResponse } from '../api.ts';
   import { jobControlMessage, jobControlSucceeded } from '../lib/controlMessages.ts';
   import { displayFormatter, parseUtcDateTimeInput } from '../format.ts';
+  import type { JobExplanation } from '../routes/job-detail/types.ts';
   import { jobControlState } from './jobControlState.ts';
   import ConfirmAction from './ConfirmAction.svelte';
   import Icon from './Icon.svelte';
 
-  let { jobRef, status, version, descendantsMayRemain = false, kind = 'ordinary', priority = null, mode = 'all', onChanged = () => {}, onOutcome }: {
+  let { jobRef, status, version, descendantsMayRemain = false, kind = 'ordinary', priority = null, explanation = null, mode = 'all', onChanged = () => {}, onOutcome }: {
     jobRef: string;
     status: string;
-    // The job's version as the page read it with the status, which the cancel of a Cancelled job's descendants names.
+    // The job's version as the page read it with the status, which a restart and the cancel of a Cancelled job's
+    // descendants name.
     version: number;
     // Whether the page's read leaves room for a descendant that has not finished.
     descendantsMayRemain?: boolean;
     kind?: string;
     priority?: string | null;
+    // The page's explanation, whose failed steps a restart's confirmation names.
+    explanation?: JobExplanation | null;
     mode?: 'all' | 'primary' | 'secondary';
     onChanged?: () => void;
-    onOutcome?: (text: string, kind: string) => void;
+    // Hands what a control did to the page, which says it beside the state: there it outlives this control, which the
+    // page replaces when the job's state changes, and a closed Actions menu.
+    onOutcome: (text: string, kind: string) => void;
   } = $props();
 
-  let message = $state('');
-  let messageKind = $state('');
-  // Where an outcome is said: here, or by the page beside the state when the control sits in the Actions menu, which
-  // may be closed by then.
-  function say(text: string, kind = ''): void {
-    if (onOutcome) onOutcome(text, kind);
-    else {
-      message = text;
-      messageKind = kind;
-    }
-  }
   let confirming = $state<string | null>(null);
-  // The job's version when a confirmation opened. The page reads the job again while the dialog is up, and a restart
-  // it picks up there must not hand the cancel of the descendants the new version.
+  // The version the page showed when a confirmation opened. A restart sent with it answers a conflict when the job's
+  // version moved since, so no step it runs again failed after the read the dialog names its steps from. The page reads
+  // the job again while the dialog is up, and the cancel of the descendants must not be handed a newer version it read
+  // there.
   let versionAtOpen = 0;
   let reschedulingOpen = $state(false);
   let reprioritizingOpen = $state(false);
@@ -62,10 +59,10 @@
   );
   let slot = $derived(kind === 'permanent');
   let primaryAction = $derived(canResume ? 'resume' : status === 'failed' ? 'restart' : slot && canReschedule ? 'runNow' : null);
-  // A menu with no button to show and no form or message still open renders no section. Change run time shows whenever
+  // A menu with no button to show and no form still open renders no section. Change run time shows whenever
   // a reschedule applies, so it stands for Run now.
   let menuEmpty = $derived(
-    mode !== 'primary' && canControlNow && !message && !reschedulingOpen && !reprioritizingOpen &&
+    mode !== 'primary' && canControlNow && !reschedulingOpen && !reprioritizingOpen &&
       !(canPause || canReschedule || canReprioritize || canCancel || canCancelDescendants ||
         (canResume && (mode === 'all' || primaryAction !== 'resume')) ||
         (canRestart && (mode === 'all' || primaryAction !== 'restart')))
@@ -156,7 +153,18 @@
       body: 'Returns this permanent job to Idle for its next due schedule, or, if it was paused mid-firing, lets that firing run.'
     }
   };
-  let copy = $derived(confirming ? { ...text[confirming], ...(slot ? slotText[confirming] : undefined) } : null);
+  // A failed step is an at-most-once one, which a restart runs again and no retry does. The explanation holds the newest
+  // steps alone, so a failed one it left out cannot be named.
+  let failedSteps = $derived((explanation?.steps ?? []).filter((step) => step.status === 'failed').map((step) => `"${step.name}"`));
+  let restartNotices = $derived([
+    failedSteps.length > 0 ? `Failed at-most-once steps will run again: ${failedSteps.join(', ')}. Reconcile each one first.` : '',
+    explanation?.stepsHasMore ? `Steps older than the newest ${explanation.steps.length} were not checked: a failed at-most-once step among them will run again.` : ''
+  ]);
+  let copy = $derived.by(() => {
+    if (!confirming) return null;
+    const words = { ...text[confirming], ...(slot ? slotText[confirming] : undefined) };
+    return confirming === 'restart' ? { ...words, warning: [words.warning, ...restartNotices].filter(Boolean).join(' ') } : words;
+  });
 
   // Echo back both readings so the operator can see the UTC entry is not their local clock -
   // same pattern as ScheduleControls' pause-until preview.
@@ -219,14 +227,14 @@
     rescheduleWireToConfirm = null;
     reschedulingOpen = false;
     reprioritizingOpen = false;
-    say('');
+    onOutcome('', '');
     inflight.add(jobRef);
     try {
       const result = await mutation.mutateAsync({ jobRef, action, reason, extra });
-      say(jobControlMessage(action, result.action), jobControlSucceeded(action, result.action) ? 'ok' : 'warn');
+      onOutcome(jobControlMessage(action, result.action), jobControlSucceeded(action, result.action) ? 'ok' : 'warn');
       onChanged();
     } catch (e) {
-      say((e as Error).message, 'bad');
+      onOutcome((e as Error).message, 'bad');
     } finally {
       inflight.delete(jobRef);
     }
@@ -246,9 +254,9 @@
       return;
     }
 
-    // A cancel with no version would cancel a job that was restarted since the page read it as Cancelled; with the
-    // version it answers a conflict.
-    if (action === 'cancel-descendants') {
+    // Sent with the version the confirmation opened on. A cancel with no version would cancel a job that was restarted
+    // since the page read it as Cancelled; with the version it answers a conflict, as a restart does.
+    if (action === 'cancel-descendants' || action === 'restart') {
       void run(action, reason, { expectedVersion: versionAtOpen });
       return;
     }
@@ -264,7 +272,7 @@
 </script>
 
 {#if !menuEmpty}
-<section class="detail-panel" class:primary-controls={mode === 'primary'}>
+<section class="detail-panel">
   {#if mode !== 'primary'}<h2>Job actions</h2>{/if}
   <div class="control-row">
     {#if mode === 'primary'}
@@ -332,10 +340,6 @@
       <button onclick={() => (confirming = 'reprioritize')}>Continue</button>
       <button onclick={() => (reprioritizingOpen = false)}>Cancel</button>
     </div>
-  {/if}
-
-  {#if message}
-    <div class="control-message {messageKind}" role="status">{message}</div>
   {/if}
 </section>
 {/if}

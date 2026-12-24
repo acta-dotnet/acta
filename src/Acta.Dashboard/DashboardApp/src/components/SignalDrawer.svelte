@@ -18,23 +18,14 @@
     suggestedName?: string;
     inline?: boolean;
     onSent?: () => void;
-    onOutcome?: (text: string, kind: string) => void;
+    // The page says an outcome beside the state: the Actions menu may be closed by then, and the page replaces the
+    // sender beside the state when the job leaves its wait.
+    onOutcome: (text: string, kind: string) => void;
   } = $props();
 
   let open = $state(false);
   let name = $state('');
   let payloadText = $state('');
-  let message = $state('');
-  let messageKind = $state('');
-  // Where an outcome is said: here, or by the page beside the state when the control sits in the Actions menu, which
-  // may be closed by then.
-  function say(text: string, kind = ''): void {
-    if (onOutcome) onOutcome(text, kind);
-    else {
-      message = text;
-      messageKind = kind;
-    }
-  }
 
   const capabilities = createQuery(() => capabilitiesQuery());
   let canControlNow = $derived(can(capabilities.data, Permission.control));
@@ -58,13 +49,13 @@
   function openForm() {
     name = suggestedName;
     payloadText = '';
-    say('');
+    onOutcome('', '');
     open = true;
   }
 
   function cancel() {
     open = false;
-    say('');
+    onOutcome('', '');
   }
 
   async function send() {
@@ -73,13 +64,13 @@
     }
     const vars = { jobRef, name: name.trim(), payload: payloadResult.json };
     open = false;
-    say('');
+    onOutcome('', '');
     try {
       const result = await mutation.mutateAsync(vars);
-      say(jobControlMessage('signal', result.action, result.reason), result.action === 'applied' ? 'ok' : 'warn');
+      onOutcome(jobControlMessage('signal', result.action, result.reason), result.action === 'applied' ? 'ok' : 'warn');
       onSent();
     } catch (e) {
-      say((e as Error).message, 'bad');
+      onOutcome((e as Error).message, 'bad');
     }
   }
 </script>
@@ -113,10 +104,6 @@
       <button class="primary" disabled={busy || !canSend || !canControlNow} onclick={send}>Send signal</button>
       <button onclick={cancel}>Cancel</button>
     </div>
-  {/if}
-
-  {#if message}
-    <div class="control-message {messageKind}" role="status">{message}</div>
   {/if}
 </section>
 

@@ -291,6 +291,126 @@ public sealed class CliCommandRunnerTests
         Assert.Equal(2, await runner.RunAsync(status, ct));
     }
 
+    /// <summary>Only a failed step is cleared by a restart: a succeeded one replays, and an interrupted one stays interrupted.</summary>
+    [Fact]
+    public async Task A_restart_that_applied_names_the_failed_steps_on_stderr()
+    {
+        var jobs = JobWithSteps(
+            ("reserve-stock", StepStatus.Succeeded),
+            ("charge-card", StepStatus.Failed),
+            ("notify", StepStatus.Failed),
+            ("refund", StepStatus.Interrupted)
+        );
+
+        var (exit, output, error) = await RestartAsync(jobs);
+
+        Assert.Equal(0, exit);
+        Assert.Equal("Failed at-most-once steps will run again: \"charge-card\", \"notify\"." + Environment.NewLine, error);
+        Assert.Contains("action: applied", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_restart_that_applied_says_on_stderr_that_older_steps_were_not_checked()
+    {
+        var jobs = JobWithSteps(stepsHasMore: true, ("reserve-stock", StepStatus.Succeeded), ("refund", StepStatus.Interrupted));
+
+        var (exit, output, error) = await RestartAsync(jobs);
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            "Steps older than the newest 2 were not checked: a failed at-most-once step among them will run again." + Environment.NewLine,
+            error
+        );
+        Assert.Contains("action: applied", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_restart_under_json_keeps_stdout_to_the_json_and_the_step_notices_on_stderr()
+    {
+        var jobs = JobWithSteps(
+            stepsHasMore: true,
+            ("reserve-stock", StepStatus.Succeeded),
+            ("charge-card", StepStatus.Failed),
+            ("notify", StepStatus.Succeeded)
+        );
+
+        var (exit, output, error) = await RestartAsync(jobs, "--json");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("applied", JsonElement.Parse(output).GetProperty("action").GetString());
+        Assert.Equal(
+            "Failed at-most-once steps will run again: \"charge-card\"."
+                + Environment.NewLine
+                + "Steps older than the newest 3 were not checked: a failed at-most-once step among them will run again."
+                + Environment.NewLine,
+            error
+        );
+    }
+
+    [Fact]
+    public async Task A_restart_with_no_failed_step_or_one_that_was_refused_says_nothing_about_steps()
+    {
+        var refused = JobWithSteps(stepsHasMore: true, ("charge-card", StepStatus.Failed));
+        refused.Restart = (_, _, _, _, _) =>
+            Task.FromResult(new RestartJobResponse(42, ControlAction.Rejected, JobStatus.Executing, FakeJobs.CurrentJobVersion));
+
+        var (cleanExit, _, cleanError) = await RestartAsync(JobWithSteps(("reserve-stock", StepStatus.Succeeded)));
+        var (refusedExit, _, refusedError) = await RestartAsync(refused);
+
+        Assert.Equal((0, ""), (cleanExit, cleanError));
+        Assert.Equal((1, ""), (refusedExit, refusedError));
+    }
+
+    [Fact]
+    public async Task A_step_read_that_fails_does_not_stop_the_restart()
+    {
+        var jobs = new FakeJobs { Explain = (_, _) => throw new TimeoutException("The read timed out.") };
+
+        var (exit, output, error) = await RestartAsync(jobs);
+
+        Assert.Equal((0, ""), (exit, error));
+        Assert.Contains("action: applied", output, StringComparison.Ordinal);
+    }
+
+    private static FakeJobs JobWithSteps(params (string Name, StepStatus Status)[] steps) => JobWithSteps(stepsHasMore: false, steps);
+
+    private static FakeJobs JobWithSteps(bool stepsHasMore, params (string Name, StepStatus Status)[] steps) =>
+        new()
+        {
+            Explain = (_, _) =>
+                Task.FromResult<ExplainJobResponse?>(
+                    new ExplainJobResponse(
+                        JobId: 42,
+                        JobRef: FakeJobs.FoundJobRef,
+                        JobNamespace: "billing",
+                        JobName: "send-invoice",
+                        Status: JobStatus.Failed,
+                        StatusMeaning: JobStatus.Failed.Description,
+                        Headline: "Failed.",
+                        ActiveWait: null,
+                        Lease: null,
+                        LastExecutedBy: null,
+                        Steps: [.. steps.Select(s => new ExplainJobStep(s.Name, s.Status, s.Status.Description))],
+                        StepsHasMore: stepsHasMore,
+                        Reason: null,
+                        NextActions: []
+                    )
+                ),
+        };
+
+    private static async Task<(int Exit, string Output, string Error)> RestartAsync(FakeJobs jobs, params string[] flags)
+    {
+        var (output, error) = (new StringWriter(), new StringWriter());
+        var runner = new CliCommandRunner(jobs, [], ["billing"], output, error);
+        Assert.True(
+            CliCommandParser.TryParse(["restart", FakeJobs.FoundJobRef.ToString(), .. flags], out var command, out var parseError),
+            parseError
+        );
+
+        var exit = await runner.RunAsync(command, TestContext.Current.CancellationToken);
+        return (exit, output.ToString(), error.ToString());
+    }
+
     // Parsed from the operator's own spelling, against a host that registers two namespaces.
     private static async Task<(int Exit, string Output, string Error, NothingJobs Jobs)> RunArgsAsync(params string[] args)
     {

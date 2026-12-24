@@ -298,7 +298,14 @@ internal static class StagedFakes
         ActiveWait: null,
         Lease: null,
         LastExecutedBy: $"{FakeWorkers.KnownWorkerRef} (version 1.4.0)",
-        Steps: [new ExplainJobStep("post-invoice", StepStatus.Pending, "has started and has no recorded success")],
+        Steps:
+        [
+            new ExplainJobStep(
+                "post-invoice",
+                StepStatus.Pending,
+                "has started and has no recorded success: a retry or a restart runs it again, unless its call says at most once, which interrupts it"
+            ),
+        ],
         StepsHasMore: false,
         Reason: "Invoice provider timed out.",
         NextActions: [new ExplainJobAction("none", "no action needed - the job becomes claimable when its next run time arrives")]

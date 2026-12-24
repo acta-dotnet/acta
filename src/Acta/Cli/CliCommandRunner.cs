@@ -85,7 +85,12 @@ internal sealed partial class CliCommandRunner(
             CliVerb.Cancel => Control("cancel", jobRef, await jobs.As(actor).CancelAsync(job, command.Reason, ct: ct), command.Json),
             CliVerb.Pause => Control("pause", jobRef, await jobs.As(actor).PauseAsync(job, command.Reason, ct: ct), command.Json),
             CliVerb.Resume => Control("resume", jobRef, await jobs.As(actor).ResumeAsync(job, command.Reason, ct: ct), command.Json),
-            CliVerb.Restart => Control("restart", jobRef, await jobs.As(actor).RestartAsync(job, command.Reason, ct: ct), command.Json),
+            CliVerb.Restart => Control(
+                "restart",
+                jobRef,
+                await RestartAndNameFailedStepsAsync(job, () => jobs.As(actor).RestartAsync(job, command.Reason, ct: ct), ct),
+                command.Json
+            ),
             CliVerb.Signal => await SignalAsync(job, jobRef, command, actor, ct),
             CliVerb.ClearSignal => Control(
                 "clear-signal",
@@ -194,6 +199,39 @@ internal sealed partial class CliCommandRunner(
             ControlAction.NotFound => ExitNotFound,
             _ => ExitRejected,
         };
+    }
+
+    /// <summary>
+    /// Runs the job's restart and, when it applied, names on stderr the failed at-most-once steps that will run again, and
+    /// says so when the explanation held only the job's newest steps. The restart clears them, so they are read before it;
+    /// a read that fails names none and stops nothing.
+    /// </summary>
+    private async Task<RestartJobResponse> RestartAndNameFailedStepsAsync(
+        JobLookup job,
+        Func<Task<RestartJobResponse>> restart,
+        CancellationToken ct
+    )
+    {
+        ExplainJobResponse? before = null;
+        try
+        {
+            before = await jobs.ExplainAsync(job, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { }
+
+        var response = await restart();
+        var failed = string.Join(", ", (before?.Steps ?? []).Where(s => s.Status == StepStatus.Failed).Select(s => $"\"{s.Name}\""));
+        if (failed.Length > 0 && response.Action == ControlAction.Applied)
+        {
+            await error.WriteLineAsync($"Failed at-most-once steps will run again: {failed}.");
+        }
+        if (before is { StepsHasMore: true } && response.Action == ControlAction.Applied)
+        {
+            await error.WriteLineAsync(
+                $"Steps older than the newest {before.Steps.Count} were not checked: a failed at-most-once step among them will run again."
+            );
+        }
+        return response;
     }
 
     private int Info(GetJobResponse snapshot, bool json)
@@ -328,7 +366,8 @@ internal sealed partial class CliCommandRunner(
             var restarted = false;
             if (snapshot.Status != JobStatus.Ready)
             {
-                var restart = await jobs.As(actor).RestartAsync(JobLookup.ById(jobId), "cli debug", ct: ct);
+                var job = JobLookup.ById(jobId);
+                var restart = await RestartAndNameFailedStepsAsync(job, () => jobs.As(actor).RestartAsync(job, "cli debug", ct: ct), ct);
                 if (restart.Action != ControlAction.Applied)
                 {
                     var why = restart.Action == ControlAction.Rejected ? " Its status, lane, firing or schedule refuses a restart." : "";

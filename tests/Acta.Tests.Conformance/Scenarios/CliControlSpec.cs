@@ -18,7 +18,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     Area = "Control",
     Contract = "CLI verbs apply the matching IJobs control or read with banded exit codes and debug claims only the targeted job for an in-process run."
 )]
-[Deploys("add-numbers", "lane-step", "flaky-recover", "job-throw-not-implemented")]
+[Deploys("add-numbers", "lane-step", "flaky-recover", "job-throw-not-implemented", "job-step-fail-uncounted")]
 public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<CliControlSpec>>
 {
     // A fact holds the job's state row until the debug verb has skipped it, which would stall any spec that scans jobs_state.
@@ -259,6 +259,27 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var forGood = CreateRunner(out _);
         Assert.Equal(1, await forGood.RunAsync(Parse($"debug {stub.JobRef}"), ct));
         Assert.Equal(JobStatus.Failed, (await Jobs.GetStatusAsync(stub, ct))?.Status);
+    }
+
+    [Fact(DisplayName = "Restart and debug name the failed at-most-once step they run again, and a debug that restarts nothing names none")]
+    public async Task Restart_and_debug_name_the_failed_step_they_run_again()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string Notice = "Failed at-most-once steps will run again: \"always-fails\".";
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-fail-uncounted"), ct);
+
+        // The first debug finds the job Ready, so it restarts nothing; its attempt fails the step.
+        var first = CreateRunner(out var firstOutput);
+        Assert.Equal(1, await first.RunAsync(Parse($"debug {job.JobRef}"), ct));
+        Assert.DoesNotContain(Notice, firstOutput.ToString());
+
+        var second = CreateRunner(out var secondOutput);
+        Assert.Equal(1, await second.RunAsync(Parse($"debug {job.JobRef}"), ct));
+        Assert.Contains(Notice, secondOutput.ToString());
+
+        var restart = CreateRunner(out var restartOutput);
+        Assert.Equal(0, await restart.RunAsync(Parse($"restart {job.JobRef}"), ct));
+        Assert.Contains(Notice, restartOutput.ToString());
     }
 
     [Fact(DisplayName = "Debug refuses a job whose namespace this process runs no worker for, and leaves it Ready")]

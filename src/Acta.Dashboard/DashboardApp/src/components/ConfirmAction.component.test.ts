@@ -90,6 +90,18 @@ describe('ConfirmAction', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it('is described by its text and its warning, whichever of them it has', async () => {
+    const [body, warning] = ['Runs the job again.', 'It may charge twice.'];
+    const { rerender } = render(ConfirmAction, { title: 'Run again?', body, warning });
+    expect(screen.getByRole('dialog', { description: `${body} ${warning}` })).toBeTruthy();
+
+    await rerender({ body: '' });
+    expect(screen.getByRole('dialog', { description: warning })).toBeTruthy();
+
+    await rerender({ warning: '' });
+    expect(screen.getByRole('dialog').hasAttribute('aria-describedby')).toBe(false);
+  });
+
   it('can omit a reason field when the operation does not retain one', () => {
     render(ConfirmAction, { title: 'Delete?', showReason: false, confirmPhrase: 'job_42' });
 

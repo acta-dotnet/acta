@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import type { JobExplanation } from '../routes/job-detail/types.ts';
 import JobControlsHarness from '../test/JobControlsHarness.svelte';
 
 interface Sent {
@@ -103,5 +104,87 @@ describe('JobControls on a cancelled job', () => {
     await rerender({ status: 'failed', version: 7, descendantsMayRemain: true });
     expect(screen.getByRole('button', { name: 'Run again' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: action })).toBeNull();
+  });
+});
+
+describe('JobControls on a restart', () => {
+  const explained = (statuses: Record<string, string>, stepsHasMore = false): JobExplanation => ({
+    headline: '',
+    activeWait: null,
+    lease: null,
+    lastExecutedBy: null,
+    steps: Object.entries(statuses).map(([name, status]) => ({ name, status, explanation: '' })),
+    stepsHasMore,
+    reason: null,
+    nextActions: []
+  });
+  const effects = 'This job may execute again. External side effects performed by an earlier attempt may be repeated.';
+  const failed = 'Failed at-most-once steps will run again: "charge-card", "notify". Reconcile each one first.';
+  const older = (checked: number) => `Steps older than the newest ${checked} were not checked: a failed at-most-once step among them will run again.`;
+  const twoFailed = { 'reserve-stock': 'succeeded', 'charge-card': 'failed', refund: 'interrupted', notify: 'failed' };
+
+  it.each([
+    ['names each failed step', 'ordinary', explained(twoFailed), `${effects} ${failed}`],
+    ['names each failed step on the Reset of a permanent job', 'permanent', explained(twoFailed), failed],
+    ['says older steps were not checked, though no step it holds failed', 'ordinary', explained({ 'reserve-stock': 'succeeded' }, true), `${effects} ${older(1)}`],
+    ['says both on a Reset', 'permanent', explained(twoFailed, true), `${failed} ${older(4)}`],
+    ['adds nothing when no step failed and none is left out', 'ordinary', explained({ 'reserve-stock': 'succeeded' }), effects]
+  ])('%s', async (_, kind, explanation, warning) => {
+    serve({}, 200);
+    const user = userEvent.setup();
+    render(JobControlsHarness, { status: 'failed', version: 7, kind, explanation });
+
+    await user.click(await screen.findByRole('button', { name: kind === 'permanent' ? 'Reset' : 'Run again' }));
+
+    expect(within(screen.getByRole('dialog')).getByRole('note').textContent).toBe(warning);
+  });
+
+  it('keeps the notice off the confirmation of a cancel', async () => {
+    serve({}, 200);
+    const user = userEvent.setup();
+    render(JobControlsHarness, { status: 'ready', version: 7, explanation: explained(twoFailed, true) });
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel job' }));
+
+    expect(within(screen.getByRole('dialog')).queryByRole('note')).toBeNull();
+  });
+
+  // Each kind's button on the page, then on the confirmation it opens.
+  const buttons = [
+    ['Run again of an ordinary job', 'ordinary', 'Run again', 'Run again'],
+    ['Reset of a permanent job', 'permanent', 'Reset', 'Reset permanent job']
+  ];
+  // The restart route, with the version the page showed when the confirmation opened.
+  const restartAtVersionSeven = { method: 'POST', url: expect.stringMatching(/\/api\/v1\/jobs\/job_test\/restart$/), body: { expectedVersion: 7, reasonMessage: 'provider recovered' } };
+
+  it.each(buttons)('sends the %s with the version its confirmation opened on, though the page read a newer one while it was open', async (_, kind, button, confirm) => {
+    const requests = serve({ action: 'version-conflict', status: 'failed', version: 9 }, 409);
+    const user = userEvent.setup();
+    const { rerender } = render(JobControlsHarness, { status: 'failed', version: 7, kind });
+
+    await user.click(await screen.findByRole('button', { name: button }));
+    await rerender({ status: 'failed', version: 9, kind });
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'provider recovered');
+    await user.click(within(dialog).getByRole('button', { name: confirm }));
+
+    await waitFor(() => expect(requests).toEqual([restartAtVersionSeven]));
+  });
+
+  it.each(buttons)('says the %s restarted nothing on a job that changed since the page read it, and has the page read it again', async (_, kind, button, confirm) => {
+    serve({ action: 'version-conflict', status: 'failed', version: 9 }, 409);
+    const onChanged = vi.fn();
+    const user = userEvent.setup();
+    render(JobControlsHarness, { status: 'failed', version: 7, kind, onChanged });
+
+    await user.click(await screen.findByRole('button', { name: button }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), 'provider recovered');
+    await user.click(within(dialog).getByRole('button', { name: confirm }));
+
+    const said = await screen.findByRole('status');
+    expect(said.textContent).toBe('Nothing was restarted: the job changed after this page read it (version conflict). The page shows it as it is now.');
+    expect(said.classList.contains('warn')).toBe(true);
+    expect(onChanged).toHaveBeenCalledOnce();
   });
 });

@@ -315,4 +315,10 @@ public static class JobStepProbes
             },
             atMostOnce: true
         );
+
+    // The same failure, counted nowhere, for a spec on a schema of its own: its job ids can be those of jobs in the shared
+    // schema, so a count by job id would add two jobs together.
+    [Job("job-step-fail-uncounted")]
+    public static Task StepFailUncounted(JobContext ctx, CancellationToken ct) =>
+        ctx.RunStepAsync("always-fails", step => throw new InvalidOperationException("boom"), atMostOnce: true);
 }

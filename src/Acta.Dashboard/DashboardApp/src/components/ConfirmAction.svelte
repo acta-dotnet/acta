@@ -37,6 +37,7 @@
   const uid = 'confirm-' + seq++;
   const titleId = uid + '-title';
   const bodyId = uid + '-body';
+  const warningId = uid + '-warning';
 
   let reason = $state('');
   let typed = $state('');
@@ -109,7 +110,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby={titleId}
-    aria-describedby={body ? bodyId : undefined}
+    aria-describedby={[body && bodyId, warning && warningId].filter(Boolean).join(' ') || undefined}
     bind:this={boxEl}>
     <h3 id={titleId}>{title}</h3>
     <div class="confirm-content">
@@ -117,7 +118,7 @@
         <p id={bodyId}>{body}</p>
       {/if}
       {#if warning}
-        <p class="confirm-warning" role="note">{warning}</p>
+        <p id={warningId} class="confirm-warning" role="note">{warning}</p>
       {/if}
 
       {#if showReason}

@@ -152,7 +152,7 @@ internal static partial class ActaLog
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "At-most-once step on job ({ActaJobName}) ({ActaJobRef}) failed and does not run again ({ActaDetail})."
+        Message = "At-most-once step on job ({ActaJobName}) ({ActaJobRef}) failed; no retry runs it, but a restart of the job does ({ActaDetail})."
     )]
     public static partial void StepFailed(ILogger log, string actaJobName, string actaJobRef, string actaDetail);
 

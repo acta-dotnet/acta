@@ -98,7 +98,7 @@
   let lineage = $derived(detail?.lineage ?? null);
   let workers = $derived(detail?.workers ?? null);
   let lineagePanel: { inspect(ref: string): void } | undefined = $state();
-  // What an action from the Actions menu did, said beside the state: the menu may be closed by the time it is known.
+  // What a job control or a signal sender did, said as the last line of the state block.
   let outcome = $state({ text: '', kind: '' });
   const said = (text: string, kind: string): void => void (outcome = { text, kind });
   let activityOpen = $state(false);
@@ -190,7 +190,7 @@
 
     {#if job && detail && (showControls || canEnqueueNow)}
       <DetailActions>
-        {#if showControls}<JobControls jobRef={job.jobRef} status={job.status} version={job.version} descendantsMayRemain={descendantsMayRemain(lineage)} kind={job.kind} priority={job.priority} mode={controlsMode} onChanged={reload} onOutcome={said} />{/if}
+        {#if showControls}<JobControls jobRef={job.jobRef} status={job.status} version={job.version} descendantsMayRemain={descendantsMayRemain(lineage)} kind={job.kind} priority={job.priority} {explanation} mode={controlsMode} onChanged={reload} onOutcome={said} />{/if}
         {#if showControls && (failedChild || !signalWait)}<div id="job-signals"><SignalDrawer jobRef={job.jobRef} suggestedName={signalWait ? (explanation?.activeWait?.name ?? '') : ''} onSent={reload} onOutcome={said} /></div>{/if}
         {#if canEnqueueNow}<a class="clone-action" href={routes.enqueue({ namespace: job.jobNamespace, jobName: job.jobName, from: job.jobRef })}><Icon name="copy" />Clone job</a>{/if}
 
@@ -229,9 +229,9 @@
         {#if failedChild}
           <button class="primary" onclick={() => lineagePanel?.inspect(failedChild!.jobRef)}>Inspect failed child<Icon name="chevron-right" /></button>
         {:else if showControls && signalWait}
-          <SignalDrawer jobRef={job.jobRef} suggestedName={explanation?.activeWait?.name ?? ''} inline={true} onSent={reload} />
+          <SignalDrawer jobRef={job.jobRef} suggestedName={explanation?.activeWait?.name ?? ''} inline={true} onSent={reload} onOutcome={said} />
         {:else if showControls}
-          <JobControls jobRef={job.jobRef} status={job.status} version={job.version} kind={job.kind} priority={job.priority} mode="primary" onChanged={reload} />
+          <JobControls jobRef={job.jobRef} status={job.status} version={job.version} kind={job.kind} priority={job.priority} {explanation} mode="primary" onChanged={reload} onOutcome={said} />
         {/if}
       </div>
     </section>

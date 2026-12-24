@@ -269,8 +269,8 @@ Reopening an entry means writing a proposal, not editing this file.
 - **`jobs.event_recording_code` is a per-job snapshot** copied from the definition at enqueue; unset defaults to `Audit`.
   *Reason:* hot-path read with no join.
 - **A step's status says how it failed.**
-  `Failed` means an at-most-once body threw and `Interrupted` that an at-most-once step was re-entered before it completed; `steps.failure_message` holds the prose, and the event reason codes stay on events.
-  *Reason:* a step fails in only these two ways, so a separate failure code would restate the status.
+  `Failed` means an at-most-once body threw or was refused before it ran, and `Interrupted` that an at-most-once step was re-entered before it completed; `steps.failure_message` holds the prose, and the event reason codes stay on events.
+  *Reason:* a step fails in only these ways, and `failure_message` tells a body that was refused from one that threw, so a separate failure code would add nothing.
 - **`EventRecording=Failures` is the leanest level.**
   It records the failed, orphaned, and terminal attempts and the recovery success, a job freed from a stranded lane, under an enabled alert profile a one-shot's success past its first attempt, which resolves the incident a restart left open, a caller's control of the job (pause, resume, restart, reschedule, priority change, input update, cancel), and a schedule's pause, pause end, manual trigger, or failing evaluation; every other per-job event is `Audit`'s.
   Id 0 is `Unspecified`, which no definition declares and no override sets.

@@ -876,6 +876,7 @@
   - Debug retries a transient row-lock skip while the job stays Ready and due
   - Debug stops at once without retrying when a Ready job is not yet due
   - Debug exits one when the attempt fails, for a retry or for good, and zero when the retry succeeds
+  - Restart and debug name the failed at-most-once step they run again, and a debug that restarts nothing names none
   - Debug refuses a job whose namespace this process runs no worker for, and leaves it Ready
   - Events verb prints the job timeline after a run
 

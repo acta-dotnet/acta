@@ -23,6 +23,11 @@ test("the cancel of a cancelled job's descendants reads already-in-state as done
   assert.equal(jobControlSucceeded('cancel', 'already-in-state'), false);
 });
 
+test('a restart reads a conflict as nothing restarted', () => {
+  assert.equal(jobControlMessage('restart', 'version-conflict'), 'Nothing was restarted: the job changed after this page read it (version conflict). The page shows it as it is now.');
+  assert.equal(jobControlSucceeded('restart', 'version-conflict'), false);
+});
+
 test('the signal verbs word already-in-state and each refusal reason, never as a missing job', () => {
   assert.equal(jobControlMessage('signal', 'already-in-state'), 'The signal already holds this value.');
   assert.equal(jobControlMessage('clear-signal', 'already-in-state'), 'The job holds no signal by that name.');
