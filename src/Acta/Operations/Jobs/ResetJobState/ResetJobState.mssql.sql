@@ -12,6 +12,29 @@ BEGIN TRY
         @lineage_root_job_id BIGINT, @definition_id INT, @tenant_id INT, @execution_number BIGINT, @event_recording TINYINT,
         @job_ref UNIQUEIDENTIFIER, @reset_count BIGINT;
 
+    /* Each signal and child latch the job holds takes its named lock first, in name order and before the job's row
+       (docs/sql-internals.md, "Step, checkpoint and rate locks"). */
+    /* SQL Server's completion reads the checkpoint an attempt awaited before it tests that attempt's fence, so one sent
+       for an attempt the job has left holds a checkpoint the delete below would pass. */
+    DECLARE @checkpoint_locks TABLE (name NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY);
+    INSERT INTO @checkpoint_locks (name)
+    SELECT CONCAT(N'{{schema}}.checkpoint:', c.job_id, N':', c.checkpoint_kind_code, N':', c.checkpoint_name)
+    FROM {{schema}}.checkpoints c
+    WHERE
+        c.job_id = @p_job_id
+        AND c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */);
+    DECLARE @checkpoint_lock NVARCHAR(255) = (SELECT MIN(name) FROM @checkpoint_locks), @checkpoint_lock_result INT;
+    WHILE @checkpoint_lock IS NOT NULL
+        BEGIN
+            -- Positional: resource, mode, owner, timeout (-1 waits like any lock).
+            EXEC @checkpoint_lock_result = sp_getapplock @checkpoint_lock, 'Exclusive', 'Transaction', -1;
+            IF @checkpoint_lock_result < 0
+                THROW 51205, 'ACTA:CHECKPOINT_LOCK:The checkpoint lock was not granted (deadlock victim or cancelled).', 1;
+            -- TOP and not MIN: a job holds a latch for each child it waited for, and MIN, under a plan kept from a job
+            -- with few names, reads every name still left.
+            SET @checkpoint_lock = (SELECT TOP (1) name FROM @checkpoint_locks WHERE name > @checkpoint_lock ORDER BY name);
+        END;
+
     SELECT
         @status = r.job_status_code,
         @namespace_id = j.namespace_id,
@@ -41,7 +64,7 @@ BEGIN TRY
 
     /* The scheduler's firing envelope and the reset count are not the handler's state and stay. */
     /* A checkpoint another transaction holds is passed (docs/sql-internals.md, "Step, checkpoint and rate locks"):
-       its write lands after the reset. */
+       it stays as that transaction leaves it. */
     DELETE FROM {{schema}}.checkpoints WITH (UPDLOCK, ROWLOCK, READPAST)
     WHERE
         job_id = @p_job_id

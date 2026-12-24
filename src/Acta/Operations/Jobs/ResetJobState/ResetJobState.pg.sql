@@ -1,3 +1,5 @@
+/* PostgreSQL takes no checkpoint lock first: its completion reads the checkpoint an attempt awaited only while that
+   attempt still holds the job's row, so none sent for an attempt the job has left holds one. */
 /* The reset clears nothing unless the attempt still holds the job's row (docs/sql-internals.md, "Execution
    fence"). */
 /* One batch, one transaction; only the last statement answers a row, and none when the attempt lost the job. The
@@ -34,7 +36,7 @@ WITH target AS (
 cleared_checkpoints AS (
     /* The scheduler's firing envelope and the reset count are not the handler's state and stay. */
     /* A checkpoint another transaction holds is passed (docs/sql-internals.md, "Step, checkpoint and rate locks"):
-       its write lands after the reset. */
+       it stays as that transaction leaves it. */
     DELETE FROM {{schema}}.checkpoints c
     USING (
         SELECT k.job_id, k.checkpoint_kind_code, k.checkpoint_name

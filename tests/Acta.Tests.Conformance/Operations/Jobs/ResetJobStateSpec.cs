@@ -22,6 +22,10 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
 [Deploys("add-numbers")]
 public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<ResetJobStateSpec>>
 {
+    // Two facts hold a row open, a checkpoint's while a reset passes it and a job's until a completion waits on it,
+    // which would stall any spec that scans those tables.
+    protected override bool OwnSchema => true;
+
     [Fact(DisplayName = "Target job substrate is cleared while sibling jobs are left untouched")]
     public async Task Reset_clears_all_substrate_for_the_job_and_leaves_siblings_intact()
     {
@@ -146,7 +150,8 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
         var job = await EnqueueAsync(ct);
         await SeedSubstrateAsync(Db, job, ct);
 
-        // A raise, and a child's landing, lock the checkpoint first and the job's row second; the reset holds that row.
+        // Stands for a transaction that holds a checkpoint's row and not the job's row, as a child's restart holds its parent's
+        // latch on PostgreSQL.
         await using var holder = await Db.OpenConnectionAsync(ct);
         await using var hold = await holder.BeginTransactionAsync(ct);
         await using (var lockRow = holder.CreateCommand())
@@ -172,6 +177,98 @@ public sealed class ResetJobStateSpec : ActaRuntimeTestBase<ConformanceFixture, 
 
         Assert.Equal([CheckpointKind.Signal], await KindsLeftAsync(job.JobId, ct));
         Assert.Equal(0, await Db.From<StepEntity>().Where(a => a.JobId == job.JobId).CountAsync(ct));
+    }
+
+    [Theory(DisplayName = "A reset clears a signal or a child latch that the repeated completion of an older attempt holds")]
+    [InlineData(CheckpointKind.Signal)]
+    [InlineData(CheckpointKind.Child)]
+    public async Task Reset_clears_a_checkpoint_the_repeated_completion_of_an_older_attempt_holds(CheckpointKind kind)
+    {
+        Assert.SkipWhen(
+            Db.Provider == DbProvider.Sqlite,
+            "SQLite runs one writer at a time, so no completion is open while the reset runs."
+        );
+        var ct = TestContext.Current.CancellationToken;
+        var ns = Runtime.RegisteredNamespaceIds[TestNamespace];
+        var workerId = await ChaosSpecHelpers.WorkerIdAsync(Db, ns, ct);
+        var execution = Services.GetRequiredService<ExecutionOperations>();
+        var signals = Services.GetRequiredService<SignalsOperations>();
+
+        async Task<ClaimedJob> ClaimAsync(long jobId) =>
+            Assert.Single(await execution.ClaimJobAsync(ns, workerId, ClaimedAttempt.LeaseTtlSeconds, jobId, ct));
+        Task<WaitJobSignalResponse> WaitAsync(ExecutionFence fence) => signals.WaitJobSignalAsync(fence, kind, "go", null, null, ct);
+
+        // A batch takes its jobs_state rows in job id order: the held job is the higher id, so the batch stops after it has
+        // passed the resetting job's row, holding that job's checkpoint where its server reads one first.
+        var request = new EnqueueJobRequest(TestNamespace, "add-numbers", JobPayload.Json(new AddNumbers(2, 3)));
+        long[] ids = [(await Jobs.EnqueueAsync(request, ct)).JobId, (await Jobs.EnqueueAsync(request, ct)).JobId];
+        var held = await ClaimAsync(ids.Max());
+        var first = await ClaimAsync(ids.Min());
+
+        // Attempt 1 waits and lands Suspended, a raise wakes the job, and attempt 2 reads the checkpoint.
+        var firstWait = await WaitAsync(new ExecutionFence(first.JobId, first.ExecutionNumber, workerId));
+        Assert.Equal(WaitJobSignalOutcomeCode.SuspendPending, firstWait.Outcome);
+        var suspension = CompletionTestOps.Landing(first) with
+        {
+            EventCode = EventCode.JobExecutionYielded,
+            RescheduleEventCode = EventCode.JobSuspended,
+            WaitSignalName = "go",
+        };
+        var suspended = await execution.CompleteAsync(workerId, suspension, ct);
+        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatus.Suspended), (suspended.Action, suspended.FinalJobStatusCode));
+        var input = new JobControlInput(null, EventReason.SignalReleased, null);
+        var raised = await signals.RaiseJobSignalAsync(
+            new RaiseJobSignalCheckpoint(first.JobId, kind, "go", JobPayloadFormat.Json.Id, "\"old\""u8.ToArray(), input),
+            ct
+        );
+        Assert.Equal((ControlAction.Applied, (JobStatus?)JobStatus.Ready), (raised.Action, raised.Status));
+        var second = await ClaimAsync(first.JobId);
+        Assert.Equal(first.ExecutionNumber + 1, second.ExecutionNumber);
+        var secondFence = new ExecutionFence(second.JobId, second.ExecutionNumber, workerId);
+        Assert.Equal(WaitJobSignalOutcomeCode.ContinueSet, (await WaitAsync(secondFence)).Outcome);
+
+        // Attempt 1's completion is sent again, in one batch with a job whose row another transaction holds.
+        await using var holder = await Db.OpenConnectionAsync(ct);
+        await using var hold = await holder.BeginTransactionAsync(ct);
+        await JobRowLock.TakeAsync(Db, hold, "jobs_state", held.JobId, noWait: false, ct);
+        var batch = execution.CompleteExecutionsAsync(
+            new CompleteExecutionsCommand(workerId, [suspension, CompletionTestOps.Landing(held)]),
+            ct
+        );
+        await LockWaitProbe.WaitAsync(Db, "complete_executions", LockWait.Row, batch, hold, ct);
+
+        var reset = Services.GetRequiredService<ResetJobStateHandler>().HandleAsync(new ResetJobStateCommand(secondFence), ct);
+        if (Db.Provider == DbProvider.SqlServer)
+        {
+            // The batch holds the checkpoint's named lock, so the reset waits for it. A reset that takes no such lock returns
+            // at once and leaves the checkpoint, which the last assertions report.
+            try
+            {
+                await LockWaitProbe.WaitAsync(Db, "@reset_count", LockWait.ApplicationLock, reset, hold, ct);
+            }
+            catch (InvalidOperationException) when (reset.IsCompletedSuccessfully) { }
+        }
+        else
+        {
+            // PostgreSQL's batch holds no checkpoint of an attempt that lost its job, so the reset waits for nothing.
+            await reset.WaitAsync(SpecWaits.Gate, ct);
+        }
+        Assert.False(batch.IsCompleted, "the batch finished while another transaction held one of its rows");
+        await hold.RollbackAsync(ct);
+
+        var answers = (await batch.WaitAsync(SpecWaits.Gate, ct)).Rows.ToDictionary(r => r.JobId, r => (r.Action, r.FinalJobStatusCode));
+        Assert.Equal((CompleteExecutionsAction.Completed, (byte?)JobStatus.Succeeded), answers[held.JobId]);
+        Assert.Equal((CompleteExecutionsAction.AlreadyTerminal, (byte?)JobStatus.Executing), answers[second.JobId]);
+        Assert.Equal(1, (await reset.WaitAsync(SpecWaits.Gate, ct)).ResetCount);
+
+        var left = await KindsLeftAsync(second.JobId, ct);
+        var waitAfterReset = await WaitAsync(secondFence);
+        Assert.Multiple(
+            () => Assert.Empty(left),
+            () => Assert.Equal((WaitJobSignalOutcomeCode.SuspendPending, null), (waitAfterReset.Outcome, Text(waitAfterReset.Value)))
+        );
+
+        static string? Text(byte[]? value) => value is null ? null : System.Text.Encoding.UTF8.GetString(value);
     }
 
     private async Task<IEnumerable<CheckpointKind>> KindsLeftAsync(long jobId, CancellationToken ct) =>

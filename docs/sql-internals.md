@@ -181,7 +181,7 @@ The order decides who waits.
 What the waiter reads once it has the lock is a rule of its own, "A read after a lock".
 
 **The deadlocks that are left are retried.**
-A pair that can still deadlock meets in one instant, and its section names it: batches that share idempotency keys ("Deduplication race"), on PostgreSQL a restart of a child against a batch that suspends its parent (under "Explicit exceptions and maintenance"), a caller's transaction that takes a lane after a row ("Lane lock order"), and CockroachDB's index entries ("A row before its index entries").
+A pair that can still deadlock meets in one instant, and its section names it: batches that share idempotency keys ("Deduplication race"), on PostgreSQL a restart of a child against a batch that suspends its parent (under "Explicit exceptions and maintenance"), on SQL Server the completion of an attempt its job has left against a restart or a purge of that job ("Step, checkpoint and rate locks"), a caller's transaction that takes a lane after a row ("Lane lock order"), and CockroachDB's index entries ("A row before its index entries").
 The session runs an owned operation again when the database names it the victim, up to `Advanced.DeadlockRetryAttempts` attempts; a caller's transaction gets one attempt and the error ([Transaction and retry ownership](#transaction-and-retry-ownership)).
 
 **The suite holds the rules.**
@@ -249,7 +249,7 @@ SQL Server takes a signal's or a latch's named lock before any row, stored or no
 On both engines a completion batch with a child that can land terminal locks its own `jobs_state` rows and those children's parents in one `job_id` order, before it lands a row; a child that waits or re-arms leaves its parent alone.
 Own rows and then parents, each sorted, are two orders: a batch that completes one job and lands a child of a second would deadlock with a batch that completes the second and lands a child of the first.
 A restart of a child takes its own `jobs_state` row, then its parent's latch for it, and never the parent's row; on PostgreSQL it can still deadlock with a batch that suspends the parent on that latch and carries a late completion of the child, and the victim's write repeats.
-`ResetJobState`, retention's job sweep, and `arm_or_consume_job_sleep_timer` take the job's row first too, the timer as a job-level mutex that two timer names on one job rely on.
+`ResetJobState`, retention's job sweep, and `arm_or_consume_job_sleep_timer` take the job's row before any other row too, the timer as a job-level mutex that two timer names on one job rely on.
 A handler's own writes lock the job's row in the orders "Execution fence" gives.
 
 ### Foreign keys in set-based writes
@@ -415,11 +415,19 @@ Signals and child latches are written by paths that do not hold the job, a raise
   A 63-character schema, the namespace id, and a 128-character rate name fit the 255 characters of the resource whole.
 
 `ClearJobSignal` inserts nothing but takes a raise's order: the checkpoint's lock and then the job's `jobs_state` row on SQL Server, the job's row and then the checkpoint row on PostgreSQL.
+`ResetJobState` inserts no signal or latch either and on SQL Server takes those locks too, one for each signal and child latch the job holds, in name order and before the job's row; the paragraph on its delete, below, says why.
 
 On SQL Server a raise, and a child's landing that writes its parent's latch, hold the checkpoint's lock, then lock the job's `jobs_state` row, and only then the checkpoint row, the order a restart and retention take the two rows in; on PostgreSQL a restart of a child holds its parent's latch without the parent's row.
 `ResetJobState` holds the job's row, as every write of a running handler does, and then deletes the job's checkpoints.
 So its delete passes a checkpoint another transaction holds (`SKIP LOCKED` on PostgreSQL, `READPAST` on SQL Server) and never waits for one.
-The checkpoint it passed keeps what that transaction writes, as if that write had come after the reset.
+The checkpoint it passed stays as that transaction leaves it, as if the reset had come first.
+On SQL Server one holder writes nothing: `complete_executions` reads the checkpoint an attempt awaited before it tests that attempt's fence, so a completion sent again, or late, for an attempt the job has left holds that row until its transaction ends.
+A signal passed for it would stay and answer the job's next wait with a value the handler had already read.
+So on SQL Server `ResetJobState` first takes the lock of each signal and child latch the job holds as it starts, before the job's row: such a completion has then ended before the delete, and one that arrives later waits for the reset.
+A signal first stored after the reset read those names is not among them: one that such a completion holds at the delete stays, as a signal raised after the reset does.
+Such a completion asks for the job's row while it holds that checkpoint, the reverse of the order a restart and retention take the two in, so on SQL Server it can deadlock with either, and the victim's write repeats.
+PostgreSQL's completion reads an awaited checkpoint only for an attempt that still holds the job's row, so no reset meets one there.
+A restart of a child is the holder a reset can meet on PostgreSQL: it holds its parent's latch whatever the latch's status and rewrites only a set one, so a latch it holds stays through the parent's reset with its deadline, and the parent's next wait for that child can time out at once.
 
 `RestartJob` also holds the job's row first, and then deletes the expired signal whose timeout ended the job, waiting for that checkpoint row rather than passing it.
 
