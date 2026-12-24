@@ -1101,6 +1101,56 @@ public class ManifestGeneratorDiagnosticTests
     public void The_build_and_the_runtime_allow_the_same_largest_MaxAttempts() =>
         Assert.Equal(JobDefinitionRegistration.MaxMaxAttempts, JobPolicyReader.MaxMaxAttempts);
 
+    [Theory]
+    [InlineData("0s")]
+    [InlineData("2147484s")]
+    [InlineData("25d")]
+    public void An_ExecutionTimeout_outside_one_second_to_24_days_errors_ACTA0105(string timeout)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Acta;
+            namespace GenTests;
+
+            public static class Handler
+            {
+                [Job("bad-timeout", ExecutionTimeout = "{{timeout}}")]
+                public static void Run() { }
+            }
+            """
+        );
+
+        var message = Assert.Single(Of(result, "ACTA0105")).GetMessage();
+        Assert.Contains($"`ExecutionTimeout` value `{timeout}`", message, StringComparison.Ordinal);
+        Assert.Contains("from 1 second to 2147483 seconds", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1s", 1)]
+    [InlineData("2147483s", 2147483)]
+    public void The_ends_of_the_ExecutionTimeout_range_build(string timeout, int seconds)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Acta;
+            namespace GenTests;
+
+            public static class Handler
+            {
+                [Job("bounded-timeout", ExecutionTimeout = "{{timeout}}")]
+                public static void Run() { }
+            }
+            """
+        );
+
+        Assert.Empty(Of(result, "ACTA0105"));
+        Assert.Contains($"ExecutionTimeoutSeconds = {seconds},", Assert.Single(result.GeneratedTrees).ToString());
+    }
+
+    [Fact]
+    public void The_build_and_the_runtime_allow_the_same_longest_ExecutionTimeout() =>
+        Assert.Equal(JobDefinitionRegistration.MaxExecutionTimeoutSeconds, JobPolicyReader.MaxExecutionTimeoutSeconds);
+
     [Fact]
     public void Concurrency_limit_is_emitted_into_the_descriptor()
     {

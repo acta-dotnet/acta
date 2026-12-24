@@ -73,7 +73,7 @@ Give each job its own input record, or enqueue those jobs through the generated 
 ## ACTA0105 <a id="acta0105"></a>
 
 **Invalid `[Job]` or `[Schedule]` policy value.**
-A duration argument such as `ExecutionTimeout`, `Deadline`, `Retention`, or a schedule's `ExpireAfter` is not a non-negative Acta duration, or `Backoff` is not a backoff, or a numeric knob such as `MaxAttempts` or `ConcurrencyLimit` is out of bounds, or a code argument is undefined.
+A duration argument such as `ExecutionTimeout`, `Deadline`, `Retention`, or a schedule's `ExpireAfter` is not a non-negative Acta duration, or `Backoff` is not a backoff, or a numeric knob such as `MaxAttempts` or `ConcurrencyLimit` is out of bounds, or an `ExecutionTimeout` is outside one second to 2,147,483 seconds, or a code argument is undefined.
 The framework default applies until it is corrected.
 
 Durations are a number and a lowercase unit (`30s`, `5m`, `2h`, `1d`) or ISO 8601 (`PT5M`).

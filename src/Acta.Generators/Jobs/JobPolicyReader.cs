@@ -16,6 +16,9 @@ internal static class JobPolicyReader
     /// <summary>The largest MaxAttempts the runtime registers, <c>JobDefinitionRegistration.MaxMaxAttempts</c>.</summary>
     internal const int MaxMaxAttempts = short.MaxValue;
 
+    /// <summary>The longest ExecutionTimeout the runtime registers, <c>JobDefinitionRegistration.MaxExecutionTimeoutSeconds</c>.</summary>
+    internal const int MaxExecutionTimeoutSeconds = int.MaxValue / 1000;
+
     /// <summary>
     /// The declared concurrency limit's range, the same 1..1024 band JobsOptions allows for
     /// MaxConcurrentExecutors: a limit above the largest possible executor pool cannot bind.
@@ -272,6 +275,18 @@ internal static class JobPolicyReader
 
             case "ExecutionTimeout":
                 draft.ExecutionTimeoutSeconds = ReadDurationSeconds(named, diagnostics, location);
+                if (draft.ExecutionTimeoutSeconds is < 1 or > MaxExecutionTimeoutSeconds)
+                {
+                    diagnostics.Add(
+                        ManifestDiagnostics.InvalidPolicyValue(
+                            named.Key,
+                            (string)named.Value.Value!,
+                            $"An attempt's timeout is from 1 second to {MaxExecutionTimeoutSeconds} seconds, about 24 days; work that takes longer records its parts as steps and yields with ctx.RescheduleAsync.",
+                            location
+                        )
+                    );
+                    draft.ExecutionTimeoutSeconds = null;
+                }
                 break;
 
             case "Deadline":
