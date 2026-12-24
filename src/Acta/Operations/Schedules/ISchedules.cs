@@ -29,7 +29,7 @@ public interface ISchedules
     /// <summary>
     /// Previews up to <paramref name="count"/> (clamped to [1, 50]) upcoming fire instants of the schedule, computed live
     /// from the current clock with its expression, time zone, bounds and availability calendar: an occurrence outside
-    /// every window is left out. No persisted cursor is read or advanced, and no start instant is taken
+    /// every window is left out. No persisted cursor is used or advanced, and no start instant is taken
     /// (<c>ICalendars.PreviewAsync</c> takes one, for a calendar's own instants). A paused schedule still previews: pause
     /// decides whether it fires, not what the expression says. Returns fewer entries, down to none, when the expression
     /// is exhausted; a missing schedule is null.

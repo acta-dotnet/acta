@@ -99,10 +99,10 @@ public sealed class JobRequestBuilder
     }
 
     /// <summary>
-    /// Set the concurrency key: at most one Job per <c>(namespace, concurrency key)</c> executes at a
-    /// time (the worker takes a namespace-scoped lock after claim, before the handler; a job whose
-    /// key is held returns to Ready after a short delay). Mutual exclusion only, no per-key
-    /// ordering. Not calling this leaves the Job unconstrained.
+    /// Named admission key: at most the definition's <c>ConcurrencyLimit</c> Jobs per (namespace, key)
+    /// are in flight at a time, one when no limit is declared. Trimmed; the case is kept. Admission only, never order: a
+    /// job that finds the key busy returns to Ready a couple of seconds out, and one enqueued after it can run first.
+    /// For one at a time in enqueue order use <see cref="Lane(string)"/>.
     /// </summary>
     public JobRequestBuilder ConcurrencyKey(string concurrencyKey)
     {

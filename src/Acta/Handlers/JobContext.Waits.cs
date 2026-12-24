@@ -74,8 +74,8 @@ public abstract partial class JobContext
     /// <summary>
     /// Bounded twin of <see cref="WaitSignalAsync(string)"/>, answering whether the signal arrived. The
     /// first pass stores <c>db_now + timeout</c> (whole seconds, rounded up, at least one) as the wait's expiration, and a
-    /// replay reuses that instant and never extends it. A raise landing before the replayed wait settles it is still
-    /// taken; once it settles <c>Expired</c> the outcome reports <see cref="SignalWaitOutcome.TimedOut"/>, and
+    /// replay reuses that instant and never extends it. That instant is the cutoff: a raise at or after it is refused,
+    /// whether or not the job has woken. A wait that expired reports <see cref="SignalWaitOutcome.TimedOut"/>, and
     /// <see cref="SignalWaitOutcome.ThrowIfTimedOut"/> fails the job with it.
     /// </summary>
     public async Task<SignalWaitOutcome> WaitSignalAsync(string name, TimeSpan timeout)

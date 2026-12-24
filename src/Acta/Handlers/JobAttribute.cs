@@ -17,10 +17,10 @@ public sealed class JobAttribute(string name) : Attribute
     public string Name { get; } = name;
 
     /// <summary>
-    /// How many charged failures, a crash included, end the job: from 1 to 32767, 15 when unset. The count runs since the
-    /// job was enqueued, last restarted, continued as new or, for a permanent job, last fired, and a sleep, a wait, a
-    /// reschedule or a completed step between two failures does not set it back. No value is unlimited: a job that must
-    /// outlast an outage catches the failure and calls <c>ctx.RescheduleAsync</c>, which charges none.
+    /// How many charged failures, a crash included, end the job, or a permanent job's firing: from 1 to 32767, 15 when
+    /// unset. The count runs since the job was enqueued, last restarted or, for a permanent job, last fired, and a sleep,
+    /// a wait, a reschedule or a completed step between two failures does not set it back. No value is unlimited: a job
+    /// that must outlast an outage catches the failure and calls <c>ctx.RescheduleAsync</c>, which charges none.
     /// </summary>
     public int MaxAttempts { get; init; } = 15;
 
@@ -68,14 +68,14 @@ public sealed class JobAttribute(string name) : Attribute
 
     /// <summary>
     /// The delay before a retry: one delay (<c>"30s"</c>), or a curve of first delay, longest delay, factor and jitter
-    /// (<c>"1m..8h x2 ~10%"</c>). Null is the default, <c>"1m..1d x2 ~10%"</c>.
+    /// (<c>"1m..8h x2 ~10%"</c>). Jitter is 10% where none is written. Null is the default, <c>"1m..1d x2 ~10%"</c>.
     /// </summary>
     public string? Backoff { get; init; }
 
     /// <summary>
     /// Per-attempt wall-clock cap, 5 minutes when unset, from one second to 2,147,483 seconds, about 24 days. Cancels the
-    /// handler's <c>CancellationToken</c> when exceeded, which spends an attempt; does not span retries. Use Acta duration
-    /// syntax, e.g. <c>"30s"</c>.
+    /// handler's <c>CancellationToken</c> when exceeded: a handler that stops on it spends an attempt, and one that does
+    /// not runs on. Does not span retries. Use Acta duration syntax, e.g. <c>"30s"</c>.
     /// </summary>
     public string? ExecutionTimeout { get; init; }
 
@@ -144,8 +144,8 @@ public sealed class JobAttribute(string name) : Attribute
 
     /// <summary>
     /// Which failures raise an alert by themselves. The default, <c>OnFailure</c>, alerts on every failed or orphaned
-    /// attempt, with repeats collapsed onto the job's one open incident. <c>OnFinalFailure</c> and <c>Info</c>, at low
-    /// severity, alert only when the job fails for good, <c>Critical</c> alerts as <c>OnFailure</c> at critical
+    /// attempt, with repeats collapsed onto the job's one open incident. <c>OnFinalFailure</c> alerts only when the job
+    /// fails for good, and <c>Info</c> does so at low severity; <c>Critical</c> alerts as <c>OnFailure</c> at critical
     /// severity, and <c>None</c> raises none. An alert a handler raises is created under every profile.
     /// </summary>
     public AlertProfile AlertProfile { get; init; } = AlertProfile.OnFailure;
