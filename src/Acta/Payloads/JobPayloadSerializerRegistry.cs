@@ -23,8 +23,8 @@ internal sealed class JobPayloadSerializerRegistry : IJobPayloadSerializerRegist
         _byId.TryGetValue(formatId, out var s)
             ? s
             : throw new InvalidOperationException(
-                $"No serializer registered for JobPayloadFormat id {formatId}. Register one via "
-                    + "services.AddSingleton<IJobPayloadSerializer, …>()."
+                $"No serializer registered for JobPayloadFormat id {formatId}. Register its class inside AddActa(...) with "
+                    + "j.AddPayloadSerializer<T>()."
             );
 
     public bool IsRegistered(byte formatId) => _byId.ContainsKey(formatId);

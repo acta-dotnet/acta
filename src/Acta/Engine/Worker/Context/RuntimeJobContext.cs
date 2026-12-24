@@ -297,7 +297,9 @@ internal sealed partial class RuntimeJobContext(
                 throw Thrown(new SuspendSignal(name, decision.DueAtUtc!.Value, reason));
             default:
                 throw new InvalidOperationException(
-                    $"Job {JobRef.Bare} already has a pending sleep; only one concurrent sleep is allowed per job."
+                    $"Job {JobRef.Bare} cannot start the sleep '{name}': another sleep of this job is still pending. A sleep "
+                        + "stays pending until the handler calls it again under its own name, so a handler that skips that "
+                        + "call fails here; call the earlier sleep before this one."
                 );
         }
     }
@@ -527,10 +529,8 @@ internal sealed partial class RuntimeJobContext(
         {
             throw new ArgumentException("Variable payload cannot be None.", nameof(payload));
         }
-        if (!serializers.IsRegistered(payload.Format.Id))
-        {
-            throw new InvalidOperationException($"No serializer registered for JobPayloadFormat id {payload.Format.Id}.");
-        }
+        // Throws for a format no serializer is registered for, naming the registration call.
+        _ = serializers.Resolve(payload.Format.Id);
     }
 
     /// <summary>Refuses a JSON null where a value is required: a raw variable payload and progress.</summary>
