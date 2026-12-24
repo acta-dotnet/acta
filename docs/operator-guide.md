@@ -524,7 +524,7 @@ To control a backlog, pause, cancel, reschedule, or add capacity.
 ## What maintenance does for you
 
 Workers heartbeat their leases (`HeartbeatInterval`), and once a lease one worker's heartbeat takes the namespace's recovery pass, which reclaims jobs whose lease lapsed (back to Ready in budget, terminal Failed past `MaxAttempts`, with retention stamped), marks silent workers Dead after `WorkerDeadAfter`, and re-raises any child-completion latch a crash left pending; `sys.retention` runs the purge.
-A lost attempt is therefore reclaimed on the first pass after its lease lapses: one to two leases after its worker's last heartbeat, plus up to a heartbeat for the pass (180 to about 400 seconds at the default heartbeat), at the latest on the pass that marks the worker Dead.
+A lost attempt is therefore reclaimed on the first pass after its lease lapses: one to two leases after its worker's last heartbeat, plus up to a heartbeat for the pass (180 to about 400 seconds at the default heartbeat; [Heartbeat and recovery time](#heartbeat-and-recovery-time) has the figures for others), at the latest on the pass that marks the worker Dead.
 The namespace's row keeps the pass's due time, so a restarted host keeps the cadence instead of running a pass at its start.
 SQLite is the exception: a starting worker releases the work of ended processes on the same machine and runs a pass at once.
 If a job looks stuck in `Executing`, check the worker's `last_seen_at_utc` first; recovery is automatic once the lease lapses.
@@ -942,6 +942,35 @@ Keep `Advanced.HeartbeatInterval` the same across every worker in a namespace; `
 
 The default shape is a 45-second heartbeat, a 180-second lease, and a 315-second dead-worker threshold.
 Long-running handlers stay alive through heartbeat extension, which is why no lease window needs inflating to accommodate them.
+
+### Heartbeat and recovery time
+
+`Advanced.HeartbeatInterval` decides how soon a crashed worker's jobs run again, and how long a running attempt outlasts a database that does not answer.
+A shorter heartbeat shortens both:
+
+| Heartbeat | Lease | A lost attempt is runnable again after | A running attempt is cancelled after | A silent worker is marked Dead after |
+| --- | --- | --- | --- | --- |
+| 5 s | 20 s | 20 to 45 s | 12.5 s | 35 s |
+| 15 s | 60 s | 60 to 135 s | 37.5 s | 105 s |
+| 45 s, the default | 180 s | 180 to 405 s | 112.5 s | 315 s |
+| 2 min | 8 min | 8 to 18 min | 5 min | 14 min |
+
+- **A lost attempt is runnable again** four to nine heartbeats after its worker's last one: the lease lapses after four, and the recovery pass that reclaims it runs once a lease, on a worker's heartbeat ([What maintenance does for you](#what-maintenance-does-for-you)).
+- **A running attempt is cancelled** by its own worker two and a half heartbeats after the last renewal the database answered, and the cancelled attempt counts as a failed one ([…the database is unavailable?](#the-database-is-unavailable)).
+  An outage longer than the figure costs every running job an attempt, and a shorter one can, because that last renewal may be a heartbeat old when the outage starts.
+  A failover of your database should fit well inside it.
+- **A silent worker is marked Dead** seven heartbeats after its last one.
+
+On SQLite a starting worker releases the work of ended processes on the same machine at once, whatever the heartbeat.
+
+A shorter heartbeat is also more database work.
+Each worker makes one call a heartbeat, which updates its own row, each lock it holds, and the row of each job it is running, and one worker of the namespace runs the recovery pass once a lease.
+A third of the interval is three times those writes.
+
+The interval is also how long a running handler can take to hear of a `cancel`, and a worker to take up a changed override or a retired job.
+
+Leave the default unless a crashed worker's jobs must run again sooner than about seven minutes.
+Then take the longest heartbeat that meets the need, hold its cancellation figure against a failover of your database, and set it the same on every worker of the namespace.
 
 ### Payload size guidance
 
