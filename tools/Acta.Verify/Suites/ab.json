@@ -11,6 +11,7 @@
     "three-steps",
     "ten-children",
     "hot-lane",
+    "hot-concurrency-key",
     "competitive-parity"
   ],
   "warmup_seconds": 3,
