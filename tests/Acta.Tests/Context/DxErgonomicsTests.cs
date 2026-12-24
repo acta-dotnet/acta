@@ -5,7 +5,7 @@ namespace Acta.Tests.Context;
 
 /// <summary>
 /// Ergonomic overloads and builders: <c>TryGetVariableAsync</c>, default <c>AlertAsync</c> severity,
-/// <c>IdempotencyKeyFor</c>, <c>Batch</c>, and parameterless <c>IJobs.ListAsync</c>.
+/// <c>IdempotencyKey</c>, <c>Batch</c>, and parameterless <c>IJobs.ListAsync</c>.
 /// </summary>
 public sealed class DxErgonomicsTests
 {
@@ -50,32 +50,20 @@ public sealed class DxErgonomicsTests
     }
 
     [Fact]
-    public void IdempotencyKeyFor_and_Batch_compose_onto_enqueued_request()
+    public void IdempotencyKey_and_Batch_reach_the_enqueued_request()
     {
-        var builder = new JobEnqueueOptionsBuilder().IdempotencyKey("raw-key").IdempotencyKeyFor("Order-42").Batch("nightly-2026");
-        var options = builder.Build();
-        Assert.Null(options.IdempotencyKey);
-        Assert.Equal("Order-42", options.IdempotencyBusinessKey);
+        var options = new JobEnqueueOptionsBuilder().IdempotencyKey("charge-order:Order-42").Batch("nightly-2026").Build();
+        Assert.Equal("charge-order:Order-42", options.IdempotencyKey);
         var tag = Assert.Single(options.Tags!);
         Assert.Equal("batch", tag.Name);
         Assert.Equal("nightly-2026", tag.Value);
 
-        // Last-call-wins back to raw key.
-        var raw = builder.IdempotencyKey("final-key").Build();
-        Assert.Equal("final-key", raw.IdempotencyKey);
-        Assert.Null(raw.IdempotencyBusinessKey);
-
-        // Routing composes <jobName>:<businessKey> when resolved.
+        // Routing passes the key on as written.
         var serializers = new JobPayloadSerializerRegistry([JsonJobPayloadSerializer.Default]);
         var routing = new JobRequestRouting(serializers);
         var call = new JobCall<OrderInput>(new JobContract("shop", "charge-order", JobPayloadFormat.Json), new OrderInput("42"));
         var request = routing.FromCall(call, options);
         Assert.Equal("charge-order:Order-42", request.IdempotencyKey);
-
-        // Direct construction with both keys set is refused.
-        Assert.Throws<ArgumentException>(() =>
-            routing.FromCall(call, new JobEnqueueOptions { IdempotencyKey = "a", IdempotencyBusinessKey = "b" })
-        );
     }
 
     [Fact]

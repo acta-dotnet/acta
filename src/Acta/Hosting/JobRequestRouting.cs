@@ -210,21 +210,11 @@ internal sealed class JobRequestRouting(
             return new EnqueueJobRequest(JobNamespace: jobNamespace, JobName: jobName, Input: input);
         }
 
-        var idempotencyKey = (options.IdempotencyKey, options.IdempotencyBusinessKey) switch
-        {
-            (not null, not null) => throw new ArgumentException(
-                "IdempotencyKey and IdempotencyBusinessKey are mutually exclusive.",
-                nameof(options)
-            ),
-            (null, { } businessKey) => IdempotencyKey.ForDefinition(jobName, businessKey),
-            (var key, null) => key,
-        };
-
         return new EnqueueJobRequest(
             JobNamespace: jobNamespace,
             JobName: jobName,
             Input: input,
-            IdempotencyKey: idempotencyKey,
+            IdempotencyKey: options.IdempotencyKey,
             CorrelationKey: options.CorrelationKey,
             ConcurrencyKey: options.ConcurrencyKey,
             Priority: options.Priority,

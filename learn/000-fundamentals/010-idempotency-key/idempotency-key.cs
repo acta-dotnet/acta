@@ -20,16 +20,15 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-var businessKey = $"welcome:{Guid.NewGuid():N}";
-var finalKey = IdempotencyKey.ForDefinition("send-welcome-email", businessKey);
+var signupId = Guid.NewGuid().ToString("N");
 
 // learn: 1. Give the enqueue a key that names the request
-// `IdempotencyKeyFor(businessKey)` on the raw builder stores the key with the job's name in front, so one business
-// key used by two jobs never collides.
+// The key is stored as you write it: the job's name, a colon and the id of what the job works on, here a signup.
+// With the job's name in front, two kinds of job that work on one signup never share a key.
 var request = JobRequestBuilder
     .Create("idempotency-key", "send-welcome-email")
     .Json(new SendWelcomeEmail("sam@example.com", "Sam"))
-    .IdempotencyKeyFor(businessKey)
+    .IdempotencyKey($"send-welcome-email:{signupId}")
     .Build();
 
 var first = await jobs.EnqueueAsync(request, CancellationToken.None);
@@ -37,18 +36,16 @@ var first = await jobs.EnqueueAsync(request, CancellationToken.None);
 // learn: end
 
 // learn: 2. Repeat the enqueue and get the same job back
-// A typed enqueue stores its key exactly as given, so to meet the first job it passes the same composed key. Two
-// typed enqueues need only pass the same string to `IdempotencyKey(...)`. `finalKey` is that composed key,
-// `IdempotencyKey.ForDefinition("send-welcome-email", businessKey)`, so this second enqueue answers the first job,
-// deduplicated.
-var second = await jobs.EnqueueAsync(new SendWelcomeEmail("sam@example.com", "Sam"), o => o.IdempotencyKey(finalKey));
+// A typed enqueue stores its key the same way, so the same string answers the first job, deduplicated.
+var second = await jobs.EnqueueAsync(new SendWelcomeEmail("sam@example.com", "Sam"), o =>
+    o.IdempotencyKey($"send-welcome-email:{signupId}")
+);
 
 // learn: end
 
 Console.WriteLine($"first:  job {first.JobRef} ({first.Action})");
 Console.WriteLine($"second: job {second.JobRef} ({second.Action})");
-Console.WriteLine($"business key: {businessKey}");
-Console.WriteLine($"final key:    {finalKey}");
+Console.WriteLine($"key:    send-welcome-email:{signupId}");
 Console.WriteLine(first.JobRef == second.JobRef ? "Same job - deduplicated." : "Different jobs.");
 Console.WriteLine("Worker is running - press Ctrl+C to stop.");
 

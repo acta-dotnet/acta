@@ -9,7 +9,6 @@ public sealed class JobEnqueueOptionsBuilder
 {
     private string? _namespace;
     private string? _idempotencyKey;
-    private string? _idempotencyBusinessKey;
     private string? _correlationKey;
     private string? _concurrencyKey;
     private string? _lane;
@@ -34,27 +33,15 @@ public sealed class JobEnqueueOptionsBuilder
     }
 
     /// <summary>
-    /// Set an already resolved final idempotency key. The key keeps its case and may not start with <c>sys.</c>.
-    /// Last-call-wins with <see cref="IdempotencyKeyFor"/>, which it clears.
+    /// Set the job's idempotency key, stored trimmed and otherwise as passed, unique within the namespace for a root job.
+    /// Write it as the job's name, a colon and the id of what the job works on, for example
+    /// <c>"process-order:48211"</c>, since a bare id is shared by every kind of job. The key keeps its case, holds at
+    /// most <see cref="Acta.IdempotencyKey.MaxLength"/> characters and may not start with <c>sys.</c>.
     /// </summary>
     public JobEnqueueOptionsBuilder IdempotencyKey(string idempotencyKey)
     {
         idempotencyKey = Acta.IdempotencyKey.Canonicalize(idempotencyKey, nameof(idempotencyKey));
         _idempotencyKey = idempotencyKey;
-        _idempotencyBusinessKey = null;
-        return this;
-    }
-
-    /// <summary>
-    /// Set a definition-scoped idempotency key from <paramref name="businessKey"/>, composed as
-    /// <c>&lt;jobName&gt;:&lt;businessKey&gt;</c> once the job route is resolved. The business key keeps its case.
-    /// Last-call-wins with <see cref="IdempotencyKey"/>, which it clears.
-    /// </summary>
-    public JobEnqueueOptionsBuilder IdempotencyKeyFor(string businessKey)
-    {
-        businessKey = KeySyntax.Canonicalize(businessKey, nameof(businessKey));
-        _idempotencyBusinessKey = businessKey;
-        _idempotencyKey = null;
         return this;
     }
 
@@ -179,7 +166,6 @@ public sealed class JobEnqueueOptionsBuilder
         {
             JobNamespace = _namespace,
             IdempotencyKey = _idempotencyKey,
-            IdempotencyBusinessKey = _idempotencyBusinessKey,
             CorrelationKey = _correlationKey,
             ConcurrencyKey = _concurrencyKey,
             Lane = _lane,

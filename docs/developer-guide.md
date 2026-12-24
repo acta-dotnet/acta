@@ -59,7 +59,6 @@ Under per-occurrence delivery each scheduled occurrence is a root job of its own
   A key names one job: an enqueue whose key a job already holds answers that job with `Action` `Deduplicated`, and its own input is not compared with the stored one and is dropped.
   Put whatever makes a request a different one into its key, or compare the two inputs yourself ([Same key, different input](#same-key-different-input)).
 
-`JobRequestBuilder.IdempotencyKeyFor(businessKey)` composes `<job-name>:<business-key>`.
 The static `IdempotencyKey` helpers (`ForDefinition`, `PerHour`, `PerDay`, `PerTimeBucket`, `ForTenant`, `AcrossDefinitions`) compose a final key for `JobEnqueueOptionsBuilder.IdempotencyKey(key)`.
 A key is any text, as a customer's name is: surrounding whitespace is trimmed and the rest is kept exactly, with no case folding or normalization, so `Order-1` and `order-1` are two keys; an empty key, a control character such as a tab or a line break, and half of a surrogate pair are refused, and a key holds at most 128 UTF-16 units, which is what `string.Length` counts.
 Keys are namespace-scoped, never tenant-scoped.
@@ -1602,7 +1601,7 @@ The comparison takes the key to be one that only this job's definition uses: a k
 
 ```csharp
 var requests = orders
-    .Select(order => jobs.CreateRequest(new ShipOrder(order.Id), o => o.IdempotencyKeyFor(order.Number)))
+    .Select(order => jobs.CreateRequest(new ShipOrder(order.Id), o => o.IdempotencyKey($"ship-order:{order.Id}")))
     .ToList();
 var enqueued = (await jobs.EnqueueJobsAsync(requests)).Jobs;   // one EnqueueJobResponse per request, in the same order
 ```

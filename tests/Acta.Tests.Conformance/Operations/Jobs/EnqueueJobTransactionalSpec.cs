@@ -97,7 +97,7 @@ public sealed class EnqueueJobTransactionalSpec : ActaRuntimeTestBase<Conformanc
         var key = Unique("txn-typed-batch");
         IReadOnlyList<EnqueueJobRequest> requests =
         [
-            Jobs.CreateRequest(new AddNumbers(2, 3), o => o.IdempotencyKeyFor(key)),
+            Jobs.CreateRequest(new AddNumbers(2, 3), o => o.IdempotencyKey($"add-numbers:{key}")),
             Jobs.CreateRequest(TestJobsManifest.AddNumbers(new AddNumbers(4, 5))),
         ];
 

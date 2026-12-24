@@ -367,23 +367,6 @@ public class JobRequestBuilderTests
         Assert.Throws<ArgumentException>(() => JobRequestBuilder.Create(Ns, Name).Batch(tooLong));
     }
 
-    [Fact]
-    public void IdempotencyKeyFor_composes_IdempotencyKey_from_jobName_and_businessKey()
-    {
-        var built = JobRequestBuilder.Create(Ns, Name).IdempotencyKeyFor("user-123").Build();
-        Assert.Equal(IdempotencyKey.ForDefinition(Name, "user-123"), built.IdempotencyKey);
-    }
-
-    [Fact]
-    public void IdempotencyKeyFor_and_IdempotencyKey_are_last_call_wins()
-    {
-        var built1 = JobRequestBuilder.Create(Ns, Name).IdempotencyKeyFor("a").IdempotencyKey("explicit-key").Build();
-        Assert.Equal("explicit-key", built1.IdempotencyKey);
-
-        var built2 = JobRequestBuilder.Create(Ns, Name).IdempotencyKey("explicit-key").IdempotencyKeyFor("a").Build();
-        Assert.Equal(IdempotencyKey.ForDefinition(Name, "a"), built2.IdempotencyKey);
-    }
-
     [Theory]
     [InlineData("")] // empty
     [InlineData("bad namespace")]

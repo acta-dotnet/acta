@@ -21,7 +21,7 @@ public sealed class CreateRequestTests
     public void An_input_routes_by_its_type_and_carries_the_options()
     {
         var request = Jobs.CreateRequest(new AddNumbers(2, 3), o =>
-            o.IdempotencyKeyFor("order-7")
+            o.IdempotencyKey("add-numbers:order-7")
                 .CorrelationKey("import-1")
                 .ConcurrencyKey("ledger")
                 .Lane("customer-42")
