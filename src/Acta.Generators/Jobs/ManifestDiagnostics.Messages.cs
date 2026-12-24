@@ -138,6 +138,14 @@ internal static partial class ManifestDiagnostics
             location
         );
 
+    /// <summary>ACTA0105: a [Job]'s Backoff that is neither one delay nor a curve.</summary>
+    public static DiagnosticRecord InvalidBackoff(string value, Location location) =>
+        new(
+            InvalidPolicy,
+            $"`[Job]` argument `Backoff` value `\"{value}\"` is not a backoff. Write one delay (`\"30s\"`) or a curve of first delay, longest delay, factor and jitter (`\"1m..8h x2 ~10%\"`). The framework default is used until corrected.",
+            location
+        );
+
     /// <summary>
     /// ACTA0121: invalid [Schedule] declaration; one ID, per-variant messages.
     /// </summary>

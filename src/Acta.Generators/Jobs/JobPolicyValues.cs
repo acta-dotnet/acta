@@ -80,7 +80,15 @@ internal static class JobPolicyValues
 
         if (!BackoffExpressionValidator.TryParseBackoff(text, out var error))
         {
-            ReportDurationSyntaxError(named.Key, text, error, diagnostics, location);
+            if (error.Kind == BackoffExpressionValidator.ErrorKind.InvalidUnit)
+            {
+                ReportDurationSyntaxError(named.Key, text, error, diagnostics, location);
+            }
+            else
+            {
+                diagnostics.Add(ManifestDiagnostics.InvalidBackoff(text, location));
+            }
+
             return null;
         }
 

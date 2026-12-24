@@ -73,10 +73,11 @@ Give each job its own input record, or enqueue those jobs through the generated 
 ## ACTA0105 <a id="acta0105"></a>
 
 **Invalid `[Job]` or `[Schedule]` policy value.**
-A duration argument such as `Backoff`, `ExecutionTimeout`, `Deadline`, `Retention`, or a schedule's `ExpireAfter` is not a non-negative Acta duration, or a numeric knob such as `MaxAttempts` or `ConcurrencyLimit` is out of bounds, or a code argument is undefined.
+A duration argument such as `ExecutionTimeout`, `Deadline`, `Retention`, or a schedule's `ExpireAfter` is not a non-negative Acta duration, or `Backoff` is not a backoff, or a numeric knob such as `MaxAttempts` or `ConcurrencyLimit` is out of bounds, or a code argument is undefined.
 The framework default applies until it is corrected.
 
-Durations are a number and a lowercase unit (`30s`, `5m`, `2h`, `1d`) or ISO 8601 (`PT5M`); a backoff curve is `"1m..1d x2 ~10%"`.
+Durations are a number and a lowercase unit (`30s`, `5m`, `2h`, `1d`) or ISO 8601 (`PT5M`).
+A backoff is one delay (`"30s"`) or a curve of first delay, longest delay, factor and jitter (`"1m..8h x2 ~10%"`).
 `Retention` alone also takes `"never"`, in lowercase.
 
 ```csharp

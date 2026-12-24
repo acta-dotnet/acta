@@ -1142,6 +1142,31 @@ public class ManifestGeneratorDiagnosticTests
         Assert.Single(Of(result, "ACTA0105"));
     }
 
+    [Theory]
+    [InlineData("10 seconds")]
+    [InlineData("8h..1m")]
+    public void A_backoff_that_does_not_parse_errors_ACTA0105_and_shows_both_forms(string expression)
+    {
+        var result = RunGenerator(
+            $$"""
+            using Acta;
+            namespace GenTests;
+
+            public static class Handler
+            {
+                [Job("bad-backoff", Backoff = "{{expression}}")]
+                public static void Run() { }
+            }
+            """
+        );
+
+        Assert.Equal(
+            $"`[Job]` argument `Backoff` value `\"{expression}\"` is not a backoff. Write one delay (`\"30s\"`) or a curve of first delay, "
+                + "longest delay, factor and jitter (`\"1m..8h x2 ~10%\"`). The framework default is used until corrected.",
+            Assert.Single(Of(result, "ACTA0105")).GetMessage()
+        );
+    }
+
     [Fact]
     public void Backoff_multiplier_below_one_errors_ACTA0105()
     {
