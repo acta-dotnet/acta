@@ -23,8 +23,8 @@ internal sealed class SqlServerDialect : ISqlDialect
     /// <summary>
     /// 1205: deadlock victim. 51205: a routine's application lock was refused, which <c>sp_getapplock</c> reports by
     /// return code, deadlock victim included, instead of raising 1205; or a write lost a new unique key to another
-    /// writer.
-    /// 2801: an installed routine changed during concurrent bootstrap.
+    /// writer; or a clear of a job's state found a signal or a child latch stored since it read the job's checkpoint
+    /// names. 2801: an installed routine changed during concurrent bootstrap.
     /// </summary>
     public bool IsTransientConflict(Exception exception) => exception is SqlException { Number: 1205 or 51205 or 2801 };
 

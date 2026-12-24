@@ -16,7 +16,7 @@ BEGIN TRY
        (docs/sql-internals.md, "Step, checkpoint and rate locks"). */
     /* SQL Server's completion reads the checkpoint an attempt awaited before it tests that attempt's fence, so one sent
        for an attempt the job has left holds a checkpoint the delete below would pass. */
-    DECLARE @checkpoint_locks TABLE (name NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY);
+    DECLARE @checkpoint_locks TABLE (name NVARCHAR(255) COLLATE Latin1_General_100_BIN2_UTF8 NOT NULL PRIMARY KEY);
     INSERT INTO @checkpoint_locks (name)
     SELECT CONCAT(N'{{schema}}.checkpoint:', c.job_id, N':', c.checkpoint_kind_code, N':', c.checkpoint_name)
     FROM {{schema}}.checkpoints c
@@ -61,6 +61,30 @@ BEGIN TRY
 
             GOTO Finish;
         END;
+
+    /* A signal or latch first stored since those names were read has no lock taken, and such a completion may hold it:
+       the reset then raises 51205, and sent again it reads the name and waits for its lock. */
+    /* A row this read cannot share is passed, as the delete below passes it, and stays as its writer leaves it: to wait
+       for a writer that asks for the job's row next would be a deadlock. A completion only update-locks its row, so
+       this read sees it. */
+    IF EXISTS (
+        SELECT 1
+        FROM {{schema}}.checkpoints c WITH (READCOMMITTEDLOCK, READPAST, ROWLOCK)
+        CROSS APPLY (
+            SELECT CONCAT(N'{{schema}}.checkpoint:', c.job_id, N':', c.checkpoint_kind_code, N':', c.checkpoint_name) AS name
+        ) l
+        WHERE
+            c.job_id = @p_job_id
+            AND c.checkpoint_kind_code IN (20 /* CheckpointKind.Signal */, 50 /* CheckpointKind.Child */)
+            -- TOP and not a plain match: under a plan kept from a job with few names, a plain match can read every name
+            -- for each checkpoint.
+            AND NOT EXISTS (
+                SELECT 1
+                FROM (SELECT TOP (1) t.name FROM @checkpoint_locks t WHERE t.name >= l.name ORDER BY t.name) k
+                WHERE k.name = l.name
+            )
+    )
+        THROW 51205, 'ACTA:CHECKPOINT_LOCK:A signal or child latch was stored after the checkpoint names were read.', 1;
 
     /* The scheduler's firing envelope and the reset count are not the handler's state and stay. */
     /* A checkpoint another transaction holds is passed (docs/sql-internals.md, "Step, checkpoint and rate locks"):

@@ -1,4 +1,5 @@
--- SQLite runs one writer, so no completion is open beside the reset and no checkpoint lock is taken first.
+/* SQLite runs one writer, so no completion is open beside the reset: no checkpoint lock is taken first and no late
+   signal is looked for. */
 -- The reset clears nothing unless the attempt still holds the job's row (docs/sql-internals.md, "Execution
 -- fence").
 SELECT ACTA_ERROR('ACTA:EXECUTION_FENCED:reset_job_state: the job is no longer executing this attempt.')

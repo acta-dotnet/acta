@@ -1,5 +1,6 @@
-/* PostgreSQL takes no checkpoint lock first: its completion reads the checkpoint an attempt awaited only while that
-   attempt still holds the job's row, so none sent for an attempt the job has left holds one. */
+/* PostgreSQL takes no checkpoint lock first and looks for no late signal: its completion reads the checkpoint an
+   attempt awaited only while that attempt still holds the job's row, so none sent for an attempt the job has left holds
+   one. */
 /* The reset clears nothing unless the attempt still holds the job's row (docs/sql-internals.md, "Execution
    fence"). */
 /* One batch, one transaction; only the last statement answers a row, and none when the attempt lost the job. The
