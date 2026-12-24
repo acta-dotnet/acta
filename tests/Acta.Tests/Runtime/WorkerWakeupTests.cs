@@ -8,7 +8,7 @@ namespace Acta.Tests.Runtime;
 /// The wake contract, no DB: <see cref="AsyncWakeSignal"/> auto-reset + single-slot latch
 /// coalescing, <see cref="InProcessWakeup"/> channel fan-out (worker-namespace allocate-on-publish,
 /// job-completion waiter-managed lifetime, all-worker-namespaces enumeration),
-/// <see cref="WorkerClaimer.ComputeSleep"/> deadline math (floor, jitter, hard safety cap), the
+/// <see cref="WorkerClaimer.ComputeSleep"/> deadline math (floor, jitter, hard safety cap, drawn safety poll), the
 /// <see cref="WorkerWakeupPublisher"/> never-breaks-the-caller guarantee, and the
 /// <see cref="WorkerWakeupChannel"/> reserved-name rules.
 /// </summary>
@@ -430,6 +430,63 @@ public sealed class WorkerWakeupTests
 
         Assert.Equal(Safety, WorkerClaimer.ComputeSleep(horizon, Safety, Floor, Jitter));
     }
+
+    private const int Draws = 500;
+
+    public static TheoryData<string, DateTime?> NothingDueBeforeTheInterval =>
+        new()
+        {
+            { "no Ready row", null },
+            { "a row due as the interval ends", DbNow + Safety },
+            { "a row due after the interval", DbNow.AddHours(2) },
+        };
+
+    [Theory]
+    [MemberData(nameof(NothingDueBeforeTheInterval))]
+    public void The_claim_loop_draws_an_idle_sleep_between_four_fifths_of_the_interval_and_the_whole_of_it(
+        string found,
+        DateTime? nextReady
+    )
+    {
+        var sleeps = DrawIdleSleeps(new ClaimHorizon(DbNow, nextReady), Safety, Floor);
+
+        Assert.All(sleeps, sleep => Assert.InRange(sleep, Safety * 0.8, Safety));
+        // The draws reach both ends of the range: its lowest and its highest twentieth are hit.
+        Assert.True(sleeps.Min() < Safety * 0.81, $"With {found}, the shortest of {Draws} sleeps was {sleeps.Min()}.");
+        Assert.True(sleeps.Max() > Safety * 0.99, $"With {found}, the longest of {Draws} sleeps was {sleeps.Max()}.");
+    }
+
+    [Theory]
+    [InlineData(50, 80)]
+    [InlineData(90, 90)]
+    public void At_the_lowest_interval_a_drawn_sleep_never_falls_below_the_floor(int floorMs, int shortestMs)
+    {
+        var lowest = TimeSpan.FromMilliseconds(100);
+
+        var sleeps = DrawIdleSleeps(horizon: null, lowest, TimeSpan.FromMilliseconds(floorMs));
+
+        Assert.All(sleeps, sleep => Assert.InRange(sleep, TimeSpan.FromMilliseconds(shortestMs), lowest));
+    }
+
+    [Theory]
+    [InlineData(-1_000, 50, 50)]
+    [InlineData(1, 50, 150)]
+    [InlineData(3_000, 3_000, 3_100)]
+    // Inside the drawn range: a sleep cut there would end before the job is due.
+    [InlineData(9_950, 9_950, 10_000)]
+    public void The_claim_loops_sleep_before_a_due_job_takes_nothing_off(int dueInMs, int shortestMs, int longestMs)
+    {
+        var sleeps = DrawIdleSleeps(new ClaimHorizon(DbNow, DbNow.AddMilliseconds(dueInMs)), Safety, Floor);
+
+        Assert.All(sleeps, sleep => Assert.InRange(sleep, TimeSpan.FromMilliseconds(shortestMs), TimeSpan.FromMilliseconds(longestMs)));
+    }
+
+    private static TimeSpan[] DrawIdleSleeps(ClaimHorizon? horizon, TimeSpan safetyPoll, TimeSpan floor) =>
+        [
+            .. Enumerable
+                .Range(0, Draws)
+                .Select(_ => WorkerClaimer.ComputeSleep(horizon, safetyPoll, floor, Jitter, JobsOptions.SafetyPollJitter)),
+        ];
 
     [Fact]
     public async Task A_throwing_transport_never_breaks_the_publishing_caller()

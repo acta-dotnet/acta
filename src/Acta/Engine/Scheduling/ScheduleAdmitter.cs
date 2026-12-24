@@ -55,7 +55,8 @@ internal sealed class ScheduleAdmitter(
                     }
                 }
 
-                // The claim loop's sleep rule: until the horizon, floored and jittered, never past the safety poll.
+                // The claim loop's sleep rule without its drawn safety poll: until the horizon, floored and jittered, never past the
+                // safety poll.
                 sleep = WorkerClaimer.ComputeSleep(
                     new ClaimHorizon(now, next),
                     options.Advanced.SafetyPollInterval,

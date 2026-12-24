@@ -198,7 +198,8 @@ internal sealed class WorkerClaimer(
                         result.Horizon,
                         options.Advanced.SafetyPollInterval,
                         options.MinPollFloor,
-                        options.ClaimIdleJitterMax
+                        options.ClaimIdleJitterMax,
+                        JobsOptions.SafetyPollJitter
                     );
                     var wait = await wakeup.WaitAsync(nsChannel, sleep, stop.Token);
                     metrics?.RecordWakeupWait(ns, WorkerWakeupPublisher.WaitResultTag(wait));
@@ -353,18 +354,25 @@ internal sealed class WorkerClaimer(
     }
 
     /// <summary>
-    /// The idle sleep: how long an empty-handed claim loop waits before the next claim, bounded
-    /// below by the anti-spin floor and above by the safety poll. Both horizon instants are
-    /// DB-sourced, so their difference is a valid duration with no host-clock assumption. Jitter
-    /// staggers N workers holding the same deadline; the cap is applied AFTER jitter so
-    /// SafetyPollInterval remains the hard upper bound on idle sleep.
+    /// The idle sleep: how long an empty-handed claim loop waits before the next claim, bounded below by the anti-spin
+    /// floor and above by the safety poll. Both horizon instants are DB-sourced, so their difference is a valid duration
+    /// with no host-clock assumption. Jitter staggers N workers holding the same deadline; the cap is applied AFTER
+    /// jitter so SafetyPollInterval remains the hard upper bound on idle sleep. With nothing due before the safety poll,
+    /// the sleep is that poll less a random share of it, at most <paramref name="safetyPollJitter"/>; the schedule
+    /// admitter passes none and sleeps the whole of it.
     /// </summary>
-    internal static TimeSpan ComputeSleep(ClaimHorizon? horizon, TimeSpan safetyPoll, TimeSpan floor, TimeSpan jitterMax)
+    internal static TimeSpan ComputeSleep(
+        ClaimHorizon? horizon,
+        TimeSpan safetyPoll,
+        TimeSpan floor,
+        TimeSpan jitterMax,
+        double safetyPollJitter = 0
+    )
     {
         if (horizon is not { NextReadyAtUtc: { } nextReady } h)
         {
             // No Ready rows at all (or a degenerate empty result); nothing to time against.
-            return safetyPoll;
+            return DrawSafetyPoll(safetyPoll, floor, safetyPollJitter);
         }
 
         var untilDue = nextReady - h.DbNowUtc;
@@ -377,12 +385,18 @@ internal sealed class WorkerClaimer(
         var baseDelay = untilDue < floor ? floor : untilDue;
         if (baseDelay >= safetyPoll)
         {
-            return safetyPoll;
+            return DrawSafetyPoll(safetyPoll, floor, safetyPollJitter);
         }
 
         var jitterTicks = jitterMax > TimeSpan.Zero ? DrawJitterTicks(jitterMax.Ticks) : 0;
         var jittered = baseDelay + TimeSpan.FromTicks(jitterTicks);
         return jittered > safetyPoll ? safetyPoll : jittered;
+    }
+
+    private static TimeSpan DrawSafetyPoll(TimeSpan safetyPoll, TimeSpan floor, double jitter)
+    {
+        var drawn = safetyPoll - TimeSpan.FromTicks(DrawJitterTicks((long)(safetyPoll.Ticks * jitter)));
+        return drawn < floor ? floor : drawn;
     }
 
     private static long DrawJitterTicks(long maxInclusive)

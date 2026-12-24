@@ -35,6 +35,28 @@ public sealed class WorkerClaimerTests
         Assert.Equal([4], store.Limits);
     }
 
+    [Fact]
+    public async Task An_idle_claim_loop_sleeps_at_most_the_safety_poll_and_draws_each_sleep_anew()
+    {
+        using var cts = new CancellationTokenSource();
+        var safetyPoll = TimeSpan.FromMinutes(1);
+        var sleeps = new List<TimeSpan>();
+        var wakeup = new IdleWakeup(sleep =>
+        {
+            sleeps.Add(sleep);
+            if (sleeps.Count == 100)
+            {
+                cts.Cancel();
+            }
+        });
+        var (claimer, _) = Claimer(Idle(), new RecordingLogger(), safetyPoll, wakeup: wakeup);
+
+        await claimer.RunAsync(cts.Token, cts.Token).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.All(sleeps, sleep => Assert.InRange(sleep, safetyPoll * 0.8, safetyPoll));
+        Assert.True(sleeps.Distinct().Count() > 1, "Every idle sleep was the same.");
+    }
+
     [Fact(
         DisplayName = "An empty claim from a watermark whose horizon is due is followed by a claim from the head, with no idle sleep between"
     )]
@@ -106,7 +128,7 @@ public sealed class WorkerClaimerTests
             return [];
         });
         var sleptAfterCall = new List<int>();
-        var wakeup = new IdleWakeup(() =>
+        var wakeup = new IdleWakeup(_ =>
         {
             lock (sleptAfterCall)
             {
@@ -761,15 +783,18 @@ public sealed class WorkerClaimerTests
             ).Services().GetRequiredService<ExecutionOperations>();
     }
 
-    /// <summary>Wakes the loop at once each time it goes to sleep, calling <paramref name="onSleep"/> first when one is given.</summary>
-    internal sealed class IdleWakeup(Action? onSleep = null) : IWorkerWakeup
+    /// <summary>
+    /// Wakes the loop at once each time it goes to sleep, calling <paramref name="onSleep"/> first with the sleep the loop
+    /// asked for when one is given.
+    /// </summary>
+    internal sealed class IdleWakeup(Action<TimeSpan>? onSleep = null) : IWorkerWakeup
     {
         public ValueTask WakeAsync(WorkerWakeupChannel channel, WorkerWakeupReason reason, CancellationToken ct = default) =>
             ValueTask.CompletedTask;
 
         public ValueTask<WorkerWakeupWaitStatus> WaitAsync(WorkerWakeupChannel channel, TimeSpan timeout, CancellationToken ct)
         {
-            onSleep?.Invoke();
+            onSleep?.Invoke(timeout);
             return ValueTask.FromResult(WorkerWakeupWaitStatus.TimedOut);
         }
     }

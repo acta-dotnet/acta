@@ -27,9 +27,9 @@ builder.Services.AddActa(j =>
         // learn: end
 
         // learn: 2. Bound how long an idle worker sleeps
-        // Upper bound on idle claim-loop sleep. 1s is the default and the minimum (the validator rejects
-        // lower values as a DB-traffic guard). An enqueue wakes the worker at once, so the interval only
-        // matters for work nothing announced.
+        // The longest an idle worker sleeps between polls. 1s is the default, and the validator rejects less
+        // than 100 ms as a DB-traffic guard. An enqueue in this process wakes the worker at once, so the
+        // interval only matters for work nothing announced to it, such as an enqueue by another process.
         o.Advanced.SafetyPollInterval = TimeSpan.FromSeconds(1);
         // learn: end
     });
@@ -42,7 +42,7 @@ await host.StartAsync();
 
 var jobs = host.Services.GetRequiredService<IJobs>();
 
-// Enqueue a batch; the wakeup signal fires as soon as the first claim poll reads them.
+// Enqueue a batch; the enqueue wakes this process's worker at once.
 const int BatchSize = 12;
 var requests = Enumerable.Range(1, BatchSize).Select(i => jobs.CreateRequest(new SlowTask(i))).ToList();
 

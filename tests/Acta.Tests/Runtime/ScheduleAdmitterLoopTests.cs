@@ -102,6 +102,22 @@ public sealed class ScheduleAdmitterLoopTests
     }
 
     [Fact]
+    public async Task A_loop_with_no_schedule_due_before_the_safety_poll_sleeps_the_whole_of_it()
+    {
+        using var nothingPlanned = new Script(horizons: [null], dueLists: [], applied: false);
+        using var dueLater = new Script(horizons: [Now.AddHours(2)], dueLists: [], applied: false);
+        // Under the one-second back-off of a failed pass, so that a sleep of the interval is told from one.
+        var options = new JobsOptions();
+        options.Advanced.SafetyPollInterval = TimeSpan.FromMilliseconds(500);
+
+        await nothingPlanned.RunAsync(options);
+        await dueLater.RunAsync(options);
+
+        Assert.Equal([options.Advanced.SafetyPollInterval], nothingPlanned.Waits);
+        Assert.Equal([options.Advanced.SafetyPollInterval], dueLater.Waits);
+    }
+
+    [Fact]
     public async Task A_pass_asked_for_a_namespace_that_is_not_the_runtimes_is_refused_before_any_read()
     {
         using var script = new Script(

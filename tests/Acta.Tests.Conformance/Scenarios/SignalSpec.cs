@@ -50,7 +50,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         Assert.Equal(JobStatus.Suspended, (await ReadJobAsync(enqueued.JobId, ct)).Status);
 
         // Start the loop on a namespace with no Ready rows: its first empty claim sees a null horizon
-        // and commits to the full safety sleep. Waiting for the park rather than sleeping a fixed
+        // and commits to a safety-poll sleep. Waiting for the park rather than sleeping a fixed
         // warm-up is what makes the raise the only possible cause: a first claim still in flight would
         // have claimed the released row itself.
         using var loopCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -70,7 +70,7 @@ public sealed class SignalSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         await loopCts.CancelAsync();
         await loop;
 
-        // The budget above cannot reach a fifth of the safety sleep the loop committed to, so the
+        // The budget above is a quarter of the shortest safety-poll sleep the loop can have committed to, so the
         // poll cadence cannot have reached this job however long the wait actually took: only the
         // raise's wakeup publish can have interrupted that sleep. The status is the whole fact, so a
         // slow claim or read costs latency here and never a false failure.

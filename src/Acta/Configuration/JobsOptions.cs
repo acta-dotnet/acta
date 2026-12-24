@@ -132,6 +132,12 @@ public sealed class JobsOptions
     internal TimeSpan ClaimIdleJitterMax { get; set; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
+    /// The largest share of <see cref="JobsAdvancedOptions.SafetyPollInterval"/> the claim loop takes off a sleep with
+    /// nothing due before the interval ends.
+    /// </summary>
+    internal const double SafetyPollJitter = 0.2;
+
+    /// <summary>
     /// Fixed re-arm delay in seconds for a claimed concurrency-key job that finds its key lock held at
     /// execution admission. The loser returns to Ready with <c>next_run_at_utc</c> pushed this far
     /// forward (budget-neutral), so the delay is the contention throttle (no backoff, no counter).
@@ -213,7 +219,8 @@ public sealed class JobsAdvancedOptions
     /// is wakeup-driven through <see cref="IWorkerWakeup"/>; this interval is the correctness floor
     /// that bounds discovery of work made Ready by a process this one shares no wakeup transport with,
     /// and of any lost signal. Default 1s; raise it to trade recovery latency for fewer idle DB
-    /// round-trips. At least 100ms: under 1s every idle worker polls that much more often.
+    /// round-trips. At least 100ms: under 1s every idle worker polls that much more often. With nothing due sooner, an idle
+    /// worker sleeps between four fifths of it and the whole of it, so that the workers of a namespace do not stay in step.
     /// </summary>
     public TimeSpan SafetyPollInterval { get; set; } = TimeSpan.FromSeconds(1);
 

@@ -113,8 +113,8 @@ public sealed class WorkerLoopDispatchSpec : ActaRuntimeTestBase<ConformanceFixt
     {
         var ct = TestContext.Current.CancellationToken;
 
-        // The loop's first empty claim sees NO Ready rows at all (null horizon) and sleeps the full
-        // safety interval - the one state a sentinel alone cannot get it out of early.
+        // The loop's first empty claim sees NO Ready rows at all (null horizon) and sleeps a safety
+        // poll - the one state a sentinel alone cannot get it out of early.
         using var loopCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var loop = await StartParkedLoopAsync(loopCts.Token, ct);
 
@@ -134,7 +134,7 @@ public sealed class WorkerLoopDispatchSpec : ActaRuntimeTestBase<ConformanceFixt
         await loopCts.CancelAsync();
         await loop;
 
-        // The HorizonChanged publish ended the full safety sleep in a wake; the loop's next empty
+        // The HorizonChanged publish ended the safety-poll sleep in a wake; the loop's next empty
         // claim then read the ~1.5s horizon and slept to the due instant. That second sleep is meant
         // to time out, which is why only the parked sleep's outcome is the fact here.
         Assert.Equal(WorkerWakeupWaitStatus.Signaled, ParkedSleepOutcome());
@@ -212,11 +212,11 @@ public sealed class WorkerLoopDispatchSpec : ActaRuntimeTestBase<ConformanceFixt
         await loopCts.CancelAsync();
         await loop;
 
-        // Every full idle sleep across the whole retry chain ended in a wake, so no attempt was found by
-        // the safety poll. A short anti-spin floor wait after SKIP LOCKED passes a freshly re-armed row
-        // carries a horizon timeout far below SpecWaits.Gate, not a safety-poll sleep.
+        // Every safety-poll sleep across the whole retry chain ended in a wake, so no attempt was found by
+        // the safety poll. Such a sleep is drawn from the last fifth of SpecWaits.Gate; a short anti-spin floor
+        // wait after SKIP LOCKED passes a freshly re-armed row carries a horizon timeout far below that.
         Assert.DoesNotContain(_wakeup.CompletedWaitsOn(WorkerWakeupChannelKind.WorkerNamespace), w =>
-            w.Result == WorkerWakeupWaitStatus.TimedOut && w.Timeout >= SpecWaits.Gate
+            w.Result == WorkerWakeupWaitStatus.TimedOut && w.Timeout >= SpecWaits.Gate * (1 - JobsOptions.SafetyPollJitter)
         );
     }
 
