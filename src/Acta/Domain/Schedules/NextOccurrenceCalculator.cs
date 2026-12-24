@@ -139,7 +139,15 @@ internal static class NextOccurrenceCalculator
         return Crons.GetOrAdd(expression, static e =>
         {
             var fieldCount = e.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-            return CronExpression.Parse(e, fieldCount >= 6 ? CronFormat.IncludeSeconds : CronFormat.Standard);
+            try
+            {
+                return CronExpression.Parse(e, fieldCount >= 6 ? CronFormat.IncludeSeconds : CronFormat.Standard);
+            }
+            catch (MissingSeedException ex)
+            {
+                // Cronos refuses an H parsed without a seed with an exception of its own, which is no CronFormatException.
+                throw new CronFormatException($"{ex.Message} Acta passes no seed, so the H token is not accepted.", ex);
+            }
         });
     }
 

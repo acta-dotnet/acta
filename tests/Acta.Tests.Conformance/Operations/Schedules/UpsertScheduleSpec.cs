@@ -831,9 +831,16 @@ public sealed class UpsertScheduleSpec : ActaStorageTestBase<ConformanceFixture>
                 ct
             )
         );
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            Schedules.UpsertAsync(new ScheduleLookup(TestNamespace, "job", "s1"), new UpsertScheduleRequest(Expression: "not a cron"), ct)
-        );
+        foreach (var rejectedCron in new[] { "not a cron", "H * * * *", "H/15 * * * *", "0 H * * *", "H * * * * *" })
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                Schedules.UpsertAsync(
+                    new ScheduleLookup(TestNamespace, "job", "s1"),
+                    new UpsertScheduleRequest(Expression: rejectedCron),
+                    ct
+                )
+            );
+        }
         await Assert.ThrowsAsync<ArgumentException>(() =>
             Schedules.UpsertAsync(new ScheduleLookup(TestNamespace, "job", "s1"), new UpsertScheduleRequest(Expression: "500ms"), ct)
         );

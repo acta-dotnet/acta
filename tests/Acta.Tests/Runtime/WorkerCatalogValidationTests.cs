@@ -186,6 +186,23 @@ public sealed class WorkerCatalogValidationTests
         Assert.Contains("'P1M'", ex.Message);
     }
 
+    [Theory]
+    [InlineData("61 * * * *")]
+    [InlineData("H * * * *")]
+    [InlineData("H/15 * * * *")]
+    [InlineData("0 H * * *")]
+    [InlineData("H * * * * *")]
+    public void A_hand_built_cron_that_does_not_parse_fails_startup_naming_its_schedule(string expression)
+    {
+        var tick = Hourly("year-end", "push") with { Expression = expression };
+        var built = Descriptor("year-end", typeof(HandlerA)) with { Schedules = [tick] };
+
+        var ex = Assert.Throws<InvalidOperationException>(() => CatalogRegistrar.ValidateScheduleDeclarations([built]));
+
+        Assert.Contains("'push'", ex.Message);
+        Assert.Contains($"'{expression}'", ex.Message);
+    }
+
     [Fact]
     public void A_hand_built_interval_under_an_availability_calendar_in_an_unknown_zone_fails_startup()
     {

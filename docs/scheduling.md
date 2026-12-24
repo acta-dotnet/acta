@@ -33,6 +33,7 @@ public Task Reconcile(JobContext ctx, CancellationToken ct) => ...;
 
 - A schedule's name follows the data-name rule (dot-separated `[a-z0-9][a-z0-9_-]*` segments without trailing `-` or `_`, max 128 characters, `sys` and `sys.` reserved), is stable for operators, and is unique within the definition; several `[Schedule]` may decorate one handler, each with its own cursor.
 - The expression is a cron with five fields, or six for seconds (for example `"0 * * * *"` or `"*/15 * * * * *"`), an ISO 8601 duration (`"PT5M"`), or a plain one (`"5m"`, `"1h"`).
+  The cron token `H`, which some dialects replace with a value picked per job, is not accepted.
   A duration's largest unit is the day: a month or a year has no fixed length, so write it as a cron.
   An interval steps on the grid of its anchor, the deploy that introduced it, and never drifts.
 - `TimeZoneId` is `"UTC"` (the default; null or whitespace normalizes to `"UTC"`) or an IANA zone id such as `"Europe/Ljubljana"`.

@@ -192,7 +192,7 @@ public sealed partial class OpenApiContractTests
             Taken = ["\"0 9 * * *\"", "\"5m\""],
             Refused = [$"\"0 9 * * *{new string(' ', 119)}0\""],
             ServerTaken = [$"\"0 9 * * *{new string(' ', 120)}\""],
-            ServerRefused = ["\"not a cron\""],
+            ServerRefused = ["\"not a cron\"", "\"H * * * *\"", "\"H/15 * * * *\"", "\"0 H * * *\"", "\"H * * * * *\""],
         },
         new("UpsertScheduleRequest", "calendar", HttpMethod.Put, SchedulePath, v => $$"""{"calendar":{{v}}}""")
         {

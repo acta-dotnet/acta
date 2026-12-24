@@ -446,6 +446,19 @@ public sealed class CodeScheduleRegistrationTests
         );
     }
 
+    [Theory]
+    [InlineData("61 * * * *")]
+    [InlineData("H * * * *")]
+    [InlineData("H/15 * * * *")]
+    [InlineData("0 H * * *")]
+    [InlineData("H * * * * *")]
+    public void Builder_refuses_a_cron_that_does_not_parse_naming_its_schedule(string expression)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => BuildWorker(w => w.AddSchedule("code-schedule-dto", "nightly", expression)));
+
+        Assert.Contains($"'nightly' cron '{expression}'", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Catalog_collection_rejects_missing_ambiguous_duplicate_and_incompatible_targets()
     {
