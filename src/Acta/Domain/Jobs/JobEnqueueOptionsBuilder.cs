@@ -57,7 +57,9 @@ public sealed class JobEnqueueOptionsBuilder
 
     /// <summary>
     /// Named admission key: at most the definition's <c>ConcurrencyLimit</c> Jobs per (namespace, key)
-    /// are in flight at a time, one when no limit is declared. Trimmed; the case is kept.
+    /// are in flight at a time, one when no limit is declared. Trimmed; the case is kept. Admission only, never order: a
+    /// job that finds the key busy returns to Ready a couple of seconds out, and one enqueued after it can run first.
+    /// For one at a time in enqueue order use <see cref="Lane(string)"/>.
     /// </summary>
     public JobEnqueueOptionsBuilder ConcurrencyKey(string concurrencyKey)
     {

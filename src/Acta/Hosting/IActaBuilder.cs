@@ -47,10 +47,10 @@ public interface IActaBuilder
         where TManifest : class, IJobManifest;
 
     /// <summary>
-    /// Register an additional <see cref="IJobPayloadSerializer"/>. The serializer's
-    /// <see cref="JobPayloadFormat.Id"/> joins it to descriptor metadata; runtime payload columns
-    /// resolve their serializer at dispatch via
-    /// <see cref="IJobPayloadSerializerRegistry"/>.
+    /// Register an additional <see cref="IJobPayloadSerializer"/>, as a singleton the container builds: its constructor
+    /// takes registered services, and its methods are called from several threads at once. The serializer's
+    /// <see cref="JobPayloadFormat.Id"/> joins it to descriptor metadata; runtime payload columns resolve their
+    /// serializer at dispatch via <see cref="IJobPayloadSerializerRegistry"/>.
     /// </summary>
     IActaBuilder AddPayloadSerializer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TSerializer>()
         where TSerializer : class, IJobPayloadSerializer;

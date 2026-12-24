@@ -65,7 +65,8 @@ public sealed class JobAttribute(string name) : Attribute
     public JobPriority Priority { get; init; } = JobPriority.Normal;
 
     /// <summary>
-    /// Retry backoff policy, e.g. <c>"1m..8h x2 ~10%"</c>. Null = framework default.
+    /// The delay before a retry: one delay (<c>"30s"</c>), or a curve of first delay, longest delay, factor and jitter
+    /// (<c>"1m..8h x2 ~10%"</c>). Null is the default, <c>"1m..1d x2 ~10%"</c>.
     /// </summary>
     public string? Backoff { get; init; }
 
@@ -139,8 +140,10 @@ public sealed class JobAttribute(string name) : Attribute
     public string? ResultFormat { get; init; }
 
     /// <summary>
-    /// Automatic-alert profile; default <c>OnFailure</c> for user Jobs. The transition-to-severity
-    /// mapping lives in the <c>AlertProfile</c> code-family XML docs.
+    /// Which failures raise an alert by themselves. The default, <c>OnFailure</c>, alerts on every failed or orphaned
+    /// attempt, with repeats collapsed onto the job's one open incident. <c>OnFinalFailure</c> and <c>Info</c>, at low
+    /// severity, alert only when the job fails for good, <c>Critical</c> alerts as <c>OnFailure</c> at critical
+    /// severity, and <c>None</c> raises none. An alert a handler raises is created under every profile.
     /// </summary>
     public AlertProfile AlertProfile { get; init; } = AlertProfile.OnFailure;
 

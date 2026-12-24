@@ -456,7 +456,8 @@ public interface IJobs
     /// to its non-terminal descendants (event reason <c>parent-cancelled</c>), running to the end when <paramref name="ct"/> stops the
     /// wait for it. <paramref name="reasonMessage"/> is the message of the job.cancelled event, written at every recording level (a
     /// descendant's only at Audit). A Cancelled job is <see cref="ControlAction.AlreadyInState"/> and left as it is, its descendants walked again;
-    /// a Succeeded or Failed job is <see cref="ControlAction.Rejected"/>; a missing job is <see cref="ControlAction.NotFound"/>.
+    /// a Succeeded or Failed job is <see cref="ControlAction.Rejected"/>; a missing job is <see cref="ControlAction.NotFound"/>. A handler
+    /// that is running learns of it at its worker's next heartbeat, or sooner at its next durable write, which is refused.
     /// </summary>
     Task<CancelJobResponse> CancelAsync(
         JobLookup job,

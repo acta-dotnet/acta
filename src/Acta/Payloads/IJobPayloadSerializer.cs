@@ -1,16 +1,19 @@
 namespace Acta;
 
 /// <summary>
-/// Serializer contract for encoding handler inputs, results, and checkpoint payloads to bytes and
-/// decoding bytes back to typed values. Built-in serializers occupy <see cref="JobPayloadFormat"/>
-/// ids 1 and 2 (<c>json</c>, <c>bytes</c>); operator-supplied serializers declare their
-/// format via <see cref="JobPayloadFormatDeclarationAttribute"/> and claim ids 128 to 255.
+/// Serializer contract for encoding values to bytes and decoding bytes back to typed values. Built-in serializers
+/// occupy <see cref="JobPayloadFormat"/> ids 1 and 2 (<c>json</c>, <c>bytes</c>). A serializer of the application's
+/// declares its format via <see cref="JobPayloadFormatDeclarationAttribute"/>, claims an id from 128 to 255, and
+/// encodes the input and the result of the jobs that name that format on <c>[Job]</c>, nothing else of them: their step
+/// results, progress, and typed variables and signal values are stored as JSON.
 /// </summary>
 public interface IJobPayloadSerializer
 {
     /// <summary>
-    /// The <see cref="JobPayloadFormat"/> this serializer owns. Runtime dispatch keys on
-    /// <see cref="JobPayloadFormat.Id"/>; <see cref="JobPayloadFormat.Name"/> is diagnostic metadata.
+    /// The <see cref="JobPayloadFormat"/> this serializer owns, with the id and the name of the class's
+    /// <see cref="JobPayloadFormatDeclarationAttribute"/>: nothing compares the two, and a job that names the format
+    /// finds no serializer when the ids differ. Runtime dispatch keys on <see cref="JobPayloadFormat.Id"/>;
+    /// <see cref="JobPayloadFormat.Name"/> is diagnostic metadata.
     /// </summary>
     JobPayloadFormat Format { get; }
 

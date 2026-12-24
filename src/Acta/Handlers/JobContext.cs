@@ -199,7 +199,8 @@ public abstract partial class JobContext
 
     /// <summary>
     /// Re-arms this Job to run again after <paramref name="delay"/> and stops the current attempt without charging the
-    /// failure budget; the host computes the due instant as <c>db_now + delay</c>. Throws
+    /// failure budget; the host computes the due instant as <c>db_now + delay</c>, a delay above zero rounded up to
+    /// whole seconds. Throws
     /// <see cref="RescheduleJobException"/> synchronously, so code after the call is unreachable and a forgotten
     /// <c>await</c> still stops the handler; the <see cref="Task"/> return mirrors <see cref="SleepAsync"/>.
     /// </summary>

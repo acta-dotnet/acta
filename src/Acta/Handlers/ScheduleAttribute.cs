@@ -89,8 +89,9 @@ public sealed class ScheduleAttribute : Attribute
 
     /// <summary>
     /// Behavior when occurrences were missed during downtime, or held back by a full schedule under
-    /// <see cref="FullBehavior"/> <c>Wait</c>: fire once for all of them (the default), skip them, fire once as the latest
-    /// of them, or fire each in order. Each <see cref="MisfireStrategy"/> member says exactly what it does.
+    /// <see cref="FullBehavior"/> <c>Wait</c>: <c>CatchUpOnce</c> (the default) fires once for all of them, <c>Skip</c>
+    /// skips them, except the latest when it is less than a minute overdue, <c>CatchUpLatest</c> fires once for the
+    /// latest, however late, and <c>CatchUpAll</c> fires each in order.
     /// </summary>
     public MisfireStrategy MisfireStrategy { get; init; } = MisfireStrategy.CatchUpOnce;
 
@@ -103,7 +104,8 @@ public sealed class ScheduleAttribute : Attribute
     /// <summary>
     /// What an occurrence does when the schedule is at <see cref="MaxOutstanding"/>: <c>Wait</c> keeps it undecided
     /// until a settlement frees capacity, when <see cref="MisfireStrategy"/> decides the held-back occurrences
-    /// (<c>CatchUpAll</c> keeps every one); <c>Skip</c> passes over it, audited, and moves on.
+    /// (<c>CatchUpAll</c> keeps every one); <c>Skip</c> passes over it, audited, and moves on. A Permanent definition's
+    /// schedule always waits, whatever is set here.
     /// </summary>
     public ScheduleFullBehavior FullBehavior { get; init; } = ScheduleFullBehavior.Wait;
 

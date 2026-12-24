@@ -45,7 +45,9 @@ public static class SqliteActaExtensions
 
     /// <summary>
     /// Selects a file-backed SQLite database at <paramref name="filePath"/> with schema migrations applied at startup,
-    /// then runs <paramref name="configure"/> for any further options.
+    /// then runs <paramref name="configure"/> for any further options. The start creates the file when it is missing,
+    /// though not its folder, puts it in WAL mode, and applies the migrations it lacks in one transaction, so a start
+    /// that is killed part-way leaves a file the next start completes.
     /// </summary>
     public static IActaBuilder UseSqliteFile(this IActaBuilder builder, string filePath, Action<SqlProviderOptions>? configure = null)
     {
