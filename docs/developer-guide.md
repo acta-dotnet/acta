@@ -1669,6 +1669,7 @@ JobRef? jobRef = send.Ref;                                              // after
 
 `db.Enqueue(new SendInvoice(7))` stages an input built now, and `db.Enqueue(BillingJobs.SendInvoice(new(7)))` or `db.Enqueue(order, o => BillingJobs.SendInvoice(new(o.Id)))` stages a generated call.
 Every form takes the `configure` callback `EnqueueAsync` takes; `UseActa()`, `UseActaOutbox`, `Enqueue`, and `StagedJob` are in the `Acta.EntityFrameworkCore` namespace.
+The context's migrations never hold Acta's tables; [Beside EF Core migrations](./operator-guide.md#beside-ef-core-migrations) says where Acta's own run.
 
 - Under `UseActa`, register the context with `AddDbContext`, `AddDbContextPool`, or `AddDbContextFactory` in the container that holds `AddActa`, and add `.UseActa()` to its options: the save enqueues through that container's `IJobs`.
   `db.Enqueue` on a context without either throws at the call and names the registration to add.

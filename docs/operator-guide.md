@@ -675,6 +675,36 @@ The external outbox's table lives in the producer's database, so Acta never crea
 - A table or schema other than the default must match `source.Table` and `source.Schema`.
 - Give the producer's and the relay's logins SELECT, INSERT, UPDATE, and DELETE on the table; neither needs DDL.
 
+### Beside EF Core migrations
+
+An application that keeps its own tables with EF Core migrations has two sets of migrations in one database, and each keeps its own history.
+EF Core records the application's in its history table, and Acta records its own in the `migrations` table of Acta's schema.
+EF Core writes a migration from the context's model, which holds none of Acta's tables, so no migration of yours creates or changes them, and a new Acta release adds nothing to your migrations folder.
+
+Apply Acta's migrations where the application applies its own, as the step after:
+
+| The application's migrations run | Acta's run |
+| --- | --- |
+| In the deploy pipeline, by `dotnet ef database update` or a migration bundle | As the next pipeline step, by `<app> jobs migrate` |
+| In a migrator of your own, by `Database.MigrateAsync()` | After it, by `{Provider}Migrations.ApplyAsync`; then `<app> jobs deploy`, since `ApplyAsync` deploys no job |
+| By a DBA, from a script | By the same DBA, from the provider's schema script; then `<app> jobs deploy` |
+| At startup in development, by `Database.MigrateAsync()` | At startup, by `MigrateOnStartup = true` |
+
+A migrator that does both, with the deploy login:
+
+```csharp
+await using var db = new ShopDb(new DbContextOptionsBuilder<ShopDb>().UseNpgsql(connectionString).Options);
+await db.Database.MigrateAsync();
+var applied = await PostgresMigrations.ApplyAsync(connectionString, schema: "acta");
+```
+
+- Neither set reads the other's tables, so their order matters in one case only: a context registered with `UseActaOutbox()` saves into the outbox table, which a migration of yours creates.
+- An upgrade of Acta is the same step again.
+  A build refuses to start on a database that lacks a migration it ships, and `jobs migrate` and `ApplyAsync` apply exactly what is missing.
+- `Database.EnsureCreated()` creates the application's tables only in a database that has no table at all, so once Acta's are there it creates nothing.
+  Use migrations.
+- `dotnet ef dbcontext scaffold` reads the database, Acta's tables included: name your own schemas or tables to it.
+
 ### Deploying jobs
 
 `<app> jobs deploy` writes the job definitions and schedules of every namespace the host runs a worker for, and records the app's version there.
