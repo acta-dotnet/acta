@@ -18,7 +18,7 @@ The step key could not wait at all: the service a step calls keeps an effect und
 ### What a consumer must change
 
 Nothing, for an application that does not rely on a defect fixed here.
-Two kinds of code have something to check, and the next section says what: a handler that catches `StepFailedException` around an at-most-once step, and a step or a variable whose type Acta's JSON serializer has no metadata for, as under Native AOT or with reflection off when no registered `JsonSerializerContext` holds it.
+Three kinds of code have something to check, and the next section says what: a handler that catches `StepFailedException` around an at-most-once step, a step or a variable whose type Acta's JSON serializer has no metadata for, as under Native AOT or with reflection off when no registered `JsonSerializerContext` holds it, and a `[Schedule]` whose cron has a lone `L` as its day of week, which built and which no host could start.
 Upgrade every Acta package together, as 1.0.2 requires: a host refuses to start on a provider package of another version than `Acta`.
 An application on 1.0.1 reads [what 1.0.2 asks](#102) first.
 One on 1.0.0 reads [what 1.0.1 asks](#101) as well, and before the upgrade, because it concerns steps that are in flight.
@@ -57,6 +57,9 @@ These are the fixes that application code or a test is most likely to notice, ea
   A host that left such a type out of its context sees one difference: a step that declares the type and whose body never returned a value, because each time it returned null, threw, or ended the attempt with a wait or another control call, ran in 1.0.2 and is refused now, and so is a variable whose factory only ever returned null, threw or ended the attempt.
   Add the type to the context.
   A type whose metadata cannot be built at all, as one with two properties of the same JSON name, is not refused: its body runs, and the serializer refuses a value of it afterwards, as in 1.0.2.
+  A step or a variable declared as `object` is not refused either: System.Text.Json answers for `object` with metadata that writes a value and cannot read one, so the body runs and what it stored is not read back, as in 1.0.2.
+  Where the host has reflection the value does read back, as a `JsonElement` and not as the object the body returned, so a cast that works on the first run throws after a retry or a wait.
+  Declare the type the value has.
   A JSON serializer the host registered in place of Acta's cannot be asked and is trusted.
 - An `H` in a cron expression is refused as any expression that does not parse.
   Cronos, which parses the expression, refuses an `H` given no seed with an exception of its own, `MissingSeedException`, which the callers that turn a format error into theirs did not catch.
@@ -66,6 +69,13 @@ These are the fixes that application code or a test is most likely to notice, ea
   Each path now answers what it answers for any cron that does not parse: `ArgumentException` from `AddSchedule` and the upsert, `InvalidOperationException` at a host start or a deploy, 400 over HTTP and exit code 64 from the CLI's schedule upsert.
   Where code caught `MissingSeedException` there, catch those.
   Acta passes no seed, so an `H` is not accepted ([scheduling](./scheduling.md)).
+- The build takes every cron expression the runtime takes.
+  The build checks a `[Schedule]` cron by rules of its own, since an analyzer cannot call the parser the runtime uses, and those rules were narrower than the parser.
+  A cron the host would have run was a build error, ACTA0122: `l` and `w` in lower case, where the grammar ignores case; the weekday nearest a day counted back from the month's end, as in `L-5W`, and `L-0`; and a `?` outside the two day fields, where it reads as `*` as well.
+  Each builds now.
+  One form goes the other way: a lone `L` as the day of week built, and the host then refused the schedule when it started.
+  It is a build error now, ACTA0122, so the build says what the host said.
+  A test tries every form of a field in every field against both readers, so a form only one of them knows fails it.
 - `Acta.Testing` forces a deadline by the database's clock.
   `ForceTimerDueAsync`, `ForceWaitTimeoutDueAsync`, `ForceGroupWaitTimeoutDueAsync`, and `ForceDueAsync` on a parked job, read the machine's clock twice, once for the deadline and once for the job's due time.
   Recovery and resume know the signal or child wait a job is parked on by the two being equal, so a test that lost an attempt right after a forced timeout saw the job charged a failure, where a real timeout costs it nothing.
@@ -151,6 +161,18 @@ These are the fixes that application code or a test is most likely to notice, ea
   The support page said that `schema-upgrade` applies an additive migration until a second 1.x release exists, and says now that the migration is written for the scenario and is not one a release shipped.
   The dashboard's architecture page described a layout that was never built, and now describes the source as it is.
   `CONTRIBUTING.md` says how many connections a PostgreSQL server of your own needs for the conformance suites.
+- The dashboard's signal form keeps keyboard focus.
+  The form stands in its opener's place, so opening it, cancelling it and sending from it each took away the control that held focus, and focus fell to the page body: a keyboard user started again from the top of the page.
+  Focus now moves with each change: into the signal name when the form opens, and back to the opener on Cancel.
+  A send from the Actions menu gives it back to the opener, and a send from beside the state moves it to the state block, which says what the signal did.
+  While a send is under way the opener is busy and no longer disabled, since a disabled button cannot hold focus, and it opens no second form.
+
+### Known, not fixed in this release
+
+On SQL Server a claim can take jobs of a lower priority while higher ones are due ([Ordering](./known-limitations.md#ordering)).
+The defect is in every release since 1.0.0, and this release's own test run found it.
+Its fix changes the claim routine, which is a migration, and a patch release ships none.
+An operator can pin the order today with a Query Store hint ([A lower priority runs first on SQL Server](./operator-guide.md#a-lower-priority-runs-first-on-sql-server)).
 
 ## 1.0.2
 

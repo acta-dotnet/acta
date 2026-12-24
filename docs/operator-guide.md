@@ -1465,6 +1465,32 @@ Then check workers:
 
 For query shapes, see [Common queries](#common-queries).
 
+### A Lower Priority Runs First On SQL Server
+
+A claim takes jobs of a lower priority while higher ones are due in the same namespace ([Ordering](./known-limitations.md#ordering)).
+On SQL Server 2022 and later, with Query Store on, which is its default for a new database, a hint on the claim's query pins the order the query writes.
+Run this in Acta's database, with your schema's name in place of `acta`, after the workers have claimed at least once:
+
+```sql
+DECLARE @id bigint;
+DECLARE ids CURSOR LOCAL FAST_FORWARD FOR
+    SELECT q.query_id
+    FROM sys.query_store_query AS q
+    JOIN sys.query_store_query_text AS t ON t.query_text_id = q.query_text_id
+    WHERE q.object_id = OBJECT_ID(N'acta.claim_jobs')
+      AND t.query_sql_text LIKE N'%INSERT INTO @candidates%';
+OPEN ids;
+FETCH NEXT FROM ids INTO @id;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    EXEC sys.sp_query_store_set_hints @query_id = @id, @query_hints = N'OPTION (FORCE ORDER, MAXDOP 1)';
+    FETCH NEXT FROM ids INTO @id;
+END;
+```
+
+The hint stays through restarts and recompiles, and a later migration of the routine is not held up by it.
+On an older server `EXEC sp_recompile N'acta.claim_jobs';` drops the plan, and SQL Server can compile such a plan again.
+
 ### A Job Is Stuck In Executing
 
 `executing` is a lease-owned state.

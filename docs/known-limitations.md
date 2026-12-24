@@ -60,6 +60,8 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   Workers warn, and one override on any participant fixes it.
 - **A provider error at admission bounces the attempt**: it is rescheduled with a message that says so and no reason, spends no budget, and raises no alert; a concurrency slot it took without an answer stays taken for up to one lease.
 - **A wait deadline added in a code upgrade arms at the job's next claim**, so a job already suspended under the old code needs a reschedule.
+- **A resume runs a job at once when the next run it kept is also the deadline of one of its signal or child waits.**
+  The resume takes such a job for one that was paused while it waited, so a handler that rescheduled to that same instant runs once before it.
 - **A wait inside a step runs the step's body again up to the wait** on every resume, so what the body does before the wait must be idempotent.
   An at-most-once body cannot wait at all: the call throws.
 - **An input update keeps what the job recorded under the old input.**
@@ -148,6 +150,12 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
   A lane is the exception on purpose: its jobs run one at a time in enqueue order, and a failing head holds the lane through its retries ([Lanes](./developer-guide.md#lanes)).
 - **Priority is strict, with no aging.**
   A sustained high-priority flood defers the rest; put bulk work in its own namespace.
+- **On SQL Server a claim can take a lower priority first.**
+  When SQL Server compiles the claim's query for a worker with one free executor, it may read the priority bands in another order than the query writes them, and every claim follows that cached plan until the query is compiled again: jobs of a lower priority are claimed while higher ones are due.
+  It needs a database at compatibility level 140 or higher, which is the default from SQL Server 2017, and work due in more than one priority of a namespace.
+  No job is lost and none runs twice.
+  A Query Store hint pins the written order ([A lower priority runs first on SQL Server](./operator-guide.md#a-lower-priority-runs-first-on-sql-server)).
+  PostgreSQL and SQLite are not affected.
 - **A `ConcurrencyKey` excludes, it does not order.**
   Waiters are admitted in no order with no bound on the wait, and the exclusion lasts only as long as the lease.
   A waiter that finds the key held is put a few seconds out and is not tried sooner when the holder ends early, so a backlog of short jobs on one key drains slowly; a lane hands over in the transaction that ends its head.
