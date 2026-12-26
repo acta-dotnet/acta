@@ -20,17 +20,19 @@ public sealed class JobsOptions
 
     /// <summary>
     /// The most handlers one worker runs at once, from 1 to 1024. Each <c>AddWorker(...)</c> in a process is its own
-    /// worker with this many executors. Default <c>clamp(ProcessorCount * 16, 32, 256)</c>. Above
-    /// <see cref="MinConcurrentExecutors"/>, raising it raises only the ceiling: a worker starts at that count and adds
-    /// executors only when it claims, which it does while an executor is free. For handlers that wait long on outside
-    /// calls, and for a fixed count, set both properties to the same value.
+    /// worker with this many executors. Default <c>clamp(ProcessorCount * 16, 32, 256)</c>. When the handlers await HTTP
+    /// requests or other outside calls, or for a fixed count, set this and <see cref="MinConcurrentExecutors"/> to the
+    /// same number; otherwise leave both unset. Above the minimum, raising this one alone raises only the ceiling: a
+    /// worker starts at the minimum and adds executors only when it claims, which it does while an executor is free.
     /// </summary>
     public int MaxConcurrentExecutors { get; set; } = Math.Clamp(Environment.ProcessorCount * 16, 32, 256);
 
     /// <summary>
     /// The executors one worker starts with, and returns to when it runs out of work, from 1 to 1024; full claims scale
-    /// the count toward <see cref="MaxConcurrentExecutors"/>. Default <c>clamp(ProcessorCount * 4, 8, 64)</c>. Always
-    /// capped at <see cref="MaxConcurrentExecutors"/> when higher.
+    /// the count toward <see cref="MaxConcurrentExecutors"/>. Default <c>clamp(ProcessorCount * 4, 8, 64)</c>, capped at
+    /// <see cref="MaxConcurrentExecutors"/> when higher. When the handlers await HTTP requests or other outside calls,
+    /// set both to the same number: executors that all wait leave none free to claim, so the worker stays at this count
+    /// while jobs wait.
     /// </summary>
     public int MinConcurrentExecutors { get; set; } = Math.Clamp(Environment.ProcessorCount * 4, 8, 64);
 
@@ -182,12 +184,12 @@ public sealed class JobsOptions
 public sealed class JobsAdvancedOptions
 {
     /// <summary>
-    /// Coordination invariant, and the only one you set: cadence of the background loop that refreshes every
-    /// in-flight lease this process holds and stamps <c>workers.last_seen_at_utc</c>. Runs on its own timer, so a
-    /// flood of long-running handlers cannot starve it. <see cref="LeaseTtl"/> and
-    /// <see cref="WorkerDeadAfter"/> derive from it, since all three must agree across every worker and nothing can
-    /// verify that at runtime: shorten this for a watchable crash-recovery demo and the whole triple shortens with
-    /// it, still proportioned. At least 250 ms and at most 6 hours. Default 45s.
+    /// Coordination invariant, and the only one you set: cadence of the background loop that refreshes every in-flight
+    /// lease this process holds and stamps <c>workers.last_seen_at_utc</c>, on its own timer, so long-running handlers
+    /// cannot starve it. <see cref="LeaseTtl"/> and <see cref="WorkerDeadAfter"/> derive from it, since all three must
+    /// agree across every worker. Leave the default of 45s unless a dead worker's jobs must come back sooner than a few
+    /// minutes: a shorter one writes that much more often, and a worker cancels its running attempts when the database
+    /// has not answered it for about two and a half beats. At least 250 ms and at most 6 hours.
     /// </summary>
     public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(45);
 
@@ -222,12 +224,12 @@ public sealed class JobsAdvancedOptions
     }
 
     /// <summary>
-    /// Per-process upper bound on how long an idle claim loop sleeps between polls. Immediate pickup
-    /// is wakeup-driven through <see cref="IWorkerWakeup"/>; this interval is the correctness floor
-    /// that bounds discovery of work made Ready by a process this one shares no wakeup transport with,
-    /// and of any lost signal. Default 1s; raise it to trade recovery latency for fewer idle DB
-    /// round-trips. At least 100ms: under 1s every idle worker polls that much more often. With nothing due sooner, an idle
-    /// worker sleeps between four fifths of it and the whole of it, so that the workers of a namespace do not stay in step.
+    /// Per-process upper bound on how long an idle claim loop sleeps between polls: the floor that bounds discovery of
+    /// work made Ready by a process this one shares no wake with, of a job enqueued inside a caller's own transaction,
+    /// and of any lost wake. Leave the default of 1s: an ordinary enqueue in the same process wakes the worker, a job
+    /// that comes due is claimed a fraction of a second after its instant whatever this is, and under 1s (at least
+    /// 100ms) every idle worker polls that much more often; a longer one trades latency for fewer idle round-trips.
+    /// With nothing due sooner, an idle worker sleeps between four fifths of it and the whole of it.
     /// </summary>
     public TimeSpan SafetyPollInterval { get; set; } = TimeSpan.FromSeconds(1);
 

@@ -1,12 +1,12 @@
 namespace Acta;
 
 /// <summary>
-/// The wake seam: a wake from a state-changing operation interrupts a waiter's sleep so the change is discovered
-/// without waiting out its poll floor. A wake carries no payload ("go look") and never decides what runs: the row is
-/// the message and the waiter re-reads the database. Claim loops wait on <c>WorkerNamespace</c>, completion waiters
-/// on <c>JobCompletion</c>, <c>AllWorkerNamespaces</c> satisfies any worker-namespace wait, and every waiter keeps a
-/// poll floor for lost wakes. Delivery is best-effort (duplicates, misses, spurious returns, no ordering) and
-/// coalescing (a wake with no waiter latches once); an implementation honors the wait timeout and swallows transport failures.
+/// The wake seam, public so a transport can replace it; application code does not call it, since Acta publishes its
+/// own wakes. A wake ends a waiter's sleep before its poll floor; it carries no payload and never decides what runs:
+/// the waiter re-reads the database. Claim loops wait on <c>WorkerNamespace</c>, completion waiters on
+/// <c>JobCompletion</c>, <c>AllWorkerNamespaces</c> satisfies any worker-namespace wait, and every waiter keeps a poll
+/// floor. Delivery is best-effort (duplicates, misses, spurious returns, no ordering) and coalescing (a wake to a
+/// worker namespace with no waiter latches once); an implementation honors the wait timeout and swallows transport failures.
 /// </summary>
 public interface IWorkerWakeup
 {
