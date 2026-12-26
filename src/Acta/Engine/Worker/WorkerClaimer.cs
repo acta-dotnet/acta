@@ -5,7 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace Acta;
 
 /// <summary>
-/// The worker's one claim loop: it takes a permit for every free executor, claims that many rows straight to Executing,
+/// The worker's one claim loop: it takes a permit for every free executor, up to the most rows its provider claims at
+/// once, claims that many rows straight to Executing,
 /// and hands each to the executors through the registry's <c>Claimed</c> channel, which holds every permit so the
 /// hand-off never blocks. An empty claim sleeps until the claim horizon, cut short by a wakeup. While claims come
 /// back full, each starts at the previous one's watermark instead of each band's head, and from the head again at
@@ -18,9 +19,16 @@ internal sealed class WorkerClaimer(
     InFlightJobRegistry registry,
     IWorkerWakeup wakeup,
     ILogger log,
-    ActaMetrics? metrics = null
+    ActaMetrics? metrics = null,
+    int maxClaim = int.MaxValue
 )
 {
+    /// <summary>
+    /// The most rows one claim takes on SQLite, and so the most permits the loop takes for one. A claim there costs more
+    /// a row the more rows it takes, so a worker with more free executors claims again at once.
+    /// </summary>
+    internal const int SqliteMaxClaim = 64;
+
     private readonly TimeSpan _leaseRunway = InFlightJob.LeaseRunway(options);
     private readonly ActaLog.NonThrowingLogger _log = new(log);
 
@@ -175,11 +183,11 @@ internal sealed class WorkerClaimer(
         }
     }
 
-    /// <summary>Takes every permit immediately available, without yielding.</summary>
+    /// <summary>Takes every permit immediately available, up to the most one claim takes, without yielding.</summary>
     private int TakeFreePermits(int permits)
     {
         // Never cancelled mid-count: a permit taken here and lost to a throw would never be released.
-        while (registry.Permits.Wait(0, CancellationToken.None))
+        while (permits < maxClaim && registry.Permits.Wait(0, CancellationToken.None))
         {
             permits++;
         }

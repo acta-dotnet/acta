@@ -38,6 +38,33 @@ public sealed class WorkerClaimerTests
         Assert.Equal(100, registry.Permits.CurrentCount);
     }
 
+    [Fact(DisplayName = "A claim takes at most the rows its provider claims at once, and the next claim takes the rest")]
+    public async Task A_claim_takes_at_most_the_providers_rows()
+    {
+        using var cts = new CancellationTokenSource();
+        ClaimStore? store = null;
+        store = new ClaimStore(_ =>
+        {
+            if (store!.Calls == 2)
+            {
+                cts.Cancel();
+                return [];
+            }
+            return [.. Enumerable.Range(1, store.Limits[^1]).Select(id => ClaimRow(id))];
+        });
+        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 100, maxClaim: 64);
+
+        await claimer.RunAsync(cts.Token, cts.Token).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        // The first claim came back full and its rows hold their executors, so the second asks for the ones left.
+        Assert.Equal([64, 36], store.Limits);
+        while (registry.Claimed.Reader.TryRead(out var claimed))
+        {
+            registry.Remove(claimed);
+        }
+        Assert.Equal(100, registry.Permits.CurrentCount);
+    }
+
     [Fact]
     public async Task An_idle_claim_loop_sleeps_at_most_the_safety_poll_and_draws_each_sleep_anew()
     {
@@ -624,7 +651,8 @@ public sealed class WorkerClaimerTests
         TimeSpan safetyPoll,
         int executors = Executors,
         IWorkerWakeup? wakeup = null,
-        ActaMetrics? metrics = null
+        ActaMetrics? metrics = null,
+        int maxClaim = int.MaxValue
     )
     {
         var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, new("default", []), []));
@@ -641,7 +669,10 @@ public sealed class WorkerClaimerTests
             },
         };
         var registry = new InFlightJobRegistry(options);
-        return (new WorkerClaimer(store.Execution(), options, context, registry, wakeup ?? new IdleWakeup(), log, metrics), registry);
+        return (
+            new WorkerClaimer(store.Execution(), options, context, registry, wakeup ?? new IdleWakeup(), log, metrics, maxClaim),
+            registry
+        );
     }
 
     private static async Task WaitUntil(Func<bool> condition, TimeSpan timeout)

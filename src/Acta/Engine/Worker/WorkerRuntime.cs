@@ -98,7 +98,8 @@ internal sealed class WorkerRuntime
             _registry,
             wake,
             logger,
-            metrics
+            metrics,
+            rootServices.GetRequiredService<ISqlDialect>().Provider == DbProvider.Sqlite ? WorkerClaimer.SqliteMaxClaim : int.MaxValue
         );
         _admitter = new ScheduleAdmitter(
             rootServices.GetRequiredService<SchedulesOperations>(),
