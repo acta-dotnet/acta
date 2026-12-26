@@ -37,6 +37,7 @@ Each of these asks for a change where it applies:
   Delete the line that sets `MinConcurrentExecutors`: a worker that set both to one number keeps that count through `MaxConcurrentExecutors` alone, and one that set only `MaxConcurrentExecutors` runs that many from the start, where it grew toward it.
   A worker that set neither now runs sixteen executors per processor, from 32 to 256, from the start, where it began at four per processor, from 8 to 64, and kept more only while they finished more work.
   Handlers that compute rather than wait gain nothing from more executors than processors, so a worker of such handlers sets a number near the processor count.
+  On SQLite one claim takes at most 64 jobs, whatever the count, because a larger claim costs more a job there.
   What a system the handlers call can take belongs on the job, as `ConcurrencyLimit` or `RateLimit` ([worker count and executor count](./operator-guide.md#worker-count-and-executor-count)).
 - **A step or a get-or-set variable declared as `object` or `dynamic` no longer builds**, ACTA0163, whether the type is written out or inferred from the body.
   Stored JSON does not name the .NET type it was written from, so such a value came back as a `JsonElement`: for a step after a retry or a wait, and for a variable always.

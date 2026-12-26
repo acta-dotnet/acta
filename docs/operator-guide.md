@@ -894,6 +894,7 @@ A worker held to fewer than 64 executors never has two full batches waiting at o
 Leave `MaxConcurrentExecutors` unset.
 A worker runs that many handlers at once, from its first job: sixteen per processor, from 32 to 256.
 An executor is held from the claim until its handler's completion is handed on to be written, and a claim takes a job only for a free executor, so while every executor is busy the other due jobs wait Ready in the database.
+On SQLite one claim takes at most 64 jobs, because a larger claim costs more a job there, and a worker with more free executors claims again at once.
 
 The count is per worker, and every `AddWorker(...)` in a process is its own worker: two workers in a process each run their own count, and six replicas of a namespace run up to six times one worker's count before job-level limits apply.
 
