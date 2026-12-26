@@ -1511,12 +1511,11 @@ await jobs.For("analytics").EnqueueAsync(ReportJobs.Rebuild(day));
 ### Worker And Cluster Options
 
 `JobsOptions` is validated at startup.
-Invalid retention, executor counts, payload caps, alert settings, or lease/heartbeat relationships fail fast.
+Invalid retention, an executor count out of range, payload caps, alert settings, or lease/heartbeat relationships fail fast.
 
 | Option | Default | Scope | Notes |
 | --- | --- | --- | --- |
-| `MaxConcurrentExecutors` | `clamp(ProcessorCount * 16, 32, 256)` | per worker | The ceiling on handlers a worker runs at once; each `AddWorker(...)` in a process is its own worker with this ceiling. Leave both `MinConcurrentExecutors` and `MaxConcurrentExecutors` unset: a worker then starts at `MinConcurrentExecutors`, doubles its executors up to `MaxConcurrentExecutors` while every claim comes back full and the doubling finishes a fifth more handlers a second, and returns to `MinConcurrentExecutors` when it runs out of work. Setting `MaxConcurrentExecutors` changes only the ceiling (clamping the default start down when lowered below it); set `MinConcurrentExecutors` and `MaxConcurrentExecutors` to the same number for a fixed pool ([Worker count and executor count](operator-guide.md#worker-count-and-executor-count)). A claim takes one row for every free executor. |
-| `MinConcurrentExecutors` | `clamp(ProcessorCount * 4, 8, 64)` | per worker | The starting and idle executor count per worker, between `1` and `1024`; always clamped down to `MaxConcurrentExecutors` when higher. |
+| `MaxConcurrentExecutors` | `clamp(ProcessorCount * 16, 32, 256)` | per worker | How many handlers a worker runs at once, between `1` and `1024`, from its first job; each `AddWorker(...)` in a process is its own worker with this many. Leave it unset unless a worker must not pass a count ([Worker count and executor count](operator-guide.md#worker-count-and-executor-count)). A claim takes one row for every free executor. |
 | `Advanced.SafetyPollInterval` | 1 second | per process | The longest an idle worker sleeps between polls when no wakeup is received; with nothing due sooner, each sleep is between four fifths of it and the whole of it. Must be at least 100 ms; under 1 second every idle worker polls that much more often. |
 | `Advanced.HeartbeatInterval` | 45 seconds | coordination invariant | Worker heartbeat cadence, and the only timing value you set, between 250 ms and 6 hours. What a shorter one buys and costs: [Heartbeat and recovery time](./operator-guide.md#heartbeat-and-recovery-time). |
 | `Advanced.LeaseTtl` | 180 (derived) | read-only | `HeartbeatInterval` x4. Lease window refreshed while handlers run. |

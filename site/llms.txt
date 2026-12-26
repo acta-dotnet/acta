@@ -318,8 +318,9 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
 - A `JobsOptions` setting is set inside `AddActa(...)` with `j.ConfigureOptions(...)`, wherever this file names one: `j.ConfigureOptions(o => o.DeploymentVersion = "2026.12.25.1");`, and `o.Advanced.HeartbeatInterval` for a timing.
   `builder.Services.Configure<JobsOptions>(...)` sets the same options.
   A provider's own settings, `MigrateOnStartup`, `LedgerName`, `Advanced.CommandTimeout` and `Advanced.DeadlockRetryAttempts`, are set in the provider's call, `j.UseSqlite(o => ...)`, which has an `Advanced` of its own.
-- Leave a worker's executor counts unset, unless its handlers await HTTP requests or other calls to outside systems: then set both to one number, `j.ConfigureOptions(o => o.MinConcurrentExecutors = o.MaxConcurrentExecutors = 64);`, which every worker of the process takes.
-  A worker grows only when it claims, and it claims only while an executor is free, so when those calls are slow the count stays where it stands: a worker still at its minimum of 8, of at most 16, leaves the ninth job waiting behind eight slow calls ("Choosing between a lane, a key, a limit, and a rate").
+- Leave a worker's executor count unset: a worker runs `MaxConcurrentExecutors` handlers at once from its first job, by default 16 per processor, from 32 to 256.
+  Set a number only where a worker must not pass one, `j.ConfigureOptions(o => o.MaxConcurrentExecutors = 8);`, which every worker of the process takes ("Choosing between a lane, a key, a limit, and a rate").
+  There is no `MinConcurrentExecutors` from 1.1.0 on, and a worker no longer starts lower and grows: delete a line that sets it.
 
 ### Schema, deploys and versions
 
@@ -713,8 +714,8 @@ Use a bare `ConcurrencyKey` only when order must not hold work up: a lane's fail
 Use `ConcurrencyLimit` for N at once and `RateLimit` for pacing; they combine.
 A limit's slot is held while an attempt runs, not while the job sleeps or waits, so a resource a job holds for its whole life, a machine or a room, is a lane: the next job behind it starts only when this one ends.
 None of the four sets how many handlers a worker runs at once: that is `JobsOptions.MaxConcurrentExecutors`, by default 16 per processor, from 32 to 256, and each `AddWorker` in a process is a worker of its own with that many.
-A worker starts with `MinConcurrentExecutors` (4 per processor, from 8 to 64) and adds executors only when it claims, which it does while an executor is free, so with handlers that all wait for seconds on outside calls it grows by one doubling in two handler runs at best and stands near its start count while the other jobs wait behind them, and it logs a warning that says so (`has had no free executor`): for such handlers set both to one number, `j.ConfigureOptions(o => o.MinConcurrentExecutors = o.MaxConcurrentExecutors = 64);`.
-Both are from 1 to 1024, and a value outside fails the host's start (`OptionsValidationException`).
+A worker runs that many from its first job, so set a lower number for handlers that compute rather than wait, which gain nothing from more executors than processors.
+It is from 1 to 1024, and a value outside fails the host's start (`OptionsValidationException`).
 A handler holds an executor for as long as it runs, an `await` on a slow outside call included, whatever its lane or key, so give every outside call a timeout; a job that sleeps, waits or has rescheduled itself holds none.
 
 ## Limiting how much runs at once

@@ -6,6 +6,7 @@ Unreleased.
 1.1.0 polishes the API before applications depend on it, and carries every fix made since 1.0.2.
 It adds a typed request for a batch enqueue, a typed read of a job's progress and `Backoff.DelayFor`.
 It removes one enqueue option, `IdempotencyKeyFor`, which stored a key the call did not show, and a step or a get-or-set variable declared as `object`, or one that stores a job handle, no longer builds.
+A worker runs a fixed number of executors again, from its first job: `MinConcurrentExecutors` is removed with the rule that added executors under load.
 An at-most-once step now stays started when its unknown outcome arrives inside another exception, a step whose result type has no JSON metadata is refused before its body runs, and a restart from the dashboard or the CLI names the failed steps it will run again.
 The database stays as it is: the release changes no table, routine, view or persisted code and ships no migration, so a database that 1.0.2 provisioned runs 1.1.0 unchanged.
 
@@ -30,6 +31,13 @@ Each of these asks for a change where it applies:
   The removed call trimmed the key before it put the name in front, and the new line trims only the whole: where a key can come with a space in front, trim it first, or write `o.IdempotencyKey(IdempotencyKey.ForDefinition("send-invoice", invoice.Number))`, which composes exactly what the removed call did.
   The removed call also refused an empty key, and the new line stores `send-invoice:` for every one: where an id can be missing, check it first, or use that helper, which refuses it as before.
   A step's `step.IdempotencyKeyFor(...)` is another member and stays, as do the helpers of `IdempotencyKey`.
+- **`MinConcurrentExecutors` is removed, and a worker runs `MaxConcurrentExecutors` handlers at once from its first job.**
+  Since 1.0.0 a worker started with fewer executors and doubled them while that finished more work.
+  The rule could add executors only at a claim, and a claim needs a free executor, so a worker whose handlers all waited on outside calls stood near its start count for minutes while jobs waited behind them, a short rush of work was over before the first doubling, and a worker took two settings to understand where one is enough.
+  Delete the line that sets `MinConcurrentExecutors`: a worker that set both to one number keeps that count through `MaxConcurrentExecutors` alone, and one that set only `MaxConcurrentExecutors` runs that many from the start, where it grew toward it.
+  A worker that set neither now runs sixteen executors per processor, from 32 to 256, from the start, where it began at four per processor, from 8 to 64, and kept more only while they finished more work.
+  Handlers that compute rather than wait gain nothing from more executors than processors, so a worker of such handlers sets a number near the processor count.
+  What a system the handlers call can take belongs on the job, as `ConcurrencyLimit` or `RateLimit` ([worker count and executor count](./operator-guide.md#worker-count-and-executor-count)).
 - **A step or a get-or-set variable declared as `object` or `dynamic` no longer builds**, ACTA0163, whether the type is written out or inferred from the body.
   Stored JSON does not name the .NET type it was written from, so such a value came back as a `JsonElement`: for a step after a retry or a wait, and for a variable always.
   Declare the type the value has, or `JsonElement` for JSON of any shape ([ACTA0163](./diagnostics.md#acta0163)).
@@ -53,7 +61,7 @@ A fix can be noticed where nothing is asked for, and the sections below say what
 - A handler that catches `StepFailedException` around an at-most-once step, a step or a variable whose type Acta's JSON serializer has no metadata for, a cron expression with an `H` or with a lone `L` as its day of week, and a test that forces a deadline with `Acta.Testing`: each under "Fixes that change what a defect did".
 - A `[Job]` whose `MaxAttempts` is above 32767, or whose `ExecutionTimeout` is outside one second to about 24 days: the build refuses it, ACTA0105, where a deploy or a start of its namespace refused it before, so a project that only declares such a job stops building.
 - A script that reads what `jobs restart` or `jobs debug` writes: for a job with failed at-most-once steps both write one or two more lines on stderr, under `--json` as well.
-- A monitor that counts statements or reads the workers' log: an idle worker polls about a tenth more often, the line for a job handed back for want of a handler gives another figure, a worker below its most executors that waits ten seconds for a free one, or two handler runs when that is longer, logs a Warning it did not log before, and the warning for a driver major the provider was not run on no longer comes for SQL Server drivers 6 and 8 and reads differently.
+- A monitor that counts statements or reads the workers' log: an idle worker polls about a tenth more often, the line for a job handed back for want of a handler gives another figure, a worker no longer logs `changed its executors` and its start line gives one executor count, and the warning for a driver major the provider was not run on no longer comes for SQL Server drivers 6 and 8 and reads differently.
 - A SQL Server host: `ctx.ResetStateAsync` can throw `SqlException` 51205 where it was silent, once the tries `DeadlockRetryAttempts` allows are used up, which is at once where it is set to 1.
 - A host that sends requests on to another ledger: a `#` in such a request's target is refused with 400.
 - Code or an alert that matches the text of an exception: a deploy refused under `ContractDriftMode.Fail`, a payload format with no serializer and a sleep refused because another is pending each say more than they did, and a start in a namespace nothing was deployed in and a schema that is not provisioned read differently, as do the worker's log line for a failed at-most-once step and a job's explanation.
@@ -185,10 +193,6 @@ These are the fixes that application code or a test is most likely to notice, ea
   There is no setting for it, and the schedule admitter's sleep and the shorter sleep before a job that is due sooner are as before.
 - The log line for a job handed back because its worker has no handler for it reports when the job is due again.
   It gave the safety-poll interval, and the job is due after that interval rounded up to whole seconds, so with an interval under a second the line said 100 ms where it was one second.
-- A worker that has no free executor says so.
-  A worker adds executors only when it claims, and it claims only while an executor is free, so with handlers that all wait long on outside calls it grew by one doubling in two handler runs at best and stood for minutes near the count it started with, whatever `MaxConcurrentExecutors` said, while the other due jobs waited, and the log gave no reason.
-  A worker below its maximum that has waited ten seconds for a free executor, or two handler runs when that is longer, now logs one Warning that names `MinConcurrentExecutors`, and logs it again only after it has next found nothing to claim.
-  The rule that adds executors is as it was: for handlers that wait long on outside calls, set `MinConcurrentExecutors` and `MaxConcurrentExecutors` to the same number ([worker count and executor count](./operator-guide.md#worker-count-and-executor-count)).
 - A deploy refused for contract drift says what drifted.
   Under `ContractDriftMode.Fail` the exception named the namespace and the job and listed three things that might have happened, where the warning and the dry run named the step.
   It now says, for each job it refuses and in their words: the changed type or format, each name removed and added, each step whose guard was weakened.
@@ -210,7 +214,7 @@ These are the fixes that application code or a test is most likely to notice, ea
   The start page's prompts, two how-tos and two exception messages said "development" as well, and say the same now.
 - `llms.txt` and the XML documentation say what a reader with only the packages had to find out.
   Coding agents that built applications from the packages alone went into the assemblies and the database for facts the texts did not hold, and a few sentences were not so.
-  Added, among others: how to keep trying while another system is down; the call that sets an option; why slow calls keep a worker at its starting executors; what Acta sets on a SQLite file, and that a database step and a transaction of the application's wait outside its write queue; what a deploy compares; the restart and cancel calls and their answers; calendar definitions; what a cron does on the night the clocks change.
+  Added, among others: how to keep trying while another system is down; the call that sets an option; what sets how many handlers a worker runs at once; what Acta sets on a SQLite file, and that a database step and a transaction of the application's wait outside its write queue; what a deploy compares; the restart and cancel calls and their answers; calendar definitions; what a cron does on the night the clocks change.
   Corrected: which idempotency keys are refused and how, what a payload format covers, the burst of a rate, and when a `throw` is owed after a call that ends the attempt.
   One correction matters more than the rest: `llms.txt` advised a permanent job to write a watermark after `ctx.ResetStateAsync`, and a process that died between the two lost it, so the job started over from nothing.
   It now says to keep such a value where the reset does not reach, in a row of the application's own written in a database step before the reset, or to name the steps by the fire and not reset.

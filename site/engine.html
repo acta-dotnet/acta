@@ -296,8 +296,7 @@
           <thead><tr><th scope="col">Threshold</th><th scope="col">Value</th><th scope="col">What it bounds</th></tr></thead>
           <tbody>
             <tr><th class="grp" scope="rowgroup" colspan="3">Claiming</th></tr>
-            <tr><td><code>MaxConcurrentExecutors</code></td><td class="v">16 per core, 32 to 256</td><td>The ceiling on handlers a worker runs at once. A worker starts at <code>MinConcurrentExecutors</code> and doubles up to this ceiling while more executors finish more work; set both equal for a fixed count, or leave both unset.</td></tr>
-            <tr><td><code>MinConcurrentExecutors</code></td><td class="v">4 per core, 8 to 64</td><td>The starting and idle executor count per worker (clamped down to <code>MaxConcurrentExecutors</code> when only the ceiling is lowered).</td></tr>
+            <tr><td><code>MaxConcurrentExecutors</code></td><td class="v">16 per core, 32 to 256</td><td>How many handlers a worker runs at once, from its first job. Leave it unset unless a worker must not pass a count.</td></tr>
             <tr><td>Permits</td><td class="v">N</td><td>Claims held and not yet handed to the finalizer. A claim takes a row only for a free executor.</td></tr>
             <tr><td><code>Claimed</code> channel</td><td class="v">= permits</td><td>Sized so the claimer's hand-off never blocks.</td></tr>
             <tr><td><code>SafetyPollInterval</code></td><td class="v">1 s</td><td>The longest idle sleep. With nothing due sooner, each idle sleep is drawn between four fifths of it and the whole of it, so workers that poll together drift apart. The back-off after a failed claim and the delay on a claim handed back for want of a handler follow it, and are never under a second.</td></tr>
