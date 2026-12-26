@@ -149,7 +149,7 @@ internal static class JobPolicyValues
                 )
                 : new(
                     ManifestDiagnostics.InvalidPolicy,
-                    $"`{attribute}` argument `{argument}` value `\"{value}\"` is not a valid non-negative Acta duration (e.g. `\"30s\"`, `\"1m\"`, `\"2h\"`). The framework default is used until corrected.",
+                    $"`{attribute}` argument `{argument}` value `\"{value}\"` is not a valid non-negative Acta duration (e.g. `\"30s\"`, `\"1m\"`, `\"2h\"`).",
                     location
                 )
         );

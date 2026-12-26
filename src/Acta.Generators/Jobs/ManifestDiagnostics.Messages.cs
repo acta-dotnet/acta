@@ -132,17 +132,13 @@ internal static partial class ManifestDiagnostics
     /// ACTA0105: invalid [Job] policy value; one ID, per-variant messages.
     /// </summary>
     public static DiagnosticRecord InvalidPolicyValue(string argument, string value, string requirement, Location location) =>
-        new(
-            InvalidPolicy,
-            $"`[Job]` argument `{argument}` value `{value}` is invalid. {requirement} The framework default is used until corrected.",
-            location
-        );
+        new(InvalidPolicy, $"`[Job]` argument `{argument}` value `{value}` is invalid. {requirement}", location);
 
     /// <summary>ACTA0105: a [Job]'s Backoff that is neither one delay nor a curve.</summary>
     public static DiagnosticRecord InvalidBackoff(string value, Location location) =>
         new(
             InvalidPolicy,
-            $"`[Job]` argument `Backoff` value `\"{value}\"` is not a backoff. Write one delay (`\"30s\"`) or a curve of first delay, longest delay, factor and jitter (`\"1m..8h x2 ~10%\"`). The framework default is used until corrected.",
+            $"`[Job]` argument `Backoff` value `\"{value}\"` is not a backoff. Write one delay (`\"30s\"`) or a curve of first delay, longest delay, factor and jitter (`\"1m..8h x2 ~10%\"`).",
             location
         );
 

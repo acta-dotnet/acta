@@ -1212,7 +1212,7 @@ public class ManifestGeneratorDiagnosticTests
 
         Assert.Equal(
             $"`[Job]` argument `Backoff` value `\"{expression}\"` is not a backoff. Write one delay (`\"30s\"`) or a curve of first delay, "
-                + "longest delay, factor and jitter (`\"1m..8h x2 ~10%\"`). The framework default is used until corrected.",
+                + "longest delay, factor and jitter (`\"1m..8h x2 ~10%\"`).",
             Assert.Single(Of(result, "ACTA0105")).GetMessage()
         );
     }

@@ -48,7 +48,7 @@ public sealed class ManifestDiagnosticReportTests
             using Acta;
             public static class Handler { [Job("sync", MaxAttempts = 0)] public static void [|Run|]() { } }
             """,
-        "`[Job]` argument `MaxAttempts` value `0` is invalid. The failure budget is from 1 to 32767; a job that must not give up reschedules with ctx.RescheduleAsync, which charges no failure. The framework default is used until corrected."
+        "`[Job]` argument `MaxAttempts` value `0` is invalid. The failure budget is from 1 to 32767; a job that must not give up reschedules with ctx.RescheduleAsync, which charges no failure."
     )]
     // The handler's signature against its schedules.
     [InlineData(
