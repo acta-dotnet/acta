@@ -193,12 +193,26 @@ internal sealed class RepeatedStepNameAnalyzer : DiagnosticAnalyzer
             _ => SyntaxFactory.SingletonList(statement),
         };
 
-    /// <summary>Whether <paramref name="statement"/> is a call marked as never returning, awaited or not: a control call of the context.</summary>
+    /// <summary>
+    /// Whether <paramref name="statement"/> is a call marked as never returning, awaited or not, with a
+    /// <c>ConfigureAwait</c> behind it or without: a control call of the context.
+    /// </summary>
     private static bool NeverReturns(StatementSyntax statement, SemanticModel model) =>
         statement is ExpressionStatementSyntax { Expression: var expression }
         && (expression is AwaitExpressionSyntax awaited ? awaited.Expression : expression) is InvocationExpressionSyntax call
-        && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
+        && model.GetSymbolInfo(Unconfigured(call)).Symbol is IMethodSymbol method
         && method.GetAttributes().Any(attribute => attribute.AttributeClass?.Name == "DoesNotReturnAttribute");
+
+    /// <summary>The call a <c>ConfigureAwait</c> is written on, or <paramref name="call"/> itself.</summary>
+    private static InvocationExpressionSyntax Unconfigured(InvocationExpressionSyntax call) =>
+        call.Expression
+            is MemberAccessExpressionSyntax
+            {
+                Name.Identifier.ValueText: "ConfigureAwait",
+                Expression: InvocationExpressionSyntax configured
+            }
+            ? configured
+            : call;
 
     private static StatementSyntax? After(StatementSyntax statement) =>
         Beside(statement).SkipWhile(beside => beside != statement).Skip(1).FirstOrDefault();

@@ -62,7 +62,10 @@ public sealed class RepeatedStepNameAnalyzerTests
         "while (true) { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); if (n > 0) { return; } else { throw new InvalidOperationException(); } }"
     )]
     [InlineData("while (true) { try { await ctx.RunStepAsync(\"close\", step => Task.CompletedTask); return; } finally { n++; } }")]
-    // A control call of the context never returns, awaited or not.
+    // A control call of the context never returns, awaited or not, with ConfigureAwait or without.
+    [InlineData(
+        "foreach (var item in items) { if (item == name) { await ctx.RunStepAsync(\"notify\", step => Task.CompletedTask); await ctx.FailAsync(\"bad\").ConfigureAwait(false); } }"
+    )]
     [InlineData(
         "foreach (var item in items) { if (item == name) { await ctx.RunStepAsync(\"notify\", step => Task.CompletedTask); await ctx.FailAsync(\"bad\"); } }"
     )]
