@@ -251,14 +251,11 @@ internal sealed class WorkerExecutor(
                 }
 
                 ExecutionCompletion? completion;
-                var startedAt = Stopwatch.GetTimestamp();
-                var invoked = false;
                 try
                 {
                     completion = await _admission.AdmitAsync(descriptor, job, jobContext, hostCt);
                     if (completion is null)
                     {
-                        invoked = true;
                         using var span = JobTrace.StartExecute(job, namespaceName, descriptor.JobName);
                         completion = await _invocation.InvokeAsync(attemptScope.ServiceProvider, descriptor, job, jobContext, hostCt);
                         if (span is not null && completion is not null)
@@ -273,10 +270,6 @@ internal sealed class WorkerExecutor(
                 }
                 finally
                 {
-                    if (invoked)
-                    {
-                        registry.RecordHandlerDuration(Stopwatch.GetTimestamp() - startedAt);
-                    }
                     // Mutual exclusion covers the handler, not the completion write: the concurrency slot admission took goes back on
                     // every exit, a refusal, the handler's end, or worker shutdown. Release is best-effort, non-throwing, and
                     // a no-op when no slot was taken; a hard host stop cancels it and a failed release self-heals via the lock's TTL.

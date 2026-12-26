@@ -19,30 +19,13 @@ public sealed class JobsOptions
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(90);
 
     /// <summary>
-    /// The most handlers one worker runs at once, from 1 to 1024. Each <c>AddWorker(...)</c> in a process is its own
-    /// worker with this many executors. Default <c>clamp(ProcessorCount * 16, 32, 256)</c>. When the handlers await HTTP
-    /// requests or other outside calls, or for a fixed count, set this and <see cref="MinConcurrentExecutors"/> to the
-    /// same number; otherwise leave both unset. Above the minimum, raising this one alone raises only the ceiling: a
-    /// worker starts at the minimum and adds executors only when it claims, which it does while an executor is free.
+    /// How many handlers one worker runs at once, from 1 to 1024; a worker runs that many from its first job. Each
+    /// <c>AddWorker(...)</c> in a process is its own worker with this many executors. Default
+    /// <c>clamp(ProcessorCount * 16, 32, 256)</c>. Lower it for CPU-bound handlers, which gain nothing from more executors
+    /// than processors. What a system the handlers call can take is a limit of the job, its <c>ConcurrencyLimit</c> or
+    /// <c>RateLimit</c>, not of the worker.
     /// </summary>
     public int MaxConcurrentExecutors { get; set; } = Math.Clamp(Environment.ProcessorCount * 16, 32, 256);
-
-    /// <summary>
-    /// The executors one worker starts with, and returns to when it runs out of work, from 1 to 1024; full claims scale
-    /// the count toward <see cref="MaxConcurrentExecutors"/>. Default <c>clamp(ProcessorCount * 4, 8, 64)</c>, capped at
-    /// <see cref="MaxConcurrentExecutors"/> when higher. When the handlers await HTTP requests or other outside calls,
-    /// set both to the same number: executors that all wait leave none free to claim, so the worker stays at this count
-    /// while jobs wait.
-    /// </summary>
-    public int MinConcurrentExecutors { get; set; } = Math.Clamp(Environment.ProcessorCount * 4, 8, 64);
-
-    internal int EffectiveMinConcurrentExecutors => Math.Min(MinConcurrentExecutors, MaxConcurrentExecutors);
-
-    /// <summary>
-    /// How long a worker below <see cref="MaxConcurrentExecutors"/> waits for a free executor before it says so in the
-    /// log, or two handler runs when that is longer.
-    /// </summary>
-    internal TimeSpan ExecutorsBusyNotice { get; set; } = TimeSpan.FromSeconds(10);
 
     private string? _environmentName = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
         ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")

@@ -201,10 +201,10 @@ public static class ScenarioRunner
             }
             if (scenario.Runner == "mass-orphan" && !MassOrphanCase.Fits(scenario.Jobs[provider], workers))
             {
-                var perWorker = MassOrphanCase.StartingExecutors(MassOrphanCase.FullDefaultPoolCpus);
+                var perWorker = MassOrphanCase.DefaultExecutors(MassOrphanCase.FullDefaultPoolCpus);
                 throw new InvalidOperationException(
                     $"Scenario {scenario.Id} writes {scenario.Jobs[provider]} jobs for {provider}: more than {MassOrphanCase.MinimumJobs} "
-                        + $"are owed, and {workers} workers of {perWorker} starting executors must hold them all at once."
+                        + $"are owed, and {workers} workers of {perWorker} executors must hold them all at once."
                 );
             }
         }

@@ -22,18 +22,20 @@ public sealed class WorkerClaimerTests
     [Fact]
     public async Task A_claim_asks_for_every_free_executor()
     {
-        // A claim starts what it claims, so it asks for a row per free executor.
+        // A claim starts what it claims, so it asks for a row per free executor, and at its start a worker has every
+        // one free. An empty claim gives them all back.
         using var cts = new CancellationTokenSource();
         var store = new ClaimStore(_ =>
         {
             cts.Cancel();
             return [];
         });
-        var (claimer, _) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 4);
+        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 100);
 
         await claimer.RunAsync(cts.Token, cts.Token).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
-        Assert.Equal([4], store.Limits);
+        Assert.Equal([100], store.Limits);
+        Assert.Equal(100, registry.Permits.CurrentCount);
     }
 
     [Fact]
@@ -183,7 +185,7 @@ public sealed class WorkerClaimerTests
     }
 
     [Fact]
-    public async Task A_claim_waits_for_a_free_executor_however_fast_the_handlers_are()
+    public async Task A_claim_waits_for_a_free_executor()
     {
         var ct = TestContext.Current.CancellationToken;
         using var cts = new CancellationTokenSource();
@@ -202,7 +204,6 @@ public sealed class WorkerClaimerTests
         });
 
         var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 2);
-        registry.RecordHandlerDuration(Stopwatch.Frequency / 2000);
 
         var run = claimer.RunAsync(cts.Token, cts.Token);
         var job1 = await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
@@ -369,301 +370,7 @@ public sealed class WorkerClaimerTests
         Assert.Equal(Executors, registry.Permits.CurrentCount);
     }
 
-    [Fact(
-        DisplayName = "After a window in which every claim came back full the executors double, and a doubling that finishes more is followed by the next, up to the most"
-    )]
-    public void Full_claims_double_the_executors_up_to_the_most()
-    {
-        var (claimer, registry) = Claimer(Idle(), new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 6, initialExecutors: 2);
-        var now = Stopwatch.GetTimestamp();
-
-        claimer.AdjustExecutors(fullClaim: true, now + Stopwatch.Frequency);
-        Assert.Equal(2, claimer.Executors);
-
-        EndWindow(claimer, registry, ref now, finished: 10);
-        Assert.Equal(4, claimer.Executors);
-        EndWindow(claimer, registry, ref now, finished: 30);
-        Assert.Equal(6, claimer.Executors);
-        EndWindow(claimer, registry, ref now, finished: 90);
-
-        Assert.Equal(6, claimer.Executors);
-        Assert.Equal(6, registry.Permits.CurrentCount);
-    }
-
-    [Fact]
-    public void One_short_claim_in_a_window_keeps_the_executors()
-    {
-        var (claimer, registry) = Claimer(Idle(), new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 8, initialExecutors: 2);
-        var now = Stopwatch.GetTimestamp();
-
-        claimer.AdjustExecutors(fullClaim: false, now + Stopwatch.Frequency);
-        EndWindow(claimer, registry, ref now, finished: 10);
-        Assert.Equal(2, claimer.Executors);
-
-        EndWindow(claimer, registry, ref now, finished: 10);
-        Assert.Equal(4, claimer.Executors);
-    }
-
-    [Fact(
-        DisplayName = "A doubling that does not finish a fifth more handlers a second is taken back, and the next one waits five windows, then ten"
-    )]
-    public void A_doubling_that_finishes_no_more_is_taken_back_and_the_next_one_waits()
-    {
-        var (claimer, registry) = Claimer(Idle(), new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 8, initialExecutors: 2);
-        var now = Stopwatch.GetTimestamp();
-
-        EndWindow(claimer, registry, ref now, finished: 30);
-        Assert.Equal(4, claimer.Executors);
-        foreach (var waitWindows in new[] { 5, 10 })
-        {
-            EndWindow(claimer, registry, ref now, finished: 30);
-            Assert.Equal(2, claimer.Executors);
-            for (var window = 1; window < waitWindows; window++)
-            {
-                EndWindow(claimer, registry, ref now, finished: 30);
-                Assert.Equal(2, claimer.Executors);
-            }
-            EndWindow(claimer, registry, ref now, finished: 30);
-            Assert.Equal(4, claimer.Executors);
-        }
-    }
-
-    [Fact]
-    public void A_doubling_that_is_kept_returns_the_wait_to_five_windows()
-    {
-        var (claimer, registry) = Claimer(Idle(), new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 16, initialExecutors: 2);
-        var now = Stopwatch.GetTimestamp();
-        EndWindow(claimer, registry, ref now, finished: 30);
-        EndWindow(claimer, registry, ref now, finished: 30);
-        for (var window = 1; window <= 5; window++)
-        {
-            EndWindow(claimer, registry, ref now, finished: 30);
-        }
-        Assert.Equal(4, claimer.Executors);
-
-        // Four executors finish twice as much, so they stay and eight are tried; eight finish no more.
-        EndWindow(claimer, registry, ref now, finished: 60);
-        Assert.Equal(8, claimer.Executors);
-        EndWindow(claimer, registry, ref now, finished: 60);
-        Assert.Equal(4, claimer.Executors);
-
-        for (var window = 1; window < 5; window++)
-        {
-            EndWindow(claimer, registry, ref now, finished: 60);
-            Assert.Equal(4, claimer.Executors);
-        }
-        EndWindow(claimer, registry, ref now, finished: 60);
-        Assert.Equal(8, claimer.Executors);
-    }
-
-    [Fact(DisplayName = "Each change of executors logs one line: a doubling at Debug, one taken back at Information")]
-    public void Each_change_of_executors_logs_one_line()
-    {
-        var log = new RecordingLogger();
-        var (claimer, registry) = Claimer(Idle(), log, TimeSpan.FromMinutes(10), executors: 8, initialExecutors: 2);
-        var now = Stopwatch.GetTimestamp();
-
-        EndWindow(claimer, registry, ref now, finished: 30);
-        EndWindow(claimer, registry, ref now, finished: 30);
-
-        Assert.Collection(
-            log.Entries,
-            doubled =>
-            {
-                Assert.Equal(LogLevel.Debug, doubled.Level);
-                Assert.Contains("(orders) changed its executors (2 to 4 of at most 8:", doubled.Message, StringComparison.Ordinal);
-            },
-            takenBack =>
-            {
-                Assert.Equal(LogLevel.Information, takenBack.Level);
-                Assert.Contains("(orders) changed its executors (4 to 2 of at most 8:", takenBack.Message, StringComparison.Ordinal);
-            }
-        );
-    }
-
-    [Fact]
-    public void A_worker_given_fixed_min_and_max_keeps_its_number()
-    {
-        var log = new RecordingLogger();
-        var (claimer, registry) = Claimer(Idle(), log, TimeSpan.FromMinutes(10), executors: 4, initialExecutors: 4);
-        var now = Stopwatch.GetTimestamp();
-
-        EndWindow(claimer, registry, ref now, finished: 10);
-        EndWindow(claimer, registry, ref now, finished: 30);
-
-        Assert.Equal(4, claimer.Executors);
-        Assert.Equal(4, registry.Permits.CurrentCount);
-        Assert.Empty(log.Entries);
-    }
-
-    [Fact(DisplayName = "A worker below its most with no free executor says so once, and again only after it found nothing to claim")]
-    public async Task A_worker_with_no_free_executor_says_so_once_until_it_finds_nothing_to_claim()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var guard = TimeSpan.FromSeconds(30);
-        using var cts = new CancellationTokenSource();
-        var log = new RecordingLogger();
-        var notice = TimeSpan.FromMilliseconds(20);
-        // While there is work every claim comes back full, whatever the worker asks for; the loop's idle sleep brings
-        // the work back, so one claim finds nothing.
-        var work = true;
-        long jobId = 0;
-        ClaimStore store = null!;
-        store = new ClaimStore(_ =>
-            Volatile.Read(ref work)
-                ? [.. Enumerable.Range(0, store.Limits[^1]).Select(_ => ClaimRow(Interlocked.Increment(ref jobId)))]
-                : []
-        );
-        var wakeup = new IdleWakeup(_ => Volatile.Write(ref work, true));
-        var (claimer, registry) = Claimer(store, log, TimeSpan.FromMinutes(10), 1024, wakeup, initialExecutors: 2, busyNotice: notice);
-        int Warnings() => log.Entries.Count(e => e.Level == LogLevel.Warning);
-        void FreeOneExecutor()
-        {
-            Assert.True(registry.Claimed.Reader.TryRead(out var claimed));
-            registry.Remove(claimed);
-        }
-
-        var run = claimer.RunAsync(cts.Token, cts.Token);
-        await WaitUntil(() => Warnings() == 1, guard);
-        var executors = claimer.Executors;
-
-        // A claim that takes a job leaves the warning said.
-        var calls = store.Calls;
-        FreeOneExecutor();
-        await WaitUntil(() => store.Calls > calls, guard);
-        await SpecWaits.OutlastAsync(notice * 5, ct);
-        Assert.Equal(1, Warnings());
-
-        // A claim that finds nothing arms it again.
-        Volatile.Write(ref work, false);
-        FreeOneExecutor();
-        await WaitUntil(() => Warnings() == 2, guard);
-        cts.Cancel();
-        await run.WaitAsync(guard, ct);
-
-        var warning = log.Entries.First(e => e.Level == LogLevel.Warning);
-        Assert.Contains(
-            $"(orders) has had no free executor for 20ms ({executors} of at most 1024 executors)",
-            warning.Message,
-            StringComparison.Ordinal
-        );
-        Assert.Contains("JobsOptions.MinConcurrentExecutors", warning.Message, StringComparison.Ordinal);
-        while (registry.Claimed.Reader.TryRead(out var left))
-        {
-            registry.Remove(left);
-        }
-    }
-
-    [Fact(DisplayName = "A worker at its most with no free executor logs nothing: it has no executor to add")]
-    public async Task A_worker_at_its_most_with_no_free_executor_logs_nothing()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var cts = new CancellationTokenSource();
-        var log = new RecordingLogger();
-        var store = new ClaimStore(_ => [ClaimRow(1), ClaimRow(2)]);
-        var notice = TimeSpan.FromMilliseconds(1);
-        var (claimer, registry) = Claimer(store, log, TimeSpan.FromMinutes(10), executors: 2, busyNotice: notice);
-
-        var run = claimer.RunAsync(cts.Token, cts.Token);
-        await registry.Claimed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(30), ct);
-        // Long enough for a notice armed by mistake to be written.
-        await SpecWaits.OutlastAsync(notice * 50, ct);
-        cts.Cancel();
-        await run.WaitAsync(TimeSpan.FromSeconds(30), ct);
-
-        Assert.DoesNotContain(log.Entries, e => e.Level == LogLevel.Warning);
-        Assert.Equal(1, store.Calls);
-    }
-
-    [Theory(DisplayName = "The notice is its floor, or two handler runs when that is longer")]
-    [InlineData(-1, 10)]
-    [InlineData(0, 10)]
-    [InlineData(4, 10)]
-    [InlineData(30, 60)]
-    public void The_busy_notice_is_its_floor_or_two_handler_runs(int handlerSeconds, int noticeSeconds) =>
-        Assert.Equal(
-            TimeSpan.FromSeconds(noticeSeconds),
-            WorkerClaimer.BusyNotice(TimeSpan.FromSeconds(10), handlerSeconds * Stopwatch.Frequency)
-        );
-
-    [Fact(DisplayName = "Handlers that run for weeks leave a notice the semaphore still takes")]
-    public void The_busy_notice_is_never_more_than_a_semaphore_waits() =>
-        Assert.Equal(
-            TimeSpan.FromMilliseconds(int.MaxValue),
-            WorkerClaimer.BusyNotice(TimeSpan.FromSeconds(10), TimeSpan.FromDays(30).Ticks / TimeSpan.TicksPerSecond * Stopwatch.Frequency)
-        );
-
-    [Fact]
-    public void Lowering_only_MaxConcurrentExecutors_clamps_effective_minimum_to_ceiling()
-    {
-        var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, new("default", []), []));
-        var options = new JobsOptions { MaxConcurrentExecutors = 4 };
-        var registry = new InFlightJobRegistry(options);
-        var claimer = new WorkerClaimer(Idle().Execution(), options, context, registry, new IdleWakeup(), new RecordingLogger());
-
-        Assert.Equal(4, claimer.Executors);
-        Assert.Equal(4, registry.Permits.CurrentCount);
-    }
-
-    [Fact]
-    public async Task After_a_doubling_is_taken_back_a_claim_asks_for_the_executors_before_it()
-    {
-        // The permits the doubling released are swallowed before the claim counts the free ones.
-        using var cts = new CancellationTokenSource();
-        var store = new ClaimStore(_ =>
-        {
-            cts.Cancel();
-            return [];
-        });
-        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 8, initialExecutors: 2);
-        var now = Stopwatch.GetTimestamp();
-        EndWindow(claimer, registry, ref now, finished: 30);
-        EndWindow(claimer, registry, ref now, finished: 30);
-
-        await claimer.RunAsync(cts.Token, cts.Token).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-
-        Assert.Equal([2], store.Limits);
-        Assert.Equal(2, registry.Permits.CurrentCount);
-    }
-
-    [Fact]
-    public async Task A_worker_that_runs_out_of_work_returns_to_its_initial_executors()
-    {
-        using var cts = new CancellationTokenSource();
-        var calls = 0;
-        var store = new ClaimStore(_ =>
-        {
-            if (Interlocked.Increment(ref calls) == 2)
-            {
-                cts.Cancel();
-            }
-            return [];
-        });
-        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 8, initialExecutors: 2);
-        var now = Stopwatch.GetTimestamp();
-        EndWindow(claimer, registry, ref now, finished: 30);
-
-        await claimer.RunAsync(cts.Token, cts.Token).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-
-        Assert.Equal([4, 2], store.Limits);
-        Assert.Equal(2, claimer.Executors);
-    }
-
     private static ClaimStore Idle() => new(_ => []);
-
-    /// <summary>
-    /// Ends a three-second window in which <paramref name="finished"/> handlers finished and every claim came back
-    /// <paramref name="full"/>.
-    /// </summary>
-    private static void EndWindow(WorkerClaimer claimer, InFlightJobRegistry registry, ref long now, int finished, bool full = true)
-    {
-        for (var i = 0; i < finished; i++)
-        {
-            registry.RecordHandlerDuration(Stopwatch.Frequency / 1000);
-        }
-        now += Stopwatch.Frequency * 3;
-        claimer.AdjustExecutors(full, now);
-    }
 
     [Fact]
     public void A_full_claim_starts_the_next_one_a_margin_behind_its_latest_due_instant()
@@ -795,9 +502,7 @@ public sealed class WorkerClaimerTests
         TimeSpan safetyPoll,
         int executors = Executors,
         IWorkerWakeup? wakeup = null,
-        int? initialExecutors = null,
-        ActaMetrics? metrics = null,
-        TimeSpan? busyNotice = null
+        ActaMetrics? metrics = null
     )
     {
         var context = new WorkerContext(new WorkerRegistration(Namespace, null, null, new("default", []), []));
@@ -806,7 +511,6 @@ public sealed class WorkerClaimerTests
         var options = new JobsOptions
         {
             MaxConcurrentExecutors = executors,
-            MinConcurrentExecutors = initialExecutors ?? executors,
             Advanced =
             {
                 SafetyPollInterval = safetyPoll,
@@ -814,11 +518,6 @@ public sealed class WorkerClaimerTests
                 MinFailedPollBackoff = TimeSpan.Zero,
             },
         };
-        if (busyNotice is { } notice)
-        {
-            options.ExecutorsBusyNotice = notice;
-        }
-
         var registry = new InFlightJobRegistry(options);
         return (new WorkerClaimer(store.Execution(), options, context, registry, wakeup ?? new IdleWakeup(), log, metrics), registry);
     }

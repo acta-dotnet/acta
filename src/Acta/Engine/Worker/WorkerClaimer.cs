@@ -24,43 +24,11 @@ internal sealed class WorkerClaimer(
     private readonly TimeSpan _leaseRunway = InFlightJob.LeaseRunway(options);
     private readonly ActaLog.NonThrowingLogger _log = new(log);
 
-    // The executors in use: a claim takes up to this many rows, less the ones in flight. A worker starts at its
-    // effective minimum and AdjustExecutors moves it between that floor and MaxConcurrentExecutors.
-    private int _executors = options.EffectiveMinConcurrentExecutors;
-
-    // Permits to swallow as they come back, after the executors in use went down.
-    private int _surplusPermits;
-
-    // The window AdjustExecutors judges: when it began, the handlers finished by then, and whether every claim in it
-    // came back full.
-    private long _windowStart = Stopwatch.GetTimestamp();
-    private long _finishedAtWindowStart;
-    private bool _windowAllFull = true;
-
-    // A doubling waiting for its verdict: the executors before it and the handlers they finished a second.
-    private int _doubledFrom;
-    private double _rateBeforeDoubling;
-
-    // Whether this rush of work has been reported as holding every executor.
-    private bool _allBusyLogged;
-
-    // Windows left before the next doubling, and how many the next doubling taken back waits.
-    private int _waitWindows;
-    private int _retryWindows = FirstRetryWindows;
-
-    private static readonly long AdjustWindowTicks = Stopwatch.Frequency * 2;
-    private const int FirstRetryWindows = 5;
-    private const int MaxRetryWindows = 160;
-    private const double KeptGain = 1.2;
-
     // A row stamped due before a concurrent claim but committed after it lands behind that claim's watermark; the
     // margin keeps such rows in reach, and the next claim from the head reaches the rest.
     private static readonly TimeSpan WatermarkMargin = TimeSpan.FromMilliseconds(10);
     private static readonly TimeSpan MinHeadClaimInterval = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan MaxHeadClaimInterval = TimeSpan.FromSeconds(1);
-
-    /// <summary>The executors in use now.</summary>
-    internal int Executors => _executors;
 
     /// <summary>
     /// Claims until <paramref name="drainCt"/> or <paramref name="hostCt"/> ends a wait. The claim itself runs on
@@ -81,7 +49,7 @@ internal sealed class WorkerClaimer(
             if (_log.IsEnabled(LogLevel.Information))
             {
                 var detail =
-                    $"{_executors} of at most {options.MaxConcurrentExecutors} executors, "
+                    $"{options.MaxConcurrentExecutors} executors, "
                     + $"safety poll {(long)options.Advanced.SafetyPollInterval.TotalMilliseconds}ms, "
                     + $"poll floor {(long)options.MinPollFloor.TotalMilliseconds}ms";
                 ActaLog.WorkerStarted(_log, ns, detail);
@@ -94,22 +62,15 @@ internal sealed class WorkerClaimer(
                 ClaimJobsResponse? result = null;
                 try
                 {
-                    await WaitForExecutorAsync(ns, stop.Token);
-                    if (_surplusPermits > 0)
-                    {
-                        _surplusPermits--;
-                        continue;
-                    }
-
+                    await registry.Permits.WaitAsync(stop.Token);
                     permits = TakeFreePermits(1);
-                    if (permits < _executors && registry.Claimed.Reader.Count > 0)
+                    if (registry.Claimed.Reader.Count > 0)
                     {
                         // Executors are still picking up the last claim's jobs: let them run first, so the permits that
                         // come back together make one claim instead of several small ones.
                         await Task.Yield();
                         permits = TakeFreePermits(permits);
                     }
-                    var asked = permits;
 
                     var claimedAt = Stopwatch.GetTimestamp();
                     var dropped = claimFrom;
@@ -136,8 +97,7 @@ internal sealed class WorkerClaimer(
                         headClaimInterval = NextHeadClaimInterval(headClaimInterval, result.Jobs, watermark);
                     }
                     claimFrom = NextClaimFrom(result.Jobs, permits);
-                    var claimEnd = Stopwatch.GetTimestamp();
-                    var claimTook = Stopwatch.GetElapsedTime(claimedAt, claimEnd);
+                    var claimTook = Stopwatch.GetElapsedTime(claimedAt);
                     var runway = _leaseRunway - claimTook;
                     var count = result.Jobs.Count;
                     for (var i = 0; i < count; i++)
@@ -148,10 +108,7 @@ internal sealed class WorkerClaimer(
                         registry.Claimed.Writer.TryWrite(entry);
                     }
 
-                    AdjustExecutors(fullClaim: count == asked && !drainCt.IsCancellationRequested, claimEnd);
-
-                    // Recorded last: a listener runs inline, and a slow one would hold the jobs back and count the
-                    // handlers that finish meanwhile into the rate the executors are sized by.
+                    // Recorded after the hand-off: a listener runs inline, and a slow one would hold the jobs back.
                     metrics?.RecordClaimDuration(ns, fromWatermark, claimTook);
                     if (count > 0)
                     {
@@ -181,15 +138,6 @@ internal sealed class WorkerClaimer(
                 if (result is { Jobs.Count: 0 })
                 {
                     metrics?.RecordClaim(ns, "nothing-claimed");
-                    if (
-                        _executors > options.EffectiveMinConcurrentExecutors
-                        && registry.Count() * 2 < options.EffectiveMinConcurrentExecutors
-                    )
-                    {
-                        // The rush that raised the executors is over; a doubling still waiting for its verdict gets none.
-                        _doubledFrom = 0;
-                        SetExecutors(options.EffectiveMinConcurrentExecutors, LogLevel.Debug, "the worker ran out of work");
-                    }
                     // A claim from a watermark sought no band below its band and no row due before its instant, and
                     // the horizon reads every band from its head: a horizon already due shows a row that claim did not
                     // take, so the claim from the head follows at once instead of the idle wait.
@@ -197,7 +145,6 @@ internal sealed class WorkerClaimer(
                     {
                         continue;
                     }
-                    _allBusyLogged = false;
                     var sleep = ComputeSleep(
                         result.Horizon,
                         options.Advanced.SafetyPollInterval,
@@ -220,110 +167,11 @@ internal sealed class WorkerClaimer(
         }
     }
 
-    /// <summary>
-    /// Waits for a free executor. A worker below its most whose one wait outlasts <see cref="BusyNotice"/> has had none
-    /// free all that time, and <see cref="AdjustExecutors"/> cannot add any, since it judges only after a claim: the
-    /// worker says so once, until it next finds nothing to claim.
-    /// </summary>
-    private async ValueTask WaitForExecutorAsync(string ns, CancellationToken ct)
-    {
-        if (_executors < options.MaxConcurrentExecutors && !_allBusyLogged)
-        {
-            var notice = BusyNotice(options.ExecutorsBusyNotice, registry.HandlerEmaTicks);
-            if (await registry.Permits.WaitAsync(notice, ct))
-            {
-                return;
-            }
-
-            _allBusyLogged = true;
-            if (_log.IsEnabled(LogLevel.Warning))
-            {
-                var detail = $"{_executors} of at most {options.MaxConcurrentExecutors} executors";
-                ActaLog.WorkerExecutorsAllBusy(_log, ns, (long)notice.TotalMilliseconds, detail);
-            }
-        }
-
-        await registry.Permits.WaitAsync(ct);
-    }
-
-    /// <summary>
-    /// How long a wait for a free executor lasts before the worker says so: <paramref name="floor"/>, or two handler
-    /// runs when that is longer, and never more than a semaphore waits.
-    /// </summary>
-    internal static TimeSpan BusyNotice(TimeSpan floor, long handlerEmaTicks) =>
-        TimeSpan.FromMilliseconds(
-            Math.Clamp(Stopwatch.GetElapsedTime(0, handlerEmaTicks * 2).TotalMilliseconds, floor.TotalMilliseconds, int.MaxValue)
-        );
-
-    /// <summary>
-    /// Moves the executors in use between the worker's initial count and its most, after each claim. Once a window has
-    /// passed, two seconds or two handler runs when that is longer, in which every claim came back full, the executors
-    /// double. A doubling that did not finish a fifth more handlers a second is taken back at the next window: the
-    /// limit is elsewhere, in the database, its pool or the processors. The next doubling then waits five windows, and
-    /// twice as many after each one taken back in a row.
-    /// </summary>
-    internal void AdjustExecutors(bool fullClaim, long now)
-    {
-        _windowAllFull &= fullClaim;
-        var window = Math.Max(AdjustWindowTicks, registry.HandlerEmaTicks * 2);
-        if (now - _windowStart < window)
-        {
-            return;
-        }
-
-        var finished = registry.HandlersFinished;
-        var rate = (finished - _finishedAtWindowStart) * (double)Stopwatch.Frequency / (now - _windowStart);
-        var doubledFrom = _doubledFrom;
-        _doubledFrom = 0;
-        if (doubledFrom > 0 && _windowAllFull && rate < _rateBeforeDoubling * KeptGain)
-        {
-            _waitWindows = _retryWindows;
-            _retryWindows = Math.Min(_retryWindows * 2, MaxRetryWindows);
-            SetExecutors(doubledFrom, LogLevel.Information, "twice the executors did not finish a fifth more handlers a second");
-        }
-        else
-        {
-            if (doubledFrom > 0 && _windowAllFull)
-            {
-                _retryWindows = FirstRetryWindows;
-            }
-            _waitWindows = Math.Max(0, _waitWindows - 1);
-            if (_waitWindows == 0 && _windowAllFull && _executors < options.MaxConcurrentExecutors)
-            {
-                _doubledFrom = _executors;
-                _rateBeforeDoubling = rate;
-                SetExecutors(Math.Min(_executors * 2, options.MaxConcurrentExecutors), LogLevel.Debug, "every claim came back full");
-            }
-        }
-
-        _windowStart = now;
-        _finishedAtWindowStart = finished;
-        _windowAllFull = true;
-    }
-
-    /// <summary>Changes the executors in use: a step up releases its permits at once, a step down swallows them as they come back.</summary>
-    private void SetExecutors(int executors, LogLevel level, string why)
-    {
-        if (_log.IsEnabled(level))
-        {
-            var detail = $"{_executors} to {executors} of at most {options.MaxConcurrentExecutors}: {why}";
-            ActaLog.WorkerExecutorsChanged(_log, level, context.WorkerRegistration.NamespaceName, detail);
-        }
-
-        _surplusPermits += _executors - executors;
-        _executors = executors;
-        if (_surplusPermits < 0)
-        {
-            registry.Permits.Release(-_surplusPermits);
-            _surplusPermits = 0;
-        }
-    }
-
-    /// <summary>Takes every permit immediately available up to <see cref="_executors"/> without yielding.</summary>
+    /// <summary>Takes every permit immediately available, without yielding.</summary>
     private int TakeFreePermits(int permits)
     {
         // Never cancelled mid-count: a permit taken here and lost to a throw would never be released.
-        while (permits < _executors && registry.Permits.Wait(0, CancellationToken.None))
+        while (registry.Permits.Wait(0, CancellationToken.None))
         {
             permits++;
         }

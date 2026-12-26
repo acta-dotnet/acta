@@ -20,9 +20,8 @@ builder.Services.AddActa(j =>
     {
         // learn: 1. Cap how many jobs the worker runs at once
         // Cap simultaneous in-flight executions at Cap. Each claim takes only as many rows as there are
-        // free executors, so excess work stays Ready in the database until an executor frees. Lowering the
-        // ceiling below the default starting pool clamps the start down to match; set MinConcurrentExecutors
-        // to the same value when raising a fixed pool above the default start. The program sets `Cap` to 3.
+        // free executors, so excess work stays Ready in the database until an executor frees. The program
+        // sets `Cap` to 3.
         o.MaxConcurrentExecutors = Cap;
         // learn: end
 

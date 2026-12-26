@@ -18,22 +18,22 @@ internal static class MassOrphanCase
 
     /// <summary>
     /// The heartbeat these workers run, a second longer than <see cref="OwnedWorker.FaultHeartbeatSeconds"/>: each beat renews
-    /// the leases of up to 64 running attempts, and a beat that outlasts the lease would orphan live ones before the kill.
+    /// the lease of every attempt its worker runs, and a beat that outlasts the lease would orphan live ones before the kill.
     /// </summary>
     private const int HeartbeatSeconds = 2;
 
-    /// <summary>The logical CPU count where the default starting pool (<c>clamp(cpus * 4, 8, 64)</c>) reaches its 64-executor cap.</summary>
+    /// <summary>The logical CPU count where the product's default executor count reaches its cap.</summary>
     internal const int FullDefaultPoolCpus = 16;
 
-    /// <summary>The executors a worker starts with and holds for non-returning handlers under the default starting pool.</summary>
-    public static int StartingExecutors(int cpus) => Math.Clamp(cpus * 4, 8, 64);
+    /// <summary>The handlers a worker left at the product default runs at once, <c>JobsOptions.MaxConcurrentExecutors</c>.</summary>
+    public static int DefaultExecutors(int cpus) => Math.Clamp(cpus * 16, 32, 256);
 
     /// <summary>
-    /// Whether <paramref name="workers"/> workers can hold <paramref name="jobs"/> non-returning handlers at once under the
-    /// default starting pool <c>clamp(cpus * 4, 8, 64)</c>.
+    /// Whether <paramref name="workers"/> workers left at the product default can hold <paramref name="jobs"/> non-returning
+    /// handlers at once.
     /// </summary>
     public static bool Fits(int jobs, int workers, int cpus = FullDefaultPoolCpus) =>
-        jobs > MinimumJobs && workers > 0 && (long)workers * StartingExecutors(cpus) >= jobs;
+        jobs > MinimumJobs && workers > 0 && (long)workers * DefaultExecutors(cpus) >= jobs;
 
     /// <summary>
     /// Seconds a recovery may take once its workers are up: the longest a pass can wait to fall due and be taken (one
@@ -58,8 +58,8 @@ internal static class MassOrphanCase
         var state = environment.Trial(bundle.Resolve($"repro/state/{tag}"));
         var jobCount = scenario.Jobs[environment.Provider];
         var workerCount = scenario.Workers[environment.Provider];
-        // A host with fewer processors starts fewer executors by default; its handlers only wait, so it can hold the crowd too.
-        int? executors = Fits(jobCount, workerCount, Environment.ProcessorCount) ? null : StartingExecutors(FullDefaultPoolCpus);
+        // A host with fewer processors runs fewer executors by default; its handlers only wait, so it can hold the crowd too.
+        int? executors = Fits(jobCount, workerCount, Environment.ProcessorCount) ? null : DefaultExecutors(FullDefaultPoolCpus);
         using var host = await RuntimeHost.StartAsync(state.Provider, state.ConnectionString, state.Schema, false, true, ct);
         var jobs = host.Services.GetRequiredService<IJobs>();
         var inputs = Enumerable.Range(0, jobCount).Select(i => new WorkInput($"held-{i}", Boundary: "hold", Witness: true)).ToArray();

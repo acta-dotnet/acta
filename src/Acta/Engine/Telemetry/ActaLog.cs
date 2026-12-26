@@ -99,15 +99,6 @@ internal static partial class ActaLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Acta worker started in namespace ({ActaNamespace}) ({ActaDetail}).")]
     public static partial void WorkerStarted(ILogger log, string actaNamespace, string actaDetail);
 
-    [LoggerMessage(Message = "Acta worker in namespace ({ActaNamespace}) changed its executors ({ActaDetail}).")]
-    public static partial void WorkerExecutorsChanged(ILogger log, LogLevel level, string actaNamespace, string actaDetail);
-
-    [LoggerMessage(
-        Level = LogLevel.Warning,
-        Message = "Acta worker in namespace ({ActaNamespace}) has had no free executor for {ActaDurationMs}ms ({ActaDetail}), so it claims no further job until one is free. A worker adds executors only when it claims: for handlers that wait long on outside calls, set JobsOptions.MinConcurrentExecutors to the count they need."
-    )]
-    public static partial void WorkerExecutorsAllBusy(ILogger log, string actaNamespace, long actaDurationMs, string actaDetail);
-
     [LoggerMessage(
         Level = LogLevel.Warning,
         Message = "Acta: started with '{ActaDetail}', but the app does not call AddCli() in AddActa: the arguments are ignored and the workers start."
