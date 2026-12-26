@@ -310,6 +310,7 @@ Two guards cover that window, and each fits a different provider:
 A key usually prevents the repeat, and a provider that forgets its keys can still let one through.
 An at-most-once step never repeats on a retry or after a crash and can leave the effect undone, and it records that the outcome is unknown.
 An operator's restart runs one again that failed outright.
+A `ctx.ResetStateAsync` deletes its record with every other step's, so after a reset its body can run again.
 Neither is exactly-once.
 
 #### The step's idempotency key

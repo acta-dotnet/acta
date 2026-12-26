@@ -588,7 +588,7 @@ SQLite is useful for how-tos, local exploration, tests, and small single-process
 Several processes can share one SQLite file on one machine, as the demos do, but it is discouraged: they take turns at its one write lock, and an enqueue wakes only its own process.
 On SQLite, Acta's tables share `main` with the application's under the schema's prefix (`acta_jobs`), so keep those names free in that file; [known limitations](./known-limitations.md#storage-and-providers) lists what a clash does.
 
-An idle worker learns of a job another process enqueued at its next poll, at most `Advanced.SafetyPollInterval` later (1 second by default); an enqueue in the worker's own process wakes it at once.
+An idle worker learns of a job another process enqueued at its next poll, at most `Advanced.SafetyPollInterval` later (1 second by default); an enqueue in the worker's own process wakes it at once, except one written inside the caller's own transaction, which wakes nobody and is found by the poll.
 
 ### Migration ownership
 

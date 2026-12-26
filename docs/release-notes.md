@@ -45,7 +45,7 @@ Each of these asks for a change where it applies:
   Await the call in a body that returns nothing, or return the handle's `JobRef`.
 - **Two build warnings report more places**, and a project that treats warnings as errors stops building where one fires.
   ACTA0158 warned of a step whose name is the same on every pass of a loop, and now warns of a sleep and a signal wait as well: under one name only the first pass sleeps, and every later pass gets the first wait's answer at once ([ACTA0158](./diagnostics.md#acta0158)).
-  ACTA0162 warned of a durable wait written in `Task.WhenAny`, and now follows the wait into a local list or array that is raced, and into a `Select` over children ([ACTA0162](./diagnostics.md#acta0162)).
+  ACTA0162 warned of a durable wait written in `Task.WhenAny`, and now follows the wait into a local that is raced however the wait was put there, by an assignment after its declaration as by its initializer, into a list or an array and its `Add`, and into a `Select` over children ([ACTA0162](./diagnostics.md#acta0162)).
   What they report is meant to be a handler that does not do what it reads as, and each rule's page says what it follows and what it leaves alone.
 - **A class that implements `IJobs` adds the members this release adds**: `CreateRequest` in its three forms, `GetProgressOrDefaultAsync<T>` and `TryGetProgressAsync<T>`, each with its signature under Additions.
   That is a decorator or a fake written by hand; a mock that a library generates needs nothing.
@@ -59,8 +59,8 @@ Each of these asks for a change where it applies:
 A fix can be noticed where nothing is asked for, and the sections below say what each of these sees:
 
 - A handler that catches `StepFailedException` around an at-most-once step, a step or a variable whose type Acta's JSON serializer has no metadata for, a cron expression with an `H` or with a lone `L` as its day of week, and a test that forces a deadline with `Acta.Testing`: each under "Fixes that change what a defect did".
-- A `[Job]` whose `MaxAttempts` is above 32767, or whose `ExecutionTimeout` is outside one second to about 24 days: the build refuses it, ACTA0105, where a deploy or a start of its namespace refused it before, so a project that only declares such a job stops building.
-- A script that reads what `jobs restart` or `jobs debug` writes: for a job with failed at-most-once steps both write one or two more lines on stderr, under `--json` as well.
+- A `[Job]` whose `MaxAttempts` is above 32767, or whose `ExecutionTimeout` is zero or over about 24 days: the build refuses it, ACTA0105, where a deploy or a start of its namespace refused it before, so a project that only declares such a job stops building.
+- A script that reads what `jobs restart` or `jobs debug` writes: both write one more line on stderr for a job with failed at-most-once steps, and one for a job with more steps than its explanation holds, under `--json` as well.
 - A monitor that counts statements or reads the workers' log: an idle worker polls about a tenth more often, the line for a job handed back for want of a handler gives another figure, a worker no longer logs `changed its executors` and its start line gives one executor count, and the warning for a driver major the provider was not run on no longer comes for SQL Server drivers 6 and 8 and reads differently.
 - A SQL Server host: `ctx.ResetStateAsync` can throw `SqlException` 51205 where it was silent, once the tries `DeadlockRetryAttempts` allows are used up, which is at once where it is set to 1.
 - A host that sends requests on to another ledger: a `#` in such a request's target is refused with 400.
@@ -188,7 +188,7 @@ These are the fixes that application code or a test is most likely to notice, ea
 
 - A worker claims once for handlers that end together.
   When several handlers ended at about the same moment, their executors came free one after another within a fraction of a millisecond, and the worker claimed for the first few at once and for the rest one database round trip later, so most of the next jobs started a round trip later than they could.
-  A worker now waits that moment for the executors that are coming free and claims for all of them in one call.
+  A worker now waits that moment for the executors that are coming free and claims for them together.
   It claimed that way before 1.0.0-rc.17, so every 1.0 release has the delay; jobs whose handlers take about the same time, drained from a backlog, gain the most.
 - The workers of a namespace no longer poll in step.
   An idle worker slept exactly `SafetyPollInterval` between two polls, so workers that once polled at the same moment went on doing so, in the project's measurement for minutes, and a job enqueued by another process then waited as long as with one worker.
@@ -203,7 +203,7 @@ These are the fixes that application code or a test is most likely to notice, ea
 - The build refuses a `MaxAttempts` the host refused at its start.
   `[Job(MaxAttempts = int.MaxValue)]` built, and the host then failed to start, because the count is from 1 to 32767.
   ACTA0105 now reports a constant outside that range, and its message for a `Backoff` that does not parse shows both forms, one delay and a curve.
-  It reports an `ExecutionTimeout` outside one second to 2,147,483 seconds, about 24 days, as well, which built and stopped the host in the same way.
+  It reports an `ExecutionTimeout` of zero or of more than 2,147,483 seconds, about 24 days, as well, which built and stopped the host in the same way; a positive one under a second counts as one second.
   No value of `MaxAttempts` means retries without end: a job that must outlast an outage catches the other system's exception and reschedules, which charges no failure, and `llms.txt` shows the lines.
 - A handler declared twice no longer breaks the generator.
   A file copied into a project declares its handlers a second time, and the generator of durable names then failed with CS8785 beside the compiler's own errors.
@@ -283,10 +283,10 @@ These are the fixes that application code or a test is most likely to notice, ea
 On SQL Server a claim can take jobs of a lower priority while higher ones are due ([Ordering](./known-limitations.md#ordering)).
 The defect is in every release since 1.0.0, and this release's own test run found it.
 Its fix is written and changes the claim routine, which is a migration, and this release ships none, so it comes with the next minor release.
-An operator can pin the order today with a Query Store hint ([A lower priority runs first on SQL Server](./operator-guide.md#a-lower-priority-runs-first-on-sql-server)).
+On SQL Server 2022 or later with Query Store on, an operator can pin the order today with a hint ([A lower priority runs first on SQL Server](./operator-guide.md#a-lower-priority-runs-first-on-sql-server)).
 
 A wait for a child that finished before a state reset is not answered at once ([known limitations](./known-limitations.md)).
-`ctx.ResetStateAsync` clears the outcome the job held of the child, and the recovery pass gives it back, once a lease, so a wait with a shorter bound reports a timeout for a child that succeeded.
+`ctx.ResetStateAsync` clears the outcome the job held of the child, and the recovery pass gives it back, once a lease, so a wait with a shorter bound can report a timeout for a child that succeeded.
 It has been so since 1.0.0, and its fix belongs in the wait routine, which is a migration, so it too comes with the next minor release.
 
 On SQLite a database step waits for the file's write lock outside the queue that Acta's other writes take turns in, so when hundreds of handlers reach one in the same second it can take seconds ([known limitations](./known-limitations.md)).

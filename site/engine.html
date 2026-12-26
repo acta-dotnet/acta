@@ -119,7 +119,7 @@
   <text class="dg-t-muted" x="132" y="230" text-anchor="middle">1 loop</text>
   <text class="dg-t-ink dg-mono" x="300" y="196" text-anchor="middle">Claimed</text>
   <text class="dg-t-ink" x="492" y="206" text-anchor="middle">WorkerExecutor × N</text>
-  <text class="dg-t-muted" x="492" y="230" text-anchor="middle">N from 4 to 16 per core</text>
+  <text class="dg-t-muted" x="492" y="230" text-anchor="middle">N is 16 per core</text>
   <text class="dg-t-ink dg-mono" x="684" y="196" text-anchor="middle">Completed</text>
   <text class="dg-t-ink" x="852" y="206" text-anchor="middle">WorkerFinalizer</text>
   <text class="dg-t-muted" x="852" y="230" text-anchor="middle">1 loop</text>
@@ -170,7 +170,7 @@
   <text class="dg-t-ink dg-mono" x="186" y="185" text-anchor="end">Claimed</text>
   <text class="dg-t-muted" x="300" y="185" text-anchor="end">adds entry</text>
   <text class="dg-t-ink" x="198" y="228" text-anchor="middle">WorkerExecutor × N</text>
-  <text class="dg-t-muted" x="198" y="246" text-anchor="middle">4 to 16 per core</text>
+  <text class="dg-t-muted" x="198" y="246" text-anchor="middle">16 per core</text>
   <text class="dg-t-ink dg-mono" x="210" y="288">Completed</text>
   <text class="dg-t-hold" x="56" y="321">if full, executors wait</text>
   <text class="dg-t-hold" x="56" y="338">holding their permits,</text>
@@ -201,7 +201,7 @@
       <p class="record">What each stage decides</p>
       <h2>What each stage decides.</h2>
       <dl class="ref">
-        <div class="ref-row"><dt>Claimer</dt><dd>Waits for one permit, then takes every other free one, and claims that many rows in one call, each moved straight to Executing. After a claim that found work, it first lets the executors take those rows and collects every permit they free, so the next claim asks for all of them instead of the one or two free at that instant. Unused permits go back at once. An empty claim sleeps until the next row is due, at least 50 ms and jittered up to 100 ms, or with nothing due within a second for 0.8 to 1 s, and a wakeup ends the sleep early. A failed claim backs off a full second.</dd></div>
+        <div class="ref-row"><dt>Claimer</dt><dd>Waits for one permit, then yields and takes every other free one, again while more keep coming back, and claims that many rows in one call, each moved straight to Executing. Handlers that end together are so claimed for together, not the first one or two at that instant and the rest a round trip later. Unused permits go back at once. An empty claim sleeps until the next row is due, at least 50 ms and jittered up to 100 ms, or with nothing due within a second for 0.8 to 1 s, and a wakeup ends the sleep early. A failed claim backs off a full second.</dd></div>
         <div class="ref-row"><dt>The recovery pass</dt><dd>The heartbeat that finds the namespace's recovery pass due moves it one lease on in the same call and runs the pass beside the loop, so one worker runs each pass and a worker whose executors are all busy still sweeps. A worker that dies mid-pass holds nothing back.</dd></div>
         <div class="ref-row"><dt>Executor</dt><dd>Skips an entry whose deadline already fired. Then admission (concurrency slot, rate meter), the handler, and the completion record. It hands the entry to the finalizer and only then returns its permit.</dd></div>
         <div class="ref-row"><dt>Finalizer</dt><dd>One per worker. Reads one completion, then everything already waiting, up to 128 completions or 4 MiB of results; in a burst it yields once, on no timer, to take the completions about to arrive, and a lone completion never waits. They all go into one <code>complete_executions</code> call, whatever their shape: a success or failure, a retry, a signal wait, a recurring fire, a child telling its parent, a lane handing on. When it takes a full batch and another full batch already waits, the waiting one goes out on a second call beside the first, and the worker is back to one call once less than a full batch waits. The write repeats until it lands; then the wakes, the metric, and the entry is removed.</dd></div>

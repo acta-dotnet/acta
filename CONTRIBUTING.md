@@ -903,7 +903,7 @@ So a field has one meaning everywhere or it does not exist, it carries the `Acta
 - `ActaLog.BeginJobScope` stamps `ActaJobId`, `ActaJobRef`, `ActaJobName`, `ActaNamespace`, `ActaExecutionNumber`, `ActaWorkerId`, and `ActaCorrelationKey` on every line of an attempt, the handler's own lines included, and `ActaLedger` beside them on a ledger with a name; `JobLogScopeTests` pins them.
 - The success path logs nothing per job.
   Failures, misconfigurations and rare events log, even where the ledger also records them.
-  At Debug Acta logs a retried attempt's exception with its stack (the attempt's Warning names the exception's type and message, so an outage downstream warns one short line per attempt) and a worker's routine change of executors, a doubling or a return to the start; a doubling taken back logs at Information.
+  At Debug Acta logs a retried attempt's exception with its stack (the attempt's Warning names the exception's type and message, so an outage downstream warns one short line per attempt).
 - A value an operator would not filter or chart by goes into the message text or `ActaDetail`.
   A new field needs the one thing an operator does with it, written in the table.
 - A call site that computes an argument (an interpolation, a `ToString`) computes it into a local inside an `IsEnabled` guard; CA1873 fails the build otherwise.

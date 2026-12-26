@@ -170,7 +170,7 @@ Rules this sample carries:
   A stored input the code can no longer read does not: the attempt fails as a thrown exception does, its message beginning `Input deserialization failed`, and the job is retried under its `MaxAttempts` and `Backoff`; `j.DoNotRetry<JsonException>()` ends such a job at its first attempt, as it ends any job whose handler lets a `JsonException` out.
   A `required` member added to an input type makes every job stored before it such an input; a member that is not required reads as its default.
 - An attempt is cut off at its `ExecutionTimeout`, 5 minutes unless `[Job("import-catalog", ExecutionTimeout = "2h")]` says otherwise, and the cut spends an attempt.
-  It is from one second to 2,147,483 seconds, about 24 days, and the build refuses a value outside that (`ACTA0105`).
+  It is from one second to 2,147,483 seconds, about 24 days, and the build refuses zero or more than that (`ACTA0105`); a positive value under a second counts as one second.
   A long loop either sets it, or records each chunk as a step and yields every few minutes with `await ctx.RescheduleAsync(TimeSpan.Zero)`, which starts a fresh execution, its recorded chunks replayed, without spending budget.
   A duration on `[Job]` and `[Schedule]` is a number and a lowercase unit, `ms`, `s`, `m`, `h` or `d` (`"30s"`, `"1.5h"`, `"1d"`), or ISO 8601 in its time-only form (`"PT5M"`).
 - `ShippingJobs` is the source-generated manifest, named from the namespace the project declares plus `Jobs` (`[assembly: JobNamespace("shipping")]` → `ShippingJobs`, `"orders.eu-west"` → `OrdersEuWestJobs`; a name already ending in `Jobs` gets `Manifest` instead: `"test-jobs"` → `TestJobsManifest`).
@@ -339,7 +339,8 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
   Until then every start under `MigrateOnStartup` is a deploy, whatever the version, so a cron, zone or interval that comes from configuration is in force from the next start.
 - Give each build its own version: `JobsOptions.DeploymentVersion`, by default the entry assembly's informational version.
   An app that is `1.0.0` on every build is one version to Acta.
-- Rolling deploys are routine: run `<app> jobs migrate`, start the new build, stop the old one, with any overlap.
+- Rolling deploys are routine on PostgreSQL and SQL Server: run `<app> jobs migrate`, start the new build, stop the old one, with any overlap.
+  On SQLite one process uses the file, so stop the old build first.
   - Acta's migrations are forward-only and keep an old and a new build working on one schema; a worker hands back a job whose handler it lacks and stops claiming that definition; a deploy never retires a definition the new build omits, so a rollback keeps the queue.
   - What the application keeps is its own, as in any rolling deploy: a queued input the new build still reads, and a step name a running job still finds.
     A later build may add a step: a job in flight has no record under the new name, so the body runs the first time the handler reaches the call, wherever it stands, and the steps the job recorded before still answer from their records.
@@ -381,7 +382,7 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
   - Acta never commits or rolls back your transaction, and the job is picked up after the commit by polling, not at once.
     An idle worker polls at most `Advanced.SafetyPollInterval` apart, 1 second by default, so such a job starts up to about a second after the commit.
     Leave that interval at its default and do not call `IWorkerWakeup` for this: it is the seam a wake transport plugs into, a wake of your own reaches by default only a worker of the same process and can come to nothing when it is sent before the commit, and a shorter interval makes every idle worker ask the database that much more often.
-    A job staged with `db.Enqueue` under `UseActa()` does not wait for the poll when a worker runs in the same process: its save wakes one once it commits.
+    A job staged with `db.Enqueue` under `UseActa()` does not wait for the poll when a worker runs in the same process: its save wakes one once it commits (inside your own transaction the wake follows your `CommitAsync`, and a synchronous `Commit` leaves the job to the poll).
   - On SQLite keep it short: it holds the database's one write lock, which every Acta write in the process waits on.
     Your own transactions are not in Acta's write queue: each connection waits for that lock by itself, in no order, so in a burst most are written at once and a few wait for seconds.
     Let them take turns in the process, with one `SemaphoreSlim(1, 1)` around the whole transaction, or write several rows and their jobs in one transaction, which any number of `EnqueueAsync(transaction, ...)` calls may share.
@@ -418,7 +419,7 @@ On re-entry a completed step returns its recorded result instead of running the 
 A name names one step of the job, so a step in a loop takes the item into its name (`$"send-{line.Id}"`): under one name the first pass's result is replayed for every later pass, and a name called again while its body runs throws `StepFailedException` and ends the job (`ACTA0158` warns at build).
 A sleep and a signal wait are named the same way: under one name in a loop, `ctx.SleepAsync("wait", delay)` sleeps on the first pass and returns at once on every later one, and a signal wait answers every later pass with what the first got, so the pass goes into the name (`$"wait-{pass}"`; `ACTA0158` warns of these too).
 No call on `ctx` takes a token: each is cancelled with the attempt.
-Every body takes the step alone and uses the handler's `ct`, the attempt's one token.
+A body takes the step alone, or nothing, and uses the handler's `ct`, the attempt's one token.
 That promise has three conditions:
 
 - The outcome is durable only after it is recorded.
@@ -562,7 +563,7 @@ Never return the refusal as the step's result and fail after it: the step would 
 | Instead of | Do | Because |
 | --- | --- | --- |
 | static/instance fields for progress | `SetVariableAsync` / `GetVariableOrDefaultAsync` | fields die with the process; variables are rows |
-| computing a value fixed once (a quote, a snapshot) in a bare line | `await ctx.GetOrSetVariableAsync("quote", () => ...)` after the step that produced it, with a factory that returns a value: null stores nothing | the first stored value stays; a bare line recomputes on every re-entry |
+| computing a value fixed once (a quote, a snapshot) in a bare line | `await ctx.GetOrSetVariableAsync("quote", () => ...)` after the step that produced it, with a factory that returns a value: one that returns null throws | the first stored value stays; a bare line recomputes on every re-entry |
 | `Task.Delay` or `Thread.Sleep` | `await ctx.SleepAsync("cool-down", delay)` | delays hold a worker; durable sleep frees it and survives deploys |
 | calling an API directly in the body | `await ctx.RunStepAsync("charge", step => ...)` | a step records its outcome, so a retry does not repeat recorded work |
 | a table of applied keys beside a step's write to the ledger's own database | `await ctx.RunDbStepAsync("deduct-balance", step => ...)`, every command on `step.Transaction` | the write and the step's record commit together, so a crash leaves both or neither |
