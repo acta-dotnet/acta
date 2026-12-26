@@ -186,6 +186,10 @@ These are the fixes that application code or a test is most likely to notice, ea
 
 ### Fixes
 
+- A worker claims once for handlers that end together.
+  When several handlers ended at about the same moment, their executors came free one after another within a fraction of a millisecond, and the worker claimed for the first few at once and for the rest one database round trip later, so most of the next jobs started a round trip later than they could.
+  A worker now waits that moment for the executors that are coming free and claims for all of them in one call.
+  It claimed that way before 1.0.0-rc.17, so every 1.0 release has the delay; jobs whose handlers take about the same time, drained from a backlog, gain the most.
 - The workers of a namespace no longer poll in step.
   An idle worker slept exactly `SafetyPollInterval` between two polls, so workers that once polled at the same moment went on doing so, in the project's measurement for minutes, and a job enqueued by another process then waited as long as with one worker.
   An idle worker now sleeps between four fifths of the interval and the whole of it, drawn anew each time, so the interval is still the longest wait for a poll, and workers that poll together drift apart within seconds.
