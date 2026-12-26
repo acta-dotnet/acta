@@ -64,12 +64,20 @@ internal sealed class WorkerClaimer(
                 {
                     await registry.Permits.WaitAsync(stop.Token);
                     permits = TakeFreePermits(1);
-                    if (registry.Claimed.Reader.Count > 0)
+                    // Handlers that end together give their permits back one after another: yield while more keep
+                    // coming, so they make one claim, not a small one and the rest a round trip later.
+                    int before;
+                    do
                     {
-                        // Executors are still picking up the last claim's jobs: let them run first, so the permits that
-                        // come back together make one claim instead of several small ones.
+                        before = permits;
                         await Task.Yield();
                         permits = TakeFreePermits(permits);
+                    } while (permits > before);
+
+                    // A drain or a stop that came while the permits gathered: the worker claims nothing more.
+                    if (stop.IsCancellationRequested)
+                    {
+                        continue;
                     }
 
                     var claimedAt = Stopwatch.GetTimestamp();

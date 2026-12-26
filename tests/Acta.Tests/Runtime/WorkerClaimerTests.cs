@@ -260,6 +260,128 @@ public sealed class WorkerClaimerTests
         await run.WaitAsync(TimeSpan.FromSeconds(10), ct);
     }
 
+    [Fact(DisplayName = "Executors that come free one after another make one claim")]
+    public void Executors_that_come_free_one_after_another_make_one_claim()
+    {
+        using var cts = new CancellationTokenSource();
+        var calls = 0;
+        var store = new ClaimStore(_ =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                return [ClaimRow(1), ClaimRow(2), ClaimRow(3), ClaimRow(4)];
+            }
+            cts.Cancel();
+            return [];
+        });
+        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 4);
+
+        // The loop runs on a context this test steps, so the permits come back exactly while the loop yields for them.
+        var steps = new SteppedContext();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(steps);
+        try
+        {
+            var run = claimer.RunAsync(cts.Token, cts.Token);
+            steps.StepUntil(() => registry.Claimed.Reader.Count == 4);
+            var jobs = new List<InFlightJob>();
+            while (registry.Claimed.Reader.TryRead(out var job))
+            {
+                jobs.Add(job);
+            }
+
+            // An executor comes free and the loop takes its permit; each time it looks again, one more has come free.
+            registry.Remove(jobs[0]);
+            steps.Step();
+            registry.Remove(jobs[1]);
+            steps.Step();
+            Assert.Equal(1, store.Calls);
+            registry.Remove(jobs[2]);
+            steps.StepUntil(() => run.IsCompleted);
+
+            Assert.Equal([4, 3], store.Limits);
+            registry.Remove(jobs[3]);
+            Assert.Equal(4, registry.Permits.CurrentCount);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    [Fact(DisplayName = "A drain that comes while executors gather claims nothing more")]
+    public void A_drain_that_comes_while_executors_gather_claims_nothing_more()
+    {
+        using var cts = new CancellationTokenSource();
+        var store = new ClaimStore(_ => [ClaimRow(1), ClaimRow(2)]);
+        var (claimer, registry) = Claimer(store, new RecordingLogger(), TimeSpan.FromMinutes(10), executors: 2);
+
+        var steps = new SteppedContext();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(steps);
+        try
+        {
+            // The host stays up and only the drain is asked for, as a clean stop does.
+            var run = claimer.RunAsync(CancellationToken.None, cts.Token);
+            steps.StepUntil(() => registry.Claimed.Reader.Count == 2);
+            Assert.True(registry.Claimed.Reader.TryRead(out var first));
+            Assert.True(registry.Claimed.Reader.TryRead(out var second));
+
+            // An executor comes free, the loop takes its permit and yields for more, and the drain lands in that yield.
+            registry.Remove(first);
+            steps.Step();
+            cts.Cancel();
+            steps.StepUntil(() => run.IsCompleted);
+
+            Assert.Equal(1, store.Calls);
+            registry.Remove(second);
+            Assert.Equal(2, registry.Permits.CurrentCount);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    /// <summary>A synchronization context that runs what is posted to it only when the test says so, one continuation a step.</summary>
+    private sealed class SteppedContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _posted = new();
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            lock (_posted)
+            {
+                _posted.Enqueue((d, state));
+                Monitor.Pulse(_posted);
+            }
+        }
+
+        /// <summary>Runs the next posted continuation, waiting for one to arrive.</summary>
+        public void Step()
+        {
+            (SendOrPostCallback Callback, object? State) next;
+            lock (_posted)
+            {
+                while (_posted.Count == 0)
+                {
+                    Assert.True(Monitor.Wait(_posted, TimeSpan.FromSeconds(30)), "The loop posted nothing to run.");
+                }
+                next = _posted.Dequeue();
+            }
+            next.Callback(next.State);
+        }
+
+        public void StepUntil(Func<bool> done)
+        {
+            for (var steps = 0; !done(); steps++)
+            {
+                Assert.True(steps < 100, "The loop kept posting continuations.");
+                Step();
+            }
+        }
+    }
+
     private static ClaimJobsRow ClaimRow(long jobId, JobPriority priority = JobPriority.Normal) =>
         new(
             JobId: jobId,
@@ -495,7 +617,7 @@ public sealed class WorkerClaimerTests
 
     private const int Executors = 2;
 
-    // The executor is null: these arms claim no row, so a null is the strongest statement that nothing runs.
+    // No executor runs here: a claimed row stays in the hand-off channel until its test takes it.
     private static (WorkerClaimer Claimer, InFlightJobRegistry Registry) Claimer(
         ClaimStore store,
         RecordingLogger log,
