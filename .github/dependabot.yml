@@ -16,3 +16,8 @@ updates:
       dashboard:
         patterns:
           - "*"
+    # A TypeScript major is taken by hand: under TypeScript 7 svelte-check calls its support experimental and
+    # checks no Svelte file without one more package.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
