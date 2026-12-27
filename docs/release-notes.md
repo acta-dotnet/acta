@@ -293,6 +293,59 @@ It has been so since 1.0.0, and its fix belongs in the wait routine, which is a 
 On SQLite a database step waits for the file's write lock outside the queue that Acta's other writes take turns in, so when hundreds of handlers reach one in the same second it can take seconds ([known limitations](./known-limitations.md)).
 It has been so since 1.0.0; putting the step into the queue is planned for the next minor release.
 
+### Evidence
+
+The engine was certified with one Acta Verify release run on PostgreSQL, SQL Server, and SQLite, on `a703753af`, reported in [`docs/reference/benchmark.md`](./reference/benchmark.md) and on [useacta.net/benchmark](https://useacta.net/benchmark).
+The commits after it change the guides, `CONTRIBUTING.md`, the site and these notes, and nothing the engine or Acta Verify runs.
+
+- **Result.** PASS in 4 h 45 min: every correctness, fault, and chaos scenario on every database, and every trial's ledger.
+  Of the suite's 396 cases, 377 passed, and the other 19 do not apply to their database, each for a written reason.
+  The verdict rests on correctness alone; the speeds below are measurements of this machine.
+- **Chaos certification.** On the shipped lease timings, 1,000,000 jobs on PostgreSQL and on SQL Server with a worker killed every 5 s: 84 busy kills reclaimed on PostgreSQL and 81 on SQL Server.
+  SQLite passed at 10,000 jobs, with 30 busy kills reclaimed.
+- **Throughput.** Four PostgreSQL workers polling completed 38,100 fully executed, durably completed jobs per second for 120 s, with p99 931 ms.
+  One worker, woken in process, completed 25,202 a second with p99 1.1 s.
+  SQL Server completed 17,168 a second on four workers (p99 1.5 s) and 18,700 on one (p99 137 ms); SQLite completed 562 on one worker with p99 74 ms.
+  Eight workers over four namespaces completed 36,252 a second on PostgreSQL and 17,344 on SQL Server.
+  PostgreSQL's figures on one worker and over four namespaces are the highest rate held for 120 s, below a rate that held for 60 s and missed at 120; each other figure held for 120 s at the highest rate that had held for 60 s.
+- **Drain.** Eight workers over two namespaces drained a backlog of 1,000,000 jobs at 121,578 a second on PostgreSQL and 76,552 on SQL Server (the steady rate on the database clock); one SQLite worker drained 100,000 at 7,003.
+  Over four namespaces the eight drained at 128,407 on PostgreSQL and 106,216 on SQL Server.
+- **Compared with 1.0.2.** The benchmark's servers moved to another drive between the two runs, and `acta-verify compare` sets side by side only runs of one machine and one drive, so the two reports were read side by side by hand.
+  Of the 103 final readings the two share, 67 were within a tenth of each other, 27 read faster and 9 slower.
+  Each of the nine was then run again on both builds in strict alternation, at least three times a build: eight read level or faster, and one, PostgreSQL's one-worker drain, stayed uneven.
+  SQL Server's ten children and a join on two workers read p99 6.3 s against 266 ms, from the deadlock named below; run alone it read 223 to 268 ms against 225 to 243.
+  PostgreSQL's drain on two workers in one namespace read 55,130 a second against 69,571.
+  On this machine a PostgreSQL drain reads in one of two bands, whichever build runs: in eight alternating runs a build it read 53,000 to 54,900 five times and about 85,600 three times, against 47,700 to 48,700 five times and about 77,400 three times for 1.0.2.
+  PostgreSQL's one-worker drain read 44,050 a second against 58,954, and in 18 alternating runs a build it read 61,100 to 70,000 three times, 52,300 to 55,900 three times and 41,100 to 43,400 twelve times, where 1.0.2 read 58,700 to 65,700 ten times and 38,500 to 47,500 eight times.
+  On either build that rate follows the drive: every run above 58,000 had the drive probe beside it at 0.07 to 0.31 ms a write, and every run under 48,000 at 0.33 ms or more.
+  This release's runs met the slower drive more often, so their mean is 48,200 a second against 53,400, and at the drive's fastest readings they read 68,500 and 70,000 against 64,100 to 65,700.
+  That row is given as read: it is not shown to be level.
+  PostgreSQL's mixed payloads read p99 338 ms against 60 and then 58 to 61 on both builds.
+  Four p99s read 5 to 9 ms higher, and a fifth, SQLite's enqueue in batches of 1,000, which is a backlog measured in seconds, read a fifth higher; all five read level when run again.
+  The four are SQL Server's payloads of 4 KB and its one executor, PostgreSQL's parked work alongside, and SQLite's three persisted steps.
+  Faster: PostgreSQL on four workers, 38,100 a second against 34,600; its drains on two workers (100,058 against 82,310), on four (114,106 against 71,617) and on eight in one namespace (76,314 against 62,061); SQL Server over four namespaces, 17,344 against 14,994, its drains on two workers, on four and on eight in one namespace by 13 to 16%, and its one worker's p99 at 18,700 a second, 137 ms against 1.6 s; and fourteen of SQLite's p99s, among them the sustained rate's (74 ms against 122) and the payloads of 64 KB (21 ms against 101).
+- **One deadlock.** In the release run SQL Server counted one deadlock, in ten children and a join on two workers at 200 parents a second.
+  Nothing completed for about seven seconds, the victim was retried, and the trial and its ledger passed.
+  It did not happen again in 17 runs of that scenario alone, nor in one run of SQL Server's performance scenarios in the release run's order, each watched for the server's deadlock report, so which statements met is not known.
+  1.0.2's run and three runs of that scenario on 1.0.2 counted none.
+- **Gates.** All on `a703753af`: the Release build, the formatter, the generated-file check with `--release`, the fast suite (5,331 passed, 3 skipped), Verify's own tests, the three conformance suites (PostgreSQL 2,234 passed and 3 skipped, SQL Server 2,217 and 4, SQLite 2,043 and 126), the EF Core suite, the how-tos' tests, every runnable how-to, the SQL Server suite with read committed snapshot off, the fast suite and the SQL Server suite on the dependency floors, the Native AOT publish, the package smoke test, and the dashboard's unit, build, size and browser smoke checks.
+  The SQL Server suite also passed on driver 7.1.2, the major that 1.0 hosts carry.
+  The formatter, the generated-file check and the fast suite passed again on the tag commit's tree.
+- **Upgrade from 1.0.2.** The upgrade proof passed on SQLite, PostgreSQL and SQL Server: the packed build applied nothing to a database the published 1.0.2 made, finished the work 1.0.2 left in flight, and 1.0.2 then started again on that database and ran one more job.
+  On PostgreSQL and SQL Server the two were also at work on one database, each claiming jobs the other enqueued and each finishing the jobs of the other's killed worker.
+- **CockroachDB and YugabyteDB.** The PostgreSQL conformance suite passed on one-node CockroachDB, 2,201 tests with 36 skipped, and on one-node YugabyteDB, 2,214 with 23 skipped, each on a server made for the run.
+  On three nodes of each, a member was stopped while its jobs ran, twice, and the surviving nodes finished the work; failure and success stamps written through different nodes kept their order in all 60 pairs.
+- **Models.** The lease, the wait and the step are modelled in TLA+ under `tests/TlaModels`, and every configuration reported what its expected result says.
+  No model changed in this release.
+- **useacta.net.** The homepage states 38,100 fully executed, durably completed jobs per second on four PostgreSQL workers.
+  The benchmark report is a page of the site.
+- **Not done for this release.** The dashboard's manual accessibility pass (keyboard, a screen reader, zoom).
+  The conformance suites on the other PostgreSQL and SQL Server versions, and the suites on the .NET 11 runtime, run in GitHub's checks alone.
+- **Release record.** The run's bundle is `20261226T211356514Z-67109f6253c546609986d021dd852988`, and the `result.json` line of its `checksums.sha256` is `e49528caedf1b78cf28560d51df74fa22ef519f70eca76b7f889be8d8842ef50`.
+  The three-node run is `20261227T082802593Z-d6cb6bde7f7140d39bc7dc0e9e9f7181`, and its line is `50e2a84647a5dcd434257672b2feef024232b0b3918ac70403dee5a4c7ea0332`.
+  Servers: PostgreSQL 18.6, SQL Server 2022 CU27 (16.0.4295.3), SQLite 3.54.0, CockroachDB 26.4.1, YugabyteDB 2026.1.3.1.
+  GitHub's checks had not run on this release's commits when these notes were written: they run on the tag, and the packages are published only once every check the publish job waits for is green.
+
 ## 1.0.2
 
 Tagged 2026-12-23.
