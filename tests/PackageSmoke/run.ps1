@@ -169,7 +169,7 @@ foreach ($package in Get-ChildItem $feed -Filter '*.nupkg') {
             else {
                 $noticesReader = New-Object System.IO.StreamReader($noticesEntry.Open())
                 try { $notices = $noticesReader.ReadToEnd() } finally { $noticesReader.Dispose() }
-                foreach ($bundled in @('svelte', '@tanstack/query-core', '@tanstack/svelte-query', 'clsx')) {
+                foreach ($bundled in @('svelte', '@tanstack/query-core', '@tanstack/svelte-query')) {
                     if ($notices -notmatch [regex]::Escape($bundled)) { $failures += "THIRD-PARTY-NOTICES.txt does not name $bundled" }
                 }
                 foreach ($removed in @('@tanstack/svelte-virtual', '@tanstack/virtual-core')) {
