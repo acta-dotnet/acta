@@ -15,19 +15,19 @@
     "test": "npm run check && npm run test:helpers && npm run test:components"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "^1.61.1",
-    "@sveltejs/vite-plugin-svelte": "^7.2.0",
-    "@tanstack/query-core": "^5.103.2",
-    "@tanstack/svelte-query": "^6.1.36",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tanstack/query-core": "^5.108.9",
+    "@tanstack/svelte-query": "^6.4.12",
     "@testing-library/svelte": "^5.4.2",
-    "@testing-library/user-event": "^14.6.1",
-    "@types/node": "^26.1.1",
-    "jsdom": "^29.1.1",
-    "svelte": "^5.56.5",
-    "svelte-check": "^4.7.2",
-    "typescript": "^5.9.3",
-    "vite": "^8.3.8",
-    "vitest": "^4.1.10"
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^26.6.12",
+    "jsdom": "^31.3.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }
