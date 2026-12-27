@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { appearance, defaultAppearance, saveCustomTheme } from '../theme/appearance.ts';
 import { importTheme } from '../theme/custom.ts';
@@ -24,8 +24,15 @@ async function openMenu() {
 }
 
 describe('AppearanceMenu', () => {
-  beforeEach(() => appearance.set(defaultAppearance()));
-  afterEach(() => appearance.set(defaultAppearance()));
+  // The browser of these tests states no OS preference, whatever the test environment answers by itself.
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    appearance.set(defaultAppearance());
+  });
+  afterEach(() => {
+    appearance.set(defaultAppearance());
+    vi.unstubAllGlobals();
+  });
 
   it('opens as a nonmodal dialog and focuses the selected theme', async () => {
     const user = userEvent.setup();
