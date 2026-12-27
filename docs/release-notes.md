@@ -2,7 +2,7 @@
 
 ## 1.1.0
 
-Unreleased.
+Tagged 2026-12-27.
 1.1.0 polishes the API before applications depend on it, and carries every fix made since 1.0.2.
 It adds a typed request for a batch enqueue, a typed read of a job's progress and `Backoff.DelayFor`.
 It removes one enqueue option, `IdempotencyKeyFor`, which stored a key the call did not show, and a step or a get-or-set variable declared as `object`, or one that stores a job handle, no longer builds.
