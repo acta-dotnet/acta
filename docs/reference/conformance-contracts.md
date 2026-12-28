@@ -3649,8 +3649,8 @@
 - **Guarantees:**
   - Two hosts on one schema, each with its own override, each run only the job it enqueued
 
-### The test host's fast-forward helpers make only the named job's wait due
-- **Contract:** IActaTestHost makes a parked timer, bounded wait, or schedule due at once, admits a due schedule in one pass, and refuses a wait with no deadline.
+### The test host's helpers move only the job or schedule they name
+- **Contract:** Each IActaTestHost helper that names a job or a schedule changes only that one, as the engine would leave it, and refuses one it cannot change.
 - **Guarantees:**
   - The timer helper makes the parked job due
   - A helper given a ref no job carries throws instead of driving nothing
@@ -3658,9 +3658,21 @@
   - A crash while a forced wait timeout resolves costs the job no attempt
   - The wait-timeout helper expires a bounded child wait by its latch name
   - The group wait-timeout helper expires a whole group and rejects a job without one
+  - The age helper moves a job's creation, and the deadline that counts from it, and nothing else
+  - A variable the helper sets is read by the next attempt, replaces one an attempt stored, and is removed by null
+  - The variable helper refuses an executing job, a system name, and a value over the inline limit
   - The schedule helpers make a slot's schedule due and admit its firing
+  - The run-schedule helper fires the one schedule it names, whose handler reads it as what fired, and leaves the others due
+  - The run-schedule helper answers each occurrence's fresh root, after its one attempt
+  - The run-schedule helper refuses a schedule that admits nothing, and says how it stands
+  - The run-schedule helper throws when it admitted a firing and no worker of the host could run it
   - ForceDueAsync rewinds delayed, retrying, rescheduled, sleeping, and bounded-waiting jobs and rejects unbounded waits
   - RunOnceAsync reports distinct ActaRunStatus outcomes for cancel, fail, retry, pause, reschedule, and bounce
+
+### The test host's variable helper waits for a claim of its job and is then refused
+- **Contract:** IActaTestHost.SetVariableAsync locks the job's row before it writes, so a value never lands under an attempt that started meanwhile.
+- **Guarantees:**
+  - A variable set that waited on a claim of its job writes nothing
 
 ## Variables
 

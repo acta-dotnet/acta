@@ -8,12 +8,14 @@ namespace Acta.Tests.Conformance.Scenarios;
 
 [ConformanceSpec(
     "testing.test-host-helpers",
-    "The test host's fast-forward helpers make only the named job's wait due",
+    "The test host's helpers move only the job or schedule they name",
     Area = "Testing",
-    Contract = "IActaTestHost makes a parked timer, bounded wait, or schedule due at once, admits a due schedule in one pass, and refuses a wait with no deadline."
+    Contract = "Each IActaTestHost helper that names a job or a schedule changes only that one, as the engine would leave it, and refuses one it cannot change."
 )]
 [Deploys(
     "add-numbers",
+    "code-schedule-mixed",
+    "deadline-strict-wait-probe",
     "do-not-retry-argument",
     "job-handler-cancel",
     "job-handler-fail",
@@ -22,6 +24,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     "job-parent-try-wait-child",
     "job-reschedule-delay",
     "job-sleep-basic",
+    "job-variable-versioning",
     "job-wait-signal-outcome",
     "job-wait-signal",
     "recurring-ping"
@@ -159,6 +162,86 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         await Assert.ThrowsAsync<InvalidOperationException>(() => host.ForceGroupWaitTimeoutDueAsync(single, ct));
     }
 
+    [Fact(DisplayName = "The age helper moves a job's creation, and the deadline that counts from it, and nothing else")]
+    public async Task Age_helper_moves_the_creation_and_its_deadline()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await StartHostAsync(ct);
+        var clock = host.Services.GetRequiredService<ClockOperations>();
+        var age = TimeSpan.FromHours(1);
+
+        // The job's deadline is a minute, which its first attempt is well within.
+        var job = await host.Jobs.EnqueueAsync(TestJobsManifest.DeadlineStrictWaitProbe(), ct: ct);
+        Assert.Equal(ActaRunStatus.Suspended, await host.RunOnceAsync(job, ct));
+        var untouched = await UntouchedAsync(host, job, ct);
+
+        var before = await clock.GetUtcNowAsync(ct);
+        await host.ForceJobAgeAsync(job, age, ct);
+        var after = await clock.GetUtcNowAsync(ct);
+
+        // A stored instant is rounded to the millisecond.
+        var created = (await host.Jobs.GetAsync(job, ct))!.CreatedAtUtc;
+        Assert.InRange(created, (before - age).AddMilliseconds(-1), (after - age).AddMilliseconds(1));
+        Assert.Equal(untouched, await UntouchedAsync(host, job, ct));
+
+        await host.Jobs.RaiseSignalAsync(job, "go", ct);
+        Assert.Equal(ActaRunStatus.Cancelled, await host.RunOnceAsync(job, ct));
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => host.ForceJobAgeAsync(job, TimeSpan.FromHours(-1), ct));
+    }
+
+    [Fact(DisplayName = "A variable the helper sets is read by the next attempt, replaces one an attempt stored, and is removed by null")]
+    public async Task Variable_helper_sets_replaces_and_removes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await StartHostAsync(ct);
+
+        // The job get-or-sets this variable, so one that is already there keeps its factory from running.
+        var job = await host.Jobs.EnqueueAsync(TestJobsManifest.JobVariableVersioning(), ct: ct);
+        await host.SetVariableAsync(job, "retry-count", 41, ct);
+        Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job, ct));
+        var result = await host.Jobs.GetResultAsync<VariableVersioningResult>(job, ct);
+        Assert.Equal((41, 0), (result.GetOrSetInsertedValue, result.FactoryCalls));
+
+        // The finished job's own variable, by a name that canonicalizes to the one the attempt wrote.
+        var stored = await VariableAsync(host, job, "fetch.status", ct);
+        Assert.Equal(1, stored?.ExecutionNumber);
+        var untouched = await UntouchedAsync(host, job, ct);
+        await host.SetVariableAsync(job.JobRef, " Fetch.Status ", "packed", ct);
+
+        var replaced = await VariableAsync(host, job, "fetch.status", ct);
+        Assert.NotNull(replaced);
+        Assert.Equal(stored!.Version + 1, replaced.Version);
+        Assert.Equal((null, null, null), (replaced.ExecutionNumber, replaced.Status, replaced.DueAtUtc));
+        Assert.Equal("packed", await host.Jobs.GetVariableOrDefaultAsync<string>(job, "fetch.status", ct));
+
+        // A payload is stored as it is, as a handler's is, and not wrapped in another.
+        await host.SetVariableAsync(job, "fetch.status", JobPayload.Json("exact"), ct);
+        Assert.Equal("exact", await host.Jobs.GetVariableOrDefaultAsync<string>(job, "fetch.status", ct));
+
+        await host.SetVariableAsync<string?>(job, "fetch.status", null, ct);
+        Assert.Null(await VariableAsync(host, job, "fetch.status", ct));
+        Assert.Equal(untouched, await UntouchedAsync(host, job, ct));
+    }
+
+    [Fact(DisplayName = "The variable helper refuses an executing job, a system name, and a value over the inline limit")]
+    public async Task Variable_helper_refuses_what_no_handler_could_have_stored()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await StartHostAsync(ct);
+        var ns = host.Services.GetRequiredService<WorkerRuntime>().RegisteredNamespaceIds[TestNamespace];
+        var worker = await ChaosSpecHelpers.WorkerIdAsync(host.Services.GetRequiredService<IDbSession>(), ns, ct);
+        var job = await host.Jobs.EnqueueAsync(TestJobsManifest.JobVariableVersioning(), ct: ct);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => host.SetVariableAsync(job, "sys.progress", 1, ct));
+        await Assert.ThrowsAsync<PayloadTooLargeException>(() => host.SetVariableAsync(job, "note", new string('x', 1 << 20), ct));
+
+        await ChaosSpecHelpers.StrandExecutingAsync(host.Services, ns, worker, job.JobId, ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.SetVariableAsync(job, "retry-count", 41, ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.SetVariableAsync<int?>(job, "retry-count", null, ct));
+        Assert.Empty(await CheckpointsAsync(host, job.JobId, CheckpointKind.Variable, ct));
+    }
+
     /// <summary>
     /// The host runs no admitter, so a scheduled job's slot stays Idle until a test forces its schedule due and
     /// runs one admission pass; the pass is what moves the slot to Ready, and a run settles it back to Idle.
@@ -188,6 +271,80 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             host.ForceScheduleDueAsync(new ScheduleLookup(TestNamespace, "recurring-ping", "no-such-schedule"), ct)
         );
+    }
+
+    [Fact(
+        DisplayName = "The run-schedule helper fires the one schedule it names, whose handler reads it as what fired, and leaves the others due"
+    )]
+    public async Task Run_schedule_helper_fires_one_schedule_alone()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await StartHostAsync(ct, FakeClock.AtRealMinute());
+        var ping = new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes");
+        // A second schedule of the same permanent job, and one of a job that takes a fresh root for each occurrence.
+        var sibling = ping with { ScheduleName = Unique("hourly") };
+        await host.Jobs.Schedules.UpsertAsync(sibling, new UpsertScheduleRequest(Expression: "1h"), ct);
+        var perOccurrence = new ScheduleLookup(TestNamespace, "code-schedule-mixed", "from-attr");
+        await host.ForceScheduleDueAsync(ping, ct);
+        await host.ForceScheduleDueAsync(perOccurrence, ct);
+
+        var fired = await host.RunScheduleOnceAsync(sibling, ct);
+
+        Assert.Equal((JobKind.Permanent, JobStatus.Idle, 1), (fired.Kind, fired.Status, fired.ExecutionNumber));
+        Assert.Equal([sibling.ScheduleName], Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace)));
+
+        // The two left due are admitted by the next pass, and nothing else is.
+        Assert.Equal(2, (await host.AdmitOnceAsync(TestNamespace, ct)).Admitted);
+    }
+
+    [Fact(DisplayName = "The run-schedule helper answers each occurrence's fresh root, after its one attempt")]
+    public async Task Run_schedule_helper_answers_the_occurrences_root()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = FakeClock.AtRealMinute();
+        await using var host = await StartHostAsync(ct, clock);
+        var lookup = new ScheduleLookup(TestNamespace, "code-schedule-mixed", "from-attr");
+
+        var first = await host.RunScheduleOnceAsync(lookup, ct);
+        Assert.Equal((JobKind.Occurrence, JobStatus.Succeeded, 1), (first.Kind, first.Status, first.ExecutionNumber));
+
+        // An occurrence is admitted once, by its instant, so the clock moves to the next.
+        clock.AdvanceTo(clock.UtcNow.AddSeconds(1));
+        var second = await host.RunScheduleOnceAsync(lookup, ct);
+        Assert.Equal(JobStatus.Succeeded, second.Status);
+        Assert.NotEqual(first.JobRef, second.JobRef);
+    }
+
+    [Fact(DisplayName = "The run-schedule helper refuses a schedule that admits nothing, and says how it stands")]
+    public async Task Run_schedule_helper_refuses_a_schedule_that_admits_nothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await StartHostAsync(ct, FakeClock.AtRealMinute());
+        var lookup = new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes");
+        await host.Jobs.Schedules.PauseAsync(lookup, ct: ct);
+
+        var paused = await Assert.ThrowsAsync<InvalidOperationException>(() => host.RunScheduleOnceAsync(lookup, ct));
+
+        Assert.Contains("its status is Paused", paused.Message, StringComparison.Ordinal);
+        Assert.Empty(RecurringPingHandler.TriggersFor(TestNamespace));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            host.RunScheduleOnceAsync(lookup with { ScheduleName = "no-such-schedule" }, ct)
+        );
+    }
+
+    [Fact(DisplayName = "The run-schedule helper throws when it admitted a firing and no worker of the host could run it")]
+    public async Task Run_schedule_helper_throws_when_the_firing_did_not_run()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // One host deploys the schedule, and the one that fires it works another namespace.
+        await (await StartHostAsync(ct)).DisposeAsync();
+        await using var host = await StartHostAsync(ct, FakeClock.AtRealMinute(), workerNamespace: Unique("elsewhere"));
+        var lookup = new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes");
+
+        var unrun = await Assert.ThrowsAsync<InvalidOperationException>(() => host.RunScheduleOnceAsync(lookup, ct));
+
+        Assert.Contains("its handler did not run (NothingClaimed)", unrun.Message, StringComparison.Ordinal);
+        Assert.Empty(RecurringPingHandler.TriggersFor(TestNamespace));
     }
 
     [Fact(
@@ -335,6 +492,29 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
         Assert.Equal(due, Assert.Single((await CheckpointsAsync(host, job.JobId, kind, ct)).Select(c => c.DueAtUtc).Distinct()));
     }
 
+    private static async Task<CheckpointEntity?> VariableAsync(
+        IActaTestHost host,
+        EnqueueJobResponse job,
+        string name,
+        CancellationToken ct
+    ) => (await CheckpointsAsync(host, job.JobId, CheckpointKind.Variable, ct)).SingleOrDefault(c => c.CheckpointName == name);
+
+    /// <summary>What a helper that moves one fact of a job leaves alone: the job's state row, and its events.</summary>
+    private static async Task<(
+        JobStatus,
+        long Version,
+        DateTime ModifiedAtUtc,
+        DateTime? DueAtUtc,
+        DateTime? RetentionUntilUtc,
+        int Events
+    )> UntouchedAsync(IActaTestHost host, EnqueueJobResponse job, CancellationToken ct)
+    {
+        var db = host.Services.GetRequiredService<IDbSession>();
+        var state = Assert.Single(await db.From<JobStateEntity>().Where(r => r.Id == job.JobId).ToListAsync(ct));
+        var events = await db.From<EventEntity>().Where(e => e.EntityCode == EntityKind.Job && e.EntityId == job.JobId).CountAsync(ct);
+        return (state.Status, state.Version, state.ModifiedAtUtc, state.NextRunAtUtc, state.RetentionUntilUtc, events);
+    }
+
     private static async Task<IReadOnlyList<CheckpointEntity>> CheckpointsAsync(
         IActaTestHost host,
         long jobId,
@@ -347,13 +527,13 @@ public sealed class TestHostHelpersSpec : ActaTestBase<ConformanceFixture>
             .Where(c => c.JobId == jobId && c.Kind == kind)
             .ToListAsync(ct);
 
-    private Task<IActaTestHost> StartHostAsync(CancellationToken ct, IActaClock? clock = null) =>
+    private Task<IActaTestHost> StartHostAsync(CancellationToken ct, IActaClock? clock = null, string? workerNamespace = null) =>
         ActaTestHost.StartAsync(
             (j, schema) =>
             {
                 Fixture.ApplyProvider(j, schema);
-                j.OverrideNamespace<JobsOf<TestHostHelpersSpec>>(TestNamespace);
-                j.OverrideNamespace<TestJobsManifest>(TestNamespace);
+                j.OverrideNamespace<JobsOf<TestHostHelpersSpec>>(workerNamespace ?? TestNamespace);
+                j.OverrideNamespace<TestJobsManifest>(workerNamespace ?? TestNamespace);
                 j.AddWorker<JobsOf<TestHostHelpersSpec>>(w =>
                 {
                     w.OwnerTeam = "test";

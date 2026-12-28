@@ -2053,7 +2053,7 @@ Its types live in `Acta.Testing`:
 | Type | Role |
 |------|------|
 | `ActaTestHost.StartAsync(...)` | Stands up the full Acta runtime on a throwaway schema and returns the host; `ActaTestHostOptions` adds services and picks the schema |
-| `IActaTestHost` | `Jobs` (the public `IJobs` surface), `Services`, `Schema`, `RunOnceAsync`, `RunRecoveryOnceAsync`, `AdmitOnceAsync`, `ForceDueAsync` (rewinds whichever wait, timer, or `NextRunAtUtc` the job is parked on) plus the granular `Force...DueAsync` helpers, and `ExpireExecutionLeaseAsync` |
+| `IActaTestHost` | `Jobs` (the public `IJobs` surface), `Services`, `Schema`, `RunOnceAsync`, `RunScheduleOnceAsync`, `RunRecoveryOnceAsync`, `AdmitOnceAsync`, `ForceDueAsync` (rewinds whichever wait, timer, or `NextRunAtUtc` the job is parked on) plus the granular `Force...DueAsync` helpers, `ForceJobAgeAsync`, `SetVariableAsync`, and `ExpireExecutionLeaseAsync` |
 | `ActaRunStatus` | What one drive tick did: `NothingClaimed`, `Succeeded`, `Cancelled`, `Failed`, `Retrying`, `Suspended`, `Paused`, `Rescheduled`, `Bounced` |
 
 ### The model
@@ -2165,7 +2165,7 @@ public sealed class SendWelcomeEmailTests : IAsyncLifetime
 - `AddWorker<TManifest>()` makes it a worker host.
   Without it the host is enqueue-only (for testing enqueue-side code such as HTTP handlers); `RunOnceAsync` then throws.
 - `enqueued` is a `JobHandle`, so its reads address the job directly, and it converts implicitly to `JobLookup` for every `host.Jobs` verb; a `JobRef`, which converts the same way, and `JobLookup.ByIdempotencyKey(...)` address a job something else enqueued, and `JobLookup.ById(...)` is the debug path.
-- `RunOnceAsync(enqueued)`, `ExpireExecutionLeaseAsync`, and every `Force...DueAsync` helper but the schedule's take the job as a `JobLookup`, as `host.Jobs` does, so the handle, a `JobRef`, or `JobLookup.ById(...)` passes.
+- `RunOnceAsync(enqueued)`, `ForceJobAgeAsync`, `SetVariableAsync`, `ExpireExecutionLeaseAsync`, and every `Force...DueAsync` helper but the schedule's take the job as a `JobLookup`, as `host.Jobs` does, so the handle, a `JobRef`, or `JobLookup.ById(...)` passes.
   The drive routes to the worker that owns the job's namespace, and retries a transiently missed claim for up to five seconds (the claim uses skip-locked reads), stopping as soon as the row can no longer be claimed.
 
 ### On SQLite
@@ -2201,6 +2201,137 @@ public async ValueTask DisposeAsync()
 
 With xunit.v3 on the .NET 10 SDK the test project is an executable on Microsoft.Testing.Platform: `dotnet run` in it runs the tests, and `dotnet test` needs the opt-in in `global.json`: `{ "test": { "runner": "Microsoft.Testing.Platform" } }`.
 Its analyzer (xUnit1051) asks every call that takes a token for `TestContext.Current.CancellationToken`; the samples here leave the token out to stay short.
+
+### An application with a composition root
+
+An application that registers its services in one method calls the same method in its tests.
+The test host calls `AddActa` itself, with the test's provider, and a container has one provider, so `AddActa` stays out of that method.
+`Program.cs` calls it beside the method, and a test declares the jobs in the host's callback:
+
+```csharp
+// File: ShopServices.cs
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Shop;
+
+public static class ShopServices
+{
+    // What the handlers need, and no AddActa.
+    public static IServiceCollection AddShop(this IServiceCollection services) =>
+        services.AddSingleton<InvoiceLayout>().AddSingleton<IPrinter, OfficePrinter>();
+}
+```
+
+```csharp
+// File: PrintInvoice.cs
+using Acta;
+
+[assembly: JobNamespace("shop")]
+
+namespace Shop;
+
+public sealed record PrintInvoice(string InvoiceId);
+
+public sealed class PrintInvoiceHandler(InvoiceLayout layout, IPrinter printer)
+{
+    [Job("print-invoice")]
+    public Task Handle(PrintInvoice input, CancellationToken ct) => printer.PrintAsync(layout.Render(input.InvoiceId), ct);
+}
+
+public sealed class InvoiceLayout
+{
+    public string Render(string invoiceId) => $"Invoice {invoiceId}";
+}
+
+public interface IPrinter
+{
+    Task PrintAsync(string text, CancellationToken ct);
+}
+
+public sealed class OfficePrinter : IPrinter
+{
+    public Task PrintAsync(string text, CancellationToken ct) => File.AppendAllTextAsync("printer.txt", text + "\n", ct);
+}
+```
+
+```csharp
+// File: Program.cs
+using Acta;
+using Acta.Postgres;
+using Shop;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddShop();
+builder.Services.AddActa(j =>
+{
+    j.UsePostgres(pg => pg.ConnectionString = builder.Configuration.GetConnectionString("shop")!);
+    j.AddWorker<ShopJobs>(w => w.OwnerTeam = "orders");
+});
+builder.Build().Run();
+```
+
+```csharp
+// File: PrintInvoiceTests.cs, in the test project
+using Acta;
+using Acta.Postgres;
+using Acta.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Shop;
+using Xunit;
+
+public sealed class FakePrinter : IPrinter
+{
+    public List<string> Printed { get; } = [];
+
+    public Task PrintAsync(string text, CancellationToken ct)
+    {
+        Printed.Add(text);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class PrintInvoiceTests : IAsyncLifetime
+{
+    private readonly FakePrinter _printer = new();
+    private IActaTestHost _host = null!;
+
+    public async ValueTask InitializeAsync() =>
+        _host = await ActaTestHost.StartAsync(
+            (j, schema) =>
+            {
+                j.UsePostgres(pg =>
+                {
+                    pg.ConnectionString = Environment.GetEnvironmentVariable("ACTA_TEST_PG")!;
+                    pg.Schema = schema;
+                    pg.MigrateOnStartup = true;
+                });
+                j.AddWorker<ShopJobs>(w => w.OwnerTeam = "orders");   // the jobs, declared as Program.cs declares them
+            },
+            new ActaTestHostOptions
+            {
+                ConfigureServices = services =>
+                {
+                    services.AddShop();                          // the application's own registrations
+                    services.AddSingleton<IPrinter>(_printer);   // the later registration is the one a handler gets
+                },
+            });
+
+    public async ValueTask DisposeAsync() => await _host.DisposeAsync();
+
+    [Fact]
+    public async Task An_invoice_reaches_the_printer()
+    {
+        var enqueued = await _host.Jobs.EnqueueAsync(new PrintInvoice("inv-7"));
+
+        Assert.Equal(ActaRunStatus.Succeeded, await _host.RunOnceAsync(enqueued));
+
+        Assert.Equal("Invoice inv-7", Assert.Single(_printer.Printed));
+    }
+}
+```
+
+- What else the application's `AddActa` sets for its jobs, such as `UseJsonPayloads` or a behavior, is set in the callback too.
+- A registration method that does call `AddActa` with the application's provider fails the host's start: `Acta durable provider 'Postgres' is already registered`.
 
 ### Reading the outcome
 
@@ -2255,9 +2386,59 @@ public async Task Retries_once_then_completes()
 
 With `MaxAttempts = 2`, making both attempts throw turns the second tick into `ActaRunStatus.Failed` and the row terminal.
 
+### Testing a deadline
+
+A job's `Deadline` counts from its creation, so a test makes the job old instead of waiting.
+`ForceJobAgeAsync(job, age)` sets the creation that long ago by the database's clock, and the next attempt is judged from there.
+Here `process-order` declares `Deadline = "30m"`:
+
+```csharp
+var enqueued = await host.Jobs.EnqueueAsync(new ProcessOrder("order-7"));
+await host.ForceJobAgeAsync(enqueued, TimeSpan.FromHours(1));
+
+Assert.Equal(ActaRunStatus.Cancelled, await host.RunOnceAsync(enqueued));
+```
+
+- With `DeadlineBehavior.Advisory` the handler runs instead, and reads `ctx.IsOverdue` as true.
+- Only the creation moves: the job's due instant, its retention and its place in a lane stay, and an attempt that already runs keeps the deadline it started with.
+- A permanent job carries no whole-job deadline, so its age ends none of its firings.
+
+### Starting from a stored variable
+
+A handler that continues from a variable, such as the last invoice a synchronization took over, is tested from the value it continues from.
+`SetVariableAsync(job, name, value)` stores it, as if an earlier attempt had:
+
+```csharp
+var enqueued = await host.Jobs.EnqueueAsync(new SyncInvoices("north"));
+await host.SetVariableAsync(enqueued, "last-invoice", 1041L);
+
+Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(enqueued));
+Assert.Equal(1042L, await host.Jobs.GetVariableOrDefaultAsync<long>(enqueued, "last-invoice"));
+```
+
+- The name and the value follow the rules of `ctx.SetVariableAsync`, and null removes the variable.
+- The job is any that is not executing: one that has not run yet, one between two attempts, a permanent job between firings, or a finished one before its restart.
+  While an attempt runs its variables are the handler's, and the call throws.
+- Nothing but the variable changes, and the job's timeline gains no event.
+
 ### Testing a scheduled job
 
-The test host runs no background admitter loop, so a `[Schedule]` fires through two helpers: `ForceScheduleDueAsync(lookup)` moves the schedule's next occurrence and evaluation instant to moments ago, inside the misfire grace, and `AdmitOnceAsync(namespace)` runs one admission pass and reports how many firings it admitted.
+The test host runs no background admitter loop, so a `[Schedule]` fires only when the test fires it.
+`RunScheduleOnceAsync(lookup)` makes the schedule due, admits it alone, runs the job its firing became once, and answers that job:
+
+```csharp
+var job = await host.RunScheduleOnceAsync(new ScheduleLookup("shop", "import-invoices", "hourly"));
+
+Assert.Equal(JobStatus.Succeeded, job.Status);
+```
+
+- The handler reads the firing as it does in production: `ctx.TriggeringSchedules` names the schedule and its occurrence, where a firing made by `TriggerAsync` leaves the list empty.
+- The job is the occurrence's fresh root under the default `ScheduledDelivery.PerOccurrence`, and the permanent job of a `Permanent` definition, back at `Idle` after a success.
+- No other schedule is admitted, due ones included.
+- It throws when the schedule admits nothing: a paused one, one with as many unfinished firings as it may have, one of a suspended namespace or tenant, one bound to a calendar, or one with a `StartAtUtc` or an `EndBeforeUtc`, which admits only the occurrences its expression gives.
+- It throws as well when the handler did not run, because no worker of the host works the namespace, or a concurrency or rate limit held the firing back.
+
+Two helpers take that path a step at a time, for a test of what a whole pass admits: `ForceScheduleDueAsync(lookup)` moves the schedule's next occurrence and evaluation instant to moments ago, inside the misfire grace, and `AdmitOnceAsync(namespace)` runs one admission pass and reports how many firings it admitted.
 
 Under the default `ScheduledDelivery.PerOccurrence`, admission creates a fresh `JobKind.Occurrence` root job (the schedule itself has no `JobRef`), which `RunOnceAsync` then runs to completion:
 
@@ -2284,6 +2465,15 @@ Assert.Equal(ActaRunStatus.Succeeded, await host.RunOnceAsync(job));
 
 A forced occurrence is admitted under the schedule's own misfire policy, and a paused schedule stays paused.
 A schedule bound to a calendar cannot be forced, since the admitter admits only the instants the calendar allows: trigger the schedule immediately with `TriggerAsync`.
+
+A schedule that names `Environments` is deployed only where `JobsOptions.EnvironmentName` is one of them, so a test of it names the environment in the host's callback:
+
+```csharp
+j.ConfigureOptions(o => o.EnvironmentName = "staging");
+```
+
+Left unset, the name is `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Production`; where `ConfigureServices` registers an `IHostEnvironment`, it is that one's name.
+A schedule the environment leaves out does not exist on the host, and the schedule helpers say so.
 
 ### Testing a lost attempt
 

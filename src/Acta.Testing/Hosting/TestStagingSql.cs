@@ -42,6 +42,18 @@ internal static class TestStagingSql
             ct
         );
 
+    public static Task<int> SetJobCreatedAsync(IDbSession db, long jobId, DateTime createdAtUtc, CancellationToken ct) =>
+        ExecuteWriteAsync(
+            db,
+            "UPDATE {{schema}}.jobs SET created_at_utc = @p_created_at_utc WHERE job_id = @p_job_id",
+            (cmd, dialect) =>
+            {
+                cmd.Add(dialect, ActaSchema.Job.CreatedAtUtc, createdAtUtc);
+                cmd.Add(dialect, ActaSchema.Job.JobId, jobId);
+            },
+            ct
+        );
+
     public static Task<int> SetJobLeaseExpiredAsync(IDbSession db, long jobId, DateTime leaseExpiresAtUtc, CancellationToken ct) =>
         ExecuteWriteAsync(
             db,
@@ -74,6 +86,85 @@ internal static class TestStagingSql
             },
             ct
         );
+
+    /// <summary>
+    /// Stores a variable on a job that is not executing, or deletes it for a payload of none; false, with nothing written,
+    /// when the job executes. The job's row is locked first and held to the commit, as every other writer of a variable
+    /// locks it, so no claim starts an attempt meanwhile and the insert after the update meets no other insert. No
+    /// execution wrote the value, so the row names none.
+    /// </summary>
+    public static Task<bool> SetVariableAsync(IDbSession db, long jobId, string name, JobPayload value, CancellationToken ct)
+    {
+        return db.RunInTransactionAsync(
+            async (transaction, token) =>
+            {
+                // The lock is an update that leaves the row as it was: one text for the three dialects.
+                var locked = await ExecuteAsync(
+                    db,
+                    transaction,
+                    "UPDATE {{schema}}.jobs_state SET failure_count = failure_count WHERE job_id = @p_job_id AND job_status_code <> @p_job_status_code",
+                    (cmd, dialect) =>
+                    {
+                        cmd.Add(dialect, ActaSchema.JobState.JobId, jobId);
+                        cmd.Add(dialect, ActaSchema.JobState.JobStatusCode, JobStatus.Executing);
+                    },
+                    token
+                );
+                if (locked == 0)
+                {
+                    return false;
+                }
+
+                if (value.IsNone)
+                {
+                    await ExecuteAsync(
+                        db,
+                        transaction,
+                        "DELETE FROM {{schema}}.checkpoints WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name",
+                        BindKey,
+                        token
+                    );
+                    return true;
+                }
+
+                var updated = await ExecuteAsync(
+                    db,
+                    transaction,
+                    "UPDATE {{schema}}.checkpoints SET value_format_id = @p_value_format_id, value = @p_value, execution_number = NULL, modified_at_utc = {{utc_now}}, version = version + 1 WHERE job_id = @p_job_id AND checkpoint_kind_code = @p_checkpoint_kind_code AND checkpoint_name = @p_checkpoint_name",
+                    BindRow,
+                    token
+                );
+                if (updated == 0)
+                {
+                    await ExecuteAsync(
+                        db,
+                        transaction,
+                        "INSERT INTO {{schema}}.checkpoints (job_id, checkpoint_kind_code, checkpoint_name, value_format_id, value, execution_number, created_at_utc, modified_at_utc, version) VALUES (@p_job_id, @p_checkpoint_kind_code, @p_checkpoint_name, @p_value_format_id, @p_value, NULL, {{utc_now}}, {{utc_now}}, 0)",
+                        BindRow,
+                        token
+                    );
+                }
+
+                return true;
+            },
+            static stored => stored,
+            ct
+        );
+
+        void BindKey(DbCommand cmd, ISqlDialect dialect)
+        {
+            cmd.Add(dialect, ActaSchema.Checkpoint.JobId, jobId);
+            cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointKindCode, CheckpointKind.Variable);
+            cmd.Add(dialect, ActaSchema.Checkpoint.CheckpointName, name);
+        }
+
+        void BindRow(DbCommand cmd, ISqlDialect dialect)
+        {
+            BindKey(cmd, dialect);
+            cmd.Add(dialect, ActaSchema.Checkpoint.ValueFormatId, value.Format.Id);
+            cmd.Add(dialect, ActaSchema.Checkpoint.Value, value.Data.ToArray());
+        }
+    }
 
     public static Task<int> SetScheduleDueAsync(IDbSession db, int scheduleId, DateTime dueAtUtc, CancellationToken ct) =>
         ExecuteWriteAsync(
@@ -161,6 +252,18 @@ internal static class TestStagingSql
             },
             ct
         );
+
+    private static async Task<int> ExecuteAsync(
+        IDbSession db,
+        DbTransaction transaction,
+        string sql,
+        Action<DbCommand, ISqlDialect> bind,
+        CancellationToken ct
+    )
+    {
+        await using var cmd = CreateCommand(transaction.Connection!, transaction, db, sql, bind);
+        return await cmd.ExecuteNonQueryAsync(ct);
+    }
 
     private static PendingCheckpoint ReadPendingCheckpoint(DbDataReader r) =>
         new(

@@ -81,8 +81,27 @@ public interface IActaTestHost : IAsyncDisposable
     Task ExpireExecutionLeaseAsync(JobLookup job, CancellationToken ct = default);
 
     /// <summary>
+    /// Make the job <paramref name="age"/> old by the database's clock, so the next attempt finds it past the
+    /// <c>Deadline</c> that counts from its creation. Only the creation moves, and with it the deadline and
+    /// <c>ctx.CreatedAtUtc</c>: the due instant, the retention and the place in a lane stay, and an attempt that already
+    /// runs keeps the deadline it started with. A permanent job carries no whole-job deadline, so its age ends none of
+    /// its firings.
+    /// </summary>
+    Task ForceJobAgeAsync(JobLookup job, TimeSpan age, CancellationToken ct = default) => throw NotForwarded(nameof(ForceJobAgeAsync));
+
+    /// <summary>
+    /// Store <paramref name="value"/> as the job's variable <paramref name="name"/>, so the next attempt reads it as one its
+    /// handler set with <c>ctx.SetVariableAsync</c>; null removes the variable. The job is any that is not executing, a
+    /// finished one or a permanent job between firings included; while an attempt runs, its variables are the handler's and
+    /// the call throws. Nothing but the variable changes, and no event is recorded.
+    /// </summary>
+    Task SetVariableAsync<T>(JobLookup job, string name, T value, CancellationToken ct = default) =>
+        throw NotForwarded(nameof(SetVariableAsync));
+
+    /// <summary>
     /// Move the schedule's next occurrence and its next evaluation to moments ago, inside the misfire grace,
-    /// so the next <see cref="AdmitOnceAsync"/> admits it under its own policy. A paused schedule stays paused;
+    /// so the next <see cref="AdmitOnceAsync"/> admits it under its own policy. A paused schedule stays paused, and one with a
+    /// start or end bound admits nothing, since only the instants its expression gives count for it;
     /// throws when the schedule does not exist, and for a schedule bound to a calendar, which admits only the
     /// instants the calendar allows: trigger the schedule immediately with <see cref="ISchedules.TriggerAsync"/>.
     /// </summary>
@@ -92,9 +111,23 @@ public interface IActaTestHost : IAsyncDisposable
     /// Run one admission pass over <paramref name="jobNamespace"/>: every schedule that is due is evaluated, and
     /// what the policies select is admitted, a permanent job from <c>Idle</c> to <c>Ready</c> or a fresh root per
     /// occurrence, for <see cref="RunOnceAsync(JobLookup, CancellationToken)"/> to run. The host runs no admitter
-    /// loop, so a scheduled job fires only through this.
+    /// loop, so a scheduled job fires only through this and <see cref="RunScheduleOnceAsync"/>.
     /// </summary>
     Task<ActaAdmissionReport> AdmitOnceAsync(string jobNamespace, CancellationToken ct = default);
+
+    /// <summary>
+    /// Fire one schedule as the admitter does and run the firing's job once: the schedule is made due, admitted alone, so
+    /// every other due schedule stays due, and answered as the job stands after that one attempt, the occurrence's fresh
+    /// root or the permanent job. <c>ctx.TriggeringSchedules</c> names the schedule, where a firing made by
+    /// <see cref="ISchedules.TriggerAsync"/> names none. Throws where <see cref="ForceScheduleDueAsync"/> does, when the
+    /// schedule admits nothing, such as a paused one or one with a start or end bound, and when the handler did not run.
+    /// </summary>
+    Task<GetJobResponse> RunScheduleOnceAsync(ScheduleLookup schedule, CancellationToken ct = default) =>
+        throw NotForwarded(nameof(RunScheduleOnceAsync));
+
+    /// <summary>What a member with a default body throws on a class of the application's own that does not implement it.</summary>
+    private NotSupportedException NotForwarded(string member) =>
+        new($"{GetType().Name} does not implement IActaTestHost.{member}: forward it to the host ActaTestHost.StartAsync returned.");
 }
 
 /// <summary>

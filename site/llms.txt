@@ -1024,6 +1024,19 @@ curl -X POST http://localhost:5090/acta/api/v1/jobs -H "Content-Type: applicatio
   -d '{"jobNamespace":"shipping","jobName":"ship-order","input":{"json":{"orderId":1042}}}'   # 201, {"jobRef":"job_...","action":"inserted"}
 ```
 
+## Testing a job
+
+`Acta.Testing` runs a handler on a real database, one attempt at a time: `ActaTestHost.StartAsync(...)` builds the container, applies the schema and deploys the jobs, and nothing runs until the test drives it.
+The whole surface is in `docs/developer-guide.md`, "Testing custom jobs".
+
+- `host.Jobs` is the `IJobs` the application uses, `host.RunOnceAsync(job)` runs one attempt and answers what it did, and `host.ForceDueAsync(job)` makes a retry, a timer or a wait's timeout due now, so no test sleeps.
+- The host calls `AddActa` itself, and a container has one provider, so keep `AddActa` out of the registration method a test calls: `Program.cs` calls both, and a test calls the method in `ActaTestHostOptions.ConfigureServices` and declares the jobs in the callback, `j.AddWorker<ShopJobs>()`.
+- A schedule that names `Environments` is deployed to the host only under that name, set in the callback with `j.ConfigureOptions(o => o.EnvironmentName = "staging")`; left unset it is `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, then `Production`.
+- `host.RunScheduleOnceAsync(new ScheduleLookup("shop", "import-invoices", "hourly"))` fires that one schedule, runs its job once and answers the job, throwing when no firing was admitted or its handler did not run, and `ctx.TriggeringSchedules` names the schedule as it does in production.
+- `host.ForceJobAgeAsync(job, TimeSpan.FromHours(1))` makes the job that old, and the `Deadline` that counts from its creation moves with it.
+- `host.SetVariableAsync(job, "last-invoice", 1041L)` stores a variable from the test, for a handler that continues from one.
+  Null removes it, and a job that is executing is refused.
+
 ## Reviewing a job
 
 The build reports what a compiler can decide, and `docs/diagnostics.md` lists every rule.

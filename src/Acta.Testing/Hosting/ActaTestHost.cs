@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -426,7 +424,46 @@ public static class ActaTestHost
             }
         }
 
-        public async Task ForceScheduleDueAsync(ScheduleLookup schedule, CancellationToken ct = default)
+        public async Task SetVariableAsync<T>(JobLookup job, string name, T value, CancellationToken ct = default)
+        {
+            // The rule a raised signal's name follows, which is the handler's own: a name under sys. is Acta's.
+            name = NameSyntax.CanonicalizeDataName(name, nameof(name), reserveSystem: true);
+            // Serialized as the handler reads it, UseJsonPayloads included; a payload is stored as it is, as a handler's is.
+            var payload =
+                value is null ? JobPayload.None
+                : value is JobPayload exact ? exact
+                : provider.GetRequiredService<IJobPayloadSerializerRegistry>().Resolve(JobPayloadFormat.Json.Id).Serialize(value);
+            var maxBytes = provider.GetRequiredService<IOptions<JobsOptions>>().Value.Advanced.MaxInlinePayloadBytes;
+            if (payload.Data.Length > maxBytes)
+            {
+                throw new PayloadTooLargeException($"variable '{name}'", payload.Data.Length, maxBytes);
+            }
+
+            var jobId = await JobIdAsync(job, ct);
+            // A value whose JSON is null removes the variable, as a handler's does.
+            if (!await TestStagingSql.SetVariableAsync(Db, jobId, name, payload.IsJsonNull ? JobPayload.None : payload, ct))
+            {
+                throw new InvalidOperationException(
+                    $"Job {jobId} is executing, and its variables are the running handler's to write; set '{name}' before the attempt starts or after it ends."
+                );
+            }
+        }
+
+        public async Task ForceJobAgeAsync(JobLookup job, TimeSpan age, CancellationToken ct = default)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(age, TimeSpan.Zero);
+            var jobId = await JobIdAsync(job, ct);
+            var affected = await TestStagingSql.SetJobCreatedAsync(Db, jobId, await Clock.GetUtcNowAsync(ct) - age, ct);
+            if (affected != 1)
+            {
+                throw new InvalidOperationException($"ForceJobAgeAsync expected one jobs row for job {jobId}, found {affected}.");
+            }
+        }
+
+        public async Task ForceScheduleDueAsync(ScheduleLookup schedule, CancellationToken ct = default) =>
+            await MakeScheduleDueAsync(schedule, ct);
+
+        private async Task<GetScheduleTargetResponse> MakeScheduleDueAsync(ScheduleLookup schedule, CancellationToken ct)
         {
             ArgumentNullException.ThrowIfNull(schedule);
             var path = $"{schedule.JobNamespace}/{schedule.JobName}/{schedule.ScheduleName}";
@@ -449,6 +486,73 @@ public static class ActaTestHost
                     $"ForceScheduleDueAsync expected one schedules_state row for schedule {target.ScheduleId}, found {affected}."
                 );
             }
+
+            return target;
+        }
+
+        public async Task<GetJobResponse> RunScheduleOnceAsync(ScheduleLookup schedule, CancellationToken ct = default)
+        {
+            EnsureHasWorkers(nameof(RunScheduleOnceAsync));
+            var target = await MakeScheduleDueAsync(schedule, ct);
+            if (await AdmitAloneAsync(target, ct) is not { } job)
+            {
+                var left = await Jobs.Schedules.GetAsync(schedule, ct);
+                throw new InvalidOperationException(
+                    $"Schedule '{schedule.JobNamespace}/{schedule.JobName}/{schedule.ScheduleName}' was made due and admitted no firing: its "
+                        + $"status is {left?.Status} and its evaluation {left?.EvaluationStatus}. A paused schedule admits none, nor does one "
+                        + "whose job is held or whose last firing has not ended, one of a suspended namespace or tenant, or one with a start or end bound."
+                );
+            }
+
+            if (await RunOnceAsync(job, ct) is var ran and (ActaRunStatus.NothingClaimed or ActaRunStatus.Bounced))
+            {
+                throw new InvalidOperationException(
+                    $"The firing of schedule '{schedule.JobNamespace}/{schedule.JobName}/{schedule.ScheduleName}' was admitted, and its "
+                        + $"handler did not run ({ran}): the host needs a worker of that namespace, and the job a free concurrency slot and rate."
+                );
+            }
+
+            return await Jobs.GetAsync(job, ct) ?? throw NoSuchJob(job);
+        }
+
+        /// <summary>
+        /// One admission pass over a single schedule, with the admitter's own plan and statement: every other due schedule,
+        /// one of the same permanent job included, stays due. Answers the job the firing runs as, or null when the schedule's
+        /// policies admit none.
+        /// </summary>
+        private async Task<JobLookup?> AdmitAloneAsync(GetScheduleTargetResponse target, CancellationToken ct)
+        {
+            var schedules = provider.GetRequiredService<SchedulesOperations>();
+            var clock = provider.GetRequiredService<IActaClock>();
+            // Another host on the schema can move the schedule between the read and the apply, which answers a stale plan.
+            for (var replan = 0; replan < 4; replan++)
+            {
+                var now = await clock.GetUtcNowAsync(ct);
+                var due = (await schedules.ListDueSchedulesAsync(target.NamespaceId, now, int.MaxValue, ct)).Schedules;
+                var plan = ScheduleAdmitter.Plan(
+                    target.NamespaceId,
+                    [.. due.Where(s => s.ScheduleId == target.ScheduleId)],
+                    now,
+                    // A schedule bound to a calendar was refused when it was made due, so the timing is the whole source.
+                    static timing => new ScheduleSource(timing, null, null)
+                );
+                if (plan.Groups is not [var group])
+                {
+                    return null;
+                }
+
+                if ((await schedules.AdmitScheduleFiringsAsync(plan, ct)).Groups[0].Applied)
+                {
+                    if (!group.Admit)
+                    {
+                        return null;
+                    }
+
+                    return group.JobId is { } permanent ? JobLookup.ById(permanent) : group.JobRef!.Value;
+                }
+            }
+
+            return null;
         }
 
         public async Task<ActaAdmissionReport> AdmitOnceAsync(string jobNamespace, CancellationToken ct = default)
@@ -555,122 +659,4 @@ internal sealed class NeverStoppingLifetime : IHostApplicationLifetime
     public CancellationToken ApplicationStopped => CancellationToken.None;
 
     public void StopApplication() { }
-}
-
-/// <summary>
-/// Test-only drive helpers that claim a specific job by id and retry briefly on transient READPAST misses,
-/// stopping early once the attached probe reports the row is no longer claimable (not Ready and not a
-/// bounded Suspended wait) so unclaimable jobs return <see cref="RunOnceStatus.NothingClaimed"/> promptly.
-/// </summary>
-internal static class TestRunners
-{
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
-
-    // The answer changes only when the claim itself succeeds, which the loop already sees, so the
-    // status is read at most this often rather than on every empty claim.
-    private static readonly TimeSpan ProbeEvery = TimeSpan.FromMilliseconds(500);
-
-    private static readonly ConditionalWeakTable<WorkerRuntime, Func<long, CancellationToken, ValueTask<bool>>> s_probes = new();
-
-    /// <summary>
-    /// Lets the run-once loop stop retrying an empty claim once the row can no longer be claimed. The probe reads the
-    /// concrete database clock, which no test's clock fault wraps, so the probe never takes a fault meant for the engine.
-    /// </summary>
-    internal static void AttachClaimabilityProbe(this WorkerRuntime runtime, IServiceProvider services)
-    {
-        var jobs = services.GetRequiredService<IJobs>();
-        var clock = services.GetRequiredService<ClockOperations>();
-        s_probes.AddOrUpdate(runtime, (jobId, ct) => StillClaimableAsync(jobs, clock, jobId, ct));
-    }
-
-    /// <summary>
-    /// Convenience overload taking the enqueue result directly: <c>Runtime.RunOnceAsync(enqueued, ct)</c>.
-    /// </summary>
-    internal static Task<RunOnceStatus> RunOnceAsync(this WorkerRuntime runtime, EnqueueJobResponse enqueued, CancellationToken ct) =>
-        runtime.RunOnceAsync(enqueued.JobId, ct);
-
-    /// <summary>
-    /// Claim and run the specific job <paramref name="jobId"/> in this runtime's (single) namespace,
-    /// retrying the by-id claim while it is transiently skipped. The deterministic "run my job" drive.
-    /// Retries only NothingClaimed: any settled outcome ends the loop, including Bounced from a
-    /// concurrency-key bounce, so a test that expects completion past a held key must tick again itself.
-    /// </summary>
-    internal static async Task<RunOnceStatus> RunOnceAsync(this WorkerRuntime runtime, long jobId, CancellationToken ct)
-    {
-        var jobNamespace = runtime.RegisteredNamespaceIds.Keys.Single();
-        s_probes.TryGetValue(runtime, out var stillClaimable);
-        // The budget covers the retries, not the first drive: a drive that repeats a failing start or
-        // completion paces its own retry and can outlast the budget on a loaded box, and the row it leaves
-        // Ready still deserves the re-claim this loop exists for.
-        Stopwatch? elapsed = null;
-        var lastProbe = -ProbeEvery;
-        while (true)
-        {
-            var outcome = await runtime.RunOnceAsync(jobNamespace, jobId, ct);
-            elapsed ??= Stopwatch.StartNew();
-            if (outcome != RunOnceStatus.NothingClaimed || elapsed.Elapsed > Budget)
-            {
-                return outcome;
-            }
-
-            if (stillClaimable is not null && elapsed.Elapsed - lastProbe >= ProbeEvery)
-            {
-                lastProbe = elapsed.Elapsed;
-                if (!await stillClaimable(jobId, ct))
-                {
-                    return outcome;
-                }
-            }
-
-            await Task.Delay(25, ct);
-        }
-    }
-
-    // Claimable now, not some day: a sleeping, backing-off or bounded-waiting job is due only at its next run, so a drive
-    // of it answers NothingClaimed at once instead of waiting out the budget. The due instant is read against the database
-    // clock the claim compares it with, not this host's clock or a test's IActaClock. A second of slack keeps a drive
-    // retrying a row due within it, such as a one-second wait timeout.
-    private static async ValueTask<bool> StillClaimableAsync(IJobs jobs, ClockOperations clock, long jobId, CancellationToken ct) =>
-        await jobs.GetAsync(JobLookup.ById(jobId), ct) is { } job
-        && (job.Status == JobStatus.Ready || (job.Status == JobStatus.Suspended && job.NextRunAtUtc is not null))
-        && (job.NextRunAtUtc is not { } due || due <= (await clock.GetUtcNowAsync(ct)).AddSeconds(1));
-
-    /// <summary>
-    /// Convenience overload taking the enqueue result directly.
-    /// </summary>
-    internal static Task<IReadOnlyList<ClaimedJob>> ClaimJobAsync(
-        this ExecutionOperations execution,
-        int namespaceId,
-        int workerId,
-        int leaseTtlSeconds,
-        EnqueueJobResponse enqueued,
-        CancellationToken ct
-    ) => execution.ClaimJobAsync(namespaceId, workerId, leaseTtlSeconds, enqueued.JobId, ct);
-
-    /// <summary>
-    /// Claim the specific job <paramref name="jobId"/> without running it, retrying while the claim is
-    /// transiently skipped. For setups that need a claimed-but-not-run lease (heartbeat / reclaim).
-    /// </summary>
-    internal static async Task<IReadOnlyList<ClaimedJob>> ClaimJobAsync(
-        this ExecutionOperations execution,
-        int namespaceId,
-        int workerId,
-        int leaseTtlSeconds,
-        long jobId,
-        CancellationToken ct
-    )
-    {
-        var elapsed = Stopwatch.StartNew();
-        while (true)
-        {
-            var claim = (
-                await execution.ClaimJobAsync(new ClaimOptions(namespaceId, workerId, MaxBatch: 1), leaseTtlSeconds, jobId, ct)
-            ).Jobs;
-            if (claim.Count > 0 || elapsed.Elapsed > Budget)
-            {
-                return claim;
-            }
-            await Task.Delay(25, ct);
-        }
-    }
 }
