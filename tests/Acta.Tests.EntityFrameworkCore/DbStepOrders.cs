@@ -87,6 +87,15 @@ public sealed class DbStepOrders(ShopDb injected)
     /// </summary>
     public const string GivenBack = "given-back";
 
+    /// <summary>A number taken from the step before its context is asked for, and an order that carries it.</summary>
+    public const string NumberFirst = "number-first";
+
+    /// <summary>A number taken from the context the step handed out, and an order that carries it.</summary>
+    public const string NumberFromContext = "number-from-context";
+
+    /// <summary><see cref="NumberFromContext"/>, and the body throws after its save.</summary>
+    public const string NumberThenThrow = "number-then-throw";
+
     public const string Pooled = "pooled";
     public const string Retrying = "retrying";
     public const string Plain = "plain";
@@ -132,6 +141,15 @@ public sealed class DbStepOrders(ShopDb injected)
                     await shop.SaveChangesAsync(ct);
                     await audit.SaveChangesAsync(ct);
                     return input.Mode == TwoContexts ? 0 : throw new InvalidOperationException("The body throws after both saves.");
+                }
+                case NumberFirst or NumberFromContext or NumberThenThrow:
+                {
+                    var next = input.Mode == NumberFirst ? await step.NextSequenceAsync(number) : 0;
+                    var db = step.Db<ShopDb>();
+                    next = input.Mode == NumberFirst ? next : await db.NextSequenceAsync(number, ct);
+                    db.Orders.Add(new Order { Number = $"{number}-{next}" });
+                    await db.SaveChangesAsync(ct);
+                    return input.Mode == NumberThenThrow ? throw new InvalidOperationException("The body throws after its save.") : 0;
                 }
                 case ConnectionFirst:
                 {

@@ -1,7 +1,9 @@
 using System.Collections;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Acta.EntityFrameworkCore;
 
@@ -134,6 +136,29 @@ public static class ActaDbContextExtensions
             configure,
             builtAtSave: typeof(TInput)
         );
+    }
+
+    /// <summary>
+    /// The next number of the sequence <paramref name="name"/> (<see cref="ISequences"/>), taken on the context's current
+    /// transaction: begin one with <c>Database.BeginTransactionAsync</c>, take the number, save and commit. A context that
+    /// <c>step.Db</c> handed out is on the step's transaction already. After a failed save, roll the whole transaction back: the
+    /// savepoint EF Core set before the save keeps the number taken. The context is registered with <c>UseActa()</c>.
+    /// </summary>
+    public static Task<long> NextSequenceAsync(this DbContext db, string name, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var context = db.GetType().Name;
+        return ActaSaveInterceptor.Find(db.GetService<IDbContextOptions>()) is not { Outbox: null }
+                ? throw new InvalidOperationException(
+                    $"{context} is not registered with UseActa(), which db.NextSequenceAsync needs: add .UseActa() to its options "
+                        + "where the context is registered."
+                )
+            : db.Database.CurrentTransaction is not { } current
+                ? throw new InvalidOperationException(
+                    $"{context} has no open transaction, so the number would commit apart from the row it is for: call "
+                        + "Database.BeginTransactionAsync before db.NextSequenceAsync, and commit after the save."
+                )
+            : ActaSaveInterceptor.Jobs(db).Sequences.NextAsync(current.GetDbTransaction(), name, ct);
     }
 
     /// <summary>

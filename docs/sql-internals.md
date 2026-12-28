@@ -414,6 +414,11 @@ Signals and child latches are written by paths that do not hold the job, a raise
 - `reserve_rate` locks `<schema>.rate:<namespace id>:<rate name>`, so the calls on one meter serialize without a range lock on a meter not yet stored, whose gap the neighbouring meters fall in.
   A 63-character schema, the namespace id, and a 128-character rate name fit the 255 characters of the resource whole.
 
+`NextSequence` is the same case on a table the application fills: on SQL Server it locks `<schema>.sequence:<name>` before it updates the counter's row or inserts it, so two first takes of one name follow each other and first takes of other names do not wait, outside a `SERIALIZABLE` transaction.
+PostgreSQL's and SQLite's upsert needs no such lock: the primary key settles two first inserts, and the later one waits for the earlier transaction and then adds to what it left.
+The lock and the row are held to the end of the transaction the take joined, and nothing else of Acta's locks a counter, so its place in the lock order is the application's: a step's body takes it before the step's record takes the job's `jobs_state` row, and a transaction of the application's own takes it where its code does.
+`EnsureSequence` stores a counter or raises it the same way, under that lock on SQL Server and by the upsert elsewhere, in a transaction of its own that holds nothing else.
+
 `ClearJobSignal` inserts nothing but takes a raise's order: the checkpoint's lock and then the job's `jobs_state` row on SQL Server, the job's row and then the checkpoint row on PostgreSQL.
 `ResetJobState` inserts no signal or latch either and on SQL Server takes those locks too, one for each signal and child latch the job holds, in name order and before the job's row; the paragraph on its delete, below, says why.
 
@@ -501,7 +506,7 @@ Execution numbers only grow, so a worker's next execution fences out its last on
 - A handler's write to a table of its own is outside this fence, and the lock's fencing token (`LockContext.FencingToken`) is what it checks instead: the next number of the ledger's count, which `AcquireLock` draws once it holds the lock's row.
   PostgreSQL, SQL Server and CockroachDB draw it from the sequence `locks_fence_seq`, which hands its numbers out in the order they are asked for.
   Its cache stays 1: with a larger one PostgreSQL and CockroachDB give each session a block of numbers, and a later holder on another session would draw a smaller number.
-  SQLite has no sequences, and YugabyteDB hands a sequence's numbers out in blocks per connection, so those two add one to the sequence's row in the `sequences` table instead, which is empty on the other three.
+  SQLite has no sequences, and YugabyteDB hands a sequence's numbers out in blocks per connection, so those two add one to the row `locks_fence_seq` of the `sequences` table instead, a row the other three do not have.
   The next holder takes that row only after the last one's transaction committed, so it draws a later number.
   A number drawn when the statement began would not do, since an acquire can wait on `jobs_state` while another holder comes and goes.
 - A refused routine raises `ACTA:EXECUTION_FENCED:`, while `RecordJobNote` answers that it wrote nothing and PostgreSQL/SQL Server `ResetJobState` answer no row (`ResetJobState.sqlite.sql` raises `ACTA:EXECUTION_FENCED:` through `ACTA_ERROR` so the inline batch aborts before its event insert and deletes).

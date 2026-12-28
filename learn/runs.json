@@ -186,6 +186,14 @@
     "invoice sent for order #",
     "two attempts stored: 1 order, 1 invoice job"
   ],
+  "229-sequence-numbers": [
+    "[attempt 1] took number 1",
+    "[attempt 2] took number 1",
+    "the counter sale took number 2",
+    "[attempt 1] took number 3",
+    "invoices stored: 1, 2, 3",
+    "the credit notes go on at 104284"
+  ],
   "301-fail-job": ["status=Failed, failureCount=0"],
   "302-cancel-job": ["status=Cancelled"],
   "303-pause-job": ["status=Paused", "[v042] migration applied", "status=Succeeded"],

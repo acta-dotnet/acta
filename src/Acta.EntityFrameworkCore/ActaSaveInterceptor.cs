@@ -384,7 +384,7 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
                 + "AddDbContextPool, or AddDbContextFactory beside AddActa(...)."
         );
 
-    private static IJobs Jobs(DbContext db) => Services(db).GetRequiredService<IJobs>();
+    internal static IJobs Jobs(DbContext db) => Services(db).GetRequiredService<IJobs>();
 
     private const int MaxBatchRows = JobsOperations.MaxBatchRows;
     private const long MaxBatchPayloadBytes = JobsOperations.MaxBatchPayloadBytes;

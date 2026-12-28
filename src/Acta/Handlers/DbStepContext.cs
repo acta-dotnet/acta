@@ -15,6 +15,7 @@ public sealed class DbStepContext
     private readonly Lock _gate = new();
     private readonly long _jobId;
     private readonly Func<DbTransaction> _begin;
+    private readonly Func<DbTransaction, string, Task<long>>? _nextSequence;
     private StepContext _step;
     private DbTransaction? _transaction;
     private DbConnection? _connection;
@@ -22,10 +23,16 @@ public sealed class DbStepContext
     private bool _ended;
     private bool _adopted;
 
-    internal DbStepContext(long jobId, Func<DbTransaction> begin, IServiceProvider? services = null)
+    internal DbStepContext(
+        long jobId,
+        Func<DbTransaction> begin,
+        IServiceProvider? services = null,
+        Func<DbTransaction, string, Task<long>>? nextSequence = null
+    )
     {
         _jobId = jobId;
         _begin = begin;
+        _nextSequence = nextSequence;
         Services = services;
     }
 
@@ -98,6 +105,17 @@ public sealed class DbStepContext
             return _connection!;
         }
     }
+
+    /// <summary>
+    /// The next number of the sequence <paramref name="name"/> (<see cref="ISequences"/>), taken on
+    /// <see cref="Transaction"/>, so the number, what the body writes with it and the step's record are stored together or not
+    /// at all. Return the number from the body: a replay answers it from the record. Every other take of the name waits until
+    /// the step has committed.
+    /// </summary>
+    public Task<long> NextSequenceAsync(string name) =>
+        _nextSequence is { } next
+            ? next(Transaction, name)
+            : throw new InvalidOperationException("step.NextSequenceAsync needs a job that a worker runs: this step has no ledger.");
 
     /// <summary>The transaction the body opened, or null when it opened none.</summary>
     internal DbTransaction? Opened

@@ -49,6 +49,7 @@ They are one model on one set of tables, not a product each:
 | Work that survives a crash, a deploy, or a restart | a job is a row before the enqueue returns, and a lost attempt is reclaimed and tried again, within the job's retry budget | The one rule everything follows from |
 | A workflow whose finished steps must not repeat | `ctx.RunStepAsync` records each step's result under the step's name, and a re-entry answers from the record | Steps |
 | A write to the application's own tables that is stored with its step or not at all | `ctx.RunDbStepAsync` commits what its body writes on `step.Transaction`, or on the EF Core context that `step.Db<ShopDb>()` hands out, together with the step's record | Steps |
+| Invoice or order numbers with no gap and no duplicate | `step.NextSequenceAsync("invoice")` in a database step, or `jobs.Sequences.NextAsync(transaction, "invoice")` on a transaction of the application's own | Steps |
 | A payment or an email that a retry must not send twice | no engine gives exactly-once outside its own database, so Acta gives two guards: a `step.IdempotencyKey` that stays the same across retries, for the provider to deduplicate on or be searched by; and `atMostOnce: true`, which never repeats one on a retry or after a crash, reports an interrupted call to reconcile, and runs one again on an operator's restart only when it failed outright | Steps |
 | A wait for an approval, a webhook, or a date, for minutes or for days | `ctx.WaitSignalAsync` and `ctx.SleepAsync`: the job waits as a row and holds no worker | Waiting for an outside event |
 | Fan-out over a list, then a join | `ctx.MapAsync` for a child per item, `ctx.EnqueueChildAsync` and `ctx.WaitChildrenAsync` for different jobs at once; the parent holds no worker while it waits | Child jobs and fan-out |
@@ -476,6 +477,19 @@ Acta writes the step's record on `step.Transaction` and commits, so the body's w
   - Never save the handler's injected context inside the body, and never put the step's context in a `using`: the step disposes it.
   - A second `step.Db<ShopDb>()` returns the same context, another type shares the transaction, and a retry strategy on the registration is off for the step's context.
 
+A number the application gives out, such as an invoice's, comes from a sequence, a named counter in the ledger's database that starts at 1: `var number = await ctx.RunDbStepAsync("number-invoice", async step => { var next = await step.NextSequenceAsync("invoice"); await InsertInvoiceAsync(step.Connection, step.Transaction, next, order, ct); return next; });`.
+
+- The number is stored with the row that carries it or given back, so the series has no gap and no duplicate, and a replay answers the recorded number.
+- Outside a handler it is taken on your own transaction, `await jobs.Sequences.NextAsync(transaction, "invoice", ct)`, or on an EF Core context with `UseActa()` inside `Database.BeginTransactionAsync`, `await db.NextSequenceAsync("invoice", ct)`.
+  `jobs.Sequences.NextAsync("invoice", ct)` with no transaction is unique and rising, with a gap where the number goes unused; in a handler's bare line it takes another number on every entry, and in a database step's body it is refused, as is a take on another transaction than the step's.
+- A number is final at the commit, so print or send it after that, and roll the whole transaction back after a failure: a rollback to a savepoint set after the take, as EF Core sets one before each save, keeps the number taken.
+- Takes of one name wait for each other until the commit: take the number late, and several sequences in one order.
+- A sequence is named as a lane is, in up to 64 characters and never `locks_fence_seq`, Acta's own, and belongs to the ledger and not to a namespace: a year or a customer with a series of its own goes into the name, `$"invoice.{year}"`.
+- A series the application already has goes on from its last number: `await jobs.Sequences.EnsureAsync("invoice", atLeast: 104283)` makes the next take answer 104284.
+  It never lowers a sequence, so it can run at every start, and it answers where the sequence stands; no call sets a sequence back.
+
+- `await jobs.Sequences.GetCurrentAsync("invoice", ct)` reads where a sequence stands, null when it does not exist, and `await jobs.Sequences.ListAsync(new ListSequencesQuery(NamePrefix: "invoice."), ct)` pages through the sequences by name.
+  Both take nothing and are refused in a database step's body, and a number read is no number to give out, because another take can come first.
 Every exception Acta has no reason to call final is retried, an `ArgumentException` or a validation error included.
 The ones it calls final by itself are `NotImplementedException`, `NotSupportedException` and the types derived from them, and exceptions of Acta's own that a replay would only throw again, among them `StepFailedException`, `StepInterruptedException`, `HandlerActivationException`, `StepResultContractMismatchException`, `SignalValueContractMismatchException`, `LedgerMismatchException`, and a waited job's or signal's outcome rethrown by `ThrowIfFailed`, `ThrowIfAnyFailed`, `ThrowIfTimedOut` or `ValueOrThrow`.
 Of .NET's own exception types those two are the whole list: `HttpRequestException`, `JsonException`, `IOException`, `TimeoutException` and `InvalidOperationException` are retried, and so is the `TaskCanceledException` of an `HttpClient` timeout.
@@ -940,7 +954,7 @@ It is a singleton, so inject it anywhere, a hosted service or another singleton 
   - An execution reaches the timeline when it ends; the one running shows on `GetAsync` (`ExecutionNumber`, the lease).
   - An event names what it is about by `Entity` and `EntityId`, and by `Subject`, its public identity: a job's, a worker's or an alert's ref, a namespace's or a tenant's name, or a definition's or a calendar's `{jobNamespace}/{name}`, null once that row is gone.
   - Over HTTP `eventId` and `entityId` are strings of digits, since they pass what a JavaScript number holds exactly.
-- `Definitions`, `Schedules`, `Alerts`, and `Workers` sit beside `Ledger`.
+- `Definitions`, `Schedules`, `Sequences`, `Alerts`, and `Workers` sit beside `Ledger`.
 - `await ctx.NoteAsync("Packed by Ana")` writes a line of your own onto the job's timeline (`EventCode.JobNoteRecorded`), beside Acta's events.
   A note is written each time its line runs, so one before a wait or a sleep is written again when the job resumes: put it in a step, or after the last wait.
 - A button that controls a job names its operator once: `await jobs.As(userName).CancelAsync(jobRef, "Duplicate order")` records that name as the `actor` of the cancel's event.

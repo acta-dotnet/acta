@@ -19,6 +19,7 @@ internal static class OperationNames
         ["Tenants"] = "Tenant",
         ["Namespaces"] = "Namespace",
         ["Tags"] = "Tag",
+        ["Sequences"] = "Sequence",
         ["Outbox"] = "Outbox",
         ["Ledger"] = "Ledger",
     };

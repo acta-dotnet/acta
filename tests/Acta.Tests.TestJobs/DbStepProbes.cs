@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
+using System.Globalization;
 using Acta;
 
 namespace TestJobs;
@@ -59,6 +60,18 @@ public sealed class DbStepProbes(IJobs jobs)
     /// <summary>The handler catches a commit whose outcome is unknown, sets <see cref="AfterUnknownVariable"/> and returns.</summary>
     public const string CatchUnknown = "catch-unknown";
 
+    /// <summary>The body takes a number of the sequence the marker names and does nothing else; the handler then waits for "proceed".</summary>
+    public const string TakeNumber = "take-number";
+
+    /// <summary>The body takes a number, and its first run then throws.</summary>
+    public const string TakeNumberThrowOnce = "take-number-throw-once";
+
+    /// <summary>The first run of the body waits with its number taken until <see cref="Release"/>.</summary>
+    public const string TakeNumberHoldOnce = "take-number-hold-once";
+
+    /// <summary>The body takes its number through <see cref="IJobs.Sequences"/> with no transaction.</summary>
+    public const string TakeNumberApart = "take-number-apart";
+
     /// <summary>The variable <see cref="ContextCall"/> tries to set.</summary>
     public const string InsideVariable = "inside";
 
@@ -116,7 +129,7 @@ public sealed class DbStepProbes(IJobs jobs)
             saved = await RunStepAsync(run, ctx, ct);
         }
 
-        if (run.Then == Replay)
+        if (run.Then is Replay or TakeNumber)
         {
             await ctx.WaitSignalAsync("proceed");
         }
@@ -131,6 +144,11 @@ public sealed class DbStepProbes(IJobs jobs)
             if (run.Then == NoAsk)
             {
                 return run.Marker;
+            }
+
+            if (run.Then is TakeNumber or TakeNumberThrowOnce or TakeNumberHoldOnce or TakeNumberApart)
+            {
+                return await TakeNumberAsync(step, run, ctx.JobId, first: keys.Count == 1, ct);
             }
 
             await InsertMarkerAsync(step, run.Table, run.Marker, ct);
@@ -181,6 +199,24 @@ public sealed class DbStepProbes(IJobs jobs)
 
             return run.Marker;
         });
+
+    private async Task<string> TakeNumberAsync(DbStepContext step, DbStepRun run, long jobId, bool first, CancellationToken ct)
+    {
+        var number =
+            run.Then == TakeNumberApart ? await jobs.Sequences.NextAsync(run.Marker, ct) : await step.NextSequenceAsync(run.Marker);
+        if (first && run.Then == TakeNumberThrowOnce)
+        {
+            throw new InvalidOperationException("The first run of the body throws after its take.");
+        }
+
+        if (first && run.Then == TakeNumberHoldOnce)
+        {
+            HoldingSource(jobId).TrySetResult();
+            await ReleasedSource(jobId).Task;
+        }
+
+        return number.ToString(CultureInfo.InvariantCulture);
+    }
 
     // A body that writes its marker row and returns what cannot be serialized. The default budget has attempts left.
     [Job("job-db-step-unserializable")]

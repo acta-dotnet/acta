@@ -52,6 +52,7 @@ static class Acta.EntityFrameworkCore.ActaDbContextExtensions
     static Acta.EntityFrameworkCore.StagedJob Enqueue<TInput, TResult>(this Microsoft.EntityFrameworkCore.DbContext db, Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
     static Acta.EntityFrameworkCore.StagedJob Enqueue<TInput>(this Microsoft.EntityFrameworkCore.DbContext db, Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
     static Acta.EntityFrameworkCore.StagedJob Enqueue<TInput>(this Microsoft.EntityFrameworkCore.DbContext db, TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    static System.Threading.Tasks.Task<System.Int64> NextSequenceAsync(this Microsoft.EntityFrameworkCore.DbContext db, System.String name, System.Threading.CancellationToken ct = default)
 static class Acta.EntityFrameworkCore.ActaDbContextOptionsBuilderExtensions
     static TBuilder UseActa<TBuilder>(this TBuilder options) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
     static TBuilder UseActaOutbox<TBuilder>(this TBuilder options, System.Action<Acta.EntityFrameworkCore.IActaOutboxBuilder>? configure = null) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
@@ -484,6 +485,7 @@ sealed class Acta.DbStepContext
     System.String IdempotencyKey { get; }
     System.String IdempotencyKeyFor(System.String discriminator)
     System.String Name { get; }
+    System.Threading.Tasks.Task<System.Int64> NextSequenceAsync(System.String name)
 enum Acta.DeadlineBehavior : System.Byte
     Advisory = 20
     Strict = 10
@@ -1170,6 +1172,7 @@ interface Acta.IJobs
     Acta.INamespaces Namespaces { get; }
     Acta.IOutbox Outbox { get; }
     Acta.ISchedules Schedules { get; }
+    Acta.ISequences Sequences { get; }
     Acta.ITags Tags { get; }
     Acta.ITenants Tenants { get; }
     Acta.IWorkers Workers { get; }
@@ -1274,6 +1277,12 @@ interface Acta.ISchedules
     System.Threading.Tasks.Task<Acta.UpsertScheduleResponse> UpsertAsync(Acta.ScheduleLookup schedule, Acta.UpsertScheduleRequest request, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.UpsertScheduleResponse> UpsertAsync<TInput>(System.String scheduleName, TInput input, System.String expression, System.Action<Acta.DynamicScheduleOptions>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
     System.Threading.Tasks.Task<Acta.UpsertScheduleResponse> UpsertCalendarAsync<TInput>(System.String scheduleName, TInput input, System.String calendarName, System.Action<Acta.DynamicScheduleOptions>? configure = null, System.Threading.CancellationToken ct = default) where TInput : notnull
+interface Acta.ISequences
+    System.Threading.Tasks.Task<Acta.ListSequencesResponse> ListAsync(Acta.ListSequencesQuery? query = null, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<System.Int64> EnsureAsync(System.String name, System.Int64 atLeast, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<System.Int64> NextAsync(System.Data.Common.DbTransaction transaction, System.String name, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<System.Int64> NextAsync(System.String name, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<System.Nullable<System.Int64>> GetCurrentAsync(System.String name, System.Threading.CancellationToken ct = default)
 interface Acta.ITagMutationResponse : Acta.IControlResponse
 interface Acta.ITags
     System.Threading.Tasks.Task<Acta.ListTagsResponse> ListAsync(Acta.ListTagsQuery query, System.Threading.CancellationToken ct = default)
@@ -2193,6 +2202,23 @@ sealed class Acta.ListSchedulesResponse : Acta.IPagedResponse<Acta.ListSchedules
     .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListSchedulesItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
     System.Boolean HasMore { get;init; }
     System.Collections.Generic.IReadOnlyList<Acta.ListSchedulesItem> Items { get;init; }
+    System.Int32 PageSize { get;init; }
+    System.Nullable<System.Int64> TotalCount { get;init; }
+    System.String? NextCursor { get;init; }
+sealed class Acta.ListSequencesItem
+    .ctor(System.String Name, System.Int64 Current)
+    System.Int64 Current { get;init; }
+    System.String Name { get;init; }
+sealed record Acta.ListSequencesQuery
+    .ctor(System.String? NamePrefix = null, System.Nullable<System.Int32> PageSize = null, System.String? Cursor = null, System.Boolean IncludeTotal = false)
+    System.Boolean IncludeTotal { get;init; }
+    System.Nullable<System.Int32> PageSize { get;init; }
+    System.String? Cursor { get;init; }
+    System.String? NamePrefix { get;init; }
+sealed class Acta.ListSequencesResponse : Acta.IPagedResponse<Acta.ListSequencesItem>
+    .ctor(System.Collections.Generic.IReadOnlyList<Acta.ListSequencesItem> Items, System.String? NextCursor, System.Boolean HasMore, System.Int32 PageSize, System.Nullable<System.Int64> TotalCount)
+    System.Boolean HasMore { get;init; }
+    System.Collections.Generic.IReadOnlyList<Acta.ListSequencesItem> Items { get;init; }
     System.Int32 PageSize { get;init; }
     System.Nullable<System.Int64> TotalCount { get;init; }
     System.String? NextCursor { get;init; }

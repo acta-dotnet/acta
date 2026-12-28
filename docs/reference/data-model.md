@@ -22,7 +22,7 @@ Structural reference for the Acta persistence model: **19 entities**, **271 colu
 | [`acta.namespaces`](#entity-acta-namespaces) | Service-owned execution boundary. | [`NamespaceStatus`](./code-families.md#code-family-namespacestatus) |
 | [`acta.schedules`](#entity-acta-schedules) | One named recurring schedule of a definition, with its own identity: its declaration and operator lifecycle. | [`ScheduleOrigin`](./code-families.md#code-family-scheduleorigin), [`ScheduleExpressionKind`](./code-families.md#code-family-scheduleexpressionkind), [`MisfireStrategy`](./code-families.md#code-family-misfirestrategy), [`ScheduleFullBehavior`](./code-families.md#code-family-schedulefullbehavior), [`ScheduleExpireAction`](./code-families.md#code-family-scheduleexpireaction), [`ScheduleStatus`](./code-families.md#code-family-schedulestatus), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
 | [`acta.schedules_state`](#entity-acta-schedules-state) | The decision and wake state of one schedule, split from `ScheduleEntity` so an admission rewrites only this narrow row. | [`ScheduleEvaluationStatus`](./code-families.md#code-family-scheduleevaluationstatus) |
-| [`acta.sequences`](#entity-acta-sequences) | A counter that stands in for a database sequence where the database has none that hands its numbers out in the order they are asked for: SQLite has no sequences, and YugabyteDB gives each connection a block of a sequence's numbers. | · |
+| [`acta.sequences`](#entity-acta-sequences) | The ledger's named counters, one row per sequence: those an application takes numbers from (`jobs.Sequences`), and Acta's own `locks_fence_seq`, which stands in for a database sequence where the database has none that hands its numbers out in the order they are asked for. | · |
 | [`acta.steps`](#entity-acta-steps) | The durable outcome of one step, one row per `(JobId, StepName)`, behind `ctx.RunStepAsync`. | [`StepStatus`](./code-families.md#code-family-stepstatus), [`JobPayloadFormat`](./code-families.md#code-family-jobpayloadformat) |
 | [`acta.tags`](#entity-acta-tags) | Exact searchable metadata attached to one entity. | [`EntityKind`](./code-families.md#code-family-entitykind) |
 | [`acta.tenants`](#entity-acta-tenants) | The tenants a job can be about: an optional, validated scope on individual jobs, orthogonal to the namespace, which stays the work-ownership boundary. | [`TenantStatus`](./code-families.md#code-family-tenantstatus) |
@@ -687,7 +687,7 @@ The decision and wake state of one schedule, split from `ScheduleEntity` so an a
 
 ### `acta.sequences` <a id="entity-acta-sequences"></a>
 
-A counter that stands in for a database sequence where the database has none that hands its numbers out in the order they are asked for: SQLite has no sequences, and YugabyteDB gives each connection a block of a sequence's numbers. One row per sequence, named as the sequence is on PostgreSQL, SQL Server and CockroachDB, where the table stays empty.
+The ledger's named counters, one row per sequence: those an application takes numbers from (`jobs.Sequences`), and Acta's own `locks_fence_seq`, which stands in for a database sequence where the database has none that hands its numbers out in the order they are asked for. SQLite has no sequences, and YugabyteDB gives each connection a block of a sequence's numbers; on PostgreSQL, SQL Server and CockroachDB that row does not exist.
 
 **CLR type** `Acta.SequenceEntity` · **Primary key** `pk_sequences` (`sequence_name`)
 
@@ -695,7 +695,7 @@ A counter that stands in for a database sequence where the database has none tha
 
 | Column | Kind | Size | Nullable | Default | Codes | Description |
 |---|---|---|---|---|---|---|
-| `sequence_name`<a id="column-acta-sequences--sequence-name"></a> | `AsciiString` | 64 | no | · | PK, case-exact | The sequence the row stands in for, such as `locks_fence_seq`. |
+| `sequence_name`<a id="column-acta-sequences--sequence-name"></a> | `AsciiString` | 64 | no | · | PK, case-exact | The sequence's name: an application's, such as `invoice.2026`, or `locks_fence_seq`. |
 | `last_value`<a id="column-acta-sequences--last-value"></a> | `Int64` | · | no | · | · | The last number handed out. Taking the next one adds one to it under the row's lock. |
 
 ---

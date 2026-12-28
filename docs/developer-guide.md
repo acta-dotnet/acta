@@ -501,6 +501,61 @@ A body that reads neither `step.Transaction` nor `step.Connection` records as an
 
 Runnable versions: [`learn/200-durable-execution/227-database-step`](../learn/200-durable-execution/227-database-step/) with plain commands, and [`learn/200-durable-execution/228-database-step-ef-core`](../learn/200-durable-execution/228-database-step-ef-core/) with EF Core.
 
+#### Sequence numbers
+
+`jobs.Sequences` keeps named counters in the ledger's database, for numbers your application gives out: an invoice's, an order's.
+The first take of a name answers 1, and each later one the next number.
+A number taken in the transaction that stores its row is stored with the row or not at all, so the series has no gap and no duplicate:
+
+```csharp
+// In a handler: on the step's transaction.
+var number = await ctx.RunDbStepAsync("number-invoice", async step =>
+{
+    var next = await step.NextSequenceAsync("invoice");
+    await InsertInvoiceAsync(step.Connection, step.Transaction, next, order, ct);
+    return next;
+});
+
+// Anywhere else: on a transaction of your own, beside a write or an enqueue.
+var onYourTransaction = await jobs.Sequences.NextAsync(transaction, "invoice", ct);
+
+// On an EF Core context registered with UseActa(), once Database.BeginTransactionAsync has begun its transaction.
+var onTheContext = await db.NextSequenceAsync("invoice", ct);
+
+// With no transaction: unique and rising, with a gap where the number goes unused.
+var withAGap = await jobs.Sequences.NextAsync("invoice", ct);
+```
+
+- **In a handler, take the number in a database step, and return it from the body.**
+  A replay then answers the recorded number.
+  A take in a bare line runs again on every entry and takes another number, and one in the step's body on no transaction, or on another than the step's, is refused.
+- **A number is final at the commit.**
+  One taken in a transaction that rolls back is given out again, so print it or send it only after the commit.
+- **After a failure, roll the whole transaction back.**
+  A rollback to a savepoint set after the take keeps the number, and a commit then leaves a gap.
+  EF Core makes such a savepoint for each save inside a transaction of yours, so do not catch a failed save and commit.
+- **Takes of one name wait for each other until the commit.**
+  Take the number late, keep what follows it short, and take several sequences in one order everywhere, or two transactions can deadlock.
+  Takes of different names do not wait for each other, with two exceptions: SQLite has one writer, and on SQL Server the first take of a name in a `SERIALIZABLE` transaction can hold up the first take of a name beside it.
+- **A take can fail with a serialization error or as a deadlock victim**, and then your code runs the whole transaction again; Acta does not repeat a transaction of yours.
+  It happens to a transaction above read committed that meets another take (PostgreSQL's repeatable read, SQL Server's snapshot), and to any on CockroachDB or YugabyteDB.
+  In a database step it fails the attempt, and the job's retry runs the body again.
+- **A sequence is named as a lane is**, in up to 64 characters: lowercase segments joined by dots, with `sys`, `sys.` and `locks_fence_seq` reserved, so `Invoice` and `invoice` are one counter.
+  It belongs to the ledger, not to a namespace, and what has a series of its own goes into the name: `$"invoice.{year}"`.
+  Applications that share a ledger share its counters, so two that each want a series of their own begin the name with their own: `shop.invoice.2026`.
+- **A series you already have goes on from its last number.**
+  `await jobs.Sequences.EnsureAsync("invoice", atLeast: 104283)` brings the sequence to that number, so the next take answers 104284.
+  A sequence that stands higher is left alone and none is ever lowered, so the line can run every time the application starts; it answers the number the sequence stands at.
+- **A read takes nothing, so a number read is no number to give out.**
+  `await jobs.Sequences.GetCurrentAsync("invoice")` answers the last number the sequence gave out, or the number `EnsureAsync` stored it at, and null when it does not exist.
+  `await jobs.Sequences.ListAsync(new ListSequencesQuery(NamePrefix: "invoice."))` answers the sequences whose names start that way, by name, one page at a time.
+  Another take can come first, so neither the number read nor the one after it is yours until a take answers it.
+  Both calls are refused in a database step's body.
+- **In tests a sequence makes unique values.**
+  Tests that share one schema get numbers that differ across the whole run, and a test host on its default throwaway schema starts at 1 again.
+
+Runnable version: [`learn/200-durable-execution/229-sequence-numbers`](../learn/200-durable-execution/229-sequence-numbers/).
+
 #### Continuing as a new job
 
 A job that records steps without end reads all of them on every run after the first.

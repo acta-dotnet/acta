@@ -34,6 +34,7 @@ public sealed partial class OperationsIndexTests
         "Tenants",
         "Namespaces",
         "Tags",
+        "Sequences",
         "Outbox",
     ];
 

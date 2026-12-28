@@ -245,6 +245,15 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `GetOutboxTable` | · | · | · | inline | · | `GetOutboxTableSpec` |
 | `ListAppliedMigrations` | · | · | · | inline | · | `ListAppliedMigrationsSpec` |
 
+## Sequences
+
+| Operation | Facade | HTTP | CLI | SQL | Writes | Specs |
+| --- | --- | --- | --- | --- | --- | --- |
+| `EnsureSequence` | `ISequences.EnsureAsync` | · | · | inline | `sequences` | `EnsureSequenceSpec` |
+| `GetCurrentSequence` | `ISequences.GetCurrentAsync` | · | · | inline | · | `GetCurrentSequenceSpec` |
+| `ListSequences` | `ISequences.ListAsync` | · | · | inline | · | `ListSequencesSpec` |
+| `NextSequence` | `ISequences.NextAsync` | · | · | inline | `sequences` | `NextSequenceSpec`, `NextSequenceStepSpec` |
+
 ## Signals
 
 | Operation | Facade | HTTP | CLI | SQL | Writes | Specs |

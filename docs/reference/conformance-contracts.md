@@ -1730,7 +1730,7 @@
   - First acquire returns a token and lands a lease row, and a competing acquire on a live key returns null
   - A key taken again after a release carries a larger fencing token
   - A competing acquire steals an expired lease under a new hold token, and the old token releases nothing
-  - The fencing count is kept in the sequences table on SQLite and YugabyteDB, and that table stays empty on the others
+  - The fencing count is kept in a row of the sequences table on SQLite and YugabyteDB, and in no row on the others
 
 ### One heartbeat renews a handler-held lock and a lost lock cancels the attempt
 - **Contract:** The heartbeat renews every lock an attempt holds with its job lease, and a lost held lock aborts the attempt into a retryable failure within one heartbeat.
@@ -3237,6 +3237,61 @@
   - A schedule and its state past 32-bit versions are read, paused, resumed, triggered, admitted and settled
   - A worker past a 32-bit version heartbeats, stops, dies, is released and is stamped by a reclaim
 
+## Sequences
+
+### A floor stores a sequence or raises it, and never lowers it
+- **Contract:** EnsureSequence stores a missing sequence at the floor, raises one below it, leaves one at or above it alone, and answers where the sequence stands.
+- **Guarantees:**
+  - A floor on a new name stores the sequence there, and the next take answers one more
+  - A floor above a sequence raises it, and one at or below it changes nothing and answers where it stands
+  - A floor of zero stores a sequence that has given nothing out, and its first take answers 1
+  - A floor takes the largest number, on a new name and on one that stands lower, and the next take is refused
+  - A floor waits for the open transaction that took the same name, and stands on what that one left
+  - Floors and takes of one new name that race give no number twice, and the sequence ends above every floor
+  - A floor for a name a take would refuse, and a floor below zero, are refused before anything is stored
+
+### A number taken in a database step is stored with the step's record
+### A read answers where a sequence stands and takes nothing
+- **Contract:** GetCurrentSequence answers the last number a sequence gave out or the floor it was stored at, null when it does not exist, and takes no number.
+- **Guarantees:**
+  - A name that does not exist answers null, and the read does not store it
+  - After three takes a read answers 3, and the next take answers 4
+  - After a floor on a new name a read answers the floor, zero included
+  - Letter case and surrounding spaces in the name read the same sequence
+  - A name a take would refuse is refused by the read, and nothing is stored
+
+### ListSequences pages sequences by name, kept to a prefix, with an opt-in total
+- **Contract:** ListSequences pages the sequences whose names start with the prefix by name ascending, each once, with an opt-in count, and never lists Acta's own.
+- **Guarantees:**
+  - A list answers the sequences of its prefix by name, each with where it stands, and no other
+  - A walk through NextCursor in small pages visits every sequence once, in order, and each page counts them all
+  - Acta's own counter is neither listed nor counted, with no prefix and with its own name as the prefix
+  - An underscore in the prefix matches only itself
+  - A prefix no sequence's name can start with is refused, a percent sign included
+
+- **Contract:** A replayed database step answers the number it recorded, and a body that throws or an attempt that lost its job gives its number back.
+- **Guarantees:**
+  - A step whose body only takes a number stores it, and the replay answers that number without a second take
+  - A body that throws after its take gives the number back, and the retry takes it
+  - A take in a step's body that does not go through the step is refused, and names the call that does
+  - An attempt that lost its job with a number taken gives it back to the attempt that waits for it
+  - An operator's facade answers the same counters
+
+### A take answers the next number of its name, and a rollback gives the number back
+- **Contract:** NextSequence answers 1 for a new name and one more for each committed take, and a number whose transaction rolled back is given out again.
+- **Guarantees:**
+  - A new name starts at 1 and rises by one, each name counts for itself, and letter case makes no second counter
+  - A number taken in a transaction is given out by its commit, and given back by its rollback
+  - A take waits for the open transaction that took the same name before it, and reads what that one left
+  - First takes of one new name that race get different numbers with none left out
+  - Takes of two names do not wait for each other, whether their counters exist or not
+  - A caller's transaction stays open and usable after a take, and after one its counter refused
+  - A counter gives out the largest number once and then refuses, and its row stays as it is
+  - A take on a caller's transaction above read committed answers the next number
+  - On PostgreSQL a repeatable-read transaction whose snapshot another take has passed is asked to restart
+  - A name a lane would refuse, one past 64 characters and Acta's own names are refused before anything is stored
+  - Two names of 64 characters that differ in the last one are two counters
+
 ## Signals
 
 ### An operator clear deletes a finished job's signal and records who cleared it
@@ -3726,6 +3781,7 @@
 | `EnqueueJob` | yes | yes | yes |
 | `EnqueueJobs` | yes | yes | yes |
 | `EnsureMigrations` | yes | yes | yes |
+| `EnsureSequence` | yes | yes | yes |
 | `ExplainJob` | yes | yes | yes |
 | `ExtendJobLease` | yes | yes | yes |
 | `ExtendWorkerLeases` | yes | yes | yes |
@@ -3736,6 +3792,7 @@
 | `GetCalendarPublication` | yes | yes | yes |
 | `GetCalendarVersion` | yes | yes | yes |
 | `GetDefinition` | yes | yes | yes |
+| `GetCurrentSequence` | yes | yes | yes |
 | `GetDefinitionInputTemplate` | yes | yes | yes |
 | `GetDefinitionPerformance` | yes | yes | yes |
 | `GetJob` | yes | yes | yes |
@@ -3793,10 +3850,12 @@
 | `ListScheduleStates` | yes | yes | yes |
 | `ListSchedules` | yes | yes | yes |
 | `ListStaleJobChildLatches` | yes | yes | yes |
+| `ListSequences` | yes | yes | yes |
 | `ListTags` | yes | yes | yes |
 | `ListTenants` | yes | yes | yes |
 | `ListWorkers` | yes | yes | yes |
 | `MarkDeadWorkers` | yes | yes | yes |
+| `NextSequence` | yes | yes | yes |
 | `ParkOutboxSignal` | yes | yes | yes |
 | `PauseJob` | yes | yes | yes |
 | `PauseSchedule` | yes | yes | yes |

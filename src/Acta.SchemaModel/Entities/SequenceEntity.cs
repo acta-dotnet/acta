@@ -1,15 +1,16 @@
 namespace Acta;
 
 /// <summary>
-/// A counter that stands in for a database sequence where the database has none that hands its numbers out in the order
-/// they are asked for: SQLite has no sequences, and YugabyteDB gives each connection a block of a sequence's numbers.
-/// One row per sequence, named as the sequence is on PostgreSQL, SQL Server and CockroachDB, where the table stays empty.
+/// The ledger's named counters, one row per sequence: those an application takes numbers from (<c>jobs.Sequences</c>), and
+/// Acta's own <c>locks_fence_seq</c>, which stands in for a database sequence where the database has none that hands its
+/// numbers out in the order they are asked for. SQLite has no sequences, and YugabyteDB gives each connection a block of a
+/// sequence's numbers; on PostgreSQL, SQL Server and CockroachDB that row does not exist.
 /// </summary>
 [DbTable("sequences")]
 [DbPrimaryKey(Name = "pk_sequences", Columns = ["sequence_name"])]
 internal sealed class SequenceEntity : IEntity
 {
-    /// <summary>The sequence the row stands in for, such as <c>locks_fence_seq</c>.</summary>
+    /// <summary>The sequence's name: an application's, such as <c>invoice.2026</c>, or <c>locks_fence_seq</c>.</summary>
     [DbColumn("sequence_name", DbKind.AsciiString, Size = 64, CaseExact = true)]
     public string SequenceName { get; init; } = default!;
 

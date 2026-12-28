@@ -135,9 +135,7 @@ public sealed class AcquireLockSpec : ActaStorageTestBase<ConformanceFixture>
         await locks.ReleaseLockAsync(TestNamespaceId, tokenB.Value, ct);
     }
 
-    [Fact(
-        DisplayName = "The fencing count is kept in the sequences table on SQLite and YugabyteDB, and that table stays empty on the others"
-    )]
+    [Fact(DisplayName = "The fencing count is kept in a row of the sequences table on SQLite and YugabyteDB, and in no row on the others")]
     public async Task Fencing_count_is_kept_in_a_row_only_where_a_sequence_cannot_count_in_order()
     {
         var ct = TestContext.Current.CancellationToken;

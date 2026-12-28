@@ -313,6 +313,8 @@ internal static partial class ActaSchema
 
         public static readonly DbValueSpec<string?> CursorTenantName = new("p_cursor_tenant_name", DbKind.AsciiString, 128);
 
+        public static readonly DbValueSpec<string?> CursorSequenceName = new("p_cursor_sequence_name", DbKind.AsciiString, 64);
+
         public static readonly DbValueSpec<string?> CursorJobName = new("p_cursor_job_name", DbKind.AsciiString, 128);
 
         public static readonly DbValueSpec<string?> CursorCalendarName = new("p_cursor_calendar_name", DbKind.AsciiString, 128);
@@ -365,6 +367,9 @@ internal static partial class ActaSchema
         /// '%' and '_', so a caller cannot smuggle LIKE wildcards through the term.
         /// </summary>
         public static readonly DbValueSpec<string?> NameSearchFilter = new("p_name_search", DbKind.AsciiString, 256);
+
+        /// <summary>The start of a sequence's name, compared as text and never as a pattern; NULL matches all.</summary>
+        public static readonly DbValueSpec<string?> SequenceNamePrefix = new("p_name_prefix", DbKind.AsciiString, 64);
 
         /// <summary>
         /// Tenant list free-text search: non-null is a pre-lowercased '%term%' LIKE pattern matched

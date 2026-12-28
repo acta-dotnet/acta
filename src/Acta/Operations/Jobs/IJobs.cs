@@ -611,6 +611,16 @@ public interface IJobs
     /// <summary>Exact searchable metadata attachments. See <see cref="ITags"/>.</summary>
     ITags Tags { get; }
 
+    /// <summary>
+    /// Named counters for numbers an application gives out, such as an invoice's. See <see cref="ISequences"/>. A class of the
+    /// application's own that implements this interface and does not forward the property throws
+    /// <see cref="NotSupportedException"/> here.
+    /// </summary>
+    ISequences Sequences =>
+        throw new NotSupportedException(
+            $"{GetType().Name} does not implement IJobs.Sequences: return the Sequences of the IJobs it wraps, or an ISequences of its own."
+        );
+
     /// <summary>External-outbox domain (sources/quarantine/requeue/discard). See <see cref="IOutbox"/>.</summary>
     IOutbox Outbox { get; }
 

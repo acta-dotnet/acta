@@ -59,6 +59,7 @@ public sealed class HubHostTests
             () => jobs.Workers.ListAsync(new ListWorkersQuery(), Ct),
             () => jobs.Alerts.ListAsync(new ListAlertsQuery(), Ct),
             () => jobs.Namespaces.ListAsync(new ListNamespacesQuery(), Ct),
+            () => jobs.Sequences.NextAsync("invoice", Ct),
             () => jobs.Ledger.GetAsync(Ct),
             () => jobs.Ledger.ListEventsAsync(new ListEventsQuery(), Ct),
             () => jobs.Ledger.GetOverviewAsync(new GetOverviewQuery(), Ct),

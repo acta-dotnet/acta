@@ -32,7 +32,7 @@ public sealed class OperationNameTests
         .. "Get List Count Explain Preview".Split(' '),
         // Everything else changes state.
         .. "Access Acknowledge Acquire Admit Archive Arm Cancel Claim Clear Complete Consume Discard Enqueue Ensure".Split(' '),
-        .. "Extend Mark Park Pause Plan Publish Purge Quarantine Raise Reclaim Record Register Release Remove".Split(' '),
+        .. "Extend Mark Next Park Pause Plan Publish Purge Quarantine Raise Reclaim Record Register Release Remove".Split(' '),
         .. "Replace Reprioritize Requeue Reschedule Reserve Reset Resolve Restart Resume Retire Save Start Stop".Split(' '),
         .. "Suspend Trigger Update Upsert Wait".Split(' '),
     ];

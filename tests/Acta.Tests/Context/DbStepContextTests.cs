@@ -78,6 +78,67 @@ public sealed class DbStepContextTests
         Assert.Equal(ConnectionState.Closed, connection.State);
     }
 
+    [Fact]
+    public async Task A_number_in_a_steps_body_is_refused_on_no_transaction_and_on_another_than_the_steps()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        var step = Begun(new CountingTransaction(connection), adopted: false);
+        step.Enter();
+        // No session: each take is refused before it would run a statement.
+        var sequences = SequencesWithoutASession();
+
+        var apart = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sequences.NextAsync("invoice", TestContext.Current.CancellationToken)
+        );
+        var elsewhere = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sequences.NextAsync(new CountingTransaction(connection), "invoice", TestContext.Current.CancellationToken)
+        );
+
+        Assert.Contains("step.NextSequenceAsync", apart.Message, StringComparison.Ordinal);
+        Assert.Equal(apart.Message, elsewhere.Message);
+    }
+
+    [Fact]
+    public async Task A_floor_in_a_steps_body_is_refused()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        var step = Begun(new CountingTransaction(connection), adopted: false);
+        step.Enter();
+        // No session: the floor is refused before it would run a statement.
+        var sequences = SequencesWithoutASession();
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sequences.EnsureAsync("invoice", 104283, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Contains("where the application starts", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_read_or_a_list_of_sequences_in_a_steps_body_is_refused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        var step = Begun(new CountingTransaction(connection), adopted: false);
+        step.Enter();
+        // No session: both are refused before they would run a statement.
+        var sequences = SequencesWithoutASession();
+
+        var read = await Assert.ThrowsAsync<InvalidOperationException>(() => sequences.GetCurrentAsync("invoice", ct));
+        var list = await Assert.ThrowsAsync<InvalidOperationException>(() => sequences.ListAsync(new ListSequencesQuery(), ct));
+
+        Assert.Contains("Read it outside the step", read.Message, StringComparison.Ordinal);
+        Assert.Contains("List them outside the step", list.Message, StringComparison.Ordinal);
+    }
+
+    private static SequencesOperations SequencesWithoutASession() =>
+        new(
+            new NextSequenceHandler(null!),
+            new EnsureSequenceHandler(null!),
+            new GetCurrentSequenceHandler(null!),
+            new ListSequencesHandler(null!)
+        );
+
     /// <summary>A step holding <paramref name="transaction"/>: begun by the step, or by a package whose context disposes it.</summary>
     private static DbStepContext Begun(CountingTransaction transaction, bool adopted)
     {

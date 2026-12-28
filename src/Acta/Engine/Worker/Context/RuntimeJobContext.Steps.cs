@@ -214,7 +214,9 @@ internal sealed partial class RuntimeJobContext
         CancellationToken ct
     )
     {
-        var db = new DbStepContext(JobId, executionStore.BeginStepTransaction, AttemptServices);
+        var db = new DbStepContext(JobId, executionStore.BeginStepTransaction, AttemptServices, (transaction, sequence) =>
+            jobOperations.Sequences.NextAsync(transaction, sequence, ct)
+        );
         try
         {
             return await RunStepImplAsync(name, step => body(db.For(step)), storeResult, atMostOnce: false, recordStart: false, db, ct);

@@ -44,6 +44,7 @@ internal sealed class JobsOperations(
     NamespacesOperations namespaces,
     OutboxOperations outbox,
     SchedulesOperations schedules,
+    SequencesOperations sequences,
     TagsOperations tags,
     TenantsOperations tenants,
     WorkersOperations workers,
@@ -377,6 +378,8 @@ internal sealed class JobsOperations(
     public INamespaces Namespaces => namespaces.As(Actor);
 
     public ITags Tags => tags;
+
+    public ISequences Sequences => sequences;
 
     public IOutbox Outbox => outbox.As(Actor);
 

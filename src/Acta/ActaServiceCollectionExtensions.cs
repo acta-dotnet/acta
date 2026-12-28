@@ -225,6 +225,12 @@ public static class ActaServiceCollectionExtensions
         services.TryAddSingleton<UpdateDefinitionOverridesHandler>();
         services.TryAddSingleton<DefinitionsOperations>();
 
+        services.TryAddSingleton<EnsureSequenceHandler>();
+        services.TryAddSingleton<GetCurrentSequenceHandler>();
+        services.TryAddSingleton<ListSequencesHandler>();
+        services.TryAddSingleton<NextSequenceHandler>();
+        services.TryAddSingleton<SequencesOperations>();
+
         services.TryAddSingleton<CancelJobHandler>();
         services.TryAddSingleton<EnqueueJobHandler>();
         services.TryAddSingleton<EnqueueJobsHandler>();

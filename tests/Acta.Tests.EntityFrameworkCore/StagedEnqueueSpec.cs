@@ -91,6 +91,42 @@ public abstract class StagedEnqueueSpec(DbProvider provider, TestDatabases datab
     }
 
     [Fact]
+    public async Task A_number_taken_on_the_contexts_transaction_is_stored_with_the_row_or_given_back()
+    {
+        var name = Unique("invoice");
+        await using var scope = Container().CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+
+        foreach (var commit in (bool[])[false, true])
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(Ct);
+            var number = await db.NextSequenceAsync(name, Ct);
+            db.Orders.Add(new Order { Number = $"{name}-{number}" });
+            await db.SaveChangesAsync(Ct);
+            await (commit ? transaction.CommitAsync(Ct) : transaction.RollbackAsync(Ct));
+            db.ChangeTracker.Clear();
+        }
+
+        Assert.Equal(1, await OrdersAsync(name + "-1"));
+        Assert.Equal(2, await Host.Jobs.Sequences.NextAsync(name, Ct));
+    }
+
+    [Theory]
+    [InlineData(Registration.Scoped, "has no open transaction")]
+    [InlineData(Registration.WithoutActa, "is not registered with UseActa()")]
+    public async Task A_number_is_refused_on_a_context_that_could_not_store_it_with_the_row(Registration registration, string reason)
+    {
+        var name = Unique("invoice");
+        await using var scope = Container(registration).CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => db.NextSequenceAsync(name, Ct));
+
+        Assert.Contains(reason, refused.Message, StringComparison.Ordinal);
+        Assert.Equal(1, await Host.Jobs.Sequences.NextAsync(name, Ct));
+    }
+
+    [Fact]
     public async Task A_failed_save_leaves_no_job()
     {
         var container = Container();

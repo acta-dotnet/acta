@@ -36,6 +36,10 @@ public sealed class LedgerPeerSpec : LedgerSpecBase
         Assert.Equal("analytics", (await jobs.For("analytics").GetAsync(held.JobRef, ct))?.JobRef.Ledger);
         Assert.Equal(JobStatus.Ready, (await Services.GetRequiredService<IJobs>().GetAsync(held.JobRef.Bare, ct))?.Status);
         await Assert.ThrowsAsync<LedgerMismatchException>(() => jobs.GetAsync(held.JobRef, ct));
+        // A sequence taken through the peer is the peer's own: a take on that ledger itself goes on from it.
+        var sequence = Unique("invoice");
+        Assert.Equal(1, await jobs.For("analytics").Sequences.NextAsync(sequence, ct));
+        Assert.Equal(2, await Services.GetRequiredService<IJobs>().Sequences.NextAsync(sequence, ct));
         // The handle calls the ledger that gave it out, and the operator named before For is the one recorded there.
         await held.CancelAsync("Duplicate", ct);
         await other.CancelAsync("Duplicate", ct);

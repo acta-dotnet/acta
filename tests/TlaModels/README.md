@@ -319,6 +319,7 @@ Where another provider orders things differently:
 - Worker rows: registration, the dead-worker mark, drain and host stop.
 - Children beyond one latch: a child's landing inside `complete_executions`, waits on several children, the stale-latch backstop.
 - Several waits in one handler, a cleared or consumed signal, variables and typed maps.
+- A sequence number's take and a sequence's floor: each writes a row that no claim, lease, wait or step statement reads, the take on a step's or a caller's transaction.
 - A database step's transaction and commit, step results and their size limits, nested steps, steps under different names in parallel.
 - Clock error other than a stopped worker clock: drift in rate, a database clock that steps, skew between database nodes.
 - Anything past the bounds of the configurations: their numbers of executions, workers and fault events, one job, one step, one checkpoint.

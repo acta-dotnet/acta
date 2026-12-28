@@ -77,6 +77,25 @@ public abstract class DatabaseStepSpec(DbProvider provider, TestDatabases databa
     }
 
     [Theory]
+    [InlineData(DbStepOrders.NumberFirst, ActaRunStatus.Succeeded, 1)]
+    [InlineData(DbStepOrders.NumberFromContext, ActaRunStatus.Succeeded, 1)]
+    [InlineData(DbStepOrders.NumberThenThrow, ActaRunStatus.Failed, 0)]
+    public async Task A_number_and_the_row_that_carries_it_are_stored_on_the_steps_transaction(
+        string mode,
+        ActaRunStatus expected,
+        int stored
+    )
+    {
+        var number = Unique(mode);
+
+        var (_, status) = await RunAsync(number, mode);
+
+        Assert.Equal(expected, status);
+        Assert.Equal(stored, await OrdersAsync(number + "-1"));
+        Assert.Equal(stored + 1, await Host.Jobs.Sequences.NextAsync(number, Ct));
+    }
+
+    [Theory]
     [InlineData(DbStepOrders.Pooled)]
     [InlineData(DbStepOrders.Retrying)]
     public async Task A_pooled_registration_and_a_retrying_one_save_on_the_steps_transaction(string mode)

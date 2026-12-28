@@ -13,6 +13,13 @@ namespace Acta.Tests.Storage;
 /// </summary>
 public sealed partial class SqlWriteOrderTests
 {
+    // A write one dialect replaces with an object of its own; each entry says which.
+    private static readonly HashSet<(string Stem, string Table)> OwnObject =
+    [
+        // SQL Server draws the fencing number from the sequence locks_fence_seq, for which the row stands in elsewhere.
+        ("AcquireLock", "sequences"),
+    ];
+
     [Fact]
     public void An_operations_three_files_write_the_same_tables_in_the_same_order()
     {
@@ -38,7 +45,12 @@ public sealed partial class SqlWriteOrderTests
         {
             var orders = byDialect
                 .Where(d => d.Value.ContainsKey(stem))
-                .Select(d => (Dialect: d.Key, Order: Collapse(d.Value[stem].Where(w => shared.Contains(w.Table)))))
+                .Select(d =>
+                    (
+                        Dialect: d.Key,
+                        Order: Collapse(d.Value[stem].Where(w => shared.Contains(w.Table) && !OwnObject.Contains((stem, w.Table))))
+                    )
+                )
                 .ToList();
             var shortest = orders.MinBy(o => o.Order.Count).Order;
             if (orders.Any(o => !o.Order.TakeLast(shortest.Count).SequenceEqual(shortest)))
