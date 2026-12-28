@@ -63,8 +63,8 @@ public sealed class CommandTextCompositionTests
         // The dev-convenience bootstrap DDL. CREATE DATABASE takes no parameters on either provider, so
         // the database name is interpolated - into a quoted identifier on PG, and into both a bracket
         // identifier and an N'...' literal on SQL Server. ValidateDatabaseName rejects the quote,
-        // bracket and apostrophe characters that would break out of any of those contexts, and runs
-        // before the connection is opened.
+        // bracket and apostrophe characters that would break out of any of those contexts, and runs in
+        // the branch that creates; the probe for an existing database binds the name as a parameter.
         ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::EnsureDatabaseAndApplyAsync"] = (1, "database name, ValidateDatabaseName"),
         ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::CreateSchemaAsync"] = (1, "schema, ValidateBareIdentifier"),
         ["Acta.Postgres/Services/PostgresSchemaMigrator.cs::ApplyNativeStorageParametersAsync"] = (

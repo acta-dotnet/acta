@@ -30,8 +30,8 @@ internal static class SqlIdentifierSyntax
     }
 
     /// <summary>
-    /// Validates a database name for the dev-convenience CREATE DATABASE path: <c>[a-z][a-z0-9_-]*</c>, so hyphenated
-    /// names like <c>acta-pg</c> pass while the delimiters that would break out of the bracketed, string-literal, and
+    /// Validates the name of a missing database before CREATE DATABASE: <c>[a-z][a-z0-9_-]*</c>, so hyphenated names
+    /// like <c>acta-pg</c> pass while the delimiters that would break out of the bracketed, string-literal, and
     /// quoted-identifier contexts it is interpolated into (<c>]</c>, <c>'</c>, <c>"</c>) do not.
     /// </summary>
     public static void ValidateDatabaseName(string value, string paramName)
@@ -40,7 +40,7 @@ internal static class SqlIdentifierSyntax
         if (!HasShape(value, allowHyphen: true))
         {
             throw new ArgumentException(
-                $"Database name '{value}' is not allowed (`[a-z][a-z0-9_-]*`, starts with a lowercase letter; punctuation that breaks out of quoted DDL is rejected).",
+                $"Database '{value}' does not exist, and Acta creates only a database whose name matches `[a-z][a-z0-9_-]*`. Create it first, or correct the name in the connection string.",
                 paramName
             );
         }

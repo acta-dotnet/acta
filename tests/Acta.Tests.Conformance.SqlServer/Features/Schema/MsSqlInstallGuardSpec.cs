@@ -114,6 +114,32 @@ public sealed class MsSqlInstallGuardSpec
         Assert.Empty(await SqlServerMigrations.ApplyAsync(database.ConnectionString, Schema, ct));
     }
 
+    [Fact(DisplayName = "A development start applies to an existing database whose name has capitals")]
+    public async Task A_development_start_applies_to_an_existing_database_whose_name_has_capitals()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var name = NewName().ToUpperInvariant();
+        await using var database = new ScratchDatabase(name);
+        await ExecuteAsync(Master, $"CREATE DATABASE [{name}];", ct);
+
+        await Startup(database.ConnectionString).RunAsync(ct);
+
+        Assert.Equal(Shipped.Count, await ScalarAsync<int>(database.ConnectionString, $"SELECT COUNT(*) FROM {Schema}.migrations;", ct));
+    }
+
+    [Fact(DisplayName = "A development start refuses to create a missing database whose name has capitals")]
+    public async Task A_development_start_refuses_to_create_a_database_whose_name_has_capitals()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var name = NewName().ToUpperInvariant();
+        await using var database = new ScratchDatabase(name);
+
+        var refusal = await Assert.ThrowsAsync<ArgumentException>(() => Startup(database.ConnectionString).RunAsync(ct));
+
+        Assert.Contains($"'{name}' does not exist", refusal.Message, StringComparison.Ordinal);
+        Assert.IsType<DBNull>(await ScalarAsync<object>(Master, $"SELECT DB_ID(N'{name}');", ct));
+    }
+
     [Fact(DisplayName = "An install refuses a system database and changes nothing in it")]
     public async Task An_install_refuses_a_system_database()
     {

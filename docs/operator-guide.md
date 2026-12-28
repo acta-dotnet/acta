@@ -597,7 +597,7 @@ Each way applies exactly what the database lacks:
 
 | Where | How |
 | --- | --- |
-| Application startup, in development or where the application's login may run DDL and your organisation lets it migrate | `MigrateOnStartup = true`: startup creates the database if it is missing, then applies. |
+| Application startup, in development or where the application's login may run DDL and your organisation lets it migrate | `MigrateOnStartup = true`: startup creates the database if it is missing, then applies. On PostgreSQL and SQL Server it creates only a name that matches `[a-z][a-z0-9_-]*`, at most 63 characters; a database that exists may have any name. |
 | Deploy step | `<app> jobs migrate`, or `{Provider}Migrations.ApplyAsync` from code. A server database must exist; SQLite creates the file. |
 | A DBA | The script for your provider: [`schema-pg.sql`](./reference/schema-pg.sql) (PostgreSQL and YugabyteDB), [`schema-cockroach.sql`](./reference/schema-cockroach.sql), [`schema-mssql.sql`](./reference/schema-mssql.sql), [`schema-sqlite.sql`](./reference/schema-sqlite.sql). |
 

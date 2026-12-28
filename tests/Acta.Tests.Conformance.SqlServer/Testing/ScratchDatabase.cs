@@ -45,7 +45,7 @@ public sealed class ScratchDatabase(string name) : IAsyncDisposable
             CancellationToken.None
         );
 
-    private static string NewName() => $"acta-test-scratch-{Guid.NewGuid():N}"[..36];
+    public static string NewName() => $"acta-test-scratch-{Guid.NewGuid():N}"[..36];
 
     public static async Task ExecuteAsync(string connectionString, string sql, CancellationToken ct)
     {

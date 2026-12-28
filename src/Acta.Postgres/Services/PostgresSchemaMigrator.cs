@@ -318,7 +318,8 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
 
     /// <summary>
     /// Dev convenience: connects to <c>postgres</c>, creates the target database if it is missing, then runs
-    /// <see cref="ApplyToDatabaseAsync"/>. A deploy step applies to a database infrastructure created.
+    /// <see cref="ApplyToDatabaseAsync"/>. An existing database may have any name. A deploy step applies to a database
+    /// infrastructure created.
     /// </summary>
     public static async Task<IReadOnlyList<string>> EnsureDatabaseAndApplyAsync(
         string connectionString,
@@ -329,7 +330,6 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
     {
         var databaseName = RequireDatabase(connectionString);
         SqlIdentifierSyntax.ValidateBareIdentifier(schemaName, nameof(schemaName));
-        SqlIdentifierSyntax.ValidateDatabaseName(databaseName, nameof(databaseName));
 
         var maintenanceBuilder = new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres" };
         await using (var maintenance = new NpgsqlConnection(maintenanceBuilder.ConnectionString))
@@ -341,6 +341,7 @@ internal sealed class PostgresSchemaMigrator(SqlProviderOptions options, ILogger
             exists.Parameters.Add(new NpgsqlParameter("@db", NpgsqlTypes.NpgsqlDbType.Text) { Value = databaseName });
             if (await exists.ExecuteScalarAsync(ct) is null)
             {
+                SqlIdentifierSyntax.ValidateDatabaseName(databaseName, nameof(databaseName));
                 await PostgresDialect.EnsureCockroachReadCommittedAsync(maintenance, ct);
                 try
                 {

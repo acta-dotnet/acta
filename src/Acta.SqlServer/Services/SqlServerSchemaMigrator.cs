@@ -1,3 +1,4 @@
+using System.Data;
 using System.Reflection;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
@@ -42,7 +43,7 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
     /// <summary>
     /// Dev convenience: connects to master, creates the database if it is missing, then runs <see cref="ApplyToDatabaseAsync"/>.
     /// A database it creates gets READ_COMMITTED_SNAPSHOT at once, as EF Core's database creator does; an existing one keeps
-    /// its setting. A deploy step applies to a database infrastructure created.
+    /// its setting and may have any name. A deploy step applies to a database infrastructure created.
     /// </summary>
     public static async Task<IReadOnlyList<string>> EnsureDatabaseAndApplyAsync(
         string connectionString,
@@ -53,35 +54,43 @@ internal sealed class SqlServerSchemaMigrator(SqlProviderOptions options, ILogge
     {
         var databaseName = RequireDatabase(connectionString);
         SqlIdentifierSyntax.ValidateBareIdentifier(schemaName, nameof(schemaName));
-        SqlIdentifierSyntax.ValidateDatabaseName(databaseName, nameof(databaseName));
 
         // Unpooled, so the session ends with the connection and its creation lock with it, however the batch ends.
         var masterBuilder = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master", Pooling = false };
         await using (var master = new SqlConnection(masterBuilder.ConnectionString))
         {
             await master.OpenAsync(ct);
-            await using var cmd = master.CreateCommand();
-            // databaseName is interpolated into string literals (N'...') and identifiers ([...]); ValidateDatabaseName
-            // rejects ' and ], so none can break out. One installer at a time creates the database and switches it, under
-            // a session lock since CREATE DATABASE runs in no transaction: two that create one name at once do not leave
-            // the later one a 1801 to catch, SQL Server ends its command with a severe error. The next installer takes
-            // the lock once the switch is done and finds the database there. XACT_ABORT ends the batch at a failed
-            // CREATE, before it switches a database it did not make.
-            cmd.CommandText = $"""
-                SET XACT_ABORT ON;
+            await using var probe = master.CreateCommand();
+            // One installer at a time creates the database and switches it, under a session lock since CREATE DATABASE runs
+            // in no transaction: two that create one name at once do not leave the later one a 1801 to catch, SQL Server
+            // ends its command with a severe error. The next installer takes the lock once the switch is done and finds
+            // the database there.
+            probe.CommandText = """
                 DECLARE @rc INT;
-                EXEC @rc = sp_getapplock N'{CreationLock(databaseName)}', 'Exclusive', 'Session', -1;
+                EXEC @rc = sp_getapplock @p_lock, 'Exclusive', 'Session', -1;
                 IF @rc < 0
                     THROW 50000, 'sp_getapplock failed acquiring the Acta database creation lock', 1;
-                IF DB_ID(N'{databaseName}') IS NULL
-                BEGIN
+                SELECT DB_ID(@p_database);
+                """;
+            probe.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
+            probe.Parameters.Add(new SqlParameter("@p_lock", SqlDbType.NVarChar) { Value = CreationLock(databaseName) });
+            probe.Parameters.Add(new SqlParameter("@p_database", SqlDbType.NVarChar) { Value = databaseName });
+            if (await probe.ExecuteScalarAsync(ct) is DBNull)
+            {
+                SqlIdentifierSyntax.ValidateDatabaseName(databaseName, nameof(databaseName));
+                await using var create = master.CreateCommand();
+                // CREATE DATABASE takes no parameter; ValidateDatabaseName rejects ' and ], so the name breaks out of
+                // neither the brackets nor the literal. XACT_ABORT ends the batch at a failed CREATE, before it switches
+                // a database it did not make.
+                create.CommandText = $"""
+                    SET XACT_ABORT ON;
                     CREATE DATABASE [{databaseName}];
                     IF SERVERPROPERTY('EngineEdition') <> 5 -- Azure SQL Database creates it with the option on
                         EXEC (N'ALTER DATABASE [{databaseName}] SET READ_COMMITTED_SNAPSHOT ON');
-                END
-                """;
-            cmd.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
-            await cmd.ExecuteNonQueryAsync(ct);
+                    """;
+                create.CommandTimeout = SchemaMigrations.CommandTimeoutSeconds;
+                await create.ExecuteNonQueryAsync(ct);
+            }
         }
 
         // master proved the login, so a refused one here is the new database still closed to logins: wait it out. Both
