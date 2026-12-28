@@ -1436,6 +1436,11 @@
   - Handler receives a JobContext by constructor injection matching the running job identity
   - A tenant-scoped job's context carries the tenant id and its external key
 
+### ctx.FailureCount is the retry budget spent before this execution
+- **Contract:** ctx.FailureCount counts the failures charged before the running execution: a failure adds one, a reschedule adds none, and a restart sets it back to zero.
+- **Guarantees:**
+  - ctx.FailureCount rises with each failure, stands still over a reschedule, and is zero after a restart
+
 ### Handler sees its public JobRef matching the enqueue outcome
 - **Contract:** A handler receives the same public JobRef via ctx.JobRef that the caller gets from EnqueueJobResponse.
 - **Guarantees:**

@@ -421,7 +421,7 @@ What is reported:
 - `Guid.NewGuid()` and `Guid.CreateVersion7()`;
 - the clock: `DateTime.Now`, `UtcNow` and `Today`, `DateTimeOffset.Now` and `UtcNow`, `GetUtcNow`, `GetLocalNow` and `GetTimestamp` of a `TimeProvider`, `Stopwatch.GetTimestamp`, `Environment.TickCount` and `TickCount64`;
 - a random number: a call on `Random` or `RandomNumberGenerator`, except on a `Random` created with a seed inside the name;
-- the context's own: `ExecutionNumber`, `IsLastAttempt`, `WorkerId`, `IsOverdue` and `TimeUntilDeadline`.
+- the context's own: `ExecutionNumber`, `FailureCount`, `IsLastAttempt`, `WorkerId`, `IsOverdue` and `TimeUntilDeadline`.
 
 Only a read written into the argument itself is reported.
 A local that holds such a value is not followed, and neither is a lambda inside the argument, so `var id = Guid.NewGuid();` followed by `$"charge-{id}"` is not reported.

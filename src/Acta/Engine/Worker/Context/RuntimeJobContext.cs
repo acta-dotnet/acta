@@ -129,6 +129,7 @@ internal sealed partial class RuntimeJobContext(
     public override string JobName { get; } = jobName;
     public override JobRef JobRef { get; } = job.JobRef;
     public override long ExecutionNumber { get; } = job.ExecutionNumber;
+    public override int FailureCount => job.FailureCount;
     public override int WorkerId { get; } = workerId;
     public override CancellationToken CancellationToken { get; } = ct;
     public override IReadOnlyList<TriggeringSchedule> TriggeringSchedules { get; } = firing?.Contributors ?? [];

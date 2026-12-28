@@ -100,7 +100,13 @@ internal sealed class UnstableNameAnalyzer : DiagnosticAnalyzer
                     or
                     ("System.Environment", "TickCount" or "TickCount64")
                 || (
-                    property.Name is "ExecutionNumber" or "IsLastAttempt" or "WorkerId" or "IsOverdue" or "TimeUntilDeadline"
+                    property.Name
+                        is "ExecutionNumber"
+                            or "FailureCount"
+                            or "IsLastAttempt"
+                            or "WorkerId"
+                            or "IsOverdue"
+                            or "TimeUntilDeadline"
                     && GeneratorSymbols.IsOrDerives(property.ContainingType, jobContext)
                 ),
             _ => false,

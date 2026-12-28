@@ -268,14 +268,14 @@ A body that throws fails the attempt, which spends one of the job's `MaxAttempts
 A wait, sleep, or child wait inside an ordinary step body works: the resume runs the body again up to the wait, which returns what it already has, and nothing is charged.
 An at-most-once body refuses a wait.
 
-The budget is the job's, and `FailureCount` is what it has spent, whichever step threw.
+The budget is the job's, and `ctx.FailureCount` is what it had spent when this execution began, whichever step threw.
 A sleep, a wait or a step that completed between two failures takes nothing back; only a success, a restart, and a permanent job's next firing set the count to 0.
 A long workflow whose stages should each get their own tries runs each stage as a child job, which has a budget of its own, or raises `MaxAttempts`.
 
 #### Compensating on the last attempt
 
 `ctx.IsLastAttempt` is true when a retryable failure of this attempt would end the job for good, or on a permanent job its current firing (the next firing starts with a fresh budget): the failures already charged leave no `MaxAttempts` budget for a retry, or the retry's backoff would land past a `Strict` deadline.
-It counts charged failures, not `ExecutionNumber`, which also rises on reclaims and on resumes that spend nothing.
+It counts charged failures, `ctx.FailureCount`, not `ctx.ExecutionNumber`, which also rises on resumes that spend nothing.
 The completion reads the time left to a `Strict` deadline again when it lands, so when that time is close to the backoff the answer can change between the read and the landing.
 
 ```csharp
@@ -1249,6 +1249,7 @@ Bound it with a `Deadline`, which cancels the job when it would next run past it
 Jitter is drawn at each call, so a handler that also logs the delay calls `DelayFor` once and keeps the answer.
 
 `ctx.ExecutionNumber` is 1, 2, 3 in a job that only polls, and it counts every claim of the job: a retry after a failure, a resume after a wait, the claim after a lost lease, and one that a full concurrency key or a rate limit turned away before the handler ran.
+The failures alone are `ctx.FailureCount`, which a job that only polls never moves, so it is the number for retries and not for polls.
 So a job's first poll can sit later on the curve than its first point: a job that slept once before it asked is at 2, and waits about 10 seconds.
 
 A schedule's occurrence is a job of its own by default and starts at 1.
@@ -1359,7 +1360,7 @@ Each id's help link, which the IDE shows on the diagnostic, opens its section of
 | `ACTA0158` | A step, a sleep or a signal wait in a loop, or in a lambda handed to LINQ, `Parallel` or `ForEach`, whose name is the same on every pass (warning): only one pass's body takes effect, only the first pass sleeps, and every pass gets the first wait's answer. Put what tells the passes apart into the name. A call after which the loop always ends is not reported. |
 | `ACTA0159` | A type the project declares in its root namespace under the name of a generated manifest, such as a handler class `ShippingJobs` beside `[assembly: JobNamespace("shipping")]`. Rename the type; no manifest is generated. |
 | `ACTA0160` | A step of one fixed name that reads its idempotency key, in the handler of a `Permanent` job that calls `ResetStateAsync` (warning): every firing sends the first firing's key. Put the firing or the period into the name. |
-| `ACTA0161` | A value that can change between executions (`Guid.NewGuid()`, the clock, a random number, `ctx.ExecutionNumber`, `ctx.WorkerId`) written into a name the handler records or into `IdempotencyKeyFor` (warning): a later execution does not find what an earlier one recorded, or sends another key. Use the input, `ctx.FiringId` in a scheduled job, or a value a step or a variable recorded. |
+| `ACTA0161` | A value that can change between executions (`Guid.NewGuid()`, the clock, a random number, `ctx.ExecutionNumber`, `ctx.FailureCount`, `ctx.WorkerId`) written into a name the handler records or into `IdempotencyKeyFor` (warning): a later execution does not find what an earlier one recorded, or sends another key. Use the input, `ctx.FiringId` in a scheduled job, or a value a step or a variable recorded. |
 | `ACTA0162` | A durable wait (`SleepAsync`, `SleepUntilAsync`, `WaitSignalAsync`, `WaitChildAsync`, `CallChildAsync`, `WaitChildrenAsync`, `MapAsync`) handed to `Task.WhenAny`, written in the argument or put into the local task or collection of tasks that is raced (warning): the task the race hands back says nothing about what happened first, and the job parks on that one wait, fails, or succeeds without having waited. Give the wait its timeout, or wait for one signal whose value says which event it was. |
 | `ACTA0163` | A `RunStepAsync`, `RunDbStepAsync` or `GetOrSetVariableAsync` whose type, written out or inferred, is `object`, `dynamic` or a job handle: by default an object is read back as a `JsonElement`, for a step after a retry or a wait and for a variable always, and a handle not at all. Declare the type the value has, or `JsonElement` for JSON of any shape; of a handle store the `JobRef`. |
 
@@ -2230,8 +2231,8 @@ public static class FlakyJobs
     [Job("flaky-step", MaxAttempts = 2, Backoff = "0s")]
     public static Task Handle(FlakyStep input, JobContext ctx)
     {
-        // The attempt's own number decides, so nothing is shared with a test running beside this one.
-        if (ctx.ExecutionNumber == 1)
+        // The job's own count of failures decides, so nothing is shared with a test running beside this one.
+        if (ctx.FailureCount == 0)
         {
             throw new InvalidOperationException("first attempt fails");
         }
@@ -2404,7 +2405,7 @@ A test stays independent when everything it drives and reads is something it cre
   A list or a count over a namespace also holds whatever else the host has run.
 - **Keep handler state out of static fields.**
   Two tests run the same handler in one process, so a static counter or gate belongs to both.
-  Register a fake in `ConfigureServices`, one per host, or let the job decide from what it carries: its input, or `ctx.ExecutionNumber`.
+  Register a fake in `ConfigureServices`, one per host, or let the job decide from what it carries: its input, or `ctx.FailureCount`.
 - **Make things due, never wait for them.**
   `ForceDueAsync` (and the granular `Force...DueAsync` helpers) brings a retry, a timer, a wait timeout or a schedule to now.
   A sleep sized to the backoff passes on a fast machine and fails on a busy one.

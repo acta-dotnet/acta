@@ -92,7 +92,10 @@ public sealed class GetJobResponse
     /// <summary>How many times the job has been claimed; retries and reclaims count.</summary>
     public long ExecutionNumber { get; init; }
 
-    /// <summary>The retry budget's count: attempts failed since the job last succeeded, waits included.</summary>
+    /// <summary>
+    /// The retry budget's count: the failures charged since the job last succeeded or was restarted. A wait, a sleep and a
+    /// reschedule charge none.
+    /// </summary>
     public int FailureCount { get; init; }
 
     /// <summary>The internal id of the worker holding the lease; the JSON omits it and carries leasedByWorkerRef.</summary>

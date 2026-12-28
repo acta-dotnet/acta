@@ -75,12 +75,21 @@ public abstract partial class JobContext
     /// <summary>
     /// Which execution this is: <c>1</c> on the first, incrementing on every claim: a retry, a resume after a wait, a
     /// firing of a permanent job, a reclaim, and one that a full concurrency key or a rate limit turned away before the
-    /// handler ran. It is not the retry count, which a job read answers as <c>FailureCount</c>. The ledger records it as
-    /// <c>execution_number</c>, so <c>(JobId, ExecutionNumber)</c> identifies this execution in the timeline. It changes on
-    /// every retry, so an external call's idempotency key is the step's <see cref="StepContext.IdempotencyKey"/> or one
-    /// from the business operation. Defaults to <c>1</c> for test contexts that do not set it.
+    /// handler ran. The ledger records it as <c>execution_number</c>, so <c>(JobId, ExecutionNumber)</c> identifies this
+    /// execution in the timeline. It changes on every retry, so an external call's idempotency key is the step's
+    /// <see cref="StepContext.IdempotencyKey"/> or one from the business operation. The number for retries is
+    /// <see cref="FailureCount"/>. Defaults to <c>1</c> for test contexts that do not set it.
     /// </summary>
     public virtual long ExecutionNumber => 1;
+
+    /// <summary>
+    /// How many failures the job's retry budget was charged before this execution: the number for retries. An attempt that
+    /// was retried because it threw, timed out or lost its worker counts one. A wait, a sleep, a reschedule, a pause and a
+    /// claim that a full concurrency key or a rate limit turned away count none, so a job that only polls stays at <c>0</c>.
+    /// A restart and a permanent job's next firing set it back to <c>0</c>. Whether a failure of this execution would end
+    /// the job is <see cref="IsLastAttempt"/>. Defaults to <c>0</c> for test contexts that do not set it.
+    /// </summary>
+    public virtual int FailureCount => 0;
 
     /// <summary>
     /// Whether a retryable failure of this attempt would end the job for good, or a permanent job's current firing, whose

@@ -11744,7 +11744,7 @@
           },
           "failureCount": {
             "type": "integer",
-            "description": "The retry budget's count: attempts failed since the job last succeeded, waits included.",
+            "description": "The retry budget's count: the failures charged since the job last succeeded or was restarted. A wait, a sleep and a reschedule charge none.",
             "format": "int32"
           },
           "leaseExpiresAtUtc": {

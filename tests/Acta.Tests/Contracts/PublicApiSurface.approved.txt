@@ -1374,6 +1374,7 @@ abstract class Acta.JobContext
     System.Boolean IsOverdue { get; }
     System.Collections.Generic.IReadOnlyList<Acta.TriggeringSchedule> TriggeringSchedules { get; }
     System.DateTime CreatedAtUtc { get; }
+    System.Int32 FailureCount { get; }
     System.Int32 NamespaceId { get; }
     System.Int32 WorkerId { get; }
     System.Int64 ExecutionNumber { get; }

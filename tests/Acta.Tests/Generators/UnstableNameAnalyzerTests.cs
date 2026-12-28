@@ -48,6 +48,7 @@ public sealed class UnstableNameAnalyzerTests
         "System.Security.Cryptography.RandomNumberGenerator.GetInt32(9)"
     )]
     [InlineData("await ctx.RunStepAsync($\"try-{ctx.ExecutionNumber}\", step => Task.CompletedTask);", "ctx.ExecutionNumber")]
+    [InlineData("await ctx.RunStepAsync($\"after-{ctx.FailureCount}\", step => Task.CompletedTask);", "ctx.FailureCount")]
     [InlineData("await ctx.RunStepAsync($\"on-{ctx.WorkerId}\", step => Task.CompletedTask);", "ctx.WorkerId")]
     [InlineData(
         "await ctx.RunStepAsync(ctx.ExecutionNumber == 1 ? \"first\" : \"again\", step => Task.CompletedTask);",
