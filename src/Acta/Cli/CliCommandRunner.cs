@@ -16,7 +16,8 @@ internal sealed partial class CliCommandRunner(
     TextWriter error,
     LedgerRegistry? ledgers = null,
     IClockOperations? clock = null,
-    IJobPayloadSerializerRegistry? serializers = null
+    IJobPayloadSerializerRegistry? serializers = null,
+    JobsOperations? operations = null
 )
 {
     internal const int ExitOk = 0;
@@ -67,10 +68,11 @@ internal sealed partial class CliCommandRunner(
 
         // One resolution up front, so every verb addresses the row by its already-resolved internal id
         // and prints the job's public ref - whichever of ref, idempotency key, or id the operator typed.
-        var snapshot = await jobs.GetAsync(lookup, ct);
+        var snapshot = lookup is { } named ? await jobs.GetAsync(named, ct) : null;
+        snapshot ??= await FindPermanentJobAsync(command.Target, ct);
         if (snapshot is null)
         {
-            return await NotFoundAsync(lookup.NotFoundHint());
+            return await NotFoundAsync(lookup?.NotFoundHint());
         }
 
         var job = JobLookup.ById(snapshot.JobId);
@@ -110,8 +112,9 @@ internal sealed partial class CliCommandRunner(
     /// id, and anything else, a bare integer included, an idempotency key in the namespace. A control refuses an id,
     /// which names a job in any namespace and which a restored backup reissues, so a stale one acts on another job.
     /// An idempotency key may hold an <c>@</c>, so only a ref followed by an <c>@</c> and no ledger name is refused.
+    /// A <c>&lt;ns&gt;/&lt;job&gt;</c> path with no namespace to look a key up in answers no lookup and no error.
     /// </summary>
-    private bool TryBuildLookup(CliCommand command, bool read, out JobLookup job, out string? usageError)
+    private bool TryBuildLookup(CliCommand command, bool read, out JobLookup? job, out string? usageError)
     {
         usageError = null;
         var target = command.Target!;
@@ -123,7 +126,7 @@ internal sealed partial class CliCommandRunner(
 
         if (target.IndexOf('@', StringComparison.Ordinal) is > 0 and var at && JobRef.TryParse(target[..at], out _))
         {
-            job = default;
+            job = null;
             usageError =
                 $"'{target}' is not a job address: after its @ comes a ledger name, a lowercase letter and at most 15 lowercase letters, digits, or hyphens, the last not a hyphen.";
             return false;
@@ -131,7 +134,7 @@ internal sealed partial class CliCommandRunner(
 
         if (target.StartsWith(IdPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            job = default;
+            job = null;
             if (!read)
             {
                 usageError = "A control takes a job ref or an idempotency key; id:<n> addresses a job on the read verbs only.";
@@ -149,9 +152,15 @@ internal sealed partial class CliCommandRunner(
         }
 
         var ns = command.Namespace ?? (namespaces.Count == 1 ? namespaces[0] : null);
+        if (ns is null && TrySplitJobPath(target, out _, out _))
+        {
+            job = null;
+            return true;
+        }
+
         if (ns is null)
         {
-            job = default;
+            job = null;
             usageError =
                 namespaces.Count == 0
                     ? "Idempotency-key job needs --ns; this process registers no namespaces."
@@ -161,6 +170,47 @@ internal sealed partial class CliCommandRunner(
 
         job = JobLookup.ByIdempotencyKey(ns, target);
         return true;
+    }
+
+    /// <summary>
+    /// The permanent job a <c>&lt;ns&gt;/&lt;job&gt;</c> target names, asked for once no job holds the target as its key. It prints
+    /// what the target was read as before any verb acts, since the same text may be a key whose job retention removed.
+    /// </summary>
+    private async Task<GetJobResponse?> FindPermanentJobAsync(string target, CancellationToken ct)
+    {
+        if (
+            operations is null
+            || !TrySplitJobPath(target, out var jobNamespace, out var jobName)
+            || await operations.GetJobIdBySlotAsync(jobNamespace, jobName, ct) is not { } permanent
+            || await jobs.GetAsync(JobLookup.ById(permanent.JobId), ct) is not { } snapshot
+        )
+        {
+            return null;
+        }
+
+        await error.WriteLineAsync($"'{target}' is read as <ns>/<job>: the permanent job {snapshot.JobRef}.");
+        return snapshot;
+    }
+
+    /// <summary>Splits a <c>&lt;ns&gt;/&lt;job&gt;</c> target into its two names, in their stored form; false when either is no name.</summary>
+    private static bool TrySplitJobPath(string target, out string jobNamespace, out string jobName)
+    {
+        (jobNamespace, jobName) = ("", "");
+        if (target.Split('/') is not [var ns, var job])
+        {
+            return false;
+        }
+
+        try
+        {
+            jobNamespace = NameSyntax.Canonicalize(ns, nameof(target));
+            jobName = NameSyntax.Canonicalize(job, nameof(target), NameSyntax.ExtendedMaxLength);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

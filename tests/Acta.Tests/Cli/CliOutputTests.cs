@@ -685,6 +685,7 @@ public class CliOutputTests
                 "",
                 "A job_... target is a job ref or its address, id:<n> the internal job id (reads only),",
                 "and any other target, a bare integer included, an idempotency key (see --ns).",
+                "A <ns>/<job> target that is no job's key names that job's permanent job.",
                 "",
                 "Registered namespaces: shop, billing",
                 "Exit codes: 0 applied/found, 1 rejected/failed, 2 not found, 64 usage error, 130 cancelled (Ctrl-C).",
@@ -1169,7 +1170,7 @@ public class CliOutputTests
 
     /// <summary>
     /// One schedule row in its two shapes: a tenant's, with an input and a next occurrence, or a bounded one, which has
-    /// none of the three.
+    /// none of the three and fires a permanent job.
     /// </summary>
     private static ListSchedulesItem SentinelScheduleItem(bool bounded = false) =>
         new(
@@ -1191,11 +1192,11 @@ public class CliOutputTests
             CreatedAtUtc: ScheduleInstant,
             ModifiedAtUtc: ScheduleInstant,
             Version: 2,
-            JobRef: SampleJobRef,
+            JobRef: bounded ? SampleJobRef : null,
             MaxOutstanding: 1,
             OutstandingCount: 0,
             FullBehavior: ScheduleFullBehavior.Wait,
-            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
+            ScheduledDelivery: bounded ? ScheduledDelivery.Permanent : ScheduledDelivery.PerOccurrence,
             ExpireAfterSeconds: null,
             ExpireAction: null,
             AvailabilityCalendarName: null,
@@ -1229,11 +1230,11 @@ public class CliOutputTests
             CreatedAtUtc: ScheduleInstant,
             ModifiedAtUtc: ScheduleInstant,
             Version: 2,
-            JobRef: SampleJobRef,
+            JobRef: bounded ? SampleJobRef : null,
             MaxOutstanding: 1,
             OutstandingCount: 0,
             FullBehavior: ScheduleFullBehavior.Wait,
-            ScheduledDelivery: ScheduledDelivery.PerOccurrence,
+            ScheduledDelivery: bounded ? ScheduledDelivery.Permanent : ScheduledDelivery.PerOccurrence,
             ExpireAfterSeconds: null,
             ExpireAction: null,
             AvailabilityCalendarName: bounded ? "office-hours" : null,
@@ -1251,12 +1252,17 @@ public class CliOutputTests
     public void Schedule_writers_never_leak_internal_ids(bool json)
     {
         var listWriter = new StringWriter();
-        CliOutput.WriteScheduleList(listWriter, new ListSchedulesResponse([SentinelScheduleItem()], null, false, 50, null), json);
-        AssertRefsOnly(listWriter.ToString(), "acme-daily", SentinelTenantName);
+        CliOutput.WriteScheduleList(
+            listWriter,
+            new ListSchedulesResponse([SentinelScheduleItem(), SentinelScheduleItem(bounded: true)], null, false, 50, null),
+            json
+        );
+        AssertRefsOnly(listWriter.ToString(), "acme-daily", SentinelTenantName, SampleJobRef.ToString());
 
         var detailWriter = new StringWriter();
         CliOutput.WriteScheduleDetail(detailWriter, SentinelScheduleDetail(), json);
-        AssertRefsOnly(detailWriter.ToString(), "acme-daily", SentinelTenantName);
+        CliOutput.WriteScheduleDetail(detailWriter, SentinelScheduleDetail(bounded: true), json);
+        AssertRefsOnly(detailWriter.ToString(), "acme-daily", SentinelTenantName, SampleJobRef.ToString());
 
         var upsertWriter = new StringWriter();
         CliOutput.WriteScheduleUpsert(
@@ -1283,7 +1289,7 @@ public class CliOutputTests
         Assert.Equal(
             [
                 "billing/send-digest/acme-daily  [dynamic] active  cron:0 9 * * * (UTC) tenant=acme-eu input=yes  next=2026-06-12T09:00:00Z",
-                "billing/send-digest/june-window  [dynamic] active  cron:0 9 * * * (UTC)  next=(none)",
+                $"billing/send-digest/june-window  [dynamic] active  cron:0 9 * * * (UTC)  next=(none)  job={SampleJobRef}",
                 "next-cursor: cursor-token",
             ],
             Lines(w)
@@ -1300,14 +1306,14 @@ public class CliOutputTests
 
         Assert.Equal(
             OneLine(
-                """
+                $$"""
                 {"items":[
                 {"jobNamespace":"billing","jobName":"send-digest","scheduleName":"acme-daily","origin":"dynamic","status":"active",
                 "scheduledDelivery":"per-occurrence","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
-                "tenantName":"acme-eu","hasInput":true,"nextOccurrenceAtUtc":"2026-06-12T09:00:00Z","version":2},
+                "tenantName":"acme-eu","hasInput":true,"nextOccurrenceAtUtc":"2026-06-12T09:00:00Z","version":2,"jobRef":null},
                 {"jobNamespace":"billing","jobName":"send-digest","scheduleName":"june-window","origin":"dynamic","status":"active",
-                "scheduledDelivery":"per-occurrence","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
-                "tenantName":null,"hasInput":false,"nextOccurrenceAtUtc":null,"version":2}],
+                "scheduledDelivery":"permanent","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
+                "tenantName":null,"hasInput":false,"nextOccurrenceAtUtc":null,"version":2,"jobRef":"{{SampleJobRef}}"}],
                 "hasMore":true,"nextCursor":"cursor-token"}
                 """
             ),
@@ -1358,7 +1364,7 @@ public class CliOutputTests
                 "schedule: billing/send-digest/june-window",
                 "origin: dynamic",
                 "status: active",
-                "delivery: per-occurrence",
+                "delivery: permanent",
                 "expression: cron 0 9 * * * (UTC)",
                 "misfire: skip",
                 "capacity: 0/1 (wait)",
@@ -1369,6 +1375,7 @@ public class CliOutputTests
                 "end-utc: 2026-06-10T00:00:00Z",
                 "next-utc: (none)",
                 "version: 2",
+                $"job: {SampleJobRef}",
             ],
             Lines(bounded)
         );
@@ -1386,7 +1393,7 @@ public class CliOutputTests
                 "scheduledDelivery":"per-occurrence","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
                 "misfireStrategy":"skip","maxOutstanding":1,"outstandingCount":0,"fullBehavior":"wait",
                 "availabilityCalendarName":null,"tenantName":"acme-eu","inputFormat":"json","inputText":"{\"tag\":\"vip\"}",
-                "nextOccurrenceAtUtc":"2026-06-12T09:00:00Z","startAtUtc":null,"endBeforeUtc":null,"version":2}
+                "nextOccurrenceAtUtc":"2026-06-12T09:00:00Z","startAtUtc":null,"endBeforeUtc":null,"version":2,"jobRef":null}
                 """
             ),
             tenants.ToString().Trim()
@@ -1396,12 +1403,13 @@ public class CliOutputTests
         CliOutput.WriteScheduleDetail(bounded, SentinelScheduleDetail(bounded: true), json: true);
         Assert.Equal(
             OneLine(
-                """
+                $$"""
                 {"jobNamespace":"billing","jobName":"send-digest","scheduleName":"june-window","origin":"dynamic","status":"active",
-                "scheduledDelivery":"per-occurrence","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
+                "scheduledDelivery":"permanent","expressionKind":"cron","expression":"0 9 * * *","timeZoneId":"UTC",
                 "misfireStrategy":"skip","maxOutstanding":1,"outstandingCount":0,"fullBehavior":"wait",
                 "availabilityCalendarName":"office-hours","tenantName":null,"inputFormat":null,"inputText":null,
-                "nextOccurrenceAtUtc":null,"startAtUtc":"2026-06-01T00:00:00Z","endBeforeUtc":"2026-06-10T00:00:00Z","version":2}
+                "nextOccurrenceAtUtc":null,"startAtUtc":"2026-06-01T00:00:00Z","endBeforeUtc":"2026-06-10T00:00:00Z","version":2,
+                "jobRef":"{{SampleJobRef}}"}
                 """
             ),
             bounded.ToString().Trim()

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Acta.Tests.AspNetCore.Fakes;
+using Acta.Tests.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -227,6 +228,70 @@ public sealed class CliCommandRunnerTests
 
         Assert.Equal(64, exit);
         Assert.Equal($"refused: {NothingJobs.RefusedLedger}" + Environment.NewLine, error.ToString());
+    }
+
+    /// <summary>A path names its own namespace, so with several registered and no --ns the key lookup is passed over.</summary>
+    [Fact]
+    public async Task A_path_is_a_key_first_and_then_the_definitions_permanent_job()
+    {
+        var (keyed, slots) = (new NothingJobs(), PermanentJob());
+        var (exit, error) = await RunPathAsync(keyed, slots, "cancel", "Shop/Nightly-Sync", "--ns", "shop");
+
+        Assert.Equal(0, exit);
+        Assert.Equal([JobLookup.ByIdempotencyKey("shop", "Shop/Nightly-Sync"), JobLookup.ById(NothingJobs.KnownJobId)], keyed.Lookups);
+        Assert.Equal(JobLookup.ById(NothingJobs.KnownJobId), Assert.Single(keyed.Controls));
+        Assert.StartsWith("'Shop/Nightly-Sync' is read as <ns>/<job>: the permanent job job_", error, StringComparison.Ordinal);
+        var slot = Assert.Single(slots.Calls);
+        Assert.Equal(["shop", "nightly-sync"], slot.Parameters.Values);
+
+        var unkeyed = new NothingJobs();
+        Assert.Equal(0, (await RunPathAsync(unkeyed, PermanentJob(), "cancel", "shop/nightly-sync")).Exit);
+        Assert.Equal(JobLookup.ById(NothingJobs.KnownJobId), Assert.Single(unkeyed.Lookups));
+        Assert.Single(unkeyed.Controls);
+    }
+
+    [Fact]
+    public async Task A_path_that_names_no_permanent_job_is_not_found_and_acts_on_nothing()
+    {
+        var jobs = new NothingJobs();
+
+        var (exit, error) = await RunPathAsync(jobs, new ScriptedSession(static _ => null), "cancel", "shop/nightly-sync");
+
+        Assert.Equal((2, "job not found" + Environment.NewLine), (exit, error));
+        Assert.Empty(jobs.Controls);
+    }
+
+    /// <summary>A key may hold a slash, and one whose parts are not two names is only ever a key, so it still needs its namespace.</summary>
+    [Theory]
+    [InlineData("order/1042")]
+    [InlineData("shop/nightly-sync/nightly")]
+    [InlineData("shop/")]
+    [InlineData("/nightly-sync")]
+    public async Task A_key_with_a_slash_that_is_no_path_needs_ns(string target)
+    {
+        var (jobs, slots) = (new NothingJobs(), PermanentJob());
+
+        var (exit, error) = await RunPathAsync(jobs, slots, "cancel", target);
+
+        Assert.Equal(64, exit);
+        Assert.Contains("--ns is required", error);
+        Assert.Empty(jobs.Lookups);
+        Assert.Empty(slots.Calls);
+    }
+
+    /// <summary>A session whose every permanent-job lookup answers the known job.</summary>
+    private static ScriptedSession PermanentJob() => new(static _ => new GetJobIdBySlotResponse(NothingJobs.KnownJobId));
+
+    private static async Task<(int Exit, string Error)> RunPathAsync(NothingJobs jobs, ScriptedSession slots, params string[] args)
+    {
+        var error = new StringWriter();
+        await using var services = slots.Services();
+        var operations = services.GetRequiredService<JobsOperations>();
+        var runner = new CliCommandRunner(jobs, [], ["shop", "billing"], new StringWriter(), error, operations: operations);
+        Assert.True(CliCommandParser.TryParse(args, out var command, out var parseError), parseError);
+
+        var exit = await runner.RunAsync(command, TestContext.Current.CancellationToken);
+        return (exit, error.ToString());
     }
 
     [Fact]

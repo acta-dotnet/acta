@@ -126,7 +126,8 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
                 error,
                 ledgers: services.GetService<LedgerRegistry>(),
                 clock: services.GetService<IClockOperations>(),
-                serializers: services.GetService<IJobPayloadSerializerRegistry>()
+                serializers: services.GetService<IJobPayloadSerializerRegistry>(),
+                operations: services.GetService<JobsOperations>()
             );
             return await runner.RunAsync(command, ct);
         }

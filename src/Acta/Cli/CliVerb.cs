@@ -1,9 +1,10 @@
 namespace Acta;
 
 /// <summary>
-/// The CLI verbs. Read verbs and control verbs take a job ref or idempotency-key target, and a read verb also an
-/// id:&lt;n&gt;; Debug runs an existing job in this process; Deploy writes this build's definitions and schedules; Migrate
-/// applies the schema and then deploys; neither takes a target; Help prints usage.
+/// The CLI verbs. Read verbs and control verbs take a job ref, an idempotency key, or a permanent job's
+/// &lt;ns&gt;/&lt;job&gt; as their target, and a read verb also an id:&lt;n&gt;; Debug runs an existing job in this process;
+/// Deploy writes this build's definitions and schedules; Migrate applies the schema and then deploys; neither takes a
+/// target; Help prints usage.
 /// </summary>
 internal enum CliVerb : byte
 {

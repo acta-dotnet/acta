@@ -306,12 +306,21 @@ When enabled, `jobs` comes first, after any host switches such as `--environment
 <app> jobs signal  <job-ref|idempotency-key> <name> [--value <json>] [--actor <name>]
 <app> jobs clear-signal <job-ref|idempotency-key> <name> [--actor <name>]
 <app> jobs debug   <job-ref|idempotency-key> [--break] [--actor <name>]
+<app> jobs schedule list [--ns <ns>] [--job <job>] [--origin declared|dynamic] [--tenant <tenant>] [--all] [--take <n>] [--after <cursor>]
+<app> jobs schedule get    <ns>/<job>/<name>
+<app> jobs schedule upsert <ns>/<job>/<name> --expression <expression>|--calendar <calendar> [--tz <zone>] [--misfire <strategy>]
+    [--max-outstanding <n>] [--full wait|skip] [--expire-after <duration>] [--expire-action continue|pause] [--availability <calendar>]
+    [--start <utc>] [--end <utc>] [--tenant <tenant>] [--input <json>] [--description <text>] [--reason <msg>] [--actor <name>]
+<app> jobs schedule remove <ns>/<job>/<name> [--reason <msg>] [--actor <name>]
 <app> jobs deploy  [--dry-run] [--force] [--json]
 <app> jobs migrate [--force] [--json]
 ```
 
 A `job_...` target is a job ref, bare or addressed (`job_...@eu`), `id:<n>` the internal id, and any other target, a bare integer included, an idempotency key; a job ref followed by `@` and anything but a ledger name exits 64, and so does an address the database's ledger does not answer to.
 `id:<n>` is for reads (`info`, `status`, `result`, `explain`, `events`), and a control (`cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug`) given one exits 64, since an internal id names a job in any namespace.
+A target `<ns>/<job>`, such as `shop/nightly-sync`, that no job has as its idempotency key names the permanent job of that scheduled definition, for reads and controls alike.
+The verb then prints on stderr what it read the target as, before a control acts.
+Where a key lookup would need `--ns` and none is given, such a target is looked up as a permanent job alone.
 Any read or control given no target exits 64.
 Add `--ns <ns>` to pick the namespace for an idempotency-key lookup and `--json` for JSON output.
 A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart it makes of a finished job, its only event); a read, `deploy` or `migrate` given `--actor` exits 64.
@@ -321,6 +330,8 @@ A file an earlier run left empty answers the same.
 
 `explain` is where to start for any stuck, waiting, or failed job: it reads the job's status, lease, worker, newest 50 steps, checkpoints, and latest reason in one statement and says what happened and what to do next.
 It cannot know what your code or an external system did.
+
+`schedule list` and `schedule get` end with the ref of the permanent job a schedule fires, the one ref no enqueue ever answered; a schedule that enqueues a new job for each occurrence has none.
 
 `debug` resets the job to Ready with restart semantics, claims exactly it, and runs the handler in this process, so a breakpoint in the handler stops it; leases keep renewing while it is stopped.
 A live worker can take the job first, and an Executing job is refused.

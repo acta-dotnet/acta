@@ -32,6 +32,7 @@ internal static partial class CliOutput
                         w.WriteNull("nextOccurrenceAtUtc");
                     }
                     w.WriteNumber("version", item.Version);
+                    WriteJsonStringOrNull(w, "jobRef", item.JobRef?.ToString());
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
@@ -52,8 +53,9 @@ internal static partial class CliOutput
             var next = item.NextOccurrenceAtUtc is { } n ? Instant(n) : "(none)";
             var tenant = item.TenantName is { } t ? $" tenant={t}" : "";
             var input = item.HasInput ? " input=yes" : "";
+            var job = item.JobRef is { } jobRef ? $"  job={jobRef}" : "";
             writer.WriteLine(
-                $"{item.JobNamespace}/{item.JobName}/{item.ScheduleName}  [{item.Origin.Code}] {item.Status.Code}  {item.ExpressionKind.Code}:{item.Expression} ({item.TimeZoneId}){tenant}{input}  next={next}"
+                $"{item.JobNamespace}/{item.JobName}/{item.ScheduleName}  [{item.Origin.Code}] {item.Status.Code}  {item.ExpressionKind.Code}:{item.Expression} ({item.TimeZoneId}){tenant}{input}  next={next}{job}"
             );
         }
 
@@ -111,6 +113,7 @@ internal static partial class CliOutput
                     w.WriteNull("endBeforeUtc");
                 }
                 w.WriteNumber("version", s.Version);
+                WriteJsonStringOrNull(w, "jobRef", s.JobRef?.ToString());
             });
             return;
         }
@@ -142,6 +145,10 @@ internal static partial class CliOutput
         }
         writer.WriteLine($"next-utc: {(s.NextOccurrenceAtUtc is { } nextAt ? Instant(nextAt) : "(none)")}");
         writer.WriteLine($"version: {s.Version}");
+        if (s.JobRef is { } jobRef)
+        {
+            writer.WriteLine($"job: {jobRef}");
+        }
     }
 
     public static void WriteScheduleUpsert(TextWriter writer, ScheduleLookup target, UpsertScheduleResponse result, bool json)
