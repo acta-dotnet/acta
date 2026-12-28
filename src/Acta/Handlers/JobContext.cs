@@ -73,12 +73,12 @@ public abstract partial class JobContext
     public virtual Guid? FiringId => null;
 
     /// <summary>
-    /// Which execution this is: <c>1</c> on the first, incrementing on every retry, every resume after a wait, every
-    /// firing of a permanent job, and every reclaim. It is not the retry count, which a job read answers as
-    /// <c>FailureCount</c>. The same number the ledger records as <c>execution_number</c>, so
-    /// <c>(JobId, ExecutionNumber)</c> identifies this execution in the timeline. It changes on every retry, so an external
-    /// call's idempotency key is the step's <see cref="StepContext.IdempotencyKey"/> or one from the business operation.
-    /// Defaults to <c>1</c> for test contexts that do not set it.
+    /// Which execution this is: <c>1</c> on the first, incrementing on every claim: a retry, a resume after a wait, a
+    /// firing of a permanent job, a reclaim, and one that a full concurrency key or a rate limit turned away before the
+    /// handler ran. It is not the retry count, which a job read answers as <c>FailureCount</c>. The ledger records it as
+    /// <c>execution_number</c>, so <c>(JobId, ExecutionNumber)</c> identifies this execution in the timeline. It changes on
+    /// every retry, so an external call's idempotency key is the step's <see cref="StepContext.IdempotencyKey"/> or one
+    /// from the business operation. Defaults to <c>1</c> for test contexts that do not set it.
     /// </summary>
     public virtual long ExecutionNumber => 1;
 

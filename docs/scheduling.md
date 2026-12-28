@@ -159,6 +159,10 @@ public Task Sync(JobContext ctx, CancellationToken ct) => ...;
 ```
 
 Both modes run through the same admission and execution engine, and a definition without schedules is an ordinary definition: no permanent job is created for it.
+
+A scan that runs more often than once a minute, and mostly finds nothing to do, belongs on a `Permanent` job with `EventRecording.Failures`: a firing that succeeds updates the job's own rows and inserts none beside what its handler stores, after the job's first firing and unless the one before it failed.
+A per-occurrence firing inserts a job of its own, whose rows stay until its `Retention` has passed, and at `EventRecording.Audit`, the default, a firing of either mode inserts its events as well.
+
 Backfilling historical periods is application work under either mode ([backfill](#backfill)).
 The [continuous-synchronization lab](../learn/100-scheduling/109-continuous-synchronization/) runs the permanent mode through a real worker crash and prints the rows.
 

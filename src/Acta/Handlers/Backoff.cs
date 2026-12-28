@@ -89,7 +89,8 @@ public readonly record struct Backoff
     /// The delay after <paramref name="attempt"/>, in the whole seconds an automatic retry waits: <see cref="InitialDelay"/>
     /// after the first, then <see cref="Multiplier"/> times longer after each, up to <see cref="MaxDelay"/>. An attempt below
     /// one counts as one. Jitter is drawn at each call, so a handler that also logs the delay calls this once. A handler
-    /// that polls passes its execution number: <c>ctx.RescheduleAsync(Poll.DelayFor(ctx.ExecutionNumber))</c>.
+    /// that polls passes its execution number, <c>ctx.RescheduleAsync(Poll.DelayFor(ctx.ExecutionNumber))</c>, or a count of
+    /// its own where a concurrency key or a rate limit can turn the job away, since each such claim moves that number too.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="MaxDelay"/> is longer than <see cref="int.MaxValue"/> seconds.</exception>
     public TimeSpan DelayFor(long attempt) => TimeSpan.FromSeconds(BackoffSchedule.ComputeDelaySeconds(attempt, this));

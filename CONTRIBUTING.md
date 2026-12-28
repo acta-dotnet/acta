@@ -12,7 +12,7 @@ Two tiers, depending on what you are doing:
 | Goal | You need |
 |---|---|
 | Run how-tos, demos, and Anvil on SQLite | The .NET 10 SDK pinned in `global.json`. Nothing else. (Building `Acta.Dashboard`, the embedded dashboard UI, additionally needs Node.js 20.19+ or 22.12+; everything else, `Acta.AspNetCore` included, builds without it.) |
-| Full contributor checks (providers, dashboard, PR-ready) | Also Docker (Postgres, SQL Server containers) and Node.js with npm: 20.19+ or 22.12+ builds `Acta.Dashboard`, and its tests need 22.13+ (CI uses 22). |
+| Full contributor checks (providers, dashboard, PR-ready) | Also Docker (Postgres, SQL Server containers) and Node.js with npm: 20.19+ or 22.12+ builds `Acta.Dashboard`, and its tests need 22.22.2+ or 24.15+ (CI uses 22). |
 
 Setup failures are tabled in [Local setup problems](#local-setup-problems).
 

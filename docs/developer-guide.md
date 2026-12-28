@@ -144,7 +144,7 @@ When the head reaches Succeeded, Failed on its last attempt, or Cancelled, the n
 
 - A failing head holds its lane through its retries.
   If item N+1 must not run after item N failed, cancel the rest of the lane or decide in a coordinator job.
-- Anything that holds the head holds the lane: a delay, a pause, a wait on a signal or children, or a definition no running worker supports.
+- Anything that holds the head holds the lane: a delay, a sleep, a reschedule, a pause, a wait on a signal or children, or a definition no running worker supports.
 - Enqueue order is commit order: enqueue locks the lane until the enqueuing transaction commits.
 - Priority does not reorder a lane, and concurrency and rate limits still apply to its head.
 - Restart runs a finished laned job again in place, right after the job running now: it keeps its enqueue order, so it overtakes every member still queued behind the head.
@@ -1196,8 +1196,14 @@ Jitter is drawn at each call, so a handler that also logs the delay calls `Delay
 So a job's first poll can sit later on the curve than its first point: a job that slept once before it asked is at 2, and waits about 10 seconds.
 
 A schedule's occurrence is a job of its own by default and starts at 1.
-A permanent job never goes back to 1, so after enough firings each poll would wait the longest delay.
-Its handler counts the polls of each firing itself, in one variable that holds the firing's id and the count, and starts again when `ctx.FiringId` changes:
+
+Two kinds of job count their polls themselves:
+
+- A job with a concurrency key, a `ConcurrencyLimit` or a `RateLimit`: each claim that the key or the rate turns away moves the number, so behind a busy key the delays grow without a poll between them.
+- A permanent job: it never goes back to 1, so after enough firings each poll would wait the longest delay.
+
+One variable holds the firing's id and the count.
+On a permanent job the count starts again when `ctx.FiringId` changes, and on any other job that id never changes, so the same lines serve both:
 
 ```csharp
 public sealed record PollCount(Guid? FiringId, int Count);
@@ -1209,9 +1215,25 @@ await ctx.RescheduleAsync(Poll.DelayFor(count), "export not ready");
 ```
 
 The read and the write are each a database call of their own, which a poll counted by `ctx.ExecutionNumber` does without.
-The handler also names a step by its firing, `$"import.f{ctx.FiringId:N}"`, because under one name every later firing gets the first one's result: [the step's idempotency key](#the-steps-idempotency-key).
+A permanent job's handler also names a step by its firing, `$"import.f{ctx.FiringId:N}"`, because under one name every later firing gets the first one's result: [the step's idempotency key](#the-steps-idempotency-key).
 A permanent job declares no `Deadline`, and `ctx.FailAsync` stops it for good, so past a number of polls its handler throws a type declared with `DoNotRetry`: that firing fails, and the next one runs as usual unless the job's `FiringFailurePolicy` is `Pause`, which pauses its schedules.
 How-to [306-reschedule](../learn/300-failure-and-recovery/306-reschedule/) runs the first form.
+
+### Waiting for a prerequisite
+
+A job that needs something before it can work, a login, a server that answers, a clock that has been set, asks for it at the top of the handler and reschedules itself while it is missing:
+
+```csharp
+if (!await printer.IsOnlineAsync(ct))
+{
+    await ctx.RescheduleAsync(TimeSpan.FromMinutes(1), "printer offline");
+}
+```
+
+- A reschedule charges no failure, where a throw would spend an attempt of `MaxAttempts`.
+- The check is a bare line, so every execution asks again, a retry and a resume after a wait included.
+- A job in a lane holds its lane while it waits this way, and a `Deadline` bounds the wait.
+- A prerequisite whose arrival something can announce is [a signal](#steps-variables-signals-and-timers), and the job then asks nobody.
 
 ### CancellationToken semantics
 
@@ -1317,7 +1339,7 @@ Like the rest of the SDK, the option types live in the single `Acta` namespace: 
 
 ### Wiring Shape
 
-Every host chooses one durable provider and then declares a worker with `AddWorker(...)`, or nothing more when it only enqueues.
+Every host chooses one durable provider and then declares a worker with `AddWorker(...)`, or nothing more when it only enqueues and reads.
 
 ```csharp
 builder.Services.AddActa(j =>
@@ -1337,6 +1359,7 @@ builder.Services.AddActa(j =>
 
 `AddWorker<TManifest>(...)` declares definitions and schedules for a deploy to write, and a worker row and a claim loop, for the manifest's namespace, which the project declares once with `[assembly: JobNamespace("billing")]`.
 A process that does not run handlers registers nothing to enqueue: a generated call such as `BillingJobs.ChargeOrder(order)` carries its namespace and job name.
+It reads as well as it enqueues: a job's status, result, steps and events, the lists, the waits and the control verbs all go through the same `IJobs`, and it can serve the dashboard and the HTTP API.
 
 A class may declare a namespace of its own, which covers its jobs and its nested classes' and gets a manifest of its own, so one project can run several workers:
 
@@ -1637,6 +1660,17 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - `IJobs.WaitAsync(jobRef)` waits on a job another process enqueued, and `IJobs.GetHandleAsync(jobRef)` rebuilds a handle for it, or answers null when no job matches; `GetHandleAsync<Receipt>(jobRef)` rebuilds the typed handle a call of a result job answers.
 - `ScheduleAsync` takes a `TimeSpan`, counted on the database clock and rounded up to whole seconds, or a `DateTimeOffset`, and it accepts the same `configure` callback as `EnqueueAsync`; the time wins over one set there.
   It creates one job; a recurring schedule is `[Schedule]`.
+- A job that must exist now and run only when somebody releases it is enqueued far ahead, paused, and released with `RescheduleAsync`:
+
+  ```csharp
+  var held = await jobs.EnqueueAsync(new SendInvoice(9), o => o.NextRunAt(DateTimeOffset.UtcNow.AddYears(1)));
+  await jobs.PauseAsync(held, "waits for the month's close");
+
+  await jobs.RescheduleAsync(held, reasonMessage: "the month is closed");   // later: runs now
+  ```
+
+  The far date keeps a worker from taking the job before the pause lands, and the pause shows an operator that the job is held.
+  `ResumeAsync` does not release it, because a resumed job keeps the time it was due at.
 - `CallAsync` is enqueue then wait in one call, taking an optional wait timeout and the same `configure` callback as `EnqueueAsync`: `jobs.CallAsync(new SendInvoice(8), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("send-invoice:8"))`.
   A typed result comes through the job's call, `jobs.CallAsync(BillingJobs.SendInvoice(new SendInvoice(7)), TimeSpan.FromMinutes(1), o => o.IdempotencyKey("send-invoice:7"))`, which answers `JobOutcome<Receipt>`; with an input alone it answers `JobOutcome`.
 - The raw `EnqueueJobRequest` enqueue answers a `JobHandle` too; the batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.

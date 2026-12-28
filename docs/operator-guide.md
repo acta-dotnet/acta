@@ -621,7 +621,7 @@ namespace billing: 1.6.1+b81d04e (Production)
   It exits 0, or 1 with the database's error, a deploy refused for [contract drift](#contract-drift), or a configured ledger name the ledger does not answer to ([Ledger identity](#ledger-identity)), after which the schema it applied stays applied; `--json` prints `{"ledger":{...},"schema":"acta","applied":[...],"refused":false,"namespaces":[...]}`, and a refused deploy ends its report with `the deploy was refused, so no definition was written; the schema stays applied`.
   A refusal for the ledger name prints the schema report with no ledger (`"ledger":null` under `--json`) before the error.
 - It never creates a PostgreSQL or SQL Server database, never opens `master` or `postgres`, and never touches an outbox table.
-- Locally it is `dotnet run -- jobs migrate`; on a container platform, run the same image with the arguments `jobs migrate` as a pre-deploy job.
+- Locally it is `dotnet run -- jobs migrate`; on a container platform, run the same image with the arguments `jobs migrate` as a pre-deploy job ([from a container](#from-a-container)).
 - A verb runs while your host starts, and the process exits when it is done.
   A hosted service registered before `AddActa` has started by then and is ended without a stop, and one registered after it never starts, so register Acta before any service that should not run for a verb.
 - A separate tool calls `await PostgresMigrations.ApplyAsync(connectionString, schema: "acta")`, or `SqlServerMigrations` or `SqliteMigrations`, which returns the names it applied.
@@ -675,6 +675,43 @@ The external outbox's table lives in the producer's database, so Acta never crea
 - Name the schema whenever the deploy login differs from the relay's: an unqualified table resolves through the login's default schema on SQL Server and `search_path` on PostgreSQL.
 - A table or schema other than the default must match `source.Table` and `source.Schema`.
 - Give the producer's and the relay's logins SELECT, INSERT, UPDATE, and DELETE on the table; neither needs DDL.
+
+#### From a container
+
+The verb is an argument of the application and not a shell command, so an image without a shell runs it like any other, and one command applies the schema and deploys the jobs.
+The image's entry point is in the exec form, which passes the arguments on; `ENTRYPOINT dotnet MyApp.dll` needs a shell and drops them:
+
+```dockerfile
+ENTRYPOINT ["dotnet", "MyApp.dll"]
+```
+
+```bash
+docker run --rm -e ConnectionStrings__acta="<DDL login>" registry.example/myapp:1.6.1 jobs migrate
+```
+
+On Kubernetes it is a `Job` that finishes before the deployment rolls out, with the deploy login in a secret of its own:
+
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: myapp-migrate-1-6-1
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: registry.example/myapp:1.6.1
+          args: ["jobs", "migrate"]
+          env:
+            - name: ConnectionStrings__acta
+              valueFrom:
+                secretKeyRef: { name: myapp-deploy, key: acta }
+```
+
+The pod's exit code is the verb's, so a refused deploy fails the `Job` and the rollout that waits for it.
 
 ### Beside EF Core migrations
 
@@ -1234,6 +1271,7 @@ Falling behind during a burst is lag, not loss, and `acta.alerts.lag` shows it.
 An automatic alert is an incident: one open row per job, kind (`FirstFailure`, `ThresholdReached`, `FinalFailure`), and reason.
 A repeat on that same job folds into it and raises `occurrence_count`; that job's next success resolves it, and a later failure opens a new incident.
 `ThresholdReached` fires once, when the incident's count reaches `AlertFailureThreshold` (default 3).
+An alert's title and its message are each cut to 512 characters, a handler's own alert included.
 The pass that raises a job's `FinalFailure` resolves the job's open `FirstFailure` and `ThresholdReached` alerts, which said it was retrying, so a job that failed for good has one open alert; one not yet sent is not sent.
 
 A one-shot job (including each root created by a `ScheduledDelivery.PerOccurrence` schedule, the default) raises at most three alerts.

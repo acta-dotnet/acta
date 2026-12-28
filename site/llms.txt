@@ -33,7 +33,7 @@ Skip it when the project already references Acta.
   CockroachDB and YugabyteDB run through `Acta.Postgres`, each with settings and a support tier of its own (`docs/compatibility-and-support.md`).
 - **What it pulls in.**
   The engine references the Microsoft.Extensions packages for dependency injection, hosting, and options, and Cronos for cron expressions; a provider adds its ADO.NET driver (Npgsql, Microsoft.Data.SqlClient, or Microsoft.Data.Sqlite).
-  No ORM.
+  No ORM comes with it, and one you use stays yours: with EF Core, the `Acta.EntityFrameworkCore` package writes a job in your context's own save, and hands a step the context whose writes commit with the step's record.
   Handlers are dispatched by a source generator, and a .NET 10 application on the PostgreSQL or SQLite provider publishes as Native AOT.
 - **Status.**
   Stable since 1.0.0.
@@ -48,7 +48,7 @@ They are one model on one set of tables, not a product each:
 |---|---|---|
 | Work that survives a crash, a deploy, or a restart | a job is a row before the enqueue returns, and a lost attempt is reclaimed and tried again, within the job's retry budget | The one rule everything follows from |
 | A workflow whose finished steps must not repeat | `ctx.RunStepAsync` records each step's result under the step's name, and a re-entry answers from the record | Steps |
-| A write to the application's own tables that is stored with its step or not at all | `ctx.RunDbStepAsync` commits what its body writes on `step.Transaction` together with the step's record | Steps |
+| A write to the application's own tables that is stored with its step or not at all | `ctx.RunDbStepAsync` commits what its body writes on `step.Transaction`, or on the EF Core context that `step.Db<ShopDb>()` hands out, together with the step's record | Steps |
 | A payment or an email that a retry must not send twice | no engine gives exactly-once outside its own database, so Acta gives two guards: a `step.IdempotencyKey` that stays the same across retries, for the provider to deduplicate on or be searched by; and `atMostOnce: true`, which never repeats one on a retry or after a crash, reports an interrupted call to reconcile, and runs one again on an operator's restart only when it failed outright | Steps |
 | A wait for an approval, a webhook, or a date, for minutes or for days | `ctx.WaitSignalAsync` and `ctx.SleepAsync`: the job waits as a row and holds no worker | Waiting for an outside event |
 | Fan-out over a list, then a join | `ctx.MapAsync` for a child per item, `ctx.EnqueueChildAsync` and `ctx.WaitChildrenAsync` for different jobs at once; the parent holds no worker while it waits | Child jobs and fan-out |
@@ -187,7 +187,7 @@ Rules this sample carries:
   Take it from what the app does, not from the folder name, and tell the user which name you chose and that it is permanent.
 - Enqueue is type-driven: the input record's type routes the call, one `EnqueueAsync` for every job.
   It answers a `JobHandle`: `await job.WaitAsync()` follows the job without stopping it, for up to 30 seconds unless you pass a `TimeSpan`; branch on `TimedOut` before reading a result.
-  `ScheduleAsync(input, TimeSpan)` or `ScheduleAsync(input, DateTimeOffset)` runs one job later; a recurring schedule is `[Schedule]`, startup `w.AddSchedule` / `w.AddCalendarSchedule` inside `AddWorker<TManifest>(w => ...)`, or a runtime dynamic schedule via `jobs.Schedules.UpsertAsync` / `RemoveAsync`.
+  `ScheduleAsync(input, TimeSpan)` or `ScheduleAsync(input, DateTimeOffset)` runs one job later, and a job that must wait until somebody releases it is scheduled far ahead, paused with `jobs.PauseAsync(jobRef)` and released with `jobs.RescheduleAsync(jobRef)`, since a resumed job keeps the time it was due at; a recurring schedule is `[Schedule]`, startup `w.AddSchedule` / `w.AddCalendarSchedule` inside `AddWorker<TManifest>(w => ...)`, or a runtime dynamic schedule via `jobs.Schedules.UpsertAsync` / `RemoveAsync`.
   The host that enqueues can also execute; there is no separate worker process unless you want one.
 - A schedule's instants come from a cron, an interval, or a calendar bound by name (`Calendar = "pay-days"`), and any schedule fires only inside an availability calendar's windows when it names one (`Availability = "office-hours"`).
   `TimeZoneId` on `[Schedule]`, `ScheduleOptions`, `UpsertSchedule`, and calendar definitions must be `"UTC"` (or `"schedule"` in calendars) or an IANA zone id such as `"Europe/Ljubljana"`; Windows ids and `"localtime"` are refused at build time (`ACTA0124`) and at runtime.
@@ -309,7 +309,7 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
   An API with only a contracts assembly names it per call, `o => o.JobNamespace("shipping-eu")`.
   A container overrides a manifest once: the same name again changes nothing, and another throws.
 - Split deployment (API enqueues, separate worker executes): the worker calls `AddWorker<TManifest>()`.
-  A process that only enqueues registers nothing: with a reference to the worker's assembly it enqueues with the generated call (`ShippingJobs.ShipOrder(...)`), which carries the namespace and the job name, and without one it enqueues by the raw route contract (`EnqueueJobRequest`).
+  A process that only enqueues registers nothing, and it reads jobs, waits for them and controls them through the same `IJobs`: with a reference to the worker's assembly it enqueues with the generated call (`ShippingJobs.ShipOrder(...)`), which carries the namespace and the job name, and without one it enqueues by the raw route contract (`EnqueueJobRequest`).
   In such a process prefer the generated call to a bare input: `EnqueueAsync(new ShipOrder(7))` finds its job only once the assembly that declares the job has loaded.
   With a contracts-only assembly between the two, keep the namespace and the job name there as constants, declare the namespace in the worker project with `[assembly: JobNamespace(ShippingContract.Namespace)]` and the job with `[Job(ShippingContract.ShipOrderJob)]`, and give the API a typed call written by hand in the contracts assembly: `new JobCall<ShipOrder>(new JobContract(ShippingContract.Namespace, ShippingContract.ShipOrderJob, JobPayloadFormat.Json), order)`.
   A contracts assembly has no `[Job]`, so it declares no namespace.
@@ -331,7 +331,7 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
   A start under it records no version, so in a namespace no `jobs migrate` or `jobs deploy` has deployed every start writes its own build's definitions, and with builds that overlap, as in a rolling deploy, an older one that restarts writes its definitions back.
   On SQLite that start creates the file when it is missing, though not its folder: a missing folder fails the start, so an app that keeps the file in a folder of its own creates that folder first.
   It puts the file in WAL mode and applies the migrations it lacks in one transaction, so a start that is killed part-way leaves a file the next start completes.
-- A deployment with a deploy step adds `j.AddCli()` inside `AddActa(...)` and runs `<app> jobs migrate` from a deploy step before the new build starts (or calls `await host.MigrateActaAsync()` / `await host.DeployActaAsync()` programmatically from a C# migration runner without `AddCli()`): it applies the schema, deploys the app's job definitions and schedules, and records the app's version.
+- A deployment with a deploy step adds `j.AddCli()` inside `AddActa(...)` and runs `<app> jobs migrate` from a deploy step before the new build starts (in a container the same image with the arguments `jobs migrate`, which needs no shell; or calls `await host.MigrateActaAsync()` / `await host.DeployActaAsync()` programmatically from a C# migration runner without `AddCli()`): it applies the schema, deploys the app's job definitions and schedules, and records the app's version.
   - `<app> jobs deploy` (`DeployActaAsync`) does the deploy alone and needs no DDL right.
   - `services.AddActa(...)` is composable across modules on one `IServiceCollection` in any order, accumulating workers, ledgers, behaviors, overrides, and `DoNotRetry` types onto one shared builder.
   - A worker start writes no definition or schedule, and refuses a namespace its build's version has not deployed in.
@@ -448,6 +448,7 @@ The body's exception reaches the handler as thrown and leaves the step with no r
 A wait inside a step body works: the resume runs the body up to the wait, which returns what it has, and charges nothing.
 `ctx.SetVariableAsync`, `ctx.NoteAsync` and `ctx.AlertAsync` work inside an ordinary step's body too, and a variable set there is stored when the call returns, not when the step is recorded: it is still there after a throw or a crash in the middle of the body, and the next attempt reads it.
 A mark set before an outside call says that the call may have gone out, not that it did.
+It belongs to the job and not to the step, so name it after its step, with the item in a loop and the firing on a `Permanent` job.
 A step with a result returns a value: a body that returns null is recorded with no result, and a replay answers null without running it again; a result past `Advanced.MaxInlinePayloadBytes` is stored with a warning, up to 16 MiB; a step with nothing to return takes a body that returns no value.
 A body that is a lone call returns what the call returns: `step => jobs.EnqueueAsync(...)` makes a step whose result is a `JobHandle`, which cannot be read back, so the build refuses it (`ACTA0163`); await the call in a body that returns nothing, `async step => { await jobs.EnqueueAsync(...); }`, or return the handle's `JobRef` when a later line needs the job.
 
@@ -498,7 +499,8 @@ A `ctx.SetVariableAsync` in a loop that replays from its first pass is carried o
 
 To ask an outside system again until it is ready, with a delay that grows, keep the curve in a field, `static readonly Backoff Poll = Backoff.Parse("5s..5m x2");`, and call `await ctx.RescheduleAsync(Poll.DelayFor(ctx.ExecutionNumber), "export not ready");`.
 A reschedule charges no failure, so `MaxAttempts` never ends such a job: give it a `Deadline`.
-The number also counts retries, resumes and claims bounced off a key or a rate, and on a `Permanent` job it never goes back to 1: there count the polls in one variable that holds `ctx.FiringId` and the count, start the count again when the id changes, and pass the count to `DelayFor`.
+A prerequisite is asked for the same way, in a bare line at the top of the handler: `if (!await printer.IsOnlineAsync(ct)) { await ctx.RescheduleAsync(TimeSpan.FromMinutes(1), "printer offline"); }`.
+The number also counts retries, resumes and claims bounced off a key or a rate, and on a `Permanent` job it never goes back to 1: on such a job, and on one with a concurrency key, a `ConcurrencyLimit` or a `RateLimit`, count the polls in one variable that holds `ctx.FiringId` and the count, start the count again when the id changes (on any other job it never does), and pass the count to `DelayFor`.
 A `Permanent` job declares no `Deadline`, and `ctx.FailAsync` stops it for good: past a number of polls throw a type declared with `DoNotRetry`, which fails that firing only, unless the job's `FiringFailurePolicy` is `Pause`, which pauses its schedules too.
 A sleep or a step named per pass of a loop stays with the job: seven passes of `await ctx.SleepAsync($"wait-{pass}", delay)` and `await ctx.RunStepAsync($"poll-{pass}", ...)` leave seven timers and seven steps, and a loop that starts at its first pass calls each of them again on every entry, where a handler that asks in a bare line and waits with `await ctx.RescheduleAsync(delay)` adds no step and no timer per pass.
 A job put back by a sleep or a reschedule is claimed when its instant comes, a fraction of a second late on a worker with a free executor: a worker sleeps only until the earliest due job it knows of, so `Advanced.SafetyPollInterval` needs no change for it.
@@ -687,6 +689,7 @@ Declare `ScheduledDelivery = ScheduledDelivery.Permanent` when a recurring job s
 
 - A schedule faster than once a minute makes the build warn (`ACTA0108`) until the job states `EventRecording` (and `Retention` as well under the default `PerOccurrence` delivery), for example `EventRecording = EventRecording.Failures, Retention = "1d"`.
   The build reads only `[Schedule]` attributes: a schedule that fast added with `w.AddSchedule` or upserted at run time gets no `ACTA0108`, so state `EventRecording` on its job all the same, and `Retention` as well on a `PerOccurrence` job.
+  A scan that fast, which mostly finds nothing to do, is a `Permanent` job with `EventRecording.Failures`: a firing that succeeds then inserts no row beside what its handler stores, after the first firing and unless the one before failed, where each `PerOccurrence` firing inserts a job that stays until its retention has passed.
 - The admission engine makes work `Ready` when a schedule is due, a worker claims it like any job, and the handler returns when its bounded work is done.
   Never loop forever inside the handler and never poll from it: a firing that finds nothing to do returns, and the next firing comes on schedule.
 - On a `Permanent` job, Acta's progress is the schedule cursor (`next_occurrence_at_utc`) while the handler's progress, such as a synchronization watermark, is a durable variable on the job (`ctx.GetVariableOrDefaultAsync` at the top of every execution, `ctx.SetVariableAsync` after the work it covers), carried across firings, retries, and workers; write the work first and the variable after it, and make the work an upsert so an attempt that dies between the two replays one batch.
@@ -741,7 +744,7 @@ A paused head holds it until resumed, and a head whose worker died holds it unti
 On SQLite, with crash recovery on (the default), a restart on the same machine reclaims it at once.
 `Blocked` says only that a job is behind the head, whatever the head is doing (running, retrying, or waiting for a person), so a screen that tells a hold from a queue reads the head: the lane's one unfinished job that is not `Blocked`.
 A lane is order, not a condition: the next job runs after a failed or cancelled head too, so a job that may only follow a success checks for it in its first step.
-A head that must never be passed therefore must not spend its `MaxAttempts`: it catches the outside system's own exception and calls `await ctx.RescheduleAsync(delay)`, which charges no failure and keeps the head at the front of its lane while it waits; a crash still spends an attempt, so give such a job a large `MaxAttempts` as well, and call `await ctx.PauseAsync(reason)` to stop the lane for a person.
+A head that must never be passed therefore must not spend its `MaxAttempts`: it catches the outside system's own exception and calls `await ctx.RescheduleAsync(delay)`, which charges no failure and keeps the head at the front of its lane while it waits; a crash and an attempt cut off at its `ExecutionTimeout` still spend one, so give such a job a large `MaxAttempts` as well and no `Deadline`, which would cancel the head and let the next job run, and call `await ctx.PauseAsync(reason)` to stop the lane for a person.
 Rows staged in sequence through the outbox with a lane reach it in staging order, a rejected row keeping its place.
 An enqueue lane overrides the definition's.
 A lane is a data name (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without leading or trailing `-` or `_`, up to 128 characters, lowercased on input).
@@ -880,6 +883,7 @@ Mark a member `required` when leaving it out must be refused, and give an enum a
   The row is written at once; its delivery to the alert channel runs on the `sys.alerts` pass, so it reaches a channel within about a minute.
   The line runs again on every re-entry, like any bare line: without a `deduplicationKey` each run inserts another alert, and with one a repeat folds into the open alert, counting an occurrence, while a repeat after it was resolved opens a new one.
   A folded repeat is sent again only when its severity is higher than the alert's.
+  The title and the message are each cut to 512 characters.
   A key starting with `sys.` or `auto:` throws `ArgumentException`: those are Acta's own.
   To raise it once, raise it in a step: `await ctx.RunStepAsync("ring-engineer", step => ctx.AlertAsync(...))`.
 - `jobs.Definitions.UpdateOverridesAsync` replaces the definition's whole override set, and a null field clears that override: read `Overrides` from `GetAsync`, change it with `with { ConcurrencyLimit = 4 }`, and send it back with the definition's `version`.
