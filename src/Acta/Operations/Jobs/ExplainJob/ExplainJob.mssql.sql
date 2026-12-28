@@ -9,7 +9,7 @@ SELECT
     x.latest_reason_details_format_id, x.latest_reason_details, x.last_executed_by_worker_version, x.leased_by_worker_ref,
     x.last_executed_by_worker_ref, x.definition_status, x.step_name, x.step_status, x.failure_message,
     x.checkpoint_kind, x.checkpoint_name, x.checkpoint_status, x.due_at_utc, x.child_job_ref, x.child_name, x.failed_executions,
-    x.orphaned_executions
+    x.orphaned_executions, x.blocked_behind_job_ref, x.blocked_behind_status
 FROM (
     /* The header: job + jobs_state snapshot, the leasing worker's liveness (LEFT JOIN on the lease owner), the
        newest reason on the timeline (a failed, orphaned, or terminally failed attempt, or a Cancelled job's cancel),
@@ -52,7 +52,9 @@ FROM (
         CAST(NULL AS UNIQUEIDENTIFIER) AS child_job_ref,
         CAST(NULL AS VARCHAR(128)) AS child_name,
         rc.failed_executions,
-        rc.orphaned_executions
+        rc.orphaned_executions,
+        ahead.job_ref AS blocked_behind_job_ref,
+        ahead_state.job_status_code AS blocked_behind_status
     FROM {{schema}}.jobs j
     INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
     INNER JOIN {{schema}}.namespaces ns ON ns.namespace_id = j.namespace_id
@@ -109,6 +111,40 @@ FROM (
             ), 0)
         GROUP BY e.entity_id
     ) rc
+    /* What a Blocked job waits behind, found as GetJob finds it: its lane's running member, else its first older
+       unfinished member by position. Any other status reads no lane. */
+    OUTER APPLY (
+        SELECT COALESCE(
+            (
+                SELECT TOP (1) m.job_id
+                FROM {{schema}}.jobs_state m WITH (INDEX (ix_jobs_state_lane), FORCESEEK, READCOMMITTEDLOCK, READPAST)
+                WHERE
+                    m.lane_id = r.lane_id
+                    AND m.lane_id IS NOT NULL
+                    AND m.job_status_code IN (
+                        10 /* JobStatus.Ready */, 20 /* JobStatus.Suspended */,
+                        50 /* JobStatus.Executing */
+                    )
+                ORDER BY m.lane_position
+            ),
+            (
+                SELECT TOP (1) m.job_id
+                FROM {{schema}}.jobs_state m WITH (INDEX (ix_jobs_state_lane), FORCESEEK, READCOMMITTEDLOCK, READPAST)
+                WHERE
+                    m.lane_id = r.lane_id
+                    AND m.lane_id IS NOT NULL
+                    AND m.job_status_code IN (
+                        10 /* JobStatus.Ready */, 15 /* JobStatus.Blocked */, 20 /* JobStatus.Suspended */,
+                        30 /* JobStatus.Paused */, 50 /* JobStatus.Executing */
+                    )
+                    AND m.lane_position < r.lane_position
+                ORDER BY m.lane_position
+            )
+        ) AS job_id
+        WHERE r.job_status_code = 15 /* JobStatus.Blocked */
+    ) head
+    LEFT JOIN {{schema}}.jobs ahead WITH (FORCESEEK) ON ahead.job_id = head.job_id
+    LEFT JOIN {{schema}}.jobs_state ahead_state WITH (FORCESEEK, READCOMMITTEDLOCK, READPAST) ON ahead_state.job_id = head.job_id
     WHERE j.job_id = @p_job_id
 
     UNION ALL
@@ -120,7 +156,7 @@ FROM (
         NULL, NULL, NULL, NULL, NULL, NULL, NULL,
         NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
         s.step_name, s.step_status_code, s.failure_message,
-        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
     FROM (
         SELECT TOP (@p_step_limit) step_name, step_status_code, failure_message, created_at_utc
         FROM {{schema}}.steps
@@ -137,7 +173,8 @@ FROM (
         NULL, NULL, NULL, NULL, NULL, NULL, NULL,
         NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
         NULL, NULL, NULL,
-        c.checkpoint_kind_code, c.checkpoint_name, c.checkpoint_status_code, c.due_at_utc, ch.job_ref, ch.idempotency_key, NULL, NULL
+        c.checkpoint_kind_code, c.checkpoint_name, c.checkpoint_status_code, c.due_at_utc, ch.job_ref, ch.idempotency_key,
+        NULL, NULL, NULL, NULL
     FROM {{schema}}.checkpoints c
     LEFT JOIN {{schema}}.jobs ch WITH (FORCESEEK (ux_jobs_ref (job_ref)))
         ON

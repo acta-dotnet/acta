@@ -41,6 +41,8 @@ public sealed class LaneRestartSpec : ActaRuntimeTestBase<ConformanceFixture, Jo
         var detail = (await Jobs.GetAsync(head, ct))!;
         Assert.Equal(0, detail.FailureCount);
         Assert.Equal(next.JobRef, detail.BlockedBehindJobRef);
+        // The restarted job is the older member, so only the read of the lane's runnable member finds the one ahead.
+        Assert.Equal($"Blocked in its lane behind {next.JobRef}, which is Ready.", (await Jobs.ExplainAsync(head, ct))!.Headline);
 
         Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(next.JobId, ct));
 

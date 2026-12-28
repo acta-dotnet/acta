@@ -40,6 +40,24 @@ public sealed class LaneReadSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Null(looseRead.BlockedBehindJobRef);
     }
 
+    [Fact(DisplayName = "An explanation of a Blocked follower names the member it waits behind and that member's status")]
+    public async Task Explaining_a_blocked_follower_names_the_job_ahead()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var head = await StepAsync("orders", "a", ct);
+        var second = await StepAsync("orders", "b", ct);
+        var third = await StepAsync("orders", "c", ct);
+
+        // The head moves the lane on for both; once it is paused, the lane's first unfinished member still does.
+        Assert.Equal($"Blocked in its lane behind {head.JobRef}, which is Ready.", (await Jobs.ExplainAsync(second, ct))!.Headline);
+        Assert.Equal(ControlAction.Applied, (await Jobs.PauseAsync(head, ct: ct)).Action);
+        var explained = await Jobs.ExplainAsync(third, ct);
+
+        Assert.Equal($"Blocked in its lane behind {head.JobRef}, which is Paused.", explained!.Headline);
+        Assert.Contains(explained.NextActions, a => a.Description.Contains($"'jobs explain {head.JobRef}'", StringComparison.Ordinal));
+        Assert.DoesNotContain("Blocked", (await Jobs.ExplainAsync(head, ct))!.Headline, StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "The jobs list filters by lane, folding the filter's case")]
     public async Task Jobs_list_filters_by_lane()
     {

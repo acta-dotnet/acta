@@ -88,6 +88,15 @@ internal sealed class ExplainJobHandler(GetJobIdHandler getJobId, IDbSession ses
 
         switch (status)
         {
+            // With none found, the default below says what Blocked means.
+            case JobStatus.Blocked when h.BlockedBehindJobRef is { } ahead:
+                headline = h.BlockedBehindStatus is { } itsStatus
+                    ? $"Blocked in its lane behind {ahead}, which is {itsStatus}."
+                    : $"Blocked in its lane behind {ahead}.";
+                actions.Add(Move("inspect-timeline", $"inspect the job ahead with 'jobs explain {ahead}'"));
+                actions.Add(Move("cancel", "cancel the job if it should not run"));
+                break;
+
             case JobStatus.Suspended:
                 wait = FindWait(data.Checkpoints);
                 switch (wait?.Kind)
@@ -485,7 +494,8 @@ internal sealed class ExplainJobRows
 /// LEFT JOIN on <c>jobs_state.leased_by_worker_id</c>) and the newest reason on the timeline (the job's latest
 /// failed, orphaned, or terminally failed attempt, or a Cancelled job's cancel: its message, actor, and details). Worker and
 /// reason columns are null when the Job holds no lease / has no recorded reason. Bound by name from the explain read's
-/// row_kind 1 row. The two counts are the attempts lost since the last restart, failed and reclaimed by crash recovery.
+/// row_kind 1 row. The two counts are the attempts lost since the last restart, failed and reclaimed by crash recovery. The
+/// job a Blocked one waits behind is named with its status, and null for any other status.
 /// </summary>
 [DbProjection(ByName = true)]
 internal sealed class ExplainJobHeaderRow
@@ -514,6 +524,8 @@ internal sealed class ExplainJobHeaderRow
     public readonly DefinitionStatus DefinitionStatus;
     public readonly int? FailedExecutions;
     public readonly int? OrphanedExecutions;
+    public readonly JobRef? BlockedBehindJobRef;
+    public readonly JobStatus? BlockedBehindStatus;
 
     public ExplainJobHeaderRow(
         long JobId,
@@ -539,7 +551,9 @@ internal sealed class ExplainJobHeaderRow
         WorkerRef? LastExecutedByWorkerRef,
         DefinitionStatus DefinitionStatus,
         int? FailedExecutions = null,
-        int? OrphanedExecutions = null
+        int? OrphanedExecutions = null,
+        JobRef? BlockedBehindJobRef = null,
+        JobStatus? BlockedBehindStatus = null
     )
     {
         this.JobId = JobId;
@@ -566,6 +580,8 @@ internal sealed class ExplainJobHeaderRow
         this.DefinitionStatus = DefinitionStatus;
         this.FailedExecutions = FailedExecutions;
         this.OrphanedExecutions = OrphanedExecutions;
+        this.BlockedBehindJobRef = BlockedBehindJobRef;
+        this.BlockedBehindStatus = BlockedBehindStatus;
     }
 }
 

@@ -1622,6 +1622,7 @@
 - **Contract:** A job read carries its lane and, while Blocked, the lane's first unfinished member, and the jobs list filters by lane.
 - **Guarantees:**
   - A Blocked follower reads its lane and the head it waits behind
+  - An explanation of a Blocked follower names the member it waits behind and that member's status
   - The jobs list filters by lane, folding the filter's case
   - A lane row held as an enqueue's position update holds it holds up no read of the lane's committed head
 

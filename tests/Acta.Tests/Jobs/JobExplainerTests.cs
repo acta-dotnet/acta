@@ -33,7 +33,9 @@ public class JobExplainerTests
         bool workerRowPurged = false,
         DefinitionStatus definitionStatus = DefinitionStatus.Active,
         int orphanedExecutions = 0,
-        int failedExecutions = 0
+        int failedExecutions = 0,
+        JobRef? blockedBehindJobRef = null,
+        JobStatus? blockedBehindStatus = null
     ) =>
         new(
             JobId: 4821,
@@ -61,7 +63,9 @@ public class JobExplainerTests
             LastExecutedByWorkerRef: workerRowPurged ? null : lastExecutedByWorkerRef,
             DefinitionStatus: definitionStatus,
             OrphanedExecutions: orphanedExecutions,
-            FailedExecutions: failedExecutions
+            FailedExecutions: failedExecutions,
+            BlockedBehindJobRef: blockedBehindJobRef,
+            BlockedBehindStatus: blockedBehindStatus
         );
 
     private static ExplainJobRows Data(
@@ -678,6 +682,24 @@ public class JobExplainerTests
         );
 
         Assert.Null(x.Reason);
+    }
+
+    [Fact]
+    public void A_blocked_job_names_the_job_ahead_its_status_and_how_to_explain_it()
+    {
+        var ahead = JobRef.New();
+
+        var x = ExplainJobHandler.Explain(
+            Data(Header(JobStatus.Blocked, blockedBehindJobRef: ahead, blockedBehindStatus: JobStatus.Suspended)),
+            Now
+        );
+        var gone = ExplainJobHandler.Explain(Data(Header(JobStatus.Blocked)), Now);
+
+        Assert.Equal($"Blocked in its lane behind {ahead}, which is Suspended.", x.Headline);
+        // The job ahead may be paused or waiting for a person, so nothing here says that no action is needed.
+        Assert.StartsWith($"inspect the job ahead with 'jobs explain {ahead}'", x.NextActions[0].Description, StringComparison.Ordinal);
+        Assert.DoesNotContain(x.NextActions, a => a.Kind == "none");
+        Assert.Equal(JobStatus.Blocked.Description, gone.Headline);
     }
 
     [Fact]

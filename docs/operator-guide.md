@@ -1479,6 +1479,7 @@ Start with `acta.jobs_view` so names and status values are decoded:
 
 - `job_status`: a claim takes `ready` jobs, and a `suspended` job whose `next_run_at_utc`, its wait's timeout, is due.
   A `blocked` job waits behind the earlier unfinished job in its `lane_name` and goes `ready` when that one settles.
+  `jobs explain` on it names the job that holds the lane up and that job's status.
 - `next_run_at_utc`: delayed, slept, rescheduled, and permanent jobs may be ready but not due yet.
 - `namespace_name`: workers only claim inside their own namespace.
 - `definition_name`: a deploy must have written the matching definition in that namespace (`jobs deploy`).
