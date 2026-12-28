@@ -87,6 +87,48 @@ public sealed class ListAlertsFilterMatrixSpec : ActaRuntimeTestBase<Conformance
         Assert.Empty(j2Page.Items.Select(a => a.AlertId).Intersect(aIds));
     }
 
+    [Fact(DisplayName = "DeduplicationKey filter returns the key's open and resolved alerts, case counted, page by page, and no other's")]
+    public async Task DeduplicationKey_filter_returns_the_keys_alerts()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var key = Unique("Stock-Low");
+        async Task<AlertRef> RaiseKeyedAsync(string? deduplicationKey)
+        {
+            var raised = await AlertTestOps.RaiseAsync(
+                Services,
+                TestNamespace,
+                null,
+                AlertSeverity.Info,
+                AlertKind.Manual,
+                "title",
+                "message",
+                "default",
+                AlertDeliveryStatus.Pending,
+                deduplicationKey,
+                ct
+            );
+            return new AlertRef(raised.AlertRef);
+        }
+
+        var resolved = await RaiseKeyedAsync(key);
+        await Jobs.Alerts.ResolveAsync(resolved, ct: ct);
+        var open = await RaiseKeyedAsync(key);
+        await RaiseKeyedAsync(key.ToLowerInvariant());
+        await RaiseKeyedAsync(null);
+
+        var query = new ListAlertsQuery(TestNamespace, PageSize: 1, IncludeTotal: true) { DeduplicationKey = $" {key} " };
+        var newest = await Jobs.Alerts.ListAsync(query, ct);
+        var next = await Jobs.Alerts.ListAsync(query with { Cursor = newest.NextCursor }, ct);
+        var unresolved = await Jobs.Alerts.ListAsync(query with { UnresolvedOnly = true }, ct);
+        await Assert.ThrowsAsync<InvalidPageCursorException>(() =>
+            Jobs.Alerts.ListAsync(query with { DeduplicationKey = key.ToLowerInvariant(), Cursor = newest.NextCursor }, ct)
+        );
+
+        Assert.Equal((open, key, 2L), (Assert.Single(newest.Items).AlertRef, newest.Items[0].DeduplicationKey, newest.TotalCount));
+        Assert.Equal((resolved, key, false), (Assert.Single(next.Items).AlertRef, next.Items[0].DeduplicationKey, next.HasMore));
+        Assert.Equal((open, 1L), (Assert.Single(unresolved.Items).AlertRef, unresolved.TotalCount));
+    }
+
     [Fact(DisplayName = "A Job filter that names no job returns an empty page and a zero total")]
     public async Task Job_filter_naming_no_job_returns_an_empty_page()
     {

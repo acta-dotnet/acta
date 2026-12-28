@@ -1279,6 +1279,7 @@ Because automatic alerts are keyed per job, a later occurrence's success on a `P
 A `ScheduledDelivery.Permanent` job reuses one job across firings, so its incident stays open until a retry of the failing firing succeeds, a later firing succeeds at `Audit`, or an operator resolves it, reminding on the same 24-hour cadence: an alert still open is the sign that nobody fixed it.
 
 A handler's own alert with a deduplication key folds its repeats the same way.
+Each alert in the list and the single read carries its `DeduplicationKey`, and `new ListAlertsQuery("billing") { DeduplicationKey = "stock-low-bin-7" }` answers that key's alerts, open and resolved, in the namespace it must name; over HTTP it is `GET /alerts?jobNamespace=billing&deduplicationKey=stock-low-bin-7`.
 A repeat at a higher severity is sent again, at once and with a fresh delivery budget; one at the same or a lower severity only counts.
 Keys starting with `sys.` or `auto:` are Acta's own, and a handler that passes one gets an `ArgumentException`.
 

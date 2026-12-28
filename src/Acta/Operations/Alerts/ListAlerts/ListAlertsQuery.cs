@@ -16,4 +16,11 @@ public sealed record ListAlertsQuery(
     int? PageSize = null,
     string? Cursor = null,
     bool IncludeTotal = false
-);
+)
+{
+    /// <summary>
+    /// Only the alerts raised with exactly this deduplication key, open and resolved. A key belongs to a namespace, so
+    /// <see cref="JobNamespace"/> is required with it; without one the call throws <see cref="InvalidQueryException"/>. A blank key filters nothing.
+    /// </summary>
+    public string? DeduplicationKey { get; init; }
+}

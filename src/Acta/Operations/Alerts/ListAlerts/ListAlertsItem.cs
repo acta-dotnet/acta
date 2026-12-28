@@ -63,6 +63,12 @@ public sealed class ListAlertsItem
     /// <summary>When the alert was acknowledged, in UTC; null while it has not been.</summary>
     public DateTime? AcknowledgedAtUtc { get; init; }
 
+    /// <summary>
+    /// The deduplication key the alert was raised with: raises of one key share one open alert. Null for an alert raised without
+    /// one. A key that starts with <c>auto:</c> or <c>sys.</c> is Acta's own.
+    /// </summary>
+    public string? DeduplicationKey { get; init; }
+
     public ListAlertsItem(
         AlertRef AlertRef,
         long AlertId,

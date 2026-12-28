@@ -382,7 +382,7 @@ internal static class StagedFakes
         JobId: 42,
         JobRef: FakeJobs.FoundJobRef,
         Severity: AlertSeverity.Critical,
-        Kind: AlertKind.FirstFailure,
+        Kind: AlertKind.Manual,
         Title: "Invoice provider timed out",
         Message: "The provider returned 504 three times.",
         ChannelName: "default",
@@ -394,7 +394,10 @@ internal static class StagedFakes
         CreatedAtUtc: At,
         ModifiedAtUtc: FakeAlerts.ResolvedAt,
         AcknowledgedAtUtc: FakeAlerts.AcknowledgedAt
-    );
+    )
+    {
+        DeduplicationKey = "invoice-provider-timeout",
+    };
 
     private static readonly GetAlertResponse? AlertDetail = new(
         Alert.AlertRef,
@@ -415,7 +418,10 @@ internal static class StagedFakes
         Alert.CreatedAtUtc,
         Alert.ModifiedAtUtc,
         Alert.AcknowledgedAtUtc
-    );
+    )
+    {
+        DeduplicationKey = Alert.DeduplicationKey,
+    };
 
     private static readonly ListWorkersItem Worker = new(
         FakeWorkers.KnownWorkerRef,

@@ -137,6 +137,19 @@ public sealed class FacadeReadValidationTests
     }
 
     [Fact]
+    public async Task An_alert_key_without_its_namespace_or_outside_the_key_rule_throws()
+    {
+        var alone = await Assert.ThrowsAsync<InvalidQueryException>(async () =>
+            await ListAlerts().HandleAsync(new ListAlertsQuery { DeduplicationKey = "stock-low" }, Ct)
+        );
+        await Assert.ThrowsAsync<InvalidQueryException>(async () =>
+            await ListAlerts().HandleAsync(new ListAlertsQuery("billing") { DeduplicationKey = new string('k', 129) }, Ct)
+        );
+
+        Assert.Equal("DeduplicationKey requires JobNamespace.", alone.Message);
+    }
+
+    [Fact]
     public async Task Undefined_enum_filter_values_throw()
     {
         await Assert.ThrowsAsync<InvalidQueryException>(async () =>

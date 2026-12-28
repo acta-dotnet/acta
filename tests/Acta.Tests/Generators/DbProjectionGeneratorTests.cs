@@ -237,6 +237,34 @@ public sealed class DbProjectionGeneratorTests
     }
 
     [Fact]
+    public void An_init_property_the_constructor_does_not_take_is_read_from_its_own_column()
+    {
+        var (result, compilation) = RunGenerator(
+            """
+            namespace GenTests;
+            using Acta;
+
+            [DbProjection(ByName = true)]
+            public sealed class InvoiceRow
+            {
+                public long InvoiceId { get; init; }
+                public string? PrinterName { get; init; }
+                public string? Internal { get; internal init; }
+                public bool Printed => PrinterName is not null;
+
+                public InvoiceRow(long InvoiceId) => this.InvoiceId = InvoiceId;
+            }
+            """
+        );
+
+        AssertNoCompileErrors(compilation);
+        var source = SingleGeneratedSource(result, "BindInvoiceRow");
+        Assert.Contains("InvoiceId: r.GetInt64Cell(o[0])", source);
+        Assert.Contains("PrinterName = r.IsDBNull(o[1]) ? null : r.GetString(o[1])", source);
+        Assert.Contains("\"invoice_id,printer_name\"", source);
+    }
+
+    [Fact]
     public void Ref_members_build_from_their_guid_column_and_the_resolved_ledger()
     {
         var (result, compilation) = RunGenerator(

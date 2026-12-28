@@ -281,14 +281,22 @@ internal static class ProjectionSourceWriter
             return;
         }
 
+        // The constructor's parameters come first, then the init properties it does not take.
+        var parameters = projection.Members.Count(static m => !m.IsInit);
         sb.AppendLine("        new(");
         for (var i = 0; i < projection.Members.Length; i++)
         {
             var member = projection.Members[i];
-            sb.Append($"            {GeneratorText.EscapeIdentifier(member.Name)}: {BindExpression(member, i, projection.ByName)}");
-            sb.AppendLine(i == projection.Members.Length - 1 ? "" : ",");
+            if (i == parameters)
+            {
+                sb.AppendLine("        ) {");
+            }
+            sb.Append(
+                $"            {GeneratorText.EscapeIdentifier(member.Name)}{(member.IsInit ? " =" : ":")} {BindExpression(member, i, projection.ByName)}"
+            );
+            sb.AppendLine(i == parameters - 1 || i == projection.Members.Length - 1 ? "" : ",");
         }
-        sb.AppendLine("        );");
+        sb.AppendLine(parameters == projection.Members.Length ? "        );" : "        };");
         sb.AppendLine();
     }
 

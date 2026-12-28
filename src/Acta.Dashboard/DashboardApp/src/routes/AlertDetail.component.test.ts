@@ -22,7 +22,8 @@ function alert(deliveryStatus: string, retryCount: number) {
     retryAfterUtc: '2026-11-09T05:51:00Z',
     createdAtUtc: '2026-11-08T05:51:00Z',
     modifiedAtUtc: '2026-11-08T05:51:00Z',
-    acknowledgedAtUtc: null
+    acknowledgedAtUtc: null,
+    deduplicationKey: null
   };
 }
 

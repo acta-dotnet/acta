@@ -11,6 +11,15 @@ internal sealed class ListAlertsHandler(GetJobIdHandler getJobId, IDbSession ses
         var jobNamespace = QueryValidation.ValidateNamespace(query.JobNamespace, nameof(query.JobNamespace));
         QueryValidation.ValidateEnum(query.SeverityAtLeast, nameof(query.SeverityAtLeast));
         QueryValidation.ValidateEnum(query.DeliveryStatus, nameof(query.DeliveryStatus));
+        var deduplicationKey = QueryValidation.ValidateKey(
+            query.DeduplicationKey,
+            nameof(query.DeduplicationKey),
+            ActaTextLimits.AlertDeduplicationKey
+        );
+        if (deduplicationKey is not null && jobNamespace is null)
+        {
+            throw new InvalidQueryException("DeduplicationKey requires JobNamespace.");
+        }
 
         // A job that is not there has no alerts: answered before the cursor is read.
         long? jobId = null;
@@ -39,6 +48,7 @@ internal sealed class ListAlertsHandler(GetJobIdHandler getJobId, IDbSession ses
                 ("sev", ((byte?)query.SeverityAtLeast)?.ToString(CultureInfo.InvariantCulture)),
                 ("delivery", ((byte?)query.DeliveryStatus)?.ToString(CultureInfo.InvariantCulture)),
                 ("ack", query.AcknowledgedOnly?.ToString()),
+                ("key", deduplicationKey),
             ]
         );
 
@@ -48,6 +58,7 @@ internal sealed class ListAlertsHandler(GetJobIdHandler getJobId, IDbSession ses
             {
                 cmd.Add(session.Dialect, ActaSchema.Namespace.NamespaceName, jobNamespace);
                 cmd.Add(session.Dialect, ActaSchema.Alert.JobId, jobId);
+                cmd.Add(session.Dialect, ActaSchema.Alert.DeduplicationKey, deduplicationKey);
                 cmd.Add(session.Dialect, ActaSchema.Sql.UnresolvedOnlyFlag, unresolvedOnly);
                 cmd.Add(session.Dialect, ActaSchema.Alert.AlertSeverityCode, query.SeverityAtLeast);
                 cmd.Add(session.Dialect, ActaSchema.Alert.DeliveryStatusCode, query.DeliveryStatus);

@@ -8,7 +8,10 @@ using static Acta.Generators.Internal.DbProjectionGenerator;
 
 namespace Acta.Generators.Internal;
 
-/// <summary>Reads a <c>[DbProjection]</c> or resolved row type: its constructor, its members, and the binder it can take.</summary>
+/// <summary>
+/// Reads a <c>[DbProjection]</c> or resolved row type: its constructor, its members, and the binder it can take. A type
+/// bound by name also reads each public <c>init</c> property its constructor does not take.
+/// </summary>
 internal static class ProjectionReader
 {
     internal static ProjectionInfo? Transform(GeneratorAttributeSyntaxContext ctx)
@@ -74,10 +77,26 @@ internal static class ProjectionReader
                 var parameter = ctor.Parameters[i];
                 var location = parameter.Locations.FirstOrDefault();
                 var paramLoc = location is null ? typeLoc : LocationInfo.From(location);
-                var member = ProjectionMemberInfo.Create(parameter, paramLoc, diagnostics);
+                var member = ProjectionMemberInfo.Create(parameter.Name, parameter.Type, paramLoc, diagnostics);
                 if (member is not null)
                 {
                     members.Add(member.Value);
+                }
+            }
+        }
+
+        // A constructor a release has published is pinned, so a member added since is an init property it does not take.
+        if (ctor is not null && byName)
+        {
+            foreach (var property in type.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (
+                    property is { IsStatic: false, SetMethod: { IsInitOnly: true, DeclaredAccessibility: Accessibility.Public } }
+                    && !ctor.Parameters.Any(p => p.Name == property.Name)
+                    && ProjectionMemberInfo.Create(property.Name, property.Type, typeLoc, diagnostics) is { } member
+                )
+                {
+                    members.Add(member with { IsInit = true });
                 }
             }
         }

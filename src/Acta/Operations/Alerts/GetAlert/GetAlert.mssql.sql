@@ -18,7 +18,8 @@ SELECT
     a.modified_at_utc,
     a.job_ref,
     a.acknowledged_at_utc,
-    a.alert_ref
+    a.alert_ref,
+    a.deduplication_key
 FROM {{schema}}.alerts a
 JOIN {{schema}}.namespaces ns ON ns.namespace_id = a.namespace_id
 WHERE a.alert_ref = @p_alert_ref;

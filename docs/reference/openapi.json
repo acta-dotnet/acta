@@ -6561,6 +6561,15 @@
             }
           },
           {
+            "name": "deduplicationKey",
+            "in": "query",
+            "description": "Only alerts raised with exactly this deduplication key; jobNamespace is required with it.",
+            "schema": {
+              "type": "string"
+            }
+          },
+              "maxLength": 128,
+          {
             "name": "severityAtLeast",
             "in": "query",
             "description": "Severity floor as a kebab code; lower severities are excluded.",
@@ -6622,7 +6631,7 @@
                           "jobNamespace": "billing",
                           "jobRef": "job_00000000000000000000000000000042",
                           "severity": "critical",
-                          "kind": "first-failure",
+                          "kind": "manual",
                           "title": "Invoice provider timed out",
                           "message": "The provider returned 504 three times.",
                           "channelName": "default",
@@ -6633,7 +6642,8 @@
                           "retryAfterUtc": null,
                           "createdAtUtc": "2026-06-12T06:00:00Z",
                           "modifiedAtUtc": "2026-06-12T08:00:00Z",
-                          "acknowledgedAtUtc": "2026-06-12T07:00:00Z"
+                          "acknowledgedAtUtc": "2026-06-12T07:00:00Z",
+                          "deduplicationKey": "invoice-provider-timeout"
                         }
                       ],
                       "nextCursor": null,
@@ -6702,7 +6712,7 @@
                       "jobNamespace": "billing",
                       "jobRef": "job_00000000000000000000000000000042",
                       "severity": "critical",
-                      "kind": "first-failure",
+                      "kind": "manual",
                       "title": "Invoice provider timed out",
                       "message": "The provider returned 504 three times.",
                       "channelName": "default",
@@ -6713,7 +6723,8 @@
                       "retryAfterUtc": null,
                       "createdAtUtc": "2026-06-12T06:00:00Z",
                       "modifiedAtUtc": "2026-06-12T08:00:00Z",
-                      "acknowledgedAtUtc": "2026-06-12T07:00:00Z"
+                      "acknowledgedAtUtc": "2026-06-12T07:00:00Z",
+                      "deduplicationKey": "invoice-provider-timeout"
                     }
                   }
                 }
@@ -10446,7 +10457,8 @@
           "retryAfterUtc",
           "createdAtUtc",
           "modifiedAtUtc",
-          "acknowledgedAtUtc"
+          "acknowledgedAtUtc",
+          "deduplicationKey"
         ],
         "type": "object",
         "properties": {
@@ -10536,6 +10548,13 @@
             ],
             "description": "When the alert was acknowledged, in UTC; null while it has not been.",
             "format": "date-time"
+          },
+          "deduplicationKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The deduplication key the alert was raised with: raises of one key share one open alert. Null for an alert raised without one. A key that starts with auto: or sys. is Acta's own."
           }
         },
         "description": "One alert. retryCount counts the attempts of the current send series, which a delivered send ends, and retryAfterUtc is the earliest time the alert may be sent again."
@@ -12390,7 +12409,8 @@
           "retryAfterUtc",
           "createdAtUtc",
           "modifiedAtUtc",
-          "acknowledgedAtUtc"
+          "acknowledgedAtUtc",
+          "deduplicationKey"
         ],
         "type": "object",
         "properties": {
@@ -12480,6 +12500,13 @@
             ],
             "description": "When the alert was acknowledged, in UTC; null while it has not been.",
             "format": "date-time"
+          },
+          "deduplicationKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The deduplication key the alert was raised with: raises of one key share one open alert. Null for an alert raised without one. A key that starts with auto: or sys. is Acta's own."
           }
         },
         "description": "One alert in a page. jobRef is null when the alert is not about a job."

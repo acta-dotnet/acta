@@ -352,6 +352,7 @@ export interface AlertDetailView {
   createdAtUtc: string;
   modifiedAtUtc: string;
   acknowledgedAtUtc: string | null;
+  deduplicationKey: string | null;
 }
 
 export interface TenantListItem {

@@ -107,7 +107,8 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
         ProjectionMemberKind Kind,
         string? EnumTypeFqn,
         string? DecoderFqn,
-        string? RefTypeFqn
+        string? RefTypeFqn,
+        bool IsInit = false
     )
     {
         /// <summary>The column the member reads: its name in snake_case.</summary>
@@ -128,12 +129,13 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
         }
 
         public static ProjectionMemberInfo? Create(
-            IParameterSymbol parameter,
+            string name,
+            ITypeSymbol type,
             LocationInfo location,
             ImmutableArray<DiagnosticInfo>.Builder diagnostics
         )
         {
-            var (isNullable, nonNullableType) = AnalyzeType(parameter.Type);
+            var (isNullable, nonNullableType) = AnalyzeType(type);
             string? enumTypeFqn = null;
             string? decoderFqn = null;
             var kind = KindOf(nonNullableType);
@@ -153,14 +155,14 @@ public sealed class DbProjectionGenerator : IIncrementalGenerator
                 diagnostics.Add(
                     ProjectionDeclaration,
                     location,
-                    $"[DbProjection] parameter '{parameter.Name}' has unsupported type '{parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}'."
+                    $"[DbProjection] parameter '{name}' has unsupported type '{type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}'."
                 );
                 return null;
             }
 
             var refTypeFqn =
                 kind == ProjectionMemberKind.Ref ? nonNullableType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) : null;
-            return new ProjectionMemberInfo(parameter.Name, isNullable, kind, enumTypeFqn, decoderFqn, refTypeFqn);
+            return new ProjectionMemberInfo(name, isNullable, kind, enumTypeFqn, decoderFqn, refTypeFqn);
         }
 
         internal static ProjectionMemberKind KindOf(ITypeSymbol type) =>

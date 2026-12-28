@@ -105,7 +105,7 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
 
         var closed = await Jobs.Alerts.GetAsync(first, ct);
         Assert.NotNull(closed);
-        Assert.Equal(firstRow.Id, closed.AlertId);
+        Assert.Equal((firstRow.Id, key), (closed.AlertId, closed.DeduplicationKey));
         Assert.NotNull(closed.ResolvedAtUtc);
 
         var fresh = await Jobs.Alerts.GetAsync(new AlertRef(secondRow.AlertRef), ct);
@@ -134,6 +134,7 @@ public sealed class GetAlertSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Equal(row.CreatedAtUtc, detail.CreatedAtUtc);
         Assert.Equal(row.ModifiedAtUtc, detail.ModifiedAtUtc);
         Assert.Equal(row.AcknowledgedAtUtc, detail.AcknowledgedAtUtc);
+        Assert.Equal(row.DeduplicationKey, detail.DeduplicationKey);
     }
 
     private Task<JobHandle> EnqueueAsync(CancellationToken ct) =>

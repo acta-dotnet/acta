@@ -198,6 +198,7 @@ internal static partial class ActaOpenApiDocument
             "jobName" or "tenantName" or "lane" => NameSyntax.ExtendedMaxLength,
             "idempotencyKey" => IdempotencyKey.MaxLength,
             "correlationKey" => NameSyntax.ExtendedMaxLength,
+            "deduplicationKey" => ActaTextLimits.AlertDeduplicationKey,
             ReasonMember => ReasonMaxLength,
             "nameContains" => route?.TrimEnd('/').Split('/')[^1] switch
             {

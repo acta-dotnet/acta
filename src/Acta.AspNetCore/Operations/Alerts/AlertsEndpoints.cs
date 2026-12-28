@@ -28,7 +28,10 @@ internal static class AlertsEndpoints
                             PageSize: query.Int("pageSize"),
                             Cursor: query.Text("cursor"),
                             IncludeTotal: query.Bool("includeTotal") ?? false
-                        ),
+                        )
+                        {
+                            DeduplicationKey = query.Text("deduplicationKey"),
+                        },
                         Job: query.Job("jobRef")
                     ),
                 static async (call, bound) =>
@@ -39,6 +42,11 @@ internal static class AlertsEndpoints
                         "jobRef",
                         QueryParameterKind.String,
                         "Only alerts attached to this job ref." + RouteKeys.Addressed
+                    ),
+                    new QueryParameterDoc(
+                        "deduplicationKey",
+                        QueryParameterKind.String,
+                        "Only alerts raised with exactly this deduplication key; jobNamespace is required with it."
                     ),
                     new QueryParameterDoc(
                         "severityAtLeast",

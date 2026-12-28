@@ -2241,6 +2241,7 @@
 - **Contract:** ListAlerts filters partition the alert rows to exactly the matching ids and exclude all non-matching ids for each filter dimension.
 - **Guarantees:**
   - Job filter returns only that job's alerts and excludes all other jobs' alerts
+  - DeduplicationKey filter returns the key's open and resolved alerts, case counted, page by page, and no other's
   - A Job filter that names no job returns an empty page and a zero total
   - DeliveryStatus filter partitions alerts by status and the total matches the filtered count
   - SeverityAtLeast floor returns only alerts at or above the threshold and excludes lower ones

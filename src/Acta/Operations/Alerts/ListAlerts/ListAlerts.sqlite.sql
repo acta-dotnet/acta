@@ -16,12 +16,14 @@ SELECT
     a.modified_at_utc,
     a.job_ref,
     a.acknowledged_at_utc,
-    a.alert_ref
+    a.alert_ref,
+    a.deduplication_key
 FROM {{schema}}.alerts a
 JOIN {{schema}}.namespaces ns ON ns.namespace_id = a.namespace_id
 WHERE
     (@p_namespace_name IS NULL OR a.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name))
     AND (@p_job_id IS NULL OR a.job_id = @p_job_id)
+    AND (@p_deduplication_key IS NULL OR a.deduplication_key = @p_deduplication_key)
     AND (@p_unresolved_only IS NULL OR a.resolved_at_utc IS NULL)
     AND (@p_alert_severity_code IS NULL OR a.alert_severity_code >= @p_alert_severity_code)
     AND (@p_delivery_status_code IS NULL OR a.delivery_status_code = @p_delivery_status_code)
@@ -40,6 +42,7 @@ SELECT CASE WHEN @p_include_total IS NOT NULL THEN (
     WHERE
         (@p_namespace_name IS NULL OR a.namespace_id = (SELECT n.namespace_id FROM {{schema}}.namespaces n WHERE n.namespace_name = @p_namespace_name))
         AND (@p_job_id IS NULL OR a.job_id = @p_job_id)
+        AND (@p_deduplication_key IS NULL OR a.deduplication_key = @p_deduplication_key)
         AND (@p_unresolved_only IS NULL OR a.resolved_at_utc IS NULL)
         AND (@p_alert_severity_code IS NULL OR a.alert_severity_code >= @p_alert_severity_code)
         AND (@p_delivery_status_code IS NULL OR a.delivery_status_code = @p_delivery_status_code)
