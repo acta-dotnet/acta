@@ -353,10 +353,10 @@ internal static partial class CliOutput
     }
 
     /// <summary>
-    /// Writes a debug-run verdict: the targeted job, the single-run outcome, and the job's
-    /// status after the run (null when the row is gone).
+    /// Writes a debug-run verdict: the targeted job, the single-run outcome, the job's status after the run (null when
+    /// the row is gone), and that the firing was manual when debug made it, since its handler then saw no schedule.
     /// </summary>
-    public static void WriteDebugRun(TextWriter writer, JobRef jobRef, string run, JobStatus? status, bool json)
+    public static void WriteDebugRun(TextWriter writer, JobRef jobRef, string run, JobStatus? status, bool json, bool manualFiring = false)
     {
         var runCode = JsonNamingPolicy.KebabCaseLower.ConvertName(run);
         if (json)
@@ -366,6 +366,10 @@ internal static partial class CliOutput
                 w.WriteString("jobRef", jobRef.ToString());
                 w.WriteString("run", runCode);
                 WriteJsonStringOrNull(w, "status", status?.Code);
+                if (manualFiring)
+                {
+                    w.WriteString("firing", "manual");
+                }
             });
             return;
         }
@@ -373,6 +377,10 @@ internal static partial class CliOutput
         writer.WriteLine($"job: {jobRef}");
         writer.WriteLine($"run: {runCode}");
         writer.WriteLine($"status: {(status is { } p ? p.Code : "(none)")}");
+        if (manualFiring)
+        {
+            writer.WriteLine("firing: manual, so ctx.TriggeringSchedules was empty");
+        }
     }
 
     public static void WriteStatus(TextWriter writer, JobRef jobRef, JobStatus status, bool json)

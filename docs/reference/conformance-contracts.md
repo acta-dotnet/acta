@@ -885,6 +885,8 @@
 - **Guarantees:**
   - A namespace and job name address the permanent job, and a job whose key is that text wins over it
   - Schedule trigger fires the permanent job once, names it, and is rejected while that firing is outstanding
+  - Debug gives an idle permanent job one manual firing, runs it here, and says the firing was manual
+  - Debug on a permanent job another worker fires or runs first makes no second firing, and exits one unless the job was fired again
 
 ### Cancel Pause Resume Restart apply legal transitions and audit
 - **Contract:** IJobs control verbs apply legal transitions stamping Operator/ControlManual, persist reason on reason-bearing states, reject illegal moves and report not-found.

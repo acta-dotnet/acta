@@ -1,6 +1,8 @@
+using System.Reflection;
 using Acta.Tests.Conformance.Contracts;
 using Acta.Tests.Conformance.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using TestJobs;
 using Xunit;
 
 namespace Acta.Tests.Conformance.Scenarios;
@@ -63,11 +65,109 @@ public sealed class CliPermanentJobSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.DoesNotContain("job:", refused.ToString(), StringComparison.Ordinal);
     }
 
-    private CliCommandRunner CreateRunner(out StringWriter output)
+    [Fact(DisplayName = "Debug gives an idle permanent job one manual firing, runs it here, and says the firing was manual")]
+    public async Task Debug_fires_an_idle_permanent_job_and_runs_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        RecurringPingHandler.Reset(TestNamespace);
+        var permanent = await PermanentJobAsync(ct);
+        Assert.Equal(JobStatus.Idle, permanent.Status);
+        var runner = CreateRunner(out var output);
+
+        Assert.Equal(0, await runner.RunAsync(Parse($"debug {permanent.JobRef} --actor ops-alice"), ct));
+
+        Assert.Contains("run: succeeded", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("firing: manual", output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace)));
+        Assert.Equal("ops-alice", (await ReadSingleEventAsync(permanent.JobId, EventCode.JobRescheduled, ct)).Actor);
+        Assert.Equal(0, await CountEventsAsync(permanent.JobId, EventCode.JobRestarted, ct));
+        Assert.Equal(JobStatus.Idle, (await Jobs.GetStatusAsync(permanent.JobRef, ct))?.Status);
+
+        // A failed attempt is the exit code here too.
+        RecurringPingHandler.FailWhileSequenceAtMost[TestNamespace] = 2;
+        Assert.Equal(1, await CreateRunner(out _).RunAsync(Parse($"debug {permanent.JobRef}"), ct));
+    }
+
+    [Fact(
+        DisplayName = "Debug on a permanent job another worker fires or runs first makes no second firing, and exits one unless the job was fired again"
+    )]
+    public async Task Debug_makes_no_second_firing_when_a_worker_wins()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        RecurringPingHandler.Reset(TestNamespace);
+        var schedule = new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes");
+        var permanent = await PermanentJobAsync(ct);
+
+        // A worker takes the firing debug made and finishes it before debug claims.
+        var taken = CreateRunner(
+            out var takenOutput,
+            jobs: AroundReschedule.Wrap(Jobs, after: () => Runtime.RunOnceAsync(permanent.JobId, ct))
+        );
+        Assert.Equal(1, await taken.RunAsync(Parse($"debug {permanent.JobRef}"), ct));
+        Assert.Contains("was not claimable", takenOutput.ToString(), StringComparison.Ordinal);
+        Assert.Single(RecurringPingHandler.TriggersFor(TestNamespace));
+        Assert.Equal(JobStatus.Idle, (await Jobs.GetStatusAsync(permanent.JobRef, ct))?.Status);
+
+        // The worker finishes it and a trigger fires the job again: debug runs that firing, which was due anyway, and does
+        // not call it its own.
+        async Task FinishAndFireAgainAsync()
+        {
+            await Runtime.RunOnceAsync(permanent.JobId, ct);
+            await Jobs.Schedules.TriggerAsync(schedule, ct: ct);
+        }
+        var later = CreateRunner(out var laterOutput, jobs: AroundReschedule.Wrap(Jobs, after: FinishAndFireAgainAsync));
+        Assert.Equal(0, await later.RunAsync(Parse($"debug {permanent.JobRef}"), ct));
+        Assert.DoesNotContain("firing: manual", laterOutput.ToString(), StringComparison.Ordinal);
+        Assert.Equal(3, RecurringPingHandler.TriggersFor(TestNamespace).Count);
+
+        // The job is fired after debug read it Idle, so its version has moved and debug makes no firing of its own.
+        var fired = CreateRunner(
+            out var firedOutput,
+            jobs: AroundReschedule.Wrap(Jobs, before: () => Jobs.Schedules.TriggerAsync(schedule, ct: ct))
+        );
+        Assert.Equal(1, await fired.RunAsync(Parse($"debug {permanent.JobRef}"), ct));
+        Assert.Contains("version-conflict (status ready)", firedOutput.ToString(), StringComparison.Ordinal);
+        Assert.Equal(3, RecurringPingHandler.TriggersFor(TestNamespace).Count);
+        Assert.Equal(2, await CountEventsAsync(permanent.JobId, EventCode.JobRescheduled, ct));
+    }
+
+    /// <summary>The real <see cref="IJobs"/>, with another worker's or operator's act before or after each reschedule.</summary>
+    public class AroundReschedule : DispatchProxy
+    {
+        private IJobs _inner = null!;
+        private Func<Task>? _before;
+        private Func<Task>? _after;
+
+        public static IJobs Wrap(IJobs inner, Func<Task>? before = null, Func<Task>? after = null)
+        {
+            var proxy = Create<IJobs, AroundReschedule>();
+            var self = (AroundReschedule)(object)proxy;
+            (self._inner, self._before, self._after) = (inner, before, after);
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod!.Name switch
+            {
+                nameof(IJobs.As) => Wrap((IJobs)targetMethod.Invoke(_inner, args)!, _before, _after),
+                nameof(IJobs.RescheduleAsync) => RescheduleAsync(targetMethod, args),
+                _ => targetMethod.Invoke(_inner, args),
+            };
+
+        private async Task<RescheduleJobResponse> RescheduleAsync(MethodInfo method, object?[]? args)
+        {
+            await (_before?.Invoke() ?? Task.CompletedTask);
+            var response = await (Task<RescheduleJobResponse>)method.Invoke(_inner, args)!;
+            await (_after?.Invoke() ?? Task.CompletedTask);
+            return response;
+        }
+    }
+
+    private CliCommandRunner CreateRunner(out StringWriter output, IJobs? jobs = null)
     {
         output = new StringWriter();
         return new CliCommandRunner(
-            Jobs,
+            jobs ?? Jobs,
             [Runtime],
             [TestNamespace],
             output,

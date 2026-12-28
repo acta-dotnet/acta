@@ -1080,6 +1080,21 @@ public class CliOutputTests
     }
 
     [Fact]
+    public void DebugRun_says_when_the_firing_was_manual()
+    {
+        var plain = new StringWriter();
+        CliOutput.WriteDebugRun(plain, SampleJobRef, nameof(RunOnceStatus.Succeeded), JobStatus.Idle, json: false, manualFiring: true);
+        Assert.Equal(
+            [$"job: {SampleJobRef}", "run: succeeded", "status: idle", "firing: manual, so ctx.TriggeringSchedules was empty"],
+            Lines(plain)
+        );
+
+        var json = new StringWriter();
+        CliOutput.WriteDebugRun(json, SampleJobRef, nameof(RunOnceStatus.Succeeded), JobStatus.Idle, json: true, manualFiring: true);
+        Assert.Equal($$"""{"jobRef":"{{SampleJobRef}}","run":"succeeded","status":"idle","firing":"manual"}""", json.ToString().Trim());
+    }
+
+    [Fact]
     public void Status_writes_the_ref_and_the_status()
     {
         var plain = new StringWriter();

@@ -324,7 +324,7 @@ The verb then prints on stderr what it read the target as, before a control acts
 Where a key lookup would need `--ns` and none is given, such a target is looked up as a permanent job alone.
 Any read or control given no target exits 64.
 Add `--ns <ns>` to pick the namespace for an idempotency-key lookup and `--json` for JSON output.
-A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart it makes of a finished job, its only event); a read, `deploy` or `migrate` given `--actor` exits 64.
+A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart or the manual firing it makes, its only event); a read, `deploy` or `migrate` given `--actor` exits 64.
 
 On SQLite a read opens the database file read-only, so a read of a file `migrate` has not provisioned creates nothing and prints ``not provisioned; run `<app> jobs migrate` `` to stderr, exiting 1.
 A file an earlier run left empty answers the same.
@@ -340,6 +340,8 @@ It cannot know what your code or an external system did.
 
 `debug` resets the job to Ready with restart semantics, claims exactly it, and runs the handler in this process, so a breakpoint in the handler stops it; leases keep renewing while it is stopped.
 A live worker can take the job first, and an Executing job is refused.
+An `Idle` permanent job, which a restart would leave `Idle`, gets a manual firing instead, whatever the state of its schedules: `firing: manual` in the output says so, and the handler finds `ctx.TriggeringSchedules` empty.
+When the job was fired meanwhile, or a worker takes that firing first, `debug` exits 1 and fires nothing more; where the job is due again by then, it runs that firing, and the output has no `firing: manual`.
 `--break` raises the debugger at the handler.
 
 | Exit code | Meaning |

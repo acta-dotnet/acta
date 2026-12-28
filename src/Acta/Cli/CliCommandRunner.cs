@@ -396,10 +396,10 @@ internal sealed partial class CliCommandRunner(
 
     /// <summary>
     /// Runs an existing job in this process for debugging: starts the owning worker on the deployed catalog, whatever
-    /// build this is, resets a non-Ready job via restart semantics (a laned job restarted Blocked is reported, not
-    /// run), then claims exactly that id and dispatches through the normal runner pipeline. Only this one job runs:
-    /// the worker's claim loop never starts. Transient SKIP LOCKED / READPAST skips retry briefly while the row stays
-    /// Ready and due; a live worker taking the row surfaces as not claimable. The exit code reflects the attempt.
+    /// build this is, gives an Idle permanent job a manual firing and resets any other non-Ready job via restart
+    /// semantics (a laned job restarted Blocked is reported, not run), then claims exactly that id and dispatches through
+    /// the normal runner pipeline: the worker's claim loop never starts. Transient SKIP LOCKED / READPAST skips retry
+    /// briefly while the row stays Ready and due; a live worker taking the row surfaces as not claimable.
     /// </summary>
     private async Task<int> DebugAsync(GetJobResponse snapshot, bool json, bool breakAtHandler, string actor, CancellationToken ct)
     {
@@ -423,27 +423,36 @@ internal sealed partial class CliCommandRunner(
 
         try
         {
-            var restarted = false;
+            var madeReady = false;
+            // A restart leaves a permanent job Idle, so an Idle one is fired instead, and only at the version debug read: a
+            // job that a schedule or an operator fired meanwhile gets no second firing.
+            var firing = snapshot.Status == JobStatus.Idle;
             if (snapshot.Status != JobStatus.Ready)
             {
                 var job = JobLookup.ById(jobId);
-                var restart = await RestartAndNameFailedStepsAsync(job, () => jobs.As(actor).RestartAsync(job, "cli debug", ct: ct), ct);
-                if (restart.Action != ControlAction.Applied)
+                IJobControlResponse made = firing
+                    ? await jobs.As(actor).RescheduleAsync(job, null, "cli debug", snapshot.Version, ct)
+                    : await RestartAndNameFailedStepsAsync(job, () => jobs.As(actor).RestartAsync(job, "cli debug", ct: ct), ct);
+                if (made.Action != ControlAction.Applied)
                 {
-                    var why = restart.Action == ControlAction.Rejected ? " Its status, lane, firing or schedule refuses a restart." : "";
-                    var status = restart.Status is { } s ? s.Code : "(none)";
-                    await error.WriteLineAsync(
-                        $"could not make job {jobRef} ready: {CliOutput.Code(restart.Action)} (status {status}).{why}"
-                    );
+                    var why = made.Action switch
+                    {
+                        ControlAction.VersionConflict => " It moved while debug started, and debug fires no job twice.",
+                        ControlAction.Rejected when firing => " Its namespace is suspended or its definition is retired.",
+                        ControlAction.Rejected => " Its status, lane, firing or schedule refuses a restart.",
+                        _ => "",
+                    };
+                    var status = made.Status is { } s ? s.Code : "(none)";
+                    await error.WriteLineAsync($"could not make job {jobRef} ready: {CliOutput.Code(made.Action)} (status {status}).{why}");
                     return ExitRejected;
                 }
 
                 // A laned job restarted behind a running member waits for its lane, so debug reports that and stops.
-                if (restart.Status == JobStatus.Blocked)
+                if (made.Status == JobStatus.Blocked)
                 {
                     if (json)
                     {
-                        CliOutput.WriteControl(output, "debug", jobRef, restart, json);
+                        CliOutput.WriteControl(output, "debug", jobRef, made, json);
                     }
                     else
                     {
@@ -451,7 +460,7 @@ internal sealed partial class CliCommandRunner(
                     }
                     return ExitOk;
                 }
-                restarted = true;
+                madeReady = true;
             }
 
             // --break: raise the debugger and stop at the handler seam (see HandlerInvocation). Off Windows
@@ -468,18 +477,22 @@ internal sealed partial class CliCommandRunner(
 
             if (outcome == RunOnceStatus.NothingClaimed)
             {
+                var fired = firing ? " The manual firing debug made runs once, on the worker that takes it." : "";
                 await error.WriteLineAsync(
-                    $"job {jobRef} was not claimable (a worker may hold or have taken it, its row was transiently locked, or it is not due)."
+                    $"job {jobRef} was not claimable (a worker may hold or have taken it, its row was transiently locked, or it is not due).{fired}"
                 );
                 return ExitRejected;
             }
 
-            var baselineFailures = restarted ? 0 : snapshot.FailureCount;
+            var baselineFailures = madeReady ? 0 : snapshot.FailureCount;
             var final = await jobs.GetAsync(JobLookup.ById(jobId), ct);
             var attemptFailed =
                 outcome is RunOnceStatus.Failed or RunOnceStatus.Retrying || (final is not null && final.FailureCount > baselineFailures);
 
-            CliOutput.WriteDebugRun(output, jobRef, outcome.ToString(), final?.Status, json);
+            // Another worker may have run debug's firing and a schedule fired the job again before this claim: the run was
+            // debug's own firing when it is the first execution since. A claim that a rate or a key turned away ran no handler.
+            var manualFiring = firing && outcome != RunOnceStatus.Bounced && final?.ExecutionNumber == snapshot.ExecutionNumber + 1;
+            CliOutput.WriteDebugRun(output, jobRef, outcome.ToString(), final?.Status, json, manualFiring);
             return attemptFailed ? ExitRejected : ExitOk;
         }
         finally

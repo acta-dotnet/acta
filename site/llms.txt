@@ -274,7 +274,7 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
 - On SQLite the reads open the file read-only: before `jobs migrate` has run they create nothing, print ``not provisioned; run `<app> jobs migrate` ``, and exit 1.
 - `status`, `info`, `result`, `explain`, and `events` read.
   `cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug` (runs the handler in this process), `deploy`, and `migrate` change things.
-  `jobs schedule trigger shop/nightly-sync/nightly` fires a schedule once now and prints the ref of the job it made ready; `restart` leaves a permanent job idle until its next firing.
+  `jobs schedule trigger shop/nightly-sync/nightly` fires a schedule once now and prints the ref of the job it made ready; `restart` leaves a permanent job idle until its next firing, and `jobs debug` on an idle one makes a manual firing and runs it in this process.
   All but `deploy` and `migrate` record `--actor <name>` as the actor on the job's event, and the operating system's user name without it.
 - A `ready` job with a future due instant, or a `suspended` one, is healthy: it is waiting for its time or its signal, and `explain` names what it waits for.
   A caller's wait timeout stops only the wait; the job keeps running.
