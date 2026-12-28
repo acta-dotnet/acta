@@ -15,7 +15,11 @@ public sealed class RaiseJobSignalResponse : IJobControlResponse
     /// <summary>The job's status after the call; null when the job was not found.</summary>
     public JobStatus? Status { get; init; }
 
-    /// <summary>Why a rejected raise was rejected: job-finished, wait-expired, or value-differs; null otherwise.</summary>
+    /// <summary>
+    /// Why a rejected raise was rejected: <see cref="SignalRejectionReasons.JobFinished"/>,
+    /// <see cref="SignalRejectionReasons.WaitExpired"/>, or <see cref="SignalRejectionReasons.ValueDiffers"/>; null otherwise,
+    /// and where the signal was gone before the reason was read.
+    /// </summary>
     public string? Reason { get; init; }
 
     public RaiseJobSignalResponse(long JobId, ControlAction Action, JobStatus? Status, string? Reason = null)

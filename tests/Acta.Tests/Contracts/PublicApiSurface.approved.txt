@@ -2727,6 +2727,10 @@ sealed class Acta.ScheduledDeliveryJsonConverter : System.Text.Json.Serializatio
     .ctor()
     Acta.ScheduledDelivery Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
     System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.ScheduledDelivery value, System.Text.Json.JsonSerializerOptions options)
+static class Acta.SignalRejectionReasons
+    const System.String JobFinished = "job-finished"
+    const System.String ValueDiffers = "value-differs"
+    const System.String WaitExpired = "wait-expired"
 sealed class Acta.SignalValueContractMismatchException : Acta.ActaException
     .ctor(System.String signalName, System.Type expectedType, System.Exception innerException)
     System.String SignalName { get; }

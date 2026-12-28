@@ -14984,7 +14984,7 @@
               "string",
               "null"
             ],
-            "description": "Why a rejected raise was rejected: job-finished, wait-expired, or value-differs; null otherwise."
+            "description": "Why a rejected raise was rejected: job-finished, wait-expired, or value-differs; null otherwise, and where the signal was gone before the reason was read."
           }
         },
         "description": "What raising a signal on a job did, and the job's status after the attempt; a raise carries no version."

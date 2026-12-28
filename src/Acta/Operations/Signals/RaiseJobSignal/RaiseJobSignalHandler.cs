@@ -66,7 +66,7 @@ internal sealed class RaiseJobSignalHandler(
     {
         if (status is { } finished && finished.IsFinished)
         {
-            return "job-finished";
+            return SignalRejectionReasons.JobFinished;
         }
 
         for (string? cursor = null; ; )
@@ -74,7 +74,7 @@ internal sealed class RaiseJobSignalHandler(
             var page = await listJobCheckpoints.HandleAsync(new ListJobCheckpointsQuery(JobLookup.ById(jobId), 100, cursor), ct);
             if (page.Items.FirstOrDefault(c => c.Kind == CheckpointKind.Signal && c.Name == name) is { } signal)
             {
-                return signal.Status == CheckpointStatus.Set ? "value-differs" : "wait-expired";
+                return signal.Status == CheckpointStatus.Set ? SignalRejectionReasons.ValueDiffers : SignalRejectionReasons.WaitExpired;
             }
 
             if (!page.HasMore)

@@ -612,7 +612,7 @@ An unknown job answers `NotFound`.
 A raise commits on its own, never in your transaction, so a crash between your commit and the raise leaves the wait to time out: let the timeout branch re-read your own record.
 A raise that comes before the handler reaches its wait is stored, and the wait reads it without parking.
 The deadline is stored once, as database time plus the timeout, so restarts and downtime never lengthen it; on SQLite, database time is SQLite's clock, which can trail `DateTime.UtcNow` by a clock tick (about 16 ms on Windows).
-A signal's deadline is the cutoff: a raise at or after it answers `Rejected` (`Reason` `wait-expired`) whether or not the job has woken yet, and a signal raised before it is delivered however late the job re-enters.
+A signal's deadline is the cutoff: a raise at or after it answers `Rejected` (`Reason` `wait-expired`, or `job-finished` on a finished job) whether or not the job has woken yet, and a signal raised before it is delivered however late the job re-enters.
 A child that lands after the deadline but before its parent re-enters still counts.
 A wait's timeout rounds up to whole seconds, at least one, so a wait whose span is zero or less still parks about a second before it times out (a sleep of zero or less returns at once).
 A deadline shared by several waits is an instant: `await ctx.WaitSignalAsync("approval", deadline)` takes a `DateTimeOffset` and stores it as the wait's expiration, and a wait first armed at or past it times out at once.
@@ -628,6 +628,7 @@ A wait bounded by a timeout then waits again under a fresh bound, and one bounde
 Until such a restart, a wait asked again under an expired name with a timeout or an instant answers `TimedOut` at once and does not park, and one with no bound throws `SignalWaitTimeoutException`, which fails the job: a second window in the timeout branch takes a name of its own (`$"approved-{round}"`).
 A signal keeps the value of its first raise: raising it again with the same value answers `AlreadyInState`, after the job finished too, and with another value `Rejected` (`Reason` `value-differs`), so a wait that already returned never reads a different value on replay.
 A raise on a finished job answers `Rejected` with `job-finished`; the reason is in the HTTP 409 body and the CLI's output too.
+Compare `Reason` with the constants of `SignalRejectionReasons`: `WaitExpired`, `ValueDiffers` and `JobFinished`.
 A raise that is `Rejected` throws nothing and stores nothing, so read `Action` before you tell your own caller that the value was taken.
 It is answered to its caller alone: the handler never learns of it, so what is owed to a raise that lost (the refund of a payment that came after a cancellation) starts where `Rejected` is read, as a job of its own: `await jobs.EnqueueAsync(new RefundPayment(orderId, paymentId), o => o.IdempotencyKey($"refund-payment:{paymentId}"))`.
 When only one of several callers may win, have them raise one signal, each with a value of its own: the first raise is `Applied` and the others are `Rejected` with `value-differs`, which does not say what the signal holds (`jobs.GetSignalValueOrDefaultAsync<T>(jobRef, name, ct)` reads it).
@@ -635,7 +636,7 @@ The values compare as stored bytes, so keep volatile fields (a timestamp, a per-
 Acta's JSON serializer stores a value compact, with only the escapes JSON requires (`Vončina's` as written), whatever `Encoder` or `WriteIndented` its options carry; naming and converters stay the options' own, so repeat a raise through the same options.
 A value sent over HTTP or the CLI is stored as sent.
 A second window, or a second value, is a wait under a new name (`"shipped-2"`) or a new job.
-With two windows the raising side is not told which name is open: raise the first name, and raise the second only when the answer is `Rejected` with `Reason` `wait-expired`, since a raise on the second name before that is stored, answers `Applied`, and is read by the second wait.
+With two windows the raising side is not told which name is open: raise the first name, and raise the second only when the answer is `Rejected` with `Reason` `SignalRejectionReasons.WaitExpired`, since a raise on the second name before that is stored, answers `Applied`, and is read by the second wait.
 The same value again answers `AlreadyInState`, not `Rejected`, so an endpoint that refuses a repeat answers its success for `Applied` alone.
 A new name per value (`$"update.{seq}"`, the sender raising the same name until one is `Applied` or, sent again after a lost answer, `AlreadyInState`) suits a few values, not a stream: every raised signal and every recorded step stays with the job until it finishes or resets its state.
 For many messages to one entity, in order, enqueue a job per message in a lane named for the entity (`o => o.Lane("shipment-42")`), in the transaction that stores the message: each job finishes and leaves by retention.

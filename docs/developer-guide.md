@@ -175,7 +175,7 @@ A signal or child wait can take a timeout (`WaitSignalAsync(name, timeout)`, `Wa
 A signal wait can take an instant instead (`WaitSignalAsync(name, until)`), stored as its expiration, so several waits can share one deadline; one first armed at or past it times out at once.
 The deadline is database time, armed once at the first wait and never extended by replays.
 On expiry the wait is expired for good: the outcome reports `TimedOut`, `ThrowIfTimedOut()`, `ThrowIfFailed()` or `ValueOrThrow()` on it fails the job at once with no retry, and a late signal or child outcome never revives the wait.
-A signal's deadline is the cutoff: a raise at or after it answers `Rejected` (`Reason` `wait-expired`) whether or not the job has woken yet, and a signal raised before it is delivered however late the job re-enters.
+A signal's deadline is the cutoff: a raise at or after it answers `Rejected` (`Reason` `wait-expired`, the constant `SignalRejectionReasons.WaitExpired`) whether or not the job has woken yet, or `job-finished` once the job has finished, and a signal raised before it is delivered however late the job re-enters.
 A child that lands after the deadline but before its parent re-enters still counts: its work is done.
 A child group waited with a timeout shares one deadline, and expiry cancels only the members still running.
 

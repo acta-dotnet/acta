@@ -1580,7 +1580,7 @@ Check the signal name and target identity:
   It is scoped to one job.
 - A terminal job rejects new signals.
 - A paused job records the signal but stays paused.
-- A raise that arrives at or after a bounded wait's deadline releases nothing, whether or not the job has woken yet: it answers `Rejected` with the reason `wait-expired`.
+- A raise that arrives at or after a bounded wait's deadline releases nothing, whether or not the job has woken yet: it answers `Rejected` with the reason `wait-expired`, which code compares with `SignalRejectionReasons.WaitExpired`, or `job-finished` once the job has finished.
 - HTTP signal endpoints require controls to be enabled and the same confirmation as other control requests: the header `X-Acta-Control: true`, a JSON content type, or a `Bearer` authorization header.
   It is the cross-site request forgery barrier, not authentication.
 
