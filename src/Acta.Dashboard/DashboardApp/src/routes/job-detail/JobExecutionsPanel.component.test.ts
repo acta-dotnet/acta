@@ -26,6 +26,7 @@ function executingJob(executionNumber: number): JobDetail {
     priority: 'normal',
     lane: null,
     blockedBehindJobRef: null,
+    failureMessage: null,
     nextRunAtUtc: '2026-07-14T07:59:00Z',
     executionNumber,
     failureCount: executionNumber - 1,

@@ -120,6 +120,12 @@ public sealed class GetJobResponse
     /// <summary>Whether the job is executing past its lease on the database clock: its worker stopped heartbeating, and crash recovery reclaims it on its next pass.</summary>
     public bool LeaseLapsed { get; init; }
 
+    /// <summary>
+    /// The message a failed job failed with, from its final failure event. Null for any other status, for a failure that recorded
+    /// no message, and once retention has deleted the event.
+    /// </summary>
+    public string? FailureMessage { get; init; }
+
     public GetJobResponse(
         long JobId,
         JobRef JobRef,

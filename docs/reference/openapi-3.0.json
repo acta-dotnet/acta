@@ -5067,7 +5067,8 @@
                       "modifiedAtUtc": "2026-06-12T06:00:00Z",
                       "leasedByWorkerRef": null,
                       "version": 7,
-                      "leaseLapsed": false
+                      "leaseLapsed": false,
+                      "failureMessage": null
                     }
                   }
                 }
@@ -5171,7 +5172,8 @@
                       "modifiedAtUtc": "2026-06-12T06:00:00Z",
                       "leasedByWorkerRef": null,
                       "version": 7,
-                      "leaseLapsed": false
+                      "leaseLapsed": false,
+                      "failureMessage": null
                     }
                   }
                 }
@@ -5403,7 +5405,8 @@
                         "modifiedAtUtc": "2026-06-12T06:00:00Z",
                         "leasedByWorkerRef": null,
                         "version": 7,
-                        "leaseLapsed": false
+                        "leaseLapsed": false,
+                        "failureMessage": null
                       },
                       "checkpoints": {
                         "items": [
@@ -6566,10 +6569,10 @@
             "in": "query",
             "description": "Only alerts raised with exactly this deduplication key; jobNamespace is required with it.",
             "schema": {
+              "maxLength": 128,
               "type": "string"
             }
           },
-              "maxLength": 128,
           {
             "name": "severityAtLeast",
             "in": "query",
@@ -11617,7 +11620,8 @@
           "modifiedAtUtc",
           "leasedByWorkerRef",
           "version",
-          "leaseLapsed"
+          "leaseLapsed",
+          "failureMessage"
         ],
         "type": "object",
         "properties": {
@@ -11798,6 +11802,11 @@
           "leaseLapsed": {
             "type": "boolean",
             "description": "Whether the job is executing past its lease on the database clock: its worker stopped heartbeating, and crash recovery reclaims it on its next pass."
+          },
+          "failureMessage": {
+            "type": "string",
+            "description": "The message a failed job failed with, from its final failure event. Null for any other status, for a failure that recorded no message, and once retention has deleted the event.",
+            "nullable": true
           }
         },
         "description": "One job: its identity, its place in its lineage, its status, when it runs next, who holds it, and when retention may delete it. The input and the result are stated by format and size, not included; read each from its own route."

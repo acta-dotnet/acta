@@ -97,7 +97,7 @@ internal static class JobRunAndWait
     private static JobOutcome Outcome(GetJobResponse snapshot, bool timedOut) =>
         timedOut
             ? JobOutcome.Expired(snapshot.JobId, snapshot.JobRef, snapshot.Status)
-            : JobOutcome.Landed(snapshot.JobId, snapshot.JobRef, snapshot.Status);
+            : JobOutcome.Landed(snapshot.JobId, snapshot.JobRef, snapshot.Status, snapshot.FailureMessage);
 
     /// <summary>
     /// The outcome, with the success of the execution the wait saw succeed, or null when that success is no longer the
@@ -122,7 +122,7 @@ internal static class JobRunAndWait
 
         if (snapshot.Status != JobStatus.Succeeded)
         {
-            return JobOutcome<TResult>.Landed(snapshot.JobId, snapshot.JobRef, snapshot.Status);
+            return JobOutcome<TResult>.Landed(snapshot.JobId, snapshot.JobRef, snapshot.Status, snapshot.FailureMessage);
         }
 
         var (success, now) = await SuccessAsync<TResult>(

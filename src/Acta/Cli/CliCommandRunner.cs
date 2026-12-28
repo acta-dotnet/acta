@@ -317,7 +317,7 @@ internal sealed partial class CliCommandRunner(
     /// <summary>
     /// Prints the job's audit timeline newest first: one page of ILedger.ListEventsAsync scoped to the
     /// resolved job id, headed and continued by the job's public ref. This is the operator path to the
-    /// "why" behind a terminal status, which the job snapshot no longer carries.
+    /// "why" behind a status: the job snapshot carries only the message a Failed job failed with.
     /// </summary>
     private async Task<int> EventsAsync(JobLookup job, JobRef jobRef, int? take, string? cursor, bool json, CancellationToken ct)
     {

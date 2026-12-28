@@ -675,7 +675,7 @@ An `IJobs` wait holds its caller until the job ends or the wait times out; a han
   A parent that ends `Succeeded` or `Failed` before its children leaves them to run on and land by themselves; one that ends `Cancelled` takes its unfinished children and everything below them with it.
 - Every child ends in a `JobOutcome`, alone or as a member of a group: `JobRef`, `Status`, `Succeeded`, `TimedOut`, and `ThrowIfFailed()`.
   - A child that failed carries the message it failed with in `FailureMessage`, and `ThrowIfFailed()` puts it in the parent's failure; one that crash recovery failed carries none.
-  - `IJobs.WaitAsync` answers the same type outside a handler, with no `FailureMessage`: read that job's timeline.
+  - `IJobs.WaitAsync` and `CallAsync` answer the same type outside a handler, with the failed job's `FailureMessage`, and `GetAsync` answers it as `GetJobResponse.FailureMessage`: null where the failure recorded no message, as `ctx.FailAsync()` with no reason, or retention deleted the event.
   - Wait now with `CallChildAsync`; wait later for children you enqueued, one or many, with `WaitChildrenAsync`; fan a list out with `MapAsync`.
 - `ThrowIfFailed()`, `ThrowIfAnyFailed()` and `ValueOrThrow()` in a handler fail the job at once, with no retry: a retry would find the same failed child.
   - To recover, restart the child, then the parent: restarting a child puts its parent's wait for it back to pending, so the parent waits for the child's new outcome whether it runs before or after the child lands.
@@ -937,7 +937,7 @@ Mark a member `required` when leaving it out must be refused, and give an enum a
 An app reads Acta through `IJobs`, the one interface `AddActa` registers for it.
 It is a singleton, so inject it anywhere, a hosted service or another singleton included.
 
-- One job: `GetAsync(jobRef)` answers the status, `NextRunAtUtc`, the lease, the parent, and the lane, or null when there is no such job; a laned job that is `Blocked` names the job that moves its lane on in `BlockedBehindJobRef`; `LeaseLapsed` is true for an executing job past its lease, whose worker stopped heartbeating.
+- One job: `GetAsync(jobRef)` answers the status, `NextRunAtUtc`, the lease, the parent, and the lane, or null when there is no such job; a laned job that is `Blocked` names the job that moves its lane on in `BlockedBehindJobRef`; `LeaseLapsed` is true for an executing job past its lease, whose worker stopped heartbeating; `FailureMessage` is what a `Failed` job failed with.
   - `Status.IsFinished` is true once the job landed `Succeeded`, `Failed`, or `Cancelled`.
   - It also states the format and size of the input and of the result (`InputFormatId`, `InputByteLength`, `ResultFormatId`, `ResultByteLength`), so a screen knows a result exists, and how large it is, before it reads one.
   - `GetStatusAsync`, `GetInputAsync`, `TryGetInputAsync<T>`, `GetResultAsync<T>`, `TryGetResultAsync<T>`, and `ExplainAsync` read one part.

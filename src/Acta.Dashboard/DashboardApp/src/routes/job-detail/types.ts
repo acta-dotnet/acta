@@ -22,6 +22,7 @@ export interface JobDetail {
   // The lane the job runs in, and while it is Blocked the lane member it waits behind.
   lane: string | null;
   blockedBehindJobRef: string | null;
+  failureMessage: string | null;
   nextRunAtUtc: string | null;
   executionNumber: number;
   failureCount: number;

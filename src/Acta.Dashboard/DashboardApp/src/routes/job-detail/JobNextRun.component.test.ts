@@ -32,6 +32,7 @@ function job(overrides: Partial<JobDetail>): JobDetail {
     priority: 'normal',
     lane: null,
     blockedBehindJobRef: null,
+    failureMessage: null,
     nextRunAtUtc: null,
     executionNumber: 0,
     failureCount: 0,

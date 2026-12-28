@@ -123,7 +123,6 @@ public abstract class DatabaseStepSpec(DbProvider provider, TestDatabases databa
         var (job, status) = await RunAsync(number, mode);
 
         Assert.Equal(ActaRunStatus.Failed, status);
-        // A caller's wait carries no failure message: the reason is in the job's events.
         var events = await Host.Jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: job, JobNamespace: Database.Namespace), Ct);
         Assert.Contains(events.Items, e => e.Message?.Contains(reason, StringComparison.Ordinal) == true);
         Assert.Equal(0, await OrdersAsync(number));

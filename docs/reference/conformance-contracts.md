@@ -2146,6 +2146,9 @@
 - **Contract:** GetJob returns the GetJobResponse projection for a matching job row and null when no row matches the supplied id.
 - **Guarantees:**
   - A known job id returns a populated GetJobResponse whose id and Ready status match the enqueued row
+  - A failed job's snapshot and a caller's wait carry the message of its last failure, and no other status does
+  - A typed wait for a job that declares a result carries the message it failed with
+  - A job that failed twice answers its last failure's message, and none once that event is gone while the first one stays
   - A tenant-scoped job's snapshot carries the tenant id and its external key
   - An unknown job id returns null
   - The snapshot states the input's and the result's format and size, and no size where there is none

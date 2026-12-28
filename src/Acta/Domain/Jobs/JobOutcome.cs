@@ -6,9 +6,9 @@ namespace Acta;
 /// How a job ended, returned and never thrown, by a caller's wait (<see cref="IJobs.WaitAsync"/>, <c>CallAsync</c>,
 /// <see cref="JobHandle.WaitAsync"/>) and by a handler's wait for a child or a group of children. <see cref="Status"/> is
 /// terminal unless <see cref="TimedOut"/>: then it is the last status a caller's wait observed, or <c>Cancelled</c> for a
-/// child wait, since Acta cancels the unfinished child and its subtree before the handler resumes. A handler's wait for a child
-/// that failed carries its <see cref="FailureMessage"/>. Construction is gated to the framework, so no caller can build an
-/// inconsistent <c>(Status, TimedOut)</c> pair.
+/// child wait, since Acta cancels the unfinished child and its subtree before the handler resumes. A job that failed carries
+/// its <see cref="FailureMessage"/> when one was recorded. Construction is gated to the framework, so no caller can build an inconsistent
+/// <c>(Status, TimedOut)</c> pair.
 /// </summary>
 public class JobOutcome
 {
@@ -38,9 +38,9 @@ public class JobOutcome
     public bool TimedOut { get; }
 
     /// <summary>
-    /// The message the job failed with, as its child's landing recorded it for a handler's wait; null on a caller's wait,
-    /// which reads it from the job's event timeline, and for a job that did not fail. It is null too for a child crash
-    /// recovery failed and for a latch the recovery backstop raised again, since neither raise carries the message.
+    /// The message the job failed with; null for a job that did not fail. A caller's wait reads it with the job, as
+    /// <see cref="GetJobResponse.FailureMessage"/> does. A handler's wait takes it from its child's landing: null for a child
+    /// crash recovery failed and for a latch the recovery backstop raised again, since neither raise carries the message.
     /// </summary>
     public string? FailureMessage { get; }
 

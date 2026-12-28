@@ -36,7 +36,19 @@ SELECT
     r.version,
     lane.lane_name AS lane,
     hjob.job_id AS blocked_behind_job_id,
-    hjob.job_ref AS blocked_behind_job_ref
+    hjob.job_ref AS blocked_behind_job_ref,
+    -- What a Failed job failed with, from the event of the execution it ended in, so a restarted job never answers
+    -- an earlier run's message. Any other status skips the read.
+    CASE WHEN r.job_status_code = 200 /* JobStatus.Failed */ THEN (
+        SELECT TOP (1) e.event_message
+        FROM {{schema}}.events e WITH (FORCESEEK (ix_events_entity_timeline (entity_code, entity_id)))
+        WHERE
+            e.entity_code = 4 /* EntityKind.Job */
+            AND e.entity_id = j.job_id
+            AND e.event_code = 13 /* EventCode.JobFailed */
+            AND e.execution_number = r.execution_number
+        ORDER BY e.created_at_utc DESC, e.event_id DESC
+    ) END AS failure_message
 FROM {{schema}}.jobs j
 INNER JOIN {{schema}}.jobs_state r ON r.job_id = j.job_id
 INNER JOIN {{schema}}.namespaces ns ON ns.namespace_id = j.namespace_id

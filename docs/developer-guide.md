@@ -1136,6 +1136,7 @@ Every exception type Acta defines derives from `ActaException`, so one catch tak
 
 Unhandled exceptions escape the handler and are captured as attempt failures.
 The framework records the exception's `Message`, truncated to 512 characters, as the attempt's failure message, at the job's event recording level; retry policy decides whether the job retries or becomes terminal.
+A job that ended Failed answers the message of its last attempt as `FailureMessage`, on `jobs.GetAsync(...)` and on the outcome of a caller's wait, whose `ThrowIfFailed()` puts it in the exception; it is null once retention has deleted the job's events.
 Nothing redacts that message: it is shown on the read surface and sent to alert channels, so keep secrets and personal data out of exception messages.
 
 `NotImplementedException`, `NotSupportedException`, an uncaught `StepFailedException`, a `HandlerActivationException` for a handler DI cannot build ([Lifecycle and visibility](#lifecycle-and-visibility)), a handler result that cannot be serialized or is past the result ceiling, and a waited job's failure, timeout or missing result rethrown (`JobFailedException`, `ChildGroupException` and `JobWaitTimeoutException` from `ThrowIfFailed`, `ThrowIfAnyFailed` and `ValueOrThrow`, and `JobResultMissingException` from `ValueOrThrow` on a success that stored no result) are non-retryable: the job lands terminal `Failed` immediately (reason `non-retryable-exception`) without consuming retry budget, since retrying cannot change the outcome.

@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// Thrown by <c>JobOutcome.ThrowIfFailed</c> / <c>JobOutcome&lt;TResult&gt;.ValueOrThrow()</c> when the Job
 /// terminated as <c>Failed</c> or <c>Cancelled</c>. Carries the <see cref="JobId"/>, the public
-/// <see cref="JobRef"/>, and <see cref="TerminalStatus"/>; a failed child's own message is in the exception's message,
+/// <see cref="JobRef"/>, and <see cref="TerminalStatus"/>; the message the job failed with, when one is known, is in the exception's message,
 /// and every cause lives in the Job's event timeline.
 /// </summary>
 public sealed class JobFailedException : ActaException

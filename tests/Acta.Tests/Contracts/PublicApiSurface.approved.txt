@@ -995,6 +995,7 @@ sealed class Acta.GetJobResponse
     System.String JobNamespace { get;init; }
     System.String? ConcurrencyKey { get;init; }
     System.String? CorrelationKey { get;init; }
+    System.String? FailureMessage { get;init; }
     System.String? IdempotencyKey { get;init; }
     System.String? Lane { get;init; }
     System.String? TenantName { get;init; }

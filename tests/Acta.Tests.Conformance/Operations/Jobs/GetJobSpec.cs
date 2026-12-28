@@ -18,7 +18,7 @@ namespace Acta.Tests.Conformance.Operations.Jobs;
     Area = "Reads",
     Contract = "GetJob returns the GetJobResponse projection for a matching job row and null when no row matches the supplied id."
 )]
-[Deploys("add-numbers", "cancellable")]
+[Deploys("add-numbers", "cancellable", "on-final-failure-probe", "old-then-failing-probe")]
 public sealed class GetJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<GetJobSpec>>
 {
     [Fact(DisplayName = "A known job id returns a populated GetJobResponse whose id and Ready status match the enqueued row")]
@@ -67,6 +67,77 @@ public sealed class GetJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<
         Assert.NotEqual(0, snapshot.InputFormatId);
         Assert.Null(snapshot.TenantId);
         Assert.Null(snapshot.TenantName);
+    }
+
+    [Fact(DisplayName = "A failed job's snapshot and a caller's wait carry the message of its last failure, and no other status does")]
+    public async Task A_failed_job_carries_its_failure_message()
+    {
+        const string message = "on-final-failure-probe always fails.";
+        var ct = TestContext.Current.CancellationToken;
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "on-final-failure-probe", JobPayload.None), ct);
+
+        Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(job, ct));
+        Assert.Null((await Jobs.GetAsync(job, ct))!.FailureMessage);
+        Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(job, ct));
+
+        Assert.Equal(message, (await Jobs.GetAsync(job, ct))!.FailureMessage);
+        var outcome = await Jobs.WaitAsync(job, ct: ct);
+        Assert.Equal((JobStatus.Failed, message), (outcome.Status, outcome.FailureMessage));
+        Assert.Contains(message, Assert.Throws<JobFailedException>(outcome.ThrowIfFailed).Message, StringComparison.Ordinal);
+
+        Assert.Equal(ControlAction.Applied, (await Jobs.RestartAsync(job, ct: ct)).Action);
+        Assert.Null((await Jobs.GetAsync(job, ct))!.FailureMessage);
+    }
+
+    [Fact(DisplayName = "A typed wait for a job that declares a result carries the message it failed with")]
+    public async Task A_typed_wait_carries_the_failure_message()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var input = JobPayload.Json(new OldThenFailingInput(0));
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "old-then-failing-probe", input), ct);
+        Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
+        Assert.Null((await Jobs.WaitAsync<string>(job, ct: ct)).FailureMessage);
+
+        await Jobs.RestartAsync(job, ct: ct);
+        Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(job, ct));
+
+        var outcome = await Jobs.WaitAsync<string>(job, ct: ct);
+        Assert.Equal((JobStatus.Failed, "The second execution fails."), (outcome.Status, outcome.FailureMessage));
+    }
+
+    [Fact(
+        DisplayName = "A job that failed twice answers its last failure's message, and none once that event is gone while the first one stays"
+    )]
+    public async Task A_failed_job_answers_no_message_of_an_earlier_run()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var job = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "on-final-failure-probe", JobPayload.None), ct);
+        await Runtime.RunOnceAsync(job, ct);
+        await Runtime.RunOnceAsync(job, ct);
+        await Jobs.RestartAsync(job, ct: ct);
+        await Runtime.RunOnceAsync(job, ct);
+        await Runtime.RunOnceAsync(job, ct);
+        var failed = (await Jobs.GetAsync(job, ct))!;
+        Assert.Equal(
+            (JobStatus.Failed, 4L, "on-final-failure-probe always fails."),
+            (failed.Status, failed.ExecutionNumber, failed.FailureMessage)
+        );
+
+        // Retention passes over a row another transaction holds, so an earlier run's failure can outlive the last one's.
+        await Db.ExecuteRawAsync(
+            "DELETE FROM {schema}.events WHERE entity_code = 4 AND entity_id = @p_id AND execution_number = @p_execution",
+            ct,
+            ("@p_id", job.JobId),
+            ("@p_execution", failed.ExecutionNumber)
+        );
+        Assert.Single(
+            await Db.From<EventEntity>().Where(e => e.EntityId == job.JobId && e.EventCode == EventCode.JobFailed).ToListAsync(ct)
+        );
+
+        var snapshot = await Jobs.GetAsync(job, ct);
+
+        Assert.Equal((JobStatus.Failed, null), (snapshot!.Status, snapshot.FailureMessage));
+        Assert.Null((await Jobs.WaitAsync(job, ct: ct)).FailureMessage);
     }
 
     [Fact(DisplayName = "A tenant-scoped job's snapshot carries the tenant id and its external key")]
