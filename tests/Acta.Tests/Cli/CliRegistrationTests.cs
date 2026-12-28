@@ -122,8 +122,10 @@ public sealed class CliRegistrationTests
         }
     }
 
-    [Fact]
-    public async Task A_read_of_a_provisioned_database_opens_it_read_only_and_answers()
+    [Theory]
+    [InlineData("status")]
+    [InlineData("input")]
+    public async Task A_read_of_a_provisioned_database_opens_it_read_only_and_answers(string verb)
     {
         var path = Path.Combine(Path.GetTempPath(), $"acta-cli-read-{Guid.NewGuid():N}.db");
         try
@@ -131,7 +133,7 @@ public sealed class CliRegistrationTests
             Assert.Equal(0, (await MigrateAsync(path)).ExitCode);
 
             var target = JobRef.New();
-            var (exitCode, error, mode) = await ReadAsync(path, ["status", target.ToString()]);
+            var (exitCode, error, mode) = await ReadAsync(path, [verb, target.ToString()]);
 
             Assert.Equal(SqliteOpenMode.ReadOnly, mode);
             Assert.Equal(2, exitCode);

@@ -28,4 +28,5 @@ internal enum CliVerb : byte
     ScheduleUpsert = 17,
     ScheduleRemove = 18,
     ScheduleTrigger = 19,
+    Input = 20,
 }

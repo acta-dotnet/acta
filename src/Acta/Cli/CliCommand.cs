@@ -63,6 +63,7 @@ internal sealed class CliCommand
         Verb
             is CliVerb.Info
                 or CliVerb.Status
+                or CliVerb.Input
                 or CliVerb.Result
                 or CliVerb.Events
                 or CliVerb.Explain

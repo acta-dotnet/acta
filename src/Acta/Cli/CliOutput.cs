@@ -409,6 +409,7 @@ internal static partial class CliOutput
         writer.WriteLine("Verbs:");
         writer.WriteLine("  info     <job-ref|idempotency-key|id:n>          print the job row");
         writer.WriteLine("  status   <job-ref|idempotency-key|id:n>          print the current status");
+        writer.WriteLine("  input    <job-ref|idempotency-key|id:n>          print the stored input payload");
         writer.WriteLine("  result   <job-ref|idempotency-key|id:n>          print the latest result payload");
         writer.WriteLine("  cancel   <job-ref|idempotency-key>               cancel the job (cascades to children)");
         writer.WriteLine("  pause    <job-ref|idempotency-key>               pause a job before it runs");

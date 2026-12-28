@@ -90,6 +90,7 @@ internal sealed partial class CliCommandRunner(
         {
             CliVerb.Info => Info(snapshot, command.Json),
             CliVerb.Status => await StatusAsync(job, jobRef, command.Json, ct),
+            CliVerb.Input => await InputAsync(job, ct),
             CliVerb.Result => await ResultAsync(job, ct),
             CliVerb.Cancel => Control("cancel", jobRef, await jobs.As(actor).CancelAsync(job, command.Reason, ct: ct), command.Json),
             CliVerb.Pause => Control("pause", jobRef, await jobs.As(actor).PauseAsync(job, command.Reason, ct: ct), command.Json),
@@ -342,23 +343,29 @@ internal sealed partial class CliCommandRunner(
     /// <summary>
     /// Whether the job still exists. The verbs resolve their target up front, but a retention
     /// sweep can delete the row before the verb's own read lands - and an absent row and an
-    /// absent payload are the same <c>null</c> to <c>GetResultAsync</c>. Probed only when the output
-    /// would otherwise be empty, so the happy path still costs one read.
+    /// absent payload are the same <c>null</c> to <c>GetInputAsync</c> and <c>GetResultAsync</c>. Probed only when the
+    /// output would otherwise be empty, so the happy path still costs one read.
     /// </summary>
     private async Task<bool> StillExistsAsync(JobLookup job, CancellationToken ct) => await jobs.GetStatusAsync(job, ct) is not null;
 
-    private async Task<int> ResultAsync(JobLookup job, CancellationToken ct)
+    private async Task<int> InputAsync(JobLookup job, CancellationToken ct) =>
+        await PayloadAsync(job, (await jobs.GetInputAsync(job, ct))?.Input, "(no input)", ct);
+
+    private async Task<int> ResultAsync(JobLookup job, CancellationToken ct) =>
+        await PayloadAsync(job, (await jobs.GetResultAsync(job, ct))?.Result, "(no result)", ct);
+
+    /// <summary>Prints a stored payload alone on stdout, JSON as its text and any other format as base64.</summary>
+    private async Task<int> PayloadAsync(JobLookup job, JobPayload? payload, string none, CancellationToken ct)
     {
-        var payload = (await jobs.GetResultAsync(job, ct))?.Result;
         if (payload is null || payload.Value.IsNone)
         {
-            // "No result" and "no job" both arrive as null here; only the second is an error.
+            // "No payload" and "no job" both arrive as null here; only the second is an error.
             if (!await StillExistsAsync(job, ct))
             {
                 return await NotFoundAsync();
             }
 
-            await output.WriteLineAsync("(no result)");
+            await output.WriteLineAsync(none);
             return ExitOk;
         }
 

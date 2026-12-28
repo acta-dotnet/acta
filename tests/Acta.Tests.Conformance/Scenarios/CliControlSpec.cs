@@ -124,7 +124,7 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         Assert.Equal(JobStatus.Paused, (await Jobs.GetStatusAsync(enqueued, ct))?.Status);
     }
 
-    [Fact(DisplayName = "Debug claims only the targeted id, runs it in-process to Succeeded, and result surfaces the payload")]
+    [Fact(DisplayName = "Debug claims only the targeted id, runs it in-process to Succeeded, and input and result surface its payloads")]
     public async Task Debug_runs_the_targeted_job_to_done()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -141,6 +141,10 @@ public sealed class CliControlSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var resultRunner = CreateRunner(out var resultOutput);
         Assert.Equal(0, await resultRunner.RunAsync(Parse($"result id:{enqueued.JobId}"), ct));
         Assert.Contains("5", resultOutput.ToString());
+
+        var inputRunner = CreateRunner(out var inputOutput);
+        Assert.Equal(0, await inputRunner.RunAsync(Parse($"input {enqueued.JobRef}"), ct));
+        Assert.Equal("""{"left":2,"right":3}""", inputOutput.ToString().TrimEnd());
     }
 
     [Fact(DisplayName = "Debug on a finished laned job restarts it in place and runs it when its lane is free")]

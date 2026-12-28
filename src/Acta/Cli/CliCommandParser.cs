@@ -67,6 +67,7 @@ internal static class CliCommandParser
         {
             "info" => CliVerb.Info,
             "status" => CliVerb.Status,
+            "input" => CliVerb.Input,
             "result" => CliVerb.Result,
             "cancel" => CliVerb.Cancel,
             "pause" => CliVerb.Pause,

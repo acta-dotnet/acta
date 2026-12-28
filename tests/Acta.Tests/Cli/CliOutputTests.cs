@@ -654,6 +654,7 @@ public class CliOutputTests
                 "Verbs:",
                 "  info     <job-ref|idempotency-key|id:n>          print the job row",
                 "  status   <job-ref|idempotency-key|id:n>          print the current status",
+                "  input    <job-ref|idempotency-key|id:n>          print the stored input payload",
                 "  result   <job-ref|idempotency-key|id:n>          print the latest result payload",
                 "  cancel   <job-ref|idempotency-key>               cancel the job (cascades to children)",
                 "  pause    <job-ref|idempotency-key>               pause a job before it runs",

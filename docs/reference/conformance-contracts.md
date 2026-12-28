@@ -870,7 +870,7 @@
   - Signal verb maps to IJobs and applies on a live job
   - Info and status read verbs print the job row
   - A verb resolves a job by idempotency key with an explicit namespace
-  - Debug claims only the targeted id, runs it in-process to Succeeded, and result surfaces the payload
+  - Debug claims only the targeted id, runs it in-process to Succeeded, and input and result surface its payloads
   - Debug on a finished laned job restarts it in place and runs it when its lane is free
   - Debug on a finished laned job restarted behind a live member reports it Blocked and stops
   - Debug retries a transient row-lock skip while the job stays Ready and due

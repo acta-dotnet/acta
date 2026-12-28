@@ -296,6 +296,7 @@ When enabled, `jobs` comes first, after any host switches such as `--environment
 <app> jobs help
 <app> jobs info    <job-ref|idempotency-key|id:n>
 <app> jobs status  <job-ref|idempotency-key|id:n>
+<app> jobs input   <job-ref|idempotency-key|id:n>
 <app> jobs result  <job-ref|idempotency-key|id:n>
 <app> jobs explain <job-ref|idempotency-key|id:n>
 <app> jobs events  <job-ref|idempotency-key|id:n> [--take <n>] [--after <cursor>]
@@ -318,7 +319,7 @@ When enabled, `jobs` comes first, after any host switches such as `--environment
 ```
 
 A `job_...` target is a job ref, bare or addressed (`job_...@eu`), `id:<n>` the internal id, and any other target, a bare integer included, an idempotency key; a job ref followed by `@` and anything but a ledger name exits 64, and so does an address the database's ledger does not answer to.
-`id:<n>` is for reads (`info`, `status`, `result`, `explain`, `events`), and a control (`cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug`) given one exits 64, since an internal id names a job in any namespace.
+`id:<n>` is for reads (`info`, `status`, `input`, `result`, `explain`, `events`), and a control (`cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug`) given one exits 64, since an internal id names a job in any namespace.
 A target `<ns>/<job>`, such as `shop/nightly-sync`, that no job has as its idempotency key names the permanent job of that scheduled definition, for reads and controls alike.
 The verb then prints on stderr what it read the target as, before a control acts.
 Where a key lookup would need `--ns` and none is given, such a target is looked up as a permanent job alone.
@@ -331,6 +332,10 @@ A file an earlier run left empty answers the same.
 
 `explain` is where to start for any stuck, waiting, or failed job: it reads the job's status, lease, worker, newest 50 steps, checkpoints, and latest reason in one statement and says what happened and what to do next.
 It cannot know what your code or an external system did.
+
+`input` and `result` print a stored payload and nothing else, a JSON one as its text, so it pipes into another tool, and any other format as base64.
+A job that has none prints `(no input)` or `(no result)`, with `--json` too.
+`input` prints what the job was enqueued with, or last updated to.
 
 `schedule list` and `schedule get` end with the ref of the permanent job a schedule fires, the one ref no enqueue ever answered; a schedule that enqueues a new job for each occurrence has none.
 

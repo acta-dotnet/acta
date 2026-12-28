@@ -110,7 +110,7 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | `GetJobIdByIdempotencyKey` | · | · | · | inline | · | `GetJobIdByIdempotencyKeySpec` |
 | `GetJobIdByRef` | · | · | · | inline | · | `GetJobIdByRefSpec` |
 | `GetJobIdBySlot` | · | · | · | inline | · | `GetJobIdBySlotSpec` |
-| `GetJobInput` | `IJobs.GetInputAsync` | `GET /jobs/{jobRef}/input` (`getJobInput`, `acta.read`) | · | inline | · | `GetJobInputSpec` |
+| `GetJobInput` | `IJobs.GetInputAsync` | `GET /jobs/{jobRef}/input` (`getJobInput`, `acta.read`) | `input` | inline | · | `GetJobInputSpec` |
 | `GetJobLineageMap` | `IJobs.GetLineageMapAsync` | `GET /jobs/{jobRef}/lineage` (`getJobLineageMap`, `acta.read`) | · | inline | · | `GetJobLineageMapSpec` |
 | `GetJobResult` | `IJobs.GetResultAsync` | `GET /jobs/{jobRef}/result` (`getJobResult`, `acta.read`) | `result` | inline | · | `GetJobResultSpec` |
 | `GetJobStatus` | `IJobs.GetStatusAsync` | `GET /jobs/{jobRef}/status` (`getJobStatus`, `acta.read`) | `status` | inline | · | `GetJobStatusSpec` |

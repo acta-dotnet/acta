@@ -19,6 +19,7 @@ public sealed class CliCommandRunnerTests
     [Theory]
     [InlineData(CliVerb.Info)]
     [InlineData(CliVerb.Status)]
+    [InlineData(CliVerb.Input)]
     [InlineData(CliVerb.Result)]
     [InlineData(CliVerb.Events)]
     [InlineData(CliVerb.Explain)]
@@ -66,6 +67,7 @@ public sealed class CliCommandRunnerTests
     [InlineData("info", "id:42")]
     [InlineData("info", "ID:42")]
     [InlineData("status", "id:42")]
+    [InlineData("input", "id:42")]
     [InlineData("result", "id:42")]
     [InlineData("events", "id:42")]
     public async Task A_read_given_an_internal_id_looks_the_job_up_by_it(params string[] args)
@@ -595,6 +597,7 @@ public sealed class CliCommandRunnerTests
     /// Reporting the first as success would tell an operator a purged job simply had no output.
     /// </summary>
     [Theory]
+    [InlineData("input")]
     [InlineData("result")]
     [InlineData("events")]
     public async Task A_read_verb_on_a_job_that_vanished_after_the_resolve_exits_not_found(string verb)
@@ -603,11 +606,13 @@ public sealed class CliCommandRunnerTests
 
         Assert.Equal(2, exit);
         Assert.Contains("job not found", error);
+        Assert.DoesNotContain("(no input)", output);
         Assert.DoesNotContain("(no result)", output);
         Assert.DoesNotContain("(no events)", output);
     }
 
     [Theory]
+    [InlineData("input", "(no input)")]
     [InlineData("result", "(no result)")]
     [InlineData("events", "(no events)")]
     public async Task A_read_verb_on_a_live_job_with_nothing_to_show_still_succeeds(string verb, string expected)
@@ -617,6 +622,37 @@ public sealed class CliCommandRunnerTests
         Assert.Equal(0, exit);
         Assert.Contains(expected, output);
         Assert.DoesNotContain("job not found", error);
+    }
+
+    /// <summary>A payload is all that stdout holds: JSON as it is stored, for a pipe, and any other format as base64.</summary>
+    [Fact]
+    public async Task Input_and_result_print_the_stored_payload_alone()
+    {
+        const string Json = """{"orderId":"A-1042","lines":3}""";
+        var json = JobPayload.FromBytes(JobPayloadFormat.Json, System.Text.Encoding.UTF8.GetBytes(Json));
+        var bytes = JobPayload.Bytes([1, 2, 3]);
+
+        Assert.Equal((0, Json + Environment.NewLine), await PrintAsync("input", new FakeJobs { StoredInput = json, StoredResult = bytes }));
+        Assert.Equal(
+            (0, "AQID" + Environment.NewLine),
+            await PrintAsync("result", new FakeJobs { StoredInput = json, StoredResult = bytes })
+        );
+        Assert.Equal((0, "AQID" + Environment.NewLine), await PrintAsync("input", new FakeJobs { StoredInput = bytes }));
+
+        static async Task<(int Exit, string Output)> PrintAsync(string verb, FakeJobs jobs)
+        {
+            var (output, error) = (new StringWriter(), new StringWriter());
+            Assert.True(
+                CliCommandParser.TryParse([verb, FakeJobs.FoundJobRef.ToString()], out var command, out var parseError),
+                parseError
+            );
+            var exit = await new CliCommandRunner(jobs, [], ["billing"], output, error).RunAsync(
+                command,
+                TestContext.Current.CancellationToken
+            );
+            Assert.Empty(error.ToString());
+            return (exit, output.ToString());
+        }
     }
 
     // The verb arrives as its CLI spelling because CliVerb is internal to the runtime; parsing it here
@@ -887,7 +923,9 @@ public sealed class CliCommandRunnerTests
                     : new GetJobStatusResponse(JobStatus.Ready)
             );
 
-        public Task<GetJobInputResponse?> GetInputAsync(JobLookup job, CancellationToken ct = default) => throw new NotSupportedException();
+        /// <summary>The job carries no input; whether it still exists is the status read.</summary>
+        public Task<GetJobInputResponse?> GetInputAsync(JobLookup job, CancellationToken ct = default) =>
+            Task.FromResult<GetJobInputResponse?>(null);
 
         public Task<TInput> GetInputAsync<TInput>(JobLookup job, CancellationToken ct = default)
             where TInput : notnull => throw new NotSupportedException();
