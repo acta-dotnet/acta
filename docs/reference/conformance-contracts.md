@@ -888,9 +888,9 @@
   - An enqueue the database refuses exits one with its reason and stores nothing
 
 ### The CLI reaches a permanent job by its namespace and name
-- **Contract:** A namespace and job name that no job has as its key address that definition's permanent job, and a verb that runs it now gives it one manual firing.
+- **Contract:** A namespace and job name address the definition's permanent job unless they name another job too, and a verb that runs it now gives it one manual firing.
 - **Guarantees:**
-  - A namespace and job name address the permanent job, and a job whose key is that text wins over it
+  - A namespace and job name address the permanent job, and are refused once a job has that text as its key
   - Schedule trigger fires the permanent job once, names it, and is rejected while that firing is outstanding
   - Debug gives an idle permanent job one manual firing, runs it here, and says the firing was manual
   - Debug on a permanent job another worker fires or runs first makes no second firing, and exits one unless the job was fired again
@@ -2141,10 +2141,11 @@
   - An unknown name returns null
   - Display name and description overrides round-trip through the detail projection
 
-### GetJobId resolves a ref or idempotency key to the id, null for no match
-- **Contract:** GetJobId returns the internal id of the job a ref or a root idempotency key names, returns an id lookup's own id, and returns null when no job matches.
+### GetJobId resolves a ref, a key or a permanent job's path, null for no match
+- **Contract:** GetJobId returns the id of the job a ref, a root idempotency key or a permanent job's path names, an id lookup's own id, and null when no job matches.
 - **Guarantees:**
   - A ref and an idempotency key resolve to the enqueued job's id
+  - A permanent job is found, paused, run now and explained by its definition's name, and an ordinary definition names no job
   - An id lookup answers its own id, and a ref or key that matches no job answers null
 
 ### GetJobLineageMap returns the focus job with ancestors and children or null

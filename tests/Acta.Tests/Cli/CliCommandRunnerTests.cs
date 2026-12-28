@@ -232,78 +232,106 @@ public sealed class CliCommandRunnerTests
         Assert.Equal($"refused: {NothingJobs.RefusedLedger}" + Environment.NewLine, error.ToString());
     }
 
-    /// <summary>A path names its own namespace, so with several registered and no --ns the key lookup is passed over.</summary>
     [Fact]
-    public async Task A_path_is_a_key_first_and_then_the_definitions_permanent_job()
+    public async Task A_path_names_the_definitions_permanent_job()
     {
-        var (keyed, slots) = (new NothingJobs(), PermanentJob());
-        var (exit, error) = await RunPathAsync(keyed, slots, "cancel", "Shop/Nightly-Sync", "--ns", "shop");
+        var jobs = new NothingJobs { PermanentJob = ("shop", "nightly-sync") };
 
-        Assert.Equal(0, exit);
-        Assert.Equal([JobLookup.ByIdempotencyKey("shop", "Shop/Nightly-Sync"), JobLookup.ById(NothingJobs.KnownJobId)], keyed.Lookups);
-        Assert.Equal(JobLookup.ById(NothingJobs.KnownJobId), Assert.Single(keyed.Controls));
-        Assert.StartsWith("'Shop/Nightly-Sync' is read as <ns>/<job>: the permanent job job_", error, StringComparison.Ordinal);
-        var slot = Assert.Single(slots.Calls);
-        Assert.Equal(["shop", "nightly-sync"], slot.Parameters.Values);
+        var (exit, error) = await RunTargetAsync(jobs, "Shop/Nightly-Sync");
 
-        var unkeyed = new NothingJobs();
-        Assert.Equal(0, (await RunPathAsync(unkeyed, PermanentJob(), "cancel", "shop/nightly-sync")).Exit);
-        Assert.Equal(JobLookup.ById(NothingJobs.KnownJobId), Assert.Single(unkeyed.Lookups));
-        Assert.Single(unkeyed.Controls);
+        Assert.Equal((0, ""), (exit, error));
+        Assert.Equal(JobLookup.ById(NothingJobs.KnownJobId), Assert.Single(jobs.Controls));
     }
 
+    /// <summary>One job found is the job meant, whichever namespace holds it, and no flag is asked for.</summary>
     [Fact]
-    public async Task A_path_that_names_no_permanent_job_is_not_found_and_acts_on_nothing()
+    public async Task A_key_is_looked_up_in_every_registered_namespace()
     {
         var jobs = new NothingJobs();
 
-        var (exit, error) = await RunPathAsync(jobs, new ScriptedSession(static _ => null), "cancel", "shop/nightly-sync");
+        var (exit, error) = await RunTargetAsync(jobs, NothingJobs.KnownIdempotencyKey);
 
-        Assert.Equal((2, "job not found" + Environment.NewLine), (exit, error));
+        Assert.Equal((0, ""), (exit, error));
+        Assert.Equal([JobLookup.ByIdempotencyKey("shop", "4711"), JobLookup.ByIdempotencyKey("billing", "4711")], jobs.Lookups);
+        Assert.Equal(JobLookup.ById(NothingJobs.KnownJobId), Assert.Single(jobs.Controls));
+    }
+
+    [Fact]
+    public async Task A_target_that_names_several_jobs_is_refused_with_each_of_them_and_touches_none()
+    {
+        var jobs = new NothingJobs
+        {
+            OtherKeys = [("shop", "shop/nightly-sync"), ("billing", "shop/nightly-sync")],
+            PermanentJob = ("shop", "nightly-sync"),
+        };
+
+        var (exit, error) = await RunTargetAsync(jobs, "shop/nightly-sync");
+
+        Assert.Equal(64, exit);
+        Assert.Collection(
+            error.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries),
+            line => Assert.Equal("'shop/nightly-sync' names 3 jobs. Give the ref of the one you mean:", line),
+            line => Assert.EndsWith("  the job with this idempotency key in namespace shop", line, StringComparison.Ordinal),
+            line => Assert.EndsWith("  the job with this idempotency key in namespace billing", line, StringComparison.Ordinal),
+            line => Assert.EndsWith("  the permanent job of shop/nightly-sync", line, StringComparison.Ordinal)
+        );
         Assert.Empty(jobs.Controls);
     }
 
-    /// <summary>A key may hold a slash, and one whose parts are not two names is only ever a key, so it still needs its namespace.</summary>
+    [Fact]
+    public async Task With_ns_a_target_is_a_key_in_that_namespace_and_nothing_else()
+    {
+        var jobs = new NothingJobs { PermanentJob = ("shop", "nightly-sync") };
+
+        var (exit, _) = await RunTargetAsync(jobs, "shop/nightly-sync", "--ns", "billing");
+
+        Assert.Equal(2, exit);
+        Assert.Equal(JobLookup.ByIdempotencyKey("billing", "shop/nightly-sync"), Assert.Single(jobs.Lookups));
+        Assert.Empty(jobs.Controls);
+    }
+
+    [Fact]
+    public async Task A_path_that_names_no_job_is_not_found_and_acts_on_nothing()
+    {
+        var jobs = new NothingJobs();
+
+        Assert.Equal((2, "job not found" + Environment.NewLine), await RunTargetAsync(jobs, "shop/nightly-sync"));
+        Assert.Contains(JobLookup.Permanent("shop", "nightly-sync"), jobs.Lookups);
+        Assert.Empty(jobs.Controls);
+    }
+
+    /// <summary>A key may hold a slash, and one whose parts are not two names is only ever a key.</summary>
     [Theory]
     [InlineData("order/1042")]
     [InlineData("shop/nightly-sync/nightly")]
     [InlineData("shop/")]
     [InlineData("/nightly-sync")]
-    public async Task A_key_with_a_slash_that_is_no_path_needs_ns(string target)
+    public async Task A_key_with_a_slash_that_is_no_path_is_only_a_key(string target)
     {
-        var (jobs, slots) = (new NothingJobs(), PermanentJob());
+        var jobs = new NothingJobs();
 
-        var (exit, error) = await RunPathAsync(jobs, slots, "cancel", target);
-
-        Assert.Equal(64, exit);
-        Assert.Contains("--ns is required", error);
-        Assert.Empty(jobs.Lookups);
-        Assert.Empty(slots.Calls);
+        Assert.Equal((2, "job not found" + Environment.NewLine), await RunTargetAsync(jobs, target));
+        Assert.DoesNotContain(jobs.Lookups, lookup => lookup.Kind == JobLookupKind.Permanent && target != "order/1042");
     }
 
-    /// <summary>A session whose every permanent-job lookup answers the known job.</summary>
-    private static ScriptedSession PermanentJob() => new(static _ => new GetJobIdBySlotResponse(NothingJobs.KnownJobId));
-
-    private static async Task<(int Exit, string Error)> RunPathAsync(NothingJobs jobs, ScriptedSession slots, params string[] args)
+    private static async Task<(int Exit, string Error)> RunTargetAsync(NothingJobs jobs, string target, params string[] flags)
     {
         var error = new StringWriter();
-        await using var services = slots.Services();
-        var operations = services.GetRequiredService<JobsOperations>();
-        var runner = new CliCommandRunner(jobs, [], ["shop", "billing"], new StringWriter(), error, operations: operations);
-        Assert.True(CliCommandParser.TryParse(args, out var command, out var parseError), parseError);
+        var runner = new CliCommandRunner(jobs, [], ["shop", "billing"], new StringWriter(), error);
+        Assert.True(CliCommandParser.TryParse(["cancel", target, .. flags], out var command, out var parseError), parseError);
 
         var exit = await runner.RunAsync(command, TestContext.Current.CancellationToken);
         return (exit, error.ToString());
     }
 
     [Fact]
-    public async Task A_bare_integer_with_several_namespaces_needs_ns()
+    public async Task A_bare_integer_is_a_key_in_every_namespace_and_never_an_id()
     {
-        var (exit, _, error, jobs) = await RunArgsAsync("cancel", "42");
+        var (exit, _, _, jobs) = await RunArgsAsync("cancel", "42");
 
-        Assert.Equal(64, exit);
-        Assert.Contains("--ns is required", error);
-        Assert.Empty(jobs.Lookups);
+        Assert.Equal(2, exit);
+        Assert.Equal([JobLookup.ByIdempotencyKey("shop", "42"), JobLookup.ByIdempotencyKey("billing", "42")], jobs.Lookups);
+        Assert.Empty(jobs.Controls);
     }
 
     [Theory]
@@ -708,6 +736,12 @@ public sealed class CliCommandRunnerTests
         /// </summary>
         public bool JobVanishedAfterResolve { get; set; }
 
+        /// <summary>Keys beside the known one that resolve to the known job, each in its namespace.</summary>
+        public (string Namespace, string Key)[] OtherKeys { get; init; } = [];
+
+        /// <summary>The definition whose permanent job is the known job, when there is one.</summary>
+        public (string Namespace, string Job)? PermanentJob { get; init; }
+
         private static readonly JobRef KnownJobRef = new(new Guid("019826f0-0000-7000-8000-00000000002a"));
 
         private static bool Resolves(JobLookup job) =>
@@ -729,6 +763,8 @@ public sealed class CliCommandRunnerTests
 
             return Task.FromResult(
                 Resolves(job)
+                || OtherKeys.Contains((job.JobNamespace ?? "", job.IdempotencyKey ?? ""))
+                || (job.Kind == JobLookupKind.Permanent && PermanentJob == (job.JobNamespace, job.JobName))
                     ? new GetJobResponse(
                         JobId: KnownJobId,
                         JobRef: KnownJobRef,

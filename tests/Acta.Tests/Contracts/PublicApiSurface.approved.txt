@@ -1594,11 +1594,13 @@ record struct Acta.JobLookup
     Acta.JobRef JobRef { get; }
     System.Int64 JobId { get; }
     System.String? IdempotencyKey { get; }
+    System.String? JobName { get; }
     System.String? JobNamespace { get; }
     System.String? NotFoundHint()
     static Acta.JobLookup ById(System.Int64 jobId)
     static Acta.JobLookup ByIdempotencyKey(System.String jobNamespace, System.String idempotencyKey)
     static Acta.JobLookup ByRef(Acta.JobRef jobRef)
+    static Acta.JobLookup Permanent(System.String jobNamespace, System.String jobName)
     static Acta.JobLookup op_Implicit(Acta.EnqueueJobResponse outcome)
     static Acta.JobLookup op_Implicit(Acta.JobRef jobRef)
     static Acta.JobLookup op_Implicit(System.Guid jobRef)
@@ -1607,6 +1609,7 @@ enum Acta.JobLookupKind : System.Byte
     JobId = 3
     JobRef = 1
     None = 0
+    Permanent = 4
 static class Acta.JobManifestRegistry
     static System.Void Register<TManifest>() where TManifest : class, Acta.IJobManifest
     static System.Void RegisterContract(System.Type inputType, System.String jobNamespace, System.String jobName, Acta.JobPayloadFormat inputFormat, System.Type? resultType = null, System.Nullable<Acta.JobPayloadFormat> resultFormat = null)

@@ -6,19 +6,20 @@ namespace Acta;
 /// <summary>
 /// Lookup key for the read surface of <see cref="IJobs"/>. Carries the public <see cref="JobRef"/>,
 /// a <c>(JobNamespace, IdempotencyKey)</c> pair that resolves to the root <c>job</c> row (root only,
-/// parent_job_id IS NULL), or the database-local numeric <see cref="JobId"/>. Construct via
-/// <see cref="ByRef"/>, <see cref="ByIdempotencyKey"/>, or <see cref="ById"/>; implicit conversions
-/// exist for <see cref="JobRef"/> and <see cref="EnqueueJobResponse"/>.
+/// parent_job_id IS NULL), the <c>(JobNamespace, JobName)</c> of a permanent job, or the database-local numeric
+/// <see cref="JobId"/>. Construct via <see cref="ByRef"/>, <see cref="ByIdempotencyKey"/>, <see cref="Permanent"/>, or
+/// <see cref="ById"/>; implicit conversions exist for <see cref="JobRef"/> and <see cref="EnqueueJobResponse"/>.
 /// </summary>
 public readonly record struct JobLookup
 {
-    private JobLookup(JobLookupKind kind, long jobId, string? jobNamespace, string? idempotencyKey, JobRef jobRef)
+    private JobLookup(JobLookupKind kind, long jobId, string? jobNamespace, string? idempotencyKey, JobRef jobRef, string? jobName = null)
     {
         Kind = kind;
         JobId = jobId;
         JobNamespace = jobNamespace;
         IdempotencyKey = idempotencyKey;
         JobRef = jobRef;
+        JobName = jobName;
     }
 
     /// <summary>Which lookup field is populated.</summary>
@@ -33,11 +34,17 @@ public readonly record struct JobLookup
     /// <summary>Database-local numeric job identity; populated when <see cref="Kind"/> is <see cref="JobLookupKind.JobId"/>.</summary>
     public long JobId { get; }
 
-    /// <summary>Lowercase kebab-case namespace; populated when <see cref="Kind"/> is <see cref="JobLookupKind.IdempotencyKey"/>.</summary>
+    /// <summary>
+    /// Lowercase kebab-case namespace; populated when <see cref="Kind"/> is <see cref="JobLookupKind.IdempotencyKey"/> or
+    /// <see cref="JobLookupKind.Permanent"/>.
+    /// </summary>
     public string? JobNamespace { get; }
 
     /// <summary>Acta-normalized idempotency key; populated when <see cref="Kind"/> is <see cref="JobLookupKind.IdempotencyKey"/>.</summary>
     public string? IdempotencyKey { get; }
+
+    /// <summary>The job's name, its definition's; populated when <see cref="Kind"/> is <see cref="JobLookupKind.Permanent"/>.</summary>
+    public string? JobName { get; }
 
     /// <summary>
     /// Build a lookup by public <paramref name="jobRef"/>; the normal identity for dashboard and
@@ -56,6 +63,19 @@ public readonly record struct JobLookup
         idempotencyKey = KeySyntax.Canonicalize(idempotencyKey, nameof(idempotencyKey));
 
         return new JobLookup(JobLookupKind.IdempotencyKey, 0, jobNamespace, idempotencyKey, default);
+    }
+
+    /// <summary>
+    /// Build a lookup of the permanent job of a definition that declares <see cref="ScheduledDelivery.Permanent"/>, by the
+    /// definition's namespace and name: <c>jobs.RescheduleAsync(JobLookup.Permanent("shop", "nightly-sync"))</c> runs it
+    /// now. A definition with no permanent job is found by none, whatever other jobs it has.
+    /// </summary>
+    public static JobLookup Permanent(string jobNamespace, string jobName)
+    {
+        jobNamespace = NameSyntax.Canonicalize(jobNamespace, nameof(jobNamespace));
+        jobName = NameSyntax.Canonicalize(jobName, nameof(jobName), NameSyntax.ExtendedMaxLength);
+
+        return new JobLookup(JobLookupKind.Permanent, 0, jobNamespace, null, default, jobName);
     }
 
     /// <summary>
@@ -99,13 +119,14 @@ public readonly record struct JobLookup
     internal string NoJobMessage() => NotFoundHint() is { } hint ? $"No job matches {Named()}. {hint}" : $"No job matches {Named()}.";
 
     /// <summary>
-    /// What the lookup names, for a message: its ref when it carries one, else its id or its idempotency key. The ref is
+    /// What the lookup names, for a message: its ref when it carries one, else its id, its idempotency key or its name. The ref is
     /// printed bare, since a handler's failure message is stored and stored text holds no address.
     /// </summary>
     internal string Named() =>
         Kind == JobLookupKind.JobRef || JobRef != default ? JobRef.Bare.ToString()
         : Kind == JobLookupKind.JobId ? $"job id {JobId}"
         : Kind == JobLookupKind.IdempotencyKey ? $"idempotency key '{IdempotencyKey}' in namespace '{JobNamespace}'"
+        : Kind == JobLookupKind.Permanent ? $"permanent job {JobNamespace}/{JobName}"
         : "the lookup";
 
     /// <summary>

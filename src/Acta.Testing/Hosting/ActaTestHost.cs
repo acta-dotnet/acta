@@ -583,6 +583,7 @@ public static class ActaTestHost
             {
                 JobLookupKind.JobRef => $"Job {job.JobRef}",
                 JobLookupKind.IdempotencyKey => $"No job with idempotency key '{job.IdempotencyKey}' in '{job.JobNamespace}'",
+                JobLookupKind.Permanent => $"Permanent job {job.JobNamespace}/{job.JobName}",
                 _ => $"Job {job.JobId}",
             };
             return new InvalidOperationException($"{named} does not exist; enqueue it before driving it.");

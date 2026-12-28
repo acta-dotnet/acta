@@ -321,11 +321,10 @@ When enabled, `jobs` comes first, after any host switches such as `--environment
 
 A `job_...` target is a job ref, bare or addressed (`job_...@eu`), `id:<n>` the internal id, and any other target, a bare integer included, an idempotency key; a job ref followed by `@` and anything but a ledger name exits 64, and so does an address the database's ledger does not answer to.
 `id:<n>` is for reads (`info`, `status`, `input`, `result`, `explain`, `events`), and a control (`cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug`) given one exits 64, since an internal id names a job in any namespace.
-A target `<ns>/<job>`, such as `shop/nightly-sync`, that no job has as its idempotency key names the permanent job of that scheduled definition, for reads and controls alike.
-The verb then prints on stderr what it read the target as, before a control acts.
-Where a key lookup would need `--ns` and none is given, such a target is looked up as a permanent job alone.
+A key is looked up in every namespace the application registers, and a target `<ns>/<job>`, such as `shop/nightly-sync`, names the permanent job of that scheduled definition as well.
+When that finds one job, the verb acts on it; when it finds several, the verb prints each one's ref, does nothing and exits 64.
 Any read or control given no target exits 64.
-Add `--ns <ns>` to pick the namespace for an idempotency-key lookup and `--json` for JSON output.
+`--ns <ns>` reads the target as an idempotency key in that namespace alone, and an application that registers no namespace needs it; `--json` prints JSON.
 A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart or the manual firing it makes, its only event); a read, `enqueue`, `deploy` or `migrate` given `--actor` exits 64.
 
 On SQLite a read opens the database file read-only, so a read of a file `migrate` has not provisioned creates nothing and prints ``not provisioned; run `<app> jobs migrate` `` to stderr, exiting 1.
@@ -335,15 +334,15 @@ A file an earlier run left empty answers the same.
 It cannot know what your code or an external system did.
 
 `input` and `result` print a stored payload and nothing else, a JSON one as its text, so it pipes into another tool, and any other format as base64.
-A job that has none prints `(no input)` or `(no result)`, with `--json` too.
 `input` prints what the job was enqueued with, or last updated to.
+A job that has none prints `(no input)` or `(no result)`, with `--json` too.
 
 `enqueue` starts one job of a definition, and prints its ref and `inserted`.
-A type with a JSON converter of its own is read as that converter reads it, which may skip such a name.
 It first reads `--input` through the job's own JSON serializer, as the handler's worker will, and refuses with 64 what that cannot read: malformed JSON, a value of the wrong type, a missing required member, and a name the input type does not have, which a worker would skip and leave at its default.
+A type with a JSON converter of its own is read as that converter reads it, which may skip such a name.
 The input is stored as typed.
-A job whose input is not JSON is refused.
 A job whose definition this process does not declare, and any job of an application with a JSON serializer of its own, is enqueued unchecked, and stderr says so.
+A job whose input is not JSON is refused.
 A job that takes no input is enqueued without `--input`; one given is stored as `POST /jobs` stores it, and its handler never sees it.
 `--key` is the idempotency key, and it is required so that a command run twice enqueues one job: a key a job already has prints that job's ref and `deduplicated`, exits 0, and stores nothing of the new input, and where that job belongs to another tenant than `--tenant` names, the enqueue is refused.
 An enqueue records no actor, here as over HTTP.

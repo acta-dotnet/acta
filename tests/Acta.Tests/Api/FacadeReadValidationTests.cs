@@ -15,10 +15,10 @@ namespace Acta.Tests.Api;
 public sealed class FacadeReadValidationTests
 {
     private static ListJobsHandler ListJobs() =>
-        new(new GetJobIdHandler(new GetLedgerHandler(null!, null!), null!, null!), new EmptyPageSession());
+        new(new GetJobIdHandler(new GetLedgerHandler(null!, null!), null!, null!, null!), new EmptyPageSession());
 
     private static ListEventsHandler ListEvents() =>
-        new(new GetJobIdHandler(new GetLedgerHandler(null!, null!), null!, null!), null!, new EmptyPageSession());
+        new(new GetJobIdHandler(new GetLedgerHandler(null!, null!), null!, null!, null!), null!, new EmptyPageSession());
 
     // Runs the handler's own row reader over an empty result: no rows, and no total.
     private sealed class EmptyPageSession : DbSessionStub
@@ -32,7 +32,7 @@ public sealed class FacadeReadValidationTests
     }
 
     private static ListAlertsHandler ListAlerts() =>
-        new(new GetJobIdHandler(new GetLedgerHandler(null!, null!), null!, null!), new EmptyPageSession());
+        new(new GetJobIdHandler(new GetLedgerHandler(null!, null!), null!, null!, null!), new EmptyPageSession());
 
     private static ListSchedulesHandler ListSchedules() => new(new EmptyPageSession());
 

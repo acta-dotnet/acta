@@ -95,7 +95,7 @@ public sealed class ListEventsWorkerFilterTests
             session,
             new LedgerRegistry(new SqlProviderOptions { ConnectionString = "Data Source=:memory:" })
         );
-        var getJobId = new GetJobIdHandler(ledger, null!, null!);
+        var getJobId = new GetJobIdHandler(ledger, null!, null!, null!);
         var getWorker = new GetWorkerHandler(ledger, session);
         return new ListEventsHandler(getJobId, getWorker, session);
     }

@@ -463,7 +463,7 @@ internal static partial class CliOutput
         writer.WriteLine("  --actor <name>   actor a control records on its event (default: the operating system's user name)");
         writer.WriteLine("  --take <n>       events page size (default 50, max 100)");
         writer.WriteLine("  --after <cursor> events continuation cursor from a previous page");
-        writer.WriteLine("  --ns <ns>        namespace for idempotency-key lookups (required with several registered)");
+        writer.WriteLine("  --ns <ns>        read the target as an idempotency key in this namespace alone");
         writer.WriteLine("  --break          debug: raise the debugger and stop at the job's handler entry");
         writer.WriteLine("  --dry-run        deploy: run the deploy and roll it back, writing nothing; exits as the deploy would");
         writer.WriteLine(
@@ -472,8 +472,8 @@ internal static partial class CliOutput
         writer.WriteLine("  --json           print the result as JSON");
         writer.WriteLine();
         writer.WriteLine("A job_... target is a job ref or its address, id:<n> the internal job id (reads only),");
-        writer.WriteLine("and any other target, a bare integer included, an idempotency key (see --ns).");
-        writer.WriteLine("A <ns>/<job> target that is no job's key names that job's permanent job.");
+        writer.WriteLine("and any other target, a bare integer included, an idempotency key in any registered namespace.");
+        writer.WriteLine("A <ns>/<job> target names that job's permanent job too; a target that names several jobs is refused.");
         writer.WriteLine();
         writer.WriteLine($"Registered namespaces: {(namespaces.Count == 0 ? "(none)" : string.Join(", ", namespaces))}");
         writer.WriteLine("Exit codes: 0 applied/found, 1 rejected/failed, 2 not found, 64 usage error, 130 cancelled (Ctrl-C).");

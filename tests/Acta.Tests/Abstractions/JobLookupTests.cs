@@ -4,7 +4,7 @@ using Xunit;
 namespace Acta.Tests.Abstractions;
 
 /// <summary>
-/// Anchors the three JobLookup identities: public JobRef, user IdempotencyKey, and internal JobId.
+/// Anchors the JobLookup identities: public JobRef, user IdempotencyKey, a permanent job's path, and internal JobId.
 /// </summary>
 public class JobLookupTests
 {
@@ -74,6 +74,19 @@ public class JobLookupTests
         Assert.Equal("system", job.JobNamespace);
         Assert.Equal("sys.retention", job.IdempotencyKey);
         Assert.Equal("Order-7", JobLookup.ByIdempotencyKey("billing", "Order-7").IdempotencyKey);
+    }
+
+    [Fact]
+    public void Permanent_carries_the_definitions_path_in_its_stored_form()
+    {
+        var lookup = JobLookup.Permanent(" Shop ", "Nightly-Sync");
+
+        Assert.Equal((JobLookupKind.Permanent, "shop", "nightly-sync"), (lookup.Kind, lookup.JobNamespace, lookup.JobName));
+        Assert.Null(lookup.IdempotencyKey);
+        Assert.Equal(JobLookup.Permanent("shop", "nightly-sync"), lookup);
+        Assert.NotEqual(JobLookup.Permanent("shop", "weekly-sync"), lookup);
+        Assert.Equal("No job matches permanent job shop/nightly-sync.", lookup.NoJobMessage());
+        Assert.Throws<ArgumentException>(() => JobLookup.Permanent("shop", "nightly sync"));
     }
 
     [Fact]

@@ -17,7 +17,6 @@ internal sealed partial class CliCommandRunner(
     LedgerRegistry? ledgers = null,
     IClockOperations? clock = null,
     IJobPayloadSerializerRegistry? serializers = null,
-    JobsOperations? operations = null,
     JobRequestRouting? routing = null
 )
 {
@@ -81,8 +80,27 @@ internal sealed partial class CliCommandRunner(
 
         // One resolution up front, so every verb addresses the row by its already-resolved internal id
         // and prints the job's public ref - whichever of ref, idempotency key, or id the operator typed.
-        var snapshot = lookup is { } named ? await jobs.GetAsync(named, ct) : null;
-        snapshot ??= await FindPermanentJobAsync(command.Target, ct);
+        GetJobResponse? snapshot;
+        if (lookup is { } named)
+        {
+            snapshot = await jobs.GetAsync(named, ct);
+        }
+        else
+        {
+            var found = await FindByTextAsync(command.Target, command.Namespace, ct);
+            if (found.Count > 1)
+            {
+                await error.WriteLineAsync($"'{command.Target}' names {found.Count} jobs. Give the ref of the one you mean:");
+                foreach (var (candidate, what) in found)
+                {
+                    await error.WriteLineAsync($"  {candidate.JobRef}  {what}");
+                }
+                return ExitUsage;
+            }
+
+            snapshot = found.FirstOrDefault().Job;
+        }
+
         if (snapshot is null)
         {
             return await NotFoundAsync(lookup?.NotFoundHint());
@@ -122,11 +140,10 @@ internal sealed partial class CliCommandRunner(
     }
 
     /// <summary>
-    /// Resolves the target: a <c>job_...</c> target is a job ref or its address, <c>id:&lt;n&gt;</c> the internal
-    /// id, and anything else, a bare integer included, an idempotency key in the namespace. A control refuses an id,
+    /// Reads a target that names one job by itself: a <c>job_...</c> target is a job ref or its address, <c>id:&lt;n&gt;</c>
+    /// the internal id, and anything else answers no lookup, for <see cref="FindByTextAsync"/>. A control refuses an id,
     /// which names a job in any namespace and which a restored backup reissues, so a stale one acts on another job.
     /// An idempotency key may hold an <c>@</c>, so only a ref followed by an <c>@</c> and no ledger name is refused.
-    /// A <c>&lt;ns&gt;/&lt;job&gt;</c> path with no namespace to look a key up in answers no lookup and no error.
     /// </summary>
     private bool TryBuildLookup(CliCommand command, bool read, out JobLookup? job, out string? usageError)
     {
@@ -165,45 +182,42 @@ internal sealed partial class CliCommandRunner(
             return true;
         }
 
-        var ns = command.Namespace ?? (namespaces.Count == 1 ? namespaces[0] : null);
-        if (ns is null && TrySplitJobPath(target, out _, out _))
+        job = null;
+        if (command.Namespace is null && namespaces.Count == 0 && !TrySplitJobPath(target, out _, out _))
         {
-            job = null;
-            return true;
-        }
-
-        if (ns is null)
-        {
-            job = null;
-            usageError =
-                namespaces.Count == 0
-                    ? "Idempotency-key job needs --ns; this process registers no namespaces."
-                    : $"--ns is required for idempotency-key lookups; registered namespaces: {string.Join(", ", namespaces)}.";
+            usageError = "Idempotency-key job needs --ns; this process registers no namespaces.";
             return false;
         }
 
-        job = JobLookup.ByIdempotencyKey(ns, target);
         return true;
     }
 
     /// <summary>
-    /// The permanent job a <c>&lt;ns&gt;/&lt;job&gt;</c> target names, asked for once no job holds the target as its key. It prints
-    /// what the target was read as before any verb acts, since the same text may be a key whose job retention removed.
+    /// Every job the text names, so that one found is the job meant and several are never guessed between: the job with that
+    /// idempotency key in each namespace this process registers, and the permanent job of a <c>&lt;ns&gt;/&lt;job&gt;</c> path. With
+    /// a namespace given, the text is a key there and nothing else.
     /// </summary>
-    private async Task<GetJobResponse?> FindPermanentJobAsync(string target, CancellationToken ct)
+    private async Task<List<(GetJobResponse Job, string What)>> FindByTextAsync(string target, string? onlyNamespace, CancellationToken ct)
     {
-        if (
-            operations is null
-            || !TrySplitJobPath(target, out var jobNamespace, out var jobName)
-            || await operations.GetJobIdBySlotAsync(jobNamespace, jobName, ct) is not { } permanent
-            || await jobs.GetAsync(JobLookup.ById(permanent.JobId), ct) is not { } snapshot
-        )
+        var found = new List<(GetJobResponse Job, string What)>();
+        foreach (var ns in onlyNamespace is null ? namespaces : [onlyNamespace])
         {
-            return null;
+            if (await jobs.GetAsync(JobLookup.ByIdempotencyKey(ns, target), ct) is { } keyed)
+            {
+                found.Add((keyed, $"the job with this idempotency key in namespace {ns}"));
+            }
         }
 
-        await error.WriteLineAsync($"'{target}' is read as <ns>/<job>: the permanent job {snapshot.JobRef}.");
-        return snapshot;
+        if (
+            onlyNamespace is null
+            && TrySplitJobPath(target, out var jobNamespace, out var jobName)
+            && await jobs.GetAsync(JobLookup.Permanent(jobNamespace, jobName), ct) is { } permanent
+        )
+        {
+            found.Add((permanent, $"the permanent job of {jobNamespace}/{jobName}"));
+        }
+
+        return found;
     }
 
     /// <summary>Splits a <c>&lt;ns&gt;/&lt;job&gt;</c> target into its two names, in their stored form; false when either is no name.</summary>

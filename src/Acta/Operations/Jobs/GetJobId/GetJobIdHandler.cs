@@ -1,14 +1,15 @@
 namespace Acta;
 
 /// <summary>
-/// <see cref="IJobs.GetIdAsync"/>: an id passes through without a round trip, and a ref or an idempotency key
-/// resolves (canonicalized first); no SQL of its own. Null when no job matches. A lookup that carries a ref addressed to
+/// <see cref="IJobs.GetIdAsync"/>: an id passes through without a round trip, and a ref, an idempotency key
+/// (canonicalized first) or a permanent job's path resolves; no SQL of its own. Null when no job matches. A lookup that carries a ref addressed to
 /// another ledger, one by id included, is refused before anything resolves.
 /// </summary>
 internal sealed class GetJobIdHandler(
     GetLedgerHandler getLedger,
     GetJobIdByRefHandler byRef,
-    GetJobIdByIdempotencyKeyHandler byIdempotencyKey
+    GetJobIdByIdempotencyKeyHandler byIdempotencyKey,
+    GetJobIdBySlotHandler bySlot
 )
 {
     public async Task<GetJobIdResponse?> HandleAsync(GetJobIdQuery query, CancellationToken ct)
@@ -31,6 +32,7 @@ internal sealed class GetJobIdHandler(
                     ct
                 )
             )?.JobId,
+            JobLookupKind.Permanent => (await bySlot.HandleAsync(new GetJobIdBySlotQuery(job.JobNamespace!, job.JobName!), ct))?.JobId,
             _ => throw new ArgumentOutOfRangeException(nameof(job), job.Kind, "Unsupported job lookup kind."),
         };
 }

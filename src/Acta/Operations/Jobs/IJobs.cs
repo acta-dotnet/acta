@@ -228,7 +228,8 @@ public interface IJobs
     /// matches. A <see cref="JobLookupKind.JobId"/> lookup returns the id directly with no DB
     /// round-trip; a <see cref="JobLookupKind.JobRef"/> lookup resolves over the unique
     /// <c>job_ref</c> index; a <see cref="JobLookupKind.IdempotencyKey"/> lookup matches root jobs only
-    /// (<c>parent_job_id IS NULL</c>). Pin the returned id and reuse it across polls and mutations.
+    /// (<c>parent_job_id IS NULL</c>); a <see cref="JobLookupKind.Permanent"/> lookup matches the one permanent job of a
+    /// definition. Pin the returned id and reuse it across polls and mutations.
     /// </summary>
     Task<GetJobIdResponse?> GetIdAsync(JobLookup job, CancellationToken ct = default);
 

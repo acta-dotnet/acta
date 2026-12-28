@@ -93,10 +93,10 @@ public abstract partial class JobContext
     public async Task<(bool Found, TResult? Value)> TryGetChildResultAsync<TResult>(JobLookup child)
     {
         ThrowIfRefused(nameof(TryGetChildResultAsync));
-        if (child.Kind == JobLookupKind.IdempotencyKey)
+        if (child.Kind is JobLookupKind.IdempotencyKey or JobLookupKind.Permanent)
         {
             throw new ArgumentException(
-                "A lookup by idempotency key finds root jobs only, so it cannot name a child; pass what the child's enqueue answered, or the child's ref.",
+                "A lookup by idempotency key or of a permanent job finds root jobs only, so it cannot name a child; pass what the child's enqueue answered, or the child's ref.",
                 nameof(child)
             );
         }

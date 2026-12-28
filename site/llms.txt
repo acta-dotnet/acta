@@ -224,6 +224,7 @@ Rules this sample carries:
   - A ref that arrives as text, from a route or a column of your own, is `JobRef.Parse(text)` or `JobRef.TryParse`.
     An address of another ledger parses, and the `IJobs` call throws `LedgerMismatchException`.
   - `JobLookup.ByIdempotencyKey(jobNamespace, key)` finds the job a key made.
+  - `JobLookup.Permanent(jobNamespace, jobName)` finds the permanent job of a definition by its name: `await jobs.RescheduleAsync(JobLookup.Permanent("shop", "nightly-sync"))` runs it now.
     Prefer the ref: keep the `JobRef` the enqueue answered, or its `Guid`, with the row of your own that the caller will have at hand (an order, a signup), and pass it to the call.
     The lookup by key is for a job whose ref was not kept.
 - Handlers resolve through DI: an instance class's constructor dependencies must be registered.
@@ -249,8 +250,8 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
 - `-v q` keeps `dotnet run`'s own `Using launch settings from ...` line off stdout, so `--json` output pipes into `jq`; the launch profile, and with it the environment, still applies.
 - `explain` first for anything stuck, waiting, or failed: one read of the status, lease, worker, newest steps, checkpoints, and latest reason, with a headline and the next actions.
 - A verb also takes the job's idempotency key in place of its ref: `<app> jobs explain process-order:1042` finds the root job that `o => o.IdempotencyKey("process-order:1042")` made, so an operator who holds an order id needs no code to reach its job.
-  Any target that does not begin with `job_` or `id:` is read as a key, and an app that registers several namespaces, or none, names the key's with `--ns <namespace>`.
-  A permanent job has no key and no enqueue answered its ref, so its namespace and name find it: `<app> jobs explain shop/nightly-sync`, unless a job holds that text as its key.
+  Any target that does not begin with `job_` or `id:` is read as a key and looked up in every namespace the app registers; one that finds several jobs prints their refs and does nothing, and `--ns <namespace>` looks in one namespace alone.
+  A permanent job has no key and no enqueue answered its ref, so its namespace and name find it: `<app> jobs explain shop/nightly-sync`.
 - `<app> jobs input <job-ref>` prints the job's stored input, a JSON one as its text; `info` prints the row without it, and no verb lists jobs.
   Code reads the input with `jobs.GetInputAsync<ShipOrder>(jobRef)`, and SQL reads it from the jobs view, `acta_jobs_view` on SQLite and `acta.jobs_view` in a server database's default schema, whose `input_text` column holds a JSON input as text, beside `idempotency_key`, `definition_name` and `job_status`.
   The other views are named the same way (`steps_view`, `events_view`, `checkpoints_view`, `schedules_view`, `alerts_view`, `workers_view`, `definitions_view`, `calendars_view`, `deployments_view`, `tags_view`) and are what SQL should read: they spell statuses and kinds out, as `job_status` does, while the tables are Acta's own and split a job between `jobs` (what was enqueued) and `jobs_state` (how it is running, as codes).

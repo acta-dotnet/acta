@@ -422,6 +422,7 @@ await jobs.Schedules.ResumeAsync(nightly, reasonMessage: "maintenance complete")
   A pause with another end moves the pause and is recorded.
 - Pausing the permanent job (`IJobs.PauseAsync`) stops all its schedules until an operator resumes, restarts, or cancels it; worker restarts and deploys leave it paused, and trigger-now is rejected.
 - A permanent job whose schedules are all paused or removed sits `Idle` with nothing due until a schedule offers a run.
+- `await jobs.RescheduleAsync(JobLookup.Permanent("shop", "nightly-sync"))` runs a permanent job now by its definition's name, and every `IJobs` call that takes a job takes that lookup.
 - Rescheduling a permanent job (`IJobs.RescheduleAsync`, the dashboard's Run now, or `POST /jobs/{jobRef}/reschedule` with no instant) runs it now: an `Idle` one, or a Paused one with no firing outstanding, takes a manual firing at the instant, the same firing a schedule trigger admits and rejected the same way in a suspended namespace, and returns to `Idle` when it settles; one mid-firing keeps its firing and moves its instant.
 - Enqueueing a permanent job's definition (`jobs.EnqueueAsync(new SyncOrders { Since = yesterday })`) does not fire the permanent job: it creates an ordinary job beside it.
   That job runs as any enqueued job does, with the input given, with no triggering schedule and no `ctx.FiringId`, and with a retry budget and variables of its own, so it reads none of the permanent job's variables.
@@ -434,7 +435,7 @@ await jobs.Schedules.ResumeAsync(nightly, reasonMessage: "maintenance complete")
   A completion that spends the budget and a reclaim that does apply it alike, as does a per-occurrence root that lands `Failed`; a handler's own fail or cancel stops a permanent job instead.
   A retired definition's schedules are left alone, so a firing that fails after the retire does not hold them paused through a redeploy.
   The pause is recorded as `schedule.paused` at every recording level.
-- A permanent job has no idempotency key: an ordinary job keyed by the job name is unrelated to it, so `IJobs.GetIdAsync` finds a permanent job by its ref or id, never by a key; `GET /schedules` and `ISchedules.ListAsync` carry the permanent job's ref.
+- A permanent job has no idempotency key: an ordinary job keyed by the job name is unrelated to it, so a permanent job is found by its ref, or by its definition's name with `JobLookup.Permanent("shop", "nightly-sync")`, never by a key; `GET /schedules` and `ISchedules.ListAsync` carry the permanent job's ref.
   A per-occurrence root's key is `sys.occurrence.{hash}.{instant}`, where `{hash}` stands for the job and schedule names and `{instant}` is the occurrence in UTC (`2026-11-26T02:00:00.0000000Z`), and a manually triggered one's `sys.manual.{firing}`, its firing's id; neither holds a database id.
   The exact forms are in [architecture decisions](./architecture-decisions.md#storage-and-naming).
 - Preview computes upcoming instants without touching the cursor, and is safe on a paused schedule.

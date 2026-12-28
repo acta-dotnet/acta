@@ -12,7 +12,6 @@ internal sealed class JobsOperations(
     EnqueueJobsHandler enqueueJobs,
     IWorkerWakeup wakeup,
     GetJobIdHandler getJobId,
-    GetJobIdBySlotHandler getJobIdBySlot,
     GetJobHandler getJob,
     ListJobsHandler listJobs,
     ExplainJobHandler explainJob,
@@ -167,10 +166,6 @@ internal sealed class JobsOperations(
 
     public Task<GetJobIdResponse?> GetIdAsync(JobLookup job, CancellationToken ct = default) =>
         getJobId.HandleAsync(new GetJobIdQuery(job), ct);
-
-    /// <summary>The permanent job of a scheduled definition, for a caller that holds its path and no ref.</summary>
-    internal ValueTask<GetJobIdBySlotResponse?> GetJobIdBySlotAsync(string jobNamespace, string jobName, CancellationToken ct) =>
-        getJobIdBySlot.HandleAsync(new GetJobIdBySlotQuery(jobNamespace, jobName), ct);
 
     /// <summary>Here rather than on <see cref="IJobs"/>, which cannot read the name of the ledger the handle's ref is addressed to.</summary>
     public async Task<JobHandle?> GetHandleAsync(JobRef jobRef, CancellationToken ct = default) =>

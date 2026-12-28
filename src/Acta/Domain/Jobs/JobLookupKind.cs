@@ -17,4 +17,7 @@ public enum JobLookupKind : byte
 
     /// <summary>Lookup by database-local numeric <c>JobId</c>.</summary>
     JobId = 3,
+
+    /// <summary>Lookup by <c>(JobNamespace, JobName)</c>; the permanent job of a scheduled definition only.</summary>
+    Permanent = 4,
 }
