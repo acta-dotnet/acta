@@ -1272,6 +1272,7 @@ interface Acta.ISchedules
     System.Threading.Tasks.Task<Acta.ListSchedulesResponse> ListAsync(Acta.ListSchedulesQuery? query = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.PauseScheduleResponse> PauseAsync(Acta.ScheduleLookup schedule, System.Nullable<System.DateTimeOffset> untilUtc = null, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.PreviewScheduleResponse?> PreviewAsync(Acta.ScheduleLookup schedule, System.Int32 count = 10, System.Threading.CancellationToken ct = default)
+    System.Threading.Tasks.Task<Acta.PreviewScheduleResponse?> PreviewFromAsync(Acta.ScheduleLookup schedule, System.DateTimeOffset fromUtc, System.Int32 count = 10, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.RemoveScheduleResponse> RemoveAsync(Acta.ScheduleLookup schedule, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.RemoveScheduleResponse> RemoveAsync<TInput>(System.String scheduleName, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default) where TInput : notnull
     System.Threading.Tasks.Task<Acta.ResumeScheduleResponse> ResumeAsync(Acta.ScheduleLookup schedule, System.String? reasonMessage = null, System.Threading.CancellationToken ct = default)

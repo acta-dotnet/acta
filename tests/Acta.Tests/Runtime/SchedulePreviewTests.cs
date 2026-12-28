@@ -4,7 +4,7 @@ namespace Acta.Tests.Runtime;
 
 /// <summary>
 /// Pure next-run forecasting via <see cref="NextOccurrenceCalculator.Walk"/>, the engine behind
-/// <see cref="ISchedules.PreviewAsync"/>, with no DB and no ambient clock: a zoned cron walk keeps
+/// <c>ISchedules.PreviewAsync</c>, with no DB and no ambient clock: a zoned cron walk keeps
 /// its wall-clock meaning across a DST spring-forward boundary, an ISO interval walk is evenly
 /// spaced, the requested count is clamped to [1, 50], and an unsatisfiable expression yields no
 /// occurrences at all.
@@ -72,5 +72,38 @@ public sealed class SchedulePreviewTests
         var runs = NativeSchedule.Walk("0 0 30 2 *", null, ScheduleExpressionKind.Cron, Utc(2026, 1, 1), 10);
 
         Assert.Empty(runs);
+    }
+
+    /// <summary>
+    /// Where the host's zone data changes a zone's offset at a year's end, the cron library answers the instant it was
+    /// asked to pass, and the walk refuses it as the admitter does. Zone data without such a change walks on, so the walk
+    /// either rises or refuses, whatever the host.
+    /// </summary>
+    [Theory]
+    [InlineData("0 * * * *", "Europe/Volgograd", 2018, 20, 30)]
+    [InlineData("0 0 * * *", "Africa/Sao_Tome", 2018, 22, 0)]
+    [InlineData("0 0 1 1 *", "Pacific/Apia", 2011, 0, 0)]
+    public void A_walk_never_repeats_an_instant_nor_answers_one_at_or_before_its_start(
+        string cron,
+        string zone,
+        int year,
+        int hour,
+        int minute
+    )
+    {
+        var from = Utc(year, 12, 31, hour, minute);
+        IReadOnlyList<DateTime> walked;
+        try
+        {
+            walked = NativeSchedule.Walk(cron, zone, ScheduleExpressionKind.Cron, from, 3);
+        }
+        catch (InvalidOperationException refused)
+        {
+            Assert.Contains("an occurrence must advance", refused.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Equal(3, walked.Count);
+        Assert.All(walked.Zip(walked.Prepend(from)), pair => Assert.True(pair.First > pair.Second));
     }
 }

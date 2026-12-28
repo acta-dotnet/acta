@@ -227,7 +227,7 @@ internal static class ScheduleEvaluator
 
             following =
                 policy.Misfire == MisfireStrategy.CatchUpAll
-                    ? After(source, source.Timing.IntervalAnchorAtUtc ?? next, next)
+                    ? NextOccurrenceCalculator.After(source, source.Timing.IntervalAnchorAtUtc ?? next, next)
                     : NextOccurrenceCalculator.FirstAfter(source, source.Timing.IntervalAnchorAtUtc ?? Latest(), now);
         }
         catch (Exception ex) when (IsSourceFailure(ex))
@@ -347,7 +347,7 @@ internal static class ScheduleEvaluator
         var current = fromUtc;
         for (var stepped = 0; stepped < dueSteps; stepped++)
         {
-            if (After(source, seekAnchor, current) is not { } candidate || candidate > nowUtc)
+            if (NextOccurrenceCalculator.After(source, seekAnchor, current) is not { } candidate || candidate > nowUtc)
             {
                 return (current, before);
             }
@@ -368,7 +368,7 @@ internal static class ScheduleEvaluator
     /// </summary>
     private static DateTime LastAtOrBefore(ScheduleSource source, DateTime anchorUtc, DateTime knownUtc, DateTime limitUtc)
     {
-        if (After(source, anchorUtc, knownUtc) is not { } next || next > limitUtc)
+        if (NextOccurrenceCalculator.After(source, anchorUtc, knownUtc) is not { } next || next > limitUtc)
         {
             return knownUtc;
         }
@@ -380,7 +380,7 @@ internal static class ScheduleEvaluator
         {
             // Halved in whole ticks, which rounds down: the middle stays below the bound, so a span of one tick shrinks.
             var middle = last.AddTicks((emptyAfter - last).Ticks / 2);
-            if (After(source, anchorUtc, middle) is { } found && found <= limitUtc)
+            if (NextOccurrenceCalculator.After(source, anchorUtc, middle) is { } found && found <= limitUtc)
             {
                 last = found;
             }
@@ -391,21 +391,6 @@ internal static class ScheduleEvaluator
         }
 
         return last;
-    }
-
-    /// <summary>
-    /// The first occurrence after <paramref name="afterUtc"/>, refused when it does not advance: a cron in a zone that
-    /// skipped a calendar day can answer the seek instant or one before it. A search on such answers never ends, and a
-    /// cursor stepped onto one is admitted again on every pass.
-    /// </summary>
-    private static DateTime? After(ScheduleSource source, DateTime anchorUtc, DateTime afterUtc)
-    {
-        var next = NextOccurrenceCalculator.FirstAfter(source, anchorUtc, afterUtc);
-        return next <= afterUtc
-            ? throw new InvalidOperationException(
-                $"'{source.Timing.Expression}' answered {next:O}, not after {afterUtc:O}; an occurrence must advance."
-            )
-            : next;
     }
 
     /// <summary>The occurrence just before a due range's last, the end of a skipped range; asked only of a range of two or more.</summary>

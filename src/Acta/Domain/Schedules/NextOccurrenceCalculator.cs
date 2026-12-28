@@ -88,10 +88,24 @@ internal static class NextOccurrenceCalculator
     }
 
     /// <summary>
+    /// <see cref="FirstAfter"/>, refused when the answer does not advance: a cron in a zone that skipped a calendar day,
+    /// or whose offset the host's zone data changes at a year's end, can answer the seek instant or one before it. A
+    /// search on such answers never ends, a cursor stepped onto one is admitted again on every pass, and a walk repeats it.
+    /// </summary>
+    public static DateTime? After(ScheduleSource source, DateTime anchorUtc, DateTime afterUtc)
+    {
+        var next = FirstAfter(source, anchorUtc, afterUtc);
+        return next <= afterUtc
+            ? throw new InvalidOperationException(
+                $"'{source.Timing.Expression}' answered {next:O}, not after {afterUtc:O}; an occurrence must advance."
+            )
+            : next;
+    }
+
+    /// <summary>
     /// Up to <paramref name="count"/> (clamped to [1, <see cref="MaxWalk"/>]) occurrences strictly after <paramref name="fromUtc"/>, each
-    /// computed from the previous, an interval on the grid of its anchor or of <paramref name="fromUtc"/>: since the
-    /// seek is exclusive of its input, feeding occurrence N back in as the seed for N+1 cannot repeat it. Stops early
-    /// (a shorter, possibly empty, list) once the source is exhausted.
+    /// computed from the previous by <see cref="After"/>, an interval on the grid of its anchor or of
+    /// <paramref name="fromUtc"/>. Stops early (a shorter, possibly empty, list) once the source is exhausted.
     /// </summary>
     public static IReadOnlyList<DateTime> Walk(ScheduleSource source, DateTime fromUtc, int count)
     {
@@ -101,7 +115,7 @@ internal static class NextOccurrenceCalculator
         var anchor = source.Timing.IntervalAnchorAtUtc ?? current;
         for (var i = 0; i < clamped; i++)
         {
-            if (FirstAfter(source, anchor, current) is not { } next)
+            if (After(source, anchor, current) is not { } next)
             {
                 break;
             }

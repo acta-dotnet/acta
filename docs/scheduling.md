@@ -437,6 +437,7 @@ await jobs.Schedules.ResumeAsync(nightly, reasonMessage: "maintenance complete")
   A per-occurrence root's key is `sys.occurrence.{hash}.{instant}`, where `{hash}` stands for the job and schedule names and `{instant}` is the occurrence in UTC (`2026-11-26T02:00:00.0000000Z`), and a manually triggered one's `sys.manual.{firing}`, its firing's id; neither holds a database id.
   The exact forms are in [architecture decisions](./architecture-decisions.md#storage-and-naming).
 - Preview computes upcoming instants without touching the cursor, and is safe on a paused schedule.
+  It counts from now; in code `jobs.Schedules.PreviewFromAsync(nightly, fromUtc, count: 5)` answers the occurrences after an instant you give, such as the end of a maintenance window.
 - A `Declared` schedule's expression and time zone are code-owned: a deploy changes them, and an operator pauses, resumes, or triggers.
   A `Dynamic` schedule is updated or removed at runtime via `ISchedules.UpsertAsync` / `RemoveAsync`, HTTP `PUT` / `DELETE`, or `jobs schedule upsert` / `remove`.
   An unchanged upsert returns `AlreadyInState` without bumping the version or recording `schedule.upserted`.

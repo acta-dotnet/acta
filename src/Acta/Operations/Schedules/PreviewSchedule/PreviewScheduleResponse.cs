@@ -1,9 +1,9 @@
 namespace Acta;
 
 /// <summary>
-/// A forecast of a schedule's next fire instants, walked from the database clock over the stored schedule's expression, time zone,
-/// and calendars; no cursor is read or moved, and a paused schedule previews as if it were active. nextOccurrencesUtc is strictly
-/// increasing and is shorter than asked when the expression runs out.
+/// A forecast of a schedule's next fire instants, walked over the stored schedule's expression, time zone, and calendars; no
+/// cursor is read or moved, and a paused schedule previews as if it were active. nextOccurrencesUtc is strictly increasing and is
+/// shorter than asked when the expression runs out.
 /// </summary>
 public sealed class PreviewScheduleResponse
 {

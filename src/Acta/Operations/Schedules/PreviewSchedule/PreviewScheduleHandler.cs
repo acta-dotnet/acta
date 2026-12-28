@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>
-/// <see cref="ISchedules.PreviewAsync"/>: walks the schedule's source from the database clock; no SQL of its own. A
+/// Walks the schedule's source from the instant the query gives, else from the database clock; no SQL of its own. A
 /// calendar it names is read from the catalog.
 /// </summary>
 internal sealed class PreviewScheduleHandler(GetScheduleTargetHandler getScheduleTarget, CalendarsOperations calendars)
@@ -15,7 +15,8 @@ internal sealed class PreviewScheduleHandler(GetScheduleTargetHandler getSchedul
 
         var t = target.Timing;
         var source = await calendars.SourceAsync(target.NamespaceId, t, ct);
-        var nextOccurrences = ScheduleEvaluator.Preview(() => NextOccurrenceCalculator.Walk(source, target.NowUtc, query.Count));
+        var from = query.FromUtc ?? target.NowUtc;
+        var nextOccurrences = ScheduleEvaluator.Preview(() => NextOccurrenceCalculator.Walk(source, from, query.Count));
         return new PreviewScheduleResponse(t.Expression, t.TimeZoneId ?? "UTC", nextOccurrences);
     }
 }

@@ -29,12 +29,28 @@ public interface ISchedules
     /// <summary>
     /// Previews up to <paramref name="count"/> (clamped to [1, 50]) upcoming fire instants of the schedule, computed live
     /// from the current clock with its expression, time zone, bounds and availability calendar: an occurrence outside
-    /// every window is left out. No persisted cursor is used or advanced, and no start instant is taken
-    /// (<c>ICalendars.PreviewAsync</c> takes one, for a calendar's own instants). A paused schedule still previews: pause
+    /// every window is left out. No persisted cursor is used or advanced. A paused schedule still previews: pause
     /// decides whether it fires, not what the expression says. Returns fewer entries, down to none, when the expression
     /// is exhausted; a missing schedule is null.
     /// </summary>
     Task<PreviewScheduleResponse?> PreviewAsync(ScheduleLookup schedule, int count = 10, CancellationToken ct = default);
+
+    /// <summary>
+    /// <see cref="PreviewAsync"/> with the occurrences strictly after
+    /// <paramref name="fromUtc"/> in place of the current clock. An interval keeps its own grid. An instant in the past
+    /// answers what the schedule as it is stored now would have fired, which is no record of what did. A class of the
+    /// application's own that implements this interface and does not forward the call throws
+    /// <see cref="NotSupportedException"/> here.
+    /// </summary>
+    Task<PreviewScheduleResponse?> PreviewFromAsync(
+        ScheduleLookup schedule,
+        DateTimeOffset fromUtc,
+        int count = 10,
+        CancellationToken ct = default
+    ) =>
+        throw new NotSupportedException(
+            $"{GetType().Name} does not implement ISchedules.PreviewFromAsync: pass the call to the ISchedules it wraps, or answer it itself."
+        );
 
     /// <summary>
     /// Creates or updates a runtime dynamic recurring schedule addressed by <paramref name="schedule"/>. Code-declared

@@ -53,6 +53,8 @@ public sealed class OperationNameTests
         // Tuple presence-and-value twins beside GetVariableOrDefaultAsync and GetStepResultOrDefaultAsync.
         ("JobsOperations.TryGetStepResultAsync", "GetJobStepResultOrDefault"),
         ("JobsOperations.TryGetVariableAsync", "GetJobVariableOrDefault"),
+        // The preview from an instant the caller gives, beside the one that counts from now.
+        ("SchedulesOperations.PreviewFromAsync", "PreviewSchedule"),
         // The installer lock under the database's outbox key instead of a schema's.
         ("SchemaOperations.AcquireOutboxLockAsync", "AcquireSchemaLock"),
     ];

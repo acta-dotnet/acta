@@ -3025,6 +3025,13 @@
   - A schedule's availability calendar registers and reads back, a changed name re-registers in place, and a plain restart writes nothing
   - A slot-less schedule resolves by path, pauses and resumes with the audit on its definition, and triggers a manual root
 
+### PreviewSchedule walks a schedule from an instant the caller gives
+- **Contract:** A schedule preview with a start instant answers the occurrences strictly after it, on the schedule's own grid, and moves no cursor.
+- **Guarantees:**
+  - A preview from an instant answers the occurrences strictly after it and moves no cursor
+  - An interval previewed from between two ticks stays on the schedule's own grid
+  - A schedule that does not exist previews as null from an instant too
+
 ### Registration stores a schedule's bounds as part of its timing
 - **Contract:** Registration stores the bounds the read answers, a changed bound retimes, a schedule past its end is exhausted, and a trigger fires it anyway.
 - **Guarantees:**

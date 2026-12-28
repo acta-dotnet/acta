@@ -47,7 +47,14 @@ internal sealed class SchedulesOperations(
         listSchedules.HandleAsync(query ?? new ListSchedulesQuery(), ct);
 
     public Task<PreviewScheduleResponse?> PreviewAsync(ScheduleLookup schedule, int count = 10, CancellationToken ct = default) =>
-        previewSchedule.HandleAsync(new PreviewScheduleQuery(schedule, count), ct);
+        previewSchedule.HandleAsync(new PreviewScheduleQuery(schedule, FromUtc: null, count), ct);
+
+    public Task<PreviewScheduleResponse?> PreviewFromAsync(
+        ScheduleLookup schedule,
+        DateTimeOffset fromUtc,
+        int count = 10,
+        CancellationToken ct = default
+    ) => previewSchedule.HandleAsync(new PreviewScheduleQuery(schedule, fromUtc.UtcDateTime, count), ct);
 
     public Task<UpsertScheduleResponse> UpsertAsync(
         ScheduleLookup schedule,
