@@ -10,7 +10,7 @@ using Xunit;
 namespace Acta.Tests.Cli;
 
 /// <summary>
-/// Parser, formatter, and SQLite runner tests for <c>jobs schedule &lt;list|get|upsert|remove&gt;</c>.
+/// Parser, formatter, and SQLite runner tests for <c>jobs schedule &lt;list|get|upsert|remove|trigger&gt;</c>.
 /// </summary>
 public sealed class CliScheduleTests
 {
@@ -82,7 +82,7 @@ public sealed class CliScheduleTests
     }
 
     [Fact]
-    public void List_get_and_remove_parse_cleanly()
+    public void List_get_remove_and_trigger_parse_cleanly()
     {
         Assert.True(
             CliCommandParser.TryParse(
@@ -132,6 +132,21 @@ public sealed class CliScheduleTests
         Assert.False(remCmd.IsRead);
         Assert.Equal("Offboarded", remCmd.Reason);
         Assert.Equal("ops", remCmd.Actor);
+
+        Assert.True(
+            CliCommandParser.TryParse(
+                ["schedule", "trigger", "billing/digest/acme", "--reason", "Rerun", "--actor", "ops", "--json"],
+                out var triggerCmd,
+                out var triggerErr
+            ),
+            triggerErr
+        );
+        Assert.Equal(CliVerb.ScheduleTrigger, triggerCmd.Verb);
+        Assert.False(triggerCmd.IsRead);
+        Assert.Equal("billing/digest/acme", triggerCmd.Target);
+        Assert.Equal("Rerun", triggerCmd.Reason);
+        Assert.Equal("ops", triggerCmd.Actor);
+        Assert.True(triggerCmd.Json);
     }
 
     private const string OnlyList = " is only valid for 'jobs schedule list'.";
@@ -144,8 +159,8 @@ public sealed class CliScheduleTests
     public static TheoryData<string[], string> Refused =>
         new()
         {
-            { ["schedule"], "Verb 'schedule' requires a subcommand: list, get, upsert, or remove." },
-            { ["schedule", "unknown"], "Unknown schedule subcommand 'unknown'. Expected: list, get, upsert, or remove." },
+            { ["schedule"], "Verb 'schedule' requires a subcommand: list, get, upsert, remove, or trigger." },
+            { ["schedule", "unknown"], "Unknown schedule subcommand 'unknown'. Expected: list, get, upsert, remove, or trigger." },
             { ["schedule", "get"], "'jobs schedule get' requires a schedule path '<ns>/<job>/<name>'." },
             {
                 ["schedule", "get", "only-two/parts"],
@@ -424,15 +439,15 @@ public sealed class CliScheduleTests
     [InlineData("nightly", 0)]
     [InlineData("missing", 2)]
     [InlineData("rejected", 1)]
-    public async Task An_upsert_exits_by_what_the_store_answered(string schedule, int exit)
+    public async Task An_upsert_and_a_trigger_exit_by_what_the_store_answered(string schedule, int exit)
     {
-        var ran = await ExecAsync(
-            new FakeJobs(),
-            ["schedule", "upsert", $"billing/digest/{schedule}", "--expression", "0 9 * * *"],
-            TestContext.Current.CancellationToken
-        );
+        var ct = TestContext.Current.CancellationToken;
+        var path = $"billing/digest/{schedule}";
 
-        Assert.Equal(exit, ran.ExitCode);
+        var upserted = await ExecAsync(new FakeJobs(), ["schedule", "upsert", path, "--expression", "0 9 * * *"], ct);
+        var triggered = await ExecAsync(new FakeJobs(), ["schedule", "trigger", path], ct);
+
+        Assert.Equal((exit, exit), (upserted.ExitCode, triggered.ExitCode));
     }
 
     [Fact]
@@ -457,8 +472,12 @@ public sealed class CliScheduleTests
         await ExecAsync(jobs, ["schedule", "upsert", "billing/digest/nightly", "--expression", "5m", "--actor", "dana"], ct);
         await ExecAsync(jobs, ["schedule", "upsert", "billing/digest/nightly", "--expression", "5m"], ct);
 
+        await ExecAsync(jobs, ["schedule", "trigger", "billing/digest/nightly", "--reason", "Rerun", "--actor", "dana"], ct);
+        await ExecAsync(jobs, ["schedule", "trigger", "billing/digest/nightly"], ct);
+
         var osUser = JobControlActor.Operator(Environment.UserName);
         Assert.Equal(["dana", osUser, "dana", osUser], actors);
+        Assert.Equal([("nightly", "Rerun", "dana"), ("nightly", null, osUser)], jobs.Schedules.TriggerCalls);
     }
 
     [Fact]

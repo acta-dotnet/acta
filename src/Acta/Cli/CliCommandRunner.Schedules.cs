@@ -84,12 +84,7 @@ internal sealed partial class CliCommandRunner
                     );
                     var result = await jobs.As(actor).Schedules.UpsertAsync(target, request, ct);
                     CliOutput.WriteScheduleUpsert(output, target, result, command.Json);
-                    return result.Action switch
-                    {
-                        ControlAction.Applied or ControlAction.AlreadyInState => ExitOk,
-                        ControlAction.NotFound => ExitNotFound,
-                        _ => ExitRejected,
-                    };
+                    return ExitCode(result.Action);
                 }
                 case CliVerb.ScheduleRemove:
                 {
@@ -101,12 +96,19 @@ internal sealed partial class CliCommandRunner
 
                     var result = await jobs.As(actor).Schedules.RemoveAsync(target, command.Reason, ct);
                     CliOutput.WriteScheduleRemove(output, target, result, command.Json);
-                    return result.Action switch
+                    return ExitCode(result.Action);
+                }
+                case CliVerb.ScheduleTrigger:
+                {
+                    if (!TryParseScheduleLookup(command.Target!, out var target, out var pathError))
                     {
-                        ControlAction.Applied or ControlAction.AlreadyInState => ExitOk,
-                        ControlAction.NotFound => ExitNotFound,
-                        _ => ExitRejected,
-                    };
+                        await error.WriteLineAsync(pathError);
+                        return ExitUsage;
+                    }
+
+                    var result = await jobs.As(actor).Schedules.TriggerAsync(target, command.Reason, ct);
+                    CliOutput.WriteScheduleTrigger(output, target, result, command.Json);
+                    return ExitCode(result.Action);
                 }
                 default:
                     return ExitUsage;

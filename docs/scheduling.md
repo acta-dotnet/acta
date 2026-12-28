@@ -181,6 +181,7 @@ Its deadline counts from each root's admission, not from its occurrence, so a ro
 
 `IJobs.Schedules.TriggerAsync(...)` admits a manual firing, due now: on a `Permanent` definition onto the permanent job, on a `PerOccurrence` definition as a fresh root charged to the schedule.
 It leaves the selected schedule's own cursor and cadence untouched.
+`<app> jobs schedule trigger <ns>/<job>/<name>` does the same from the command line and prints the ref of the job it made ready.
 
 Use it for:
 

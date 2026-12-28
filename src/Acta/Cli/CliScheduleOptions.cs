@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>
-/// Parsed options for <c>jobs schedule &lt;list|get|upsert|remove&gt;</c> subcommands.
+/// Parsed options for <c>jobs schedule &lt;list|get|upsert|remove|trigger&gt;</c> subcommands.
 /// </summary>
 internal sealed class CliScheduleOptions
 {

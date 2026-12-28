@@ -40,7 +40,14 @@ internal sealed partial class CliCommandRunner(
             return ExitOk;
         }
 
-        if (command.Verb is CliVerb.ScheduleList or CliVerb.ScheduleGet or CliVerb.ScheduleUpsert or CliVerb.ScheduleRemove)
+        if (
+            command.Verb
+            is CliVerb.ScheduleList
+                or CliVerb.ScheduleGet
+                or CliVerb.ScheduleUpsert
+                or CliVerb.ScheduleRemove
+                or CliVerb.ScheduleTrigger
+        )
         {
             return await RunScheduleAsync(command, ct);
         }
@@ -243,13 +250,16 @@ internal sealed partial class CliCommandRunner(
     private int Control(string verb, JobRef jobRef, IJobControlResponse result, bool json)
     {
         CliOutput.WriteControl(output, verb, jobRef, result, json);
-        return result.Action switch
+        return ExitCode(result.Action);
+    }
+
+    private static int ExitCode(ControlAction action) =>
+        action switch
         {
             ControlAction.Applied or ControlAction.AlreadyInState => ExitOk,
             ControlAction.NotFound => ExitNotFound,
             _ => ExitRejected,
         };
-    }
 
     /// <summary>
     /// Runs the job's restart and, when it applied, names on stderr the failed at-most-once steps that will run again, and

@@ -647,7 +647,7 @@ public class CliOutputTests
         Assert.Equal(
             [
                 "Usage: <app> jobs <verb> <job> [options]",
-                "       <app> jobs schedule <list|get|upsert|remove> [args] [options]",
+                "       <app> jobs schedule <list|get|upsert|remove|trigger> [args] [options]",
                 "       <app> jobs migrate [--force] [--json]",
                 "       <app> jobs deploy [--dry-run] [--force] [--json]",
                 "",
@@ -658,7 +658,7 @@ public class CliOutputTests
                 "  cancel   <job-ref|idempotency-key>               cancel the job (cascades to children)",
                 "  pause    <job-ref|idempotency-key>               pause a job before it runs",
                 "  resume   <job-ref|idempotency-key>               resume a paused job at its next run time, or now if past or suspended",
-                "  restart  <job-ref|idempotency-key>               reset any non-executing job to ready",
+                "  restart  <job-ref|idempotency-key>               reset a non-executing job to ready; a permanent job stays idle until its next firing (see schedule trigger)",
                 "  signal   <job-ref|idempotency-key> <name>        raise a signal (add --value for a payload)",
                 "  clear-signal <job-ref|idempotency-key> <name>    clear a finished job's signal before a restart",
                 "  debug    <job-ref|idempotency-key>               run only this one job in-process (this worker runs nothing else)",
@@ -668,11 +668,12 @@ public class CliOutputTests
                 "  schedule get <ns>/<job>/<name>                   print one schedule's details, origin, tenant, and input",
                 "  schedule upsert <ns>/<job>/<name> --expression|--calendar  create or update a runtime dynamic schedule",
                 "  schedule remove <ns>/<job>/<name> [--reason]     hard-delete a runtime dynamic schedule",
+                "  schedule trigger <ns>/<job>/<name> [--reason]    fire the schedule once now and print the ref of its job",
                 "  migrate                                          apply the Acta migrations this database lacks, then deploy",
                 "  deploy                                           write this build's job definitions and schedules, then exit",
                 "",
                 "Options:",
-                "  --reason <msg>   reason message for cancel/pause/resume/restart",
+                "  --reason <msg>   reason message for cancel/pause/resume/restart and schedule upsert/remove/trigger",
                 "  --value <json>   JSON payload for signal (omit for a presence-only signal)",
                 "  --actor <name>   actor a control records on its event (default: the operating system's user name)",
                 "  --take <n>       events page size (default 50, max 100)",
@@ -1126,6 +1127,7 @@ public class CliOutputTests
         nameof(CliOutput.WriteScheduleDetail),
         nameof(CliOutput.WriteScheduleList),
         nameof(CliOutput.WriteScheduleRemove),
+        nameof(CliOutput.WriteScheduleTrigger),
         nameof(CliOutput.WriteScheduleUpsert),
         nameof(CliOutput.WriteSnapshot),
         nameof(CliOutput.WriteStatus),
@@ -1276,6 +1278,15 @@ public class CliOutputTests
         var removeWriter = new StringWriter();
         CliOutput.WriteScheduleRemove(removeWriter, SentinelSchedule, new RemoveScheduleResponse(ControlAction.Applied, 1), json);
         AssertRefsOnly(removeWriter.ToString(), "billing/send-digest/acme-daily");
+
+        var triggerWriter = new StringWriter();
+        CliOutput.WriteScheduleTrigger(
+            triggerWriter,
+            SentinelSchedule,
+            new TriggerScheduleResponse(ControlAction.Applied, ScheduleStatus.Active, null, ScheduleInstant, 2, SampleJobRef),
+            json
+        );
+        AssertRefsOnly(triggerWriter.ToString(), "billing/send-digest/acme-daily", SampleJobRef.ToString());
     }
 
     [Fact]
@@ -1495,6 +1506,40 @@ public class CliOutputTests
             [
                 """{"schedule":"billing/send-digest/acme-daily","action":"applied","version":1}""",
                 """{"schedule":"billing/send-digest/acme-daily","action":"rejected","version":null,"reason":"The schedule is declared in code and cannot be removed at runtime."}""",
+            ],
+            Lines(json)
+        );
+    }
+
+    [Fact]
+    public void Schedule_trigger_writes_the_job_it_fired_and_none_when_it_was_refused()
+    {
+        var applied = new TriggerScheduleResponse(ControlAction.Applied, ScheduleStatus.Active, null, ScheduleInstant, 2, SampleJobRef);
+        var refused = new TriggerScheduleResponse(ControlAction.Rejected, ScheduleStatus.Paused, null, ScheduleInstant, 2, null);
+
+        var plain = new StringWriter();
+        CliOutput.WriteScheduleTrigger(plain, SentinelSchedule, applied, json: false);
+        CliOutput.WriteScheduleTrigger(plain, SentinelSchedule, refused, json: false);
+        Assert.Equal(
+            [
+                "schedule: billing/send-digest/acme-daily",
+                "action: applied",
+                "status: active",
+                $"job: {SampleJobRef}",
+                "schedule: billing/send-digest/acme-daily",
+                "action: rejected",
+                "status: paused",
+            ],
+            Lines(plain)
+        );
+
+        var json = new StringWriter();
+        CliOutput.WriteScheduleTrigger(json, SentinelSchedule, applied, json: true);
+        CliOutput.WriteScheduleTrigger(json, SentinelSchedule, refused, json: true);
+        Assert.Equal(
+            [
+                $$"""{"schedule":"billing/send-digest/acme-daily","action":"applied","status":"active","jobRef":"{{SampleJobRef}}"}""",
+                """{"schedule":"billing/send-digest/acme-daily","action":"rejected","status":"paused","jobRef":null}""",
             ],
             Lines(json)
         );

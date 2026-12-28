@@ -881,9 +881,10 @@
   - Events verb prints the job timeline after a run
 
 ### The CLI reaches a permanent job by its namespace and name
-- **Contract:** A namespace and job name that no job has as its key address that definition's permanent job.
+- **Contract:** A namespace and job name that no job has as its key address that definition's permanent job, and a verb that runs it now gives it one manual firing.
 - **Guarantees:**
   - A namespace and job name address the permanent job, and a job whose key is that text wins over it
+  - Schedule trigger fires the permanent job once, names it, and is rejected while that firing is outstanding
 
 ### Cancel Pause Resume Restart apply legal transitions and audit
 - **Contract:** IJobs control verbs apply legal transitions stamping Operator/ControlManual, persist reason on reason-bearing states, reject illegal moves and report not-found.

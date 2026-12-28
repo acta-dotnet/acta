@@ -13,7 +13,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     "cli.permanent-job",
     "The CLI reaches a permanent job by its namespace and name",
     Area = "Control",
-    Contract = "A namespace and job name that no job has as its key address that definition's permanent job."
+    Contract = "A namespace and job name that no job has as its key address that definition's permanent job, and a verb that runs it now gives it one manual firing."
 )]
 [Deploys("add-numbers", "recurring-ping")]
 public sealed class CliPermanentJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<CliPermanentJobSpec>>
@@ -41,6 +41,26 @@ public sealed class CliPermanentJobSpec : ActaRuntimeTestBase<ConformanceFixture
 
         // A definition with no schedule has no permanent job, whatever its jobs.
         Assert.Equal(2, await keyedRunner.RunAsync(Parse($"info {TestNamespace}/add-numbers"), ct));
+    }
+
+    [Fact(DisplayName = "Schedule trigger fires the permanent job once, names it, and is rejected while that firing is outstanding")]
+    public async Task Schedule_trigger_fires_the_permanent_job_and_names_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var trigger = $"schedule trigger {TestNamespace}/recurring-ping/every-5-minutes --reason rerun --actor ops-alice";
+        var permanent = await PermanentJobAsync(ct);
+        var runner = CreateRunner(out var output);
+
+        Assert.Equal(0, await runner.RunAsync(Parse(trigger), ct));
+        Assert.Contains($"job: {permanent.JobRef}", output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(JobStatus.Ready, (await Jobs.GetStatusAsync(permanent.JobRef, ct))?.Status);
+        var audit = await ReadSingleEventAsync(permanent.JobId, EventCode.ScheduleTriggered, ct);
+        Assert.Equal(("ops-alice", "rerun"), (audit.Actor, audit.EventMessage));
+
+        var again = CreateRunner(out var refused);
+        Assert.Equal(1, await again.RunAsync(Parse(trigger), ct));
+        Assert.Contains("action: rejected", refused.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("job:", refused.ToString(), StringComparison.Ordinal);
     }
 
     private CliCommandRunner CreateRunner(out StringWriter output)

@@ -237,4 +237,28 @@ internal static partial class CliOutput
             writer.WriteLine($"reason: {r}");
         }
     }
+
+    public static void WriteScheduleTrigger(TextWriter writer, ScheduleLookup target, TriggerScheduleResponse result, bool json)
+    {
+        var path = $"{target.JobNamespace}/{target.JobName}/{target.ScheduleName}";
+        if (json)
+        {
+            WriteJson(writer, w =>
+            {
+                w.WriteString("schedule", path);
+                w.WriteString("action", Code(result.Action));
+                WriteJsonStringOrNull(w, "status", result.Status?.Code);
+                WriteJsonStringOrNull(w, "jobRef", result.JobRef?.ToString());
+            });
+            return;
+        }
+
+        writer.WriteLine($"schedule: {path}");
+        writer.WriteLine($"action: {Code(result.Action)}");
+        writer.WriteLine($"status: {(result.Status is { } s ? s.Code : "(none)")}");
+        if (result.JobRef is { } jobRef)
+        {
+            writer.WriteLine($"job: {jobRef}");
+        }
+    }
 }

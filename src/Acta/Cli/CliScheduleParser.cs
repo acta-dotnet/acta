@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary>
-/// Parses <c>jobs schedule &lt;list|get|upsert|remove&gt;</c> invocations into a <see cref="CliCommand"/>.
+/// Parses <c>jobs schedule &lt;list|get|upsert|remove|trigger&gt;</c> invocations into a <see cref="CliCommand"/>.
 /// </summary>
 internal static class CliScheduleParser
 {
@@ -14,7 +14,7 @@ internal static class CliScheduleParser
 
         if (args.Count < 2)
         {
-            error = "Verb 'schedule' requires a subcommand: list, get, upsert, or remove.";
+            error = "Verb 'schedule' requires a subcommand: list, get, upsert, remove, or trigger.";
             return false;
         }
 
@@ -25,11 +25,12 @@ internal static class CliScheduleParser
             "get" => CliVerb.ScheduleGet,
             "upsert" => CliVerb.ScheduleUpsert,
             "remove" => CliVerb.ScheduleRemove,
+            "trigger" => CliVerb.ScheduleTrigger,
             _ => (CliVerb?)null,
         };
         if (verb is null)
         {
-            error = $"Unknown schedule subcommand '{sub}'. Expected: list, get, upsert, or remove.";
+            error = $"Unknown schedule subcommand '{sub}'. Expected: list, get, upsert, remove, or trigger.";
             return false;
         }
 
@@ -282,7 +283,7 @@ internal static class CliScheduleParser
                     description = args[++i];
                     break;
                 case "--reason":
-                    if (verb is not (CliVerb.ScheduleUpsert or CliVerb.ScheduleRemove))
+                    if (verb is not (CliVerb.ScheduleUpsert or CliVerb.ScheduleRemove or CliVerb.ScheduleTrigger))
                     {
                         error = $"Flag '--reason' is not valid for 'jobs schedule {sub}'.";
                         return false;
@@ -290,7 +291,7 @@ internal static class CliScheduleParser
                     reason = args[++i];
                     break;
                 case "--actor":
-                    if (verb is not (CliVerb.ScheduleUpsert or CliVerb.ScheduleRemove))
+                    if (verb is not (CliVerb.ScheduleUpsert or CliVerb.ScheduleRemove or CliVerb.ScheduleTrigger))
                     {
                         error = $"Flag '--actor' is not valid for 'jobs schedule {sub}'.";
                         return false;
