@@ -63,7 +63,7 @@ From 1.0.2 the HTTP API under `/v1` only grows: a release adds routes, fields, q
 From 1.0.1 the derivation of a step's idempotency key is frozen as well, because providers hold effects under the keys it gave ([the key's derivation](./developer-guide.md#the-keys-derivation)).
 
 From 1.1.0 a patch release asks nothing of an application that builds and runs on the release before it.
-It renames and removes nothing, changes no default, adds no warning that is on by default, raises no dependency floor, and adds no member to an interface an application implements.
+It renames and removes nothing, changes no default, adds no warning that is on by default, raises no dependency floor, and adds no required member to an interface an application implements: a member added there has a default body, so a class that implements the interface still builds and loads, and a call to a member it does not have throws `NotSupportedException`.
 A fix can change what a defect did, and the release notes name each such change.
 A change an application must act on waits for a minor release, whose notes name it first.
 A minor may add required members to `IJobs`, so an application that implements, decorates or fakes the interface adds them and rebuilds.

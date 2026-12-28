@@ -1102,7 +1102,7 @@ The rest is this checklist.
 - The release diff holds no edit to a shipped migration and no destructive statement, renumbered code, reused retired id, or closed-family `255`.
 - A patch release asks nothing of an application ([freeze policy](./docs/compatibility-and-support.md#freeze-policy)).
   The approved file sees only signatures, so the rest is read in the diff since the last tag:
-  - `PublicApiSurface.approved.txt` gains members and loses none, and none it gains is a member of an interface an application implements.
+  - `PublicApiSurface.approved.txt` gains members and loses none, and none it gains is a required member of an interface an application implements.
   - No property initializer or option default changed.
   - The analyzer release files, `src/Acta.Generators/AnalyzerReleases.*.md`, gain no rule.
   - `Directory.Packages.props` raises no version a shipped package depends on.
