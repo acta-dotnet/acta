@@ -127,7 +127,8 @@ internal sealed class CliCommandHost(CliInvocation invocation, IServiceProvider 
                 ledgers: services.GetService<LedgerRegistry>(),
                 clock: services.GetService<IClockOperations>(),
                 serializers: services.GetService<IJobPayloadSerializerRegistry>(),
-                operations: services.GetService<JobsOperations>()
+                operations: services.GetService<JobsOperations>(),
+                routing: services.GetService<JobRequestRouting>()
             );
             return await runner.RunAsync(command, ct);
         }

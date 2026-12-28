@@ -3,7 +3,7 @@ namespace Acta;
 /// <summary>
 /// The CLI verbs. Read verbs and control verbs take a job ref, an idempotency key, or a permanent job's
 /// &lt;ns&gt;/&lt;job&gt; as their target, and a read verb also an id:&lt;n&gt;; Debug runs an existing job in this process;
-/// Deploy writes this build's definitions and schedules; Migrate applies the schema and then deploys; neither takes a
+/// Enqueue takes a definition's &lt;ns&gt;/&lt;job&gt;; Deploy writes this build's definitions and schedules; Migrate applies the schema and then deploys; neither takes a
 /// target; Help prints usage.
 /// </summary>
 internal enum CliVerb : byte
@@ -29,4 +29,5 @@ internal enum CliVerb : byte
     ScheduleRemove = 18,
     ScheduleTrigger = 19,
     Input = 20,
+    Enqueue = 21,
 }

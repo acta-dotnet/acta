@@ -880,6 +880,13 @@
   - Debug refuses a job whose namespace this process runs no worker for, and leaves it Ready
   - Events verb prints the job timeline after a run
 
+### The CLI enqueues a job whose input its handler can read
+- **Contract:** The CLI enqueues a job with its input as typed under its key and tenant, and stores nothing when the input or the enqueue is refused.
+- **Guarantees:**
+  - Enqueue stores the input as typed under its key and tenant, the job runs, and a repeated key answers that job
+  - An input the job's type cannot read, or a name it does not have, exits 64 and stores nothing
+  - An enqueue the database refuses exits one with its reason and stores nothing
+
 ### The CLI reaches a permanent job by its namespace and name
 - **Contract:** A namespace and job name that no job has as its key address that definition's permanent job, and a verb that runs it now gives it one manual firing.
 - **Guarantees:**

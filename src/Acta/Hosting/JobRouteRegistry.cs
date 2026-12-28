@@ -106,6 +106,9 @@ internal sealed class JobRouteRegistry
     /// <summary>The routes of every job that takes <paramref name="inputType"/>.</summary>
     public IReadOnlyList<JobRoute> RoutesTaking(Type inputType) => _routesByInput.TryGetValue(inputType, out var routes) ? routes : [];
 
+    /// <summary>A job's descriptor, or null when no manifest here declares the job or two give it different types.</summary>
+    public JobDescriptor? FindDescriptor(string jobNamespace, string jobName) => _descriptors.GetValueOrDefault((jobNamespace, jobName));
+
     /// <summary>
     /// The declared input and result types of a job in a namespace from either a loaded manifest or a standalone
     /// <c>[JobContract]</c>, or null when unknown or conflicting.

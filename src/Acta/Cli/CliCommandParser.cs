@@ -78,6 +78,7 @@ internal static class CliCommandParser
             "debug" => CliVerb.Debug,
             "events" => CliVerb.Events,
             "explain" => CliVerb.Explain,
+            "enqueue" => CliVerb.Enqueue,
             "migrate" => CliVerb.Migrate,
             "deploy" => CliVerb.Deploy,
             _ => (CliVerb?)null,
@@ -96,6 +97,9 @@ internal static class CliCommandParser
         string? ns = null;
         int? take = null;
         string? cursor = null;
+        string? inputJson = null;
+        string? key = null;
+        string? tenant = null;
         var json = false;
         var brk = false;
         var force = false;
@@ -118,8 +122,20 @@ internal static class CliCommandParser
                 case "--dry-run":
                     dryRun = true;
                     break;
-                case "--reason" or "--ns" or "--value" or "--take" or "--after" or "--actor" when i + 1 >= args.Count:
+                case "--reason"
+                or "--ns"
+                or "--value"
+                or "--take"
+                or "--after"
+                or "--actor"
+                or "--input"
+                or "--key"
+                or "--tenant" when i + 1 >= args.Count:
                     error = $"Flag '{token}' requires a value.";
+                    return false;
+                // An empty variable in a script would otherwise make the next flag the key, one key for every job.
+                case "--key" when args[i + 1].StartsWith("--", StringComparison.Ordinal):
+                    error = "Flag '--key' requires a value.";
                     return false;
                 case "--reason":
                     reason = args[++i];
@@ -132,6 +148,15 @@ internal static class CliCommandParser
                     break;
                 case "--after":
                     cursor = args[++i];
+                    break;
+                case "--input":
+                    inputJson = args[++i];
+                    break;
+                case "--key":
+                    key = args[++i];
+                    break;
+                case "--tenant":
+                    tenant = args[++i];
                     break;
                 case "--take":
                     if (!int.TryParse(args[++i], out var parsed) || parsed <= 0)
@@ -209,6 +234,21 @@ internal static class CliCommandParser
             error = $"Flags '--take'/'--after' are only valid for verb 'events'.";
             return false;
         }
+        if ((inputJson ?? key ?? tenant) is not null && verb != CliVerb.Enqueue)
+        {
+            error = "Flags '--input', '--key' and '--tenant' are only valid for verb 'enqueue'.";
+            return false;
+        }
+        if (verb == CliVerb.Enqueue && (target is null || key is null))
+        {
+            error = "Verb 'enqueue' requires a job '<ns>/<job>' and '--key', so that a repeated command enqueues nothing twice.";
+            return false;
+        }
+        if (verb == CliVerb.Enqueue && ns is not null)
+        {
+            error = "Verb 'enqueue' takes no '--ns': the job's path names its namespace.";
+            return false;
+        }
         if (brk && verb != CliVerb.Debug)
         {
             error = $"Flag '--break' is only valid for verb 'debug'.";
@@ -231,7 +271,24 @@ internal static class CliCommandParser
             return false;
         }
 
-        command = new CliCommand(verb.Value, target, signalName, signalValue, reason, ns, json, take, cursor, brk, force, actor, dryRun);
+        command = new CliCommand(
+            verb.Value,
+            target,
+            signalName,
+            signalValue,
+            reason,
+            ns,
+            json,
+            take,
+            cursor,
+            brk,
+            force,
+            actor,
+            dryRun,
+            InputJson: inputJson,
+            IdempotencyKey: key,
+            TenantName: tenant
+        );
         return true;
     }
 }

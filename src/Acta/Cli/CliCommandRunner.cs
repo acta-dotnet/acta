@@ -17,7 +17,8 @@ internal sealed partial class CliCommandRunner(
     LedgerRegistry? ledgers = null,
     IClockOperations? clock = null,
     IJobPayloadSerializerRegistry? serializers = null,
-    JobsOperations? operations = null
+    JobsOperations? operations = null,
+    JobRequestRouting? routing = null
 )
 {
     internal const int ExitOk = 0;
@@ -50,6 +51,11 @@ internal sealed partial class CliCommandRunner(
         )
         {
             return await RunScheduleAsync(command, ct);
+        }
+
+        if (command.Verb == CliVerb.Enqueue)
+        {
+            return await EnqueueAsync(command, ct);
         }
 
         var read = command.IsRead;

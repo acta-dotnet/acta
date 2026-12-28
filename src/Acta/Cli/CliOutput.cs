@@ -399,10 +399,29 @@ internal static partial class CliOutput
         writer.WriteLine($"status: {status.Code}");
     }
 
+    /// <summary>Writes what an enqueue answered, as the API does: the job, new or the one that already had the key, and which it was.</summary>
+    public static void WriteEnqueue(TextWriter writer, EnqueueJobResponse enqueued, bool json)
+    {
+        var action = JsonNamingPolicy.KebabCaseLower.ConvertName(enqueued.Action.ToString());
+        if (json)
+        {
+            WriteJson(writer, w =>
+            {
+                w.WriteString("jobRef", enqueued.JobRef.ToString());
+                w.WriteString("action", action);
+            });
+            return;
+        }
+
+        writer.WriteLine($"job: {enqueued.JobRef}");
+        writer.WriteLine($"action: {action}");
+    }
+
     public static void WriteUsage(TextWriter writer, IReadOnlyList<string> namespaces)
     {
         writer.WriteLine("Usage: <app> jobs <verb> <job> [options]");
         writer.WriteLine("       <app> jobs schedule <list|get|upsert|remove|trigger> [args] [options]");
+        writer.WriteLine("       <app> jobs enqueue <ns>/<job> [--input <json>] --key <key> [--tenant <tenant>] [--json]");
         writer.WriteLine("       <app> jobs migrate [--force] [--json]");
         writer.WriteLine("       <app> jobs deploy [--dry-run] [--force] [--json]");
         writer.WriteLine();
@@ -426,6 +445,7 @@ internal static partial class CliOutput
         );
         writer.WriteLine("  events   <job-ref|idempotency-key|id:n>          print the job's audit timeline newest first");
         writer.WriteLine("  explain  <job-ref|idempotency-key|id:n>          explain the job's state in plain English + next action");
+        writer.WriteLine("  enqueue  <ns>/<job> --key <key>                  enqueue a job, once its input reads as the job's input type");
         writer.WriteLine("  schedule list [--ns] [--job] [--origin] [--tenant] [--all] list recurring schedules");
         writer.WriteLine("  schedule get <ns>/<job>/<name>                   print one schedule's details, origin, tenant, and input");
         writer.WriteLine("  schedule upsert <ns>/<job>/<name> --expression|--calendar  create or update a runtime dynamic schedule");
@@ -437,6 +457,9 @@ internal static partial class CliOutput
         writer.WriteLine("Options:");
         writer.WriteLine("  --reason <msg>   reason message for cancel/pause/resume/restart and schedule upsert/remove/trigger");
         writer.WriteLine("  --value <json>   JSON payload for signal (omit for a presence-only signal)");
+        writer.WriteLine("  --input <json>   enqueue: the job's input, stored as given");
+        writer.WriteLine("  --key <key>      enqueue: the idempotency key; a key a job already has answers that job and enqueues nothing");
+        writer.WriteLine("  --tenant <name>  enqueue: the tenant the job is about");
         writer.WriteLine("  --actor <name>   actor a control records on its event (default: the operating system's user name)");
         writer.WriteLine("  --take <n>       events page size (default 50, max 100)");
         writer.WriteLine("  --after <cursor> events continuation cursor from a previous page");

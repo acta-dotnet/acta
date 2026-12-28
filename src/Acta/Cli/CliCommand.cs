@@ -6,7 +6,7 @@ namespace Acta;
 /// registered namespaces are known. Take and Cursor page the events verb; Force lets deploy and
 /// migrate deploy an older build and contract drift that ContractDriftMode.Fail refuses, and DryRun runs
 /// deploy and rolls it back. Actor is a control's --actor, or null when omitted (the runner then
-/// records the operating system's user name).
+/// records the operating system's user name). InputJson, IdempotencyKey, and TenantName are the enqueue verb's.
 /// </summary>
 internal sealed class CliCommand
 {
@@ -24,6 +24,9 @@ internal sealed class CliCommand
     public readonly string? Actor;
     public readonly bool DryRun;
     public readonly CliScheduleOptions? Schedule;
+    public readonly string? InputJson;
+    public readonly string? IdempotencyKey;
+    public readonly string? TenantName;
 
     public CliCommand(
         CliVerb Verb,
@@ -39,7 +42,10 @@ internal sealed class CliCommand
         bool Force = false,
         string? Actor = null,
         bool DryRun = false,
-        CliScheduleOptions? Schedule = null
+        CliScheduleOptions? Schedule = null,
+        string? InputJson = null,
+        string? IdempotencyKey = null,
+        string? TenantName = null
     )
     {
         this.Verb = Verb;
@@ -56,6 +62,9 @@ internal sealed class CliCommand
         this.Actor = Actor;
         this.DryRun = DryRun;
         this.Schedule = Schedule;
+        this.InputJson = InputJson;
+        this.IdempotencyKey = IdempotencyKey;
+        this.TenantName = TenantName;
     }
 
     /// <summary>Whether the verb only reads the ledger: nothing it runs writes, so its database can be opened read-only.</summary>

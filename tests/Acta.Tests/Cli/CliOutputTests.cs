@@ -648,6 +648,7 @@ public class CliOutputTests
             [
                 "Usage: <app> jobs <verb> <job> [options]",
                 "       <app> jobs schedule <list|get|upsert|remove|trigger> [args] [options]",
+                "       <app> jobs enqueue <ns>/<job> [--input <json>] --key <key> [--tenant <tenant>] [--json]",
                 "       <app> jobs migrate [--force] [--json]",
                 "       <app> jobs deploy [--dry-run] [--force] [--json]",
                 "",
@@ -665,6 +666,7 @@ public class CliOutputTests
                 "  debug    <job-ref|idempotency-key>               run only this one job in-process (this worker runs nothing else)",
                 "  events   <job-ref|idempotency-key|id:n>          print the job's audit timeline newest first",
                 "  explain  <job-ref|idempotency-key|id:n>          explain the job's state in plain English + next action",
+                "  enqueue  <ns>/<job> --key <key>                  enqueue a job, once its input reads as the job's input type",
                 "  schedule list [--ns] [--job] [--origin] [--tenant] [--all] list recurring schedules",
                 "  schedule get <ns>/<job>/<name>                   print one schedule's details, origin, tenant, and input",
                 "  schedule upsert <ns>/<job>/<name> --expression|--calendar  create or update a runtime dynamic schedule",
@@ -676,6 +678,9 @@ public class CliOutputTests
                 "Options:",
                 "  --reason <msg>   reason message for cancel/pause/resume/restart and schedule upsert/remove/trigger",
                 "  --value <json>   JSON payload for signal (omit for a presence-only signal)",
+                "  --input <json>   enqueue: the job's input, stored as given",
+                "  --key <key>      enqueue: the idempotency key; a key a job already has answers that job and enqueues nothing",
+                "  --tenant <name>  enqueue: the tenant the job is about",
                 "  --actor <name>   actor a control records on its event (default: the operating system's user name)",
                 "  --take <n>       events page size (default 50, max 100)",
                 "  --after <cursor> events continuation cursor from a previous page",
@@ -1095,6 +1100,22 @@ public class CliOutputTests
         Assert.Equal($$"""{"jobRef":"{{SampleJobRef}}","run":"succeeded","status":"idle","firing":"manual"}""", json.ToString().Trim());
     }
 
+    [Theory]
+    [InlineData(EnqueueJobAction.Inserted, "inserted")]
+    [InlineData(EnqueueJobAction.Deduplicated, "deduplicated")]
+    public void Enqueue_writes_the_ref_and_what_the_enqueue_did(EnqueueJobAction action, string code)
+    {
+        var enqueued = new EnqueueJobResponse(SentinelJobId, SampleJobRef, action);
+
+        var plain = new StringWriter();
+        CliOutput.WriteEnqueue(plain, enqueued, json: false);
+        Assert.Equal([$"job: {SampleJobRef}", $"action: {code}"], Lines(plain));
+
+        var json = new StringWriter();
+        CliOutput.WriteEnqueue(json, enqueued, json: true);
+        Assert.Equal($$"""{"jobRef":"{{SampleJobRef}}","action":"{{code}}"}""", json.ToString().Trim());
+    }
+
     [Fact]
     public void Status_writes_the_ref_and_the_status()
     {
@@ -1138,6 +1159,7 @@ public class CliOutputTests
     [
         nameof(CliOutput.WriteControl),
         nameof(CliOutput.WriteDebugRun),
+        nameof(CliOutput.WriteEnqueue),
         nameof(CliOutput.WriteEvents),
         nameof(CliOutput.WriteExplanation),
         nameof(CliOutput.WriteScheduleDetail),

@@ -273,9 +273,10 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
 - Exit codes: 0 found, applied, or already in state, 1 rejected or failed, 2 job not found, 64 usage error or a ref addressed to another ledger, 130 cancelled.
 - On SQLite the reads open the file read-only: before `jobs migrate` has run they create nothing, print ``not provisioned; run `<app> jobs migrate` ``, and exit 1.
 - `status`, `info`, `input`, `result`, `explain`, and `events` read.
-  `cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug` (runs the handler in this process), `deploy`, and `migrate` change things.
+  `cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug` (runs the handler in this process), `enqueue`, `deploy`, and `migrate` change things.
   `jobs schedule trigger shop/nightly-sync/nightly` fires a schedule once now and prints the ref of the job it made ready; `restart` leaves a permanent job idle until its next firing, and `jobs debug` on an idle one makes a manual firing and runs it in this process.
-  All but `deploy` and `migrate` record `--actor <name>` as the actor on the job's event, and the operating system's user name without it.
+  `jobs enqueue shop/process-order --input '{"orderId":"A-1042"}' --key process-order:A-1042` enqueues a job by hand: the job's own serializer reads the input first and refuses, with exit 64, a wrong type and a name the input type does not have (an input this process has no job for goes in unchecked, and stderr says so), and a key a job already has answers that job, unless it is another tenant's than `--tenant` names, which refuses the enqueue.
+  All but `enqueue`, `deploy` and `migrate` record `--actor <name>` as the actor on the job's event, and the operating system's user name without it.
 - A `ready` job with a future due instant, or a `suspended` one, is healthy: it is waiting for its time or its signal, and `explain` names what it waits for.
   A caller's wait timeout stops only the wait; the job keeps running.
 - The dashboard at `/acta` shows the same job, and `GET /acta/api/v1/jobs/{jobRef}` answers it as JSON; `GET /acta/api/v1/jobs/{jobRef}/detail` answers what the job page shows in one read, its explain included.

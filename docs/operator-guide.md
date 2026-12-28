@@ -307,6 +307,7 @@ When enabled, `jobs` comes first, after any host switches such as `--environment
 <app> jobs signal  <job-ref|idempotency-key> <name> [--value <json>] [--actor <name>]
 <app> jobs clear-signal <job-ref|idempotency-key> <name> [--actor <name>]
 <app> jobs debug   <job-ref|idempotency-key> [--break] [--actor <name>]
+<app> jobs enqueue <ns>/<job> [--input <json>] --key <key> [--tenant <tenant>] [--json]
 <app> jobs schedule list [--ns <ns>] [--job <job>] [--origin declared|dynamic] [--tenant <tenant>] [--all] [--take <n>] [--after <cursor>]
 <app> jobs schedule get    <ns>/<job>/<name>
 <app> jobs schedule upsert <ns>/<job>/<name> --expression <expression>|--calendar <calendar> [--tz <zone>] [--misfire <strategy>]
@@ -325,7 +326,7 @@ The verb then prints on stderr what it read the target as, before a control acts
 Where a key lookup would need `--ns` and none is given, such a target is looked up as a permanent job alone.
 Any read or control given no target exits 64.
 Add `--ns <ns>` to pick the namespace for an idempotency-key lookup and `--json` for JSON output.
-A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart or the manual firing it makes, its only event); a read, `deploy` or `migrate` given `--actor` exits 64.
+A control records `--actor <name>` as the actor on its event, and the operating system's user name without it (`debug` on the restart or the manual firing it makes, its only event); a read, `enqueue`, `deploy` or `migrate` given `--actor` exits 64.
 
 On SQLite a read opens the database file read-only, so a read of a file `migrate` has not provisioned creates nothing and prints ``not provisioned; run `<app> jobs migrate` `` to stderr, exiting 1.
 A file an earlier run left empty answers the same.
@@ -336,6 +337,16 @@ It cannot know what your code or an external system did.
 `input` and `result` print a stored payload and nothing else, a JSON one as its text, so it pipes into another tool, and any other format as base64.
 A job that has none prints `(no input)` or `(no result)`, with `--json` too.
 `input` prints what the job was enqueued with, or last updated to.
+
+`enqueue` starts one job of a definition, and prints its ref and `inserted`.
+A type with a JSON converter of its own is read as that converter reads it, which may skip such a name.
+It first reads `--input` through the job's own JSON serializer, as the handler's worker will, and refuses with 64 what that cannot read: malformed JSON, a value of the wrong type, a missing required member, and a name the input type does not have, which a worker would skip and leave at its default.
+The input is stored as typed.
+A job whose input is not JSON is refused.
+A job whose definition this process does not declare, and any job of an application with a JSON serializer of its own, is enqueued unchecked, and stderr says so.
+A job that takes no input is enqueued without `--input`; one given is stored as `POST /jobs` stores it, and its handler never sees it.
+`--key` is the idempotency key, and it is required so that a command run twice enqueues one job: a key a job already has prints that job's ref and `deduplicated`, exits 0, and stores nothing of the new input, and where that job belongs to another tenant than `--tenant` names, the enqueue is refused.
+An enqueue records no actor, here as over HTTP.
 
 `schedule list` and `schedule get` end with the ref of the permanent job a schedule fires, the one ref no enqueue ever answered; a schedule that enqueues a new job for each occurrence has none.
 
@@ -351,10 +362,10 @@ When the job was fired meanwhile, or a worker takes that firing first, `debug` e
 
 | Exit code | Meaning |
 |------|--------------------------------------|
-| 0    | Applied, already in state (a `pause` of a paused job, a `cancel` of a cancelled one, a `signal` repeated with its value), found, migrated, or debug run succeeded |
-| 1    | Rejected, handler failed, migration failed, deploy refused for contract drift (or a dry run that would be), database not provisioned, or a host configured for a ledger name this database's ledger does not answer to |
+| 0    | Applied, already in state (a `pause` of a paused job, a `cancel` of a cancelled one, a `signal` repeated with its value, an `enqueue` whose key a job already has), found, migrated, or debug run succeeded |
+| 1    | Rejected, an `enqueue` for an unknown job or tenant included, handler failed, migration failed, deploy refused for contract drift (or a dry run that would be), database not provisioned, or a host configured for a ledger name this database's ledger does not answer to |
 | 2    | Job not found                        |
-| 64   | Usage error, a target addressed to another ledger included |
+| 64   | Usage error, a target addressed to another ledger and an `enqueue` input the job cannot read included |
 | 130  | Cancelled (Ctrl-C)                    |
 
 ## HTTP API and dashboard
