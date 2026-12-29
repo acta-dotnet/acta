@@ -30,4 +30,5 @@ internal enum CliVerb : byte
     ScheduleTrigger = 19,
     Input = 20,
     Enqueue = 21,
+    SchedulePreview = 22,
 }

@@ -43,8 +43,7 @@ internal sealed partial class CliCommandRunner
                     var detail = await jobs.Schedules.GetAsync(target, ct);
                     if (detail is null)
                     {
-                        await error.WriteLineAsync($"schedule '{target.JobNamespace}/{target.JobName}/{target.ScheduleName}' not found.");
-                        return ExitNotFound;
+                        return await ScheduleNotFoundAsync(target);
                     }
 
                     CliOutput.WriteScheduleDetail(output, detail, command.Json);
@@ -110,6 +109,25 @@ internal sealed partial class CliCommandRunner
                     CliOutput.WriteScheduleTrigger(output, target, result, command.Json);
                     return ExitCode(result.Action);
                 }
+                case CliVerb.SchedulePreview:
+                {
+                    if (!TryParseScheduleLookup(command.Target!, out var target, out var pathError))
+                    {
+                        await error.WriteLineAsync(pathError);
+                        return ExitUsage;
+                    }
+
+                    var preview = opts.FromUtc is { } from
+                        ? await jobs.Schedules.PreviewFromAsync(target, from, opts.Count, ct)
+                        : await jobs.Schedules.PreviewAsync(target, opts.Count, ct);
+                    if (preview is null)
+                    {
+                        return await ScheduleNotFoundAsync(target);
+                    }
+
+                    CliOutput.WriteSchedulePreview(output, target, preview, opts.FromUtc, command.Json);
+                    return ExitOk;
+                }
                 default:
                     return ExitUsage;
             }
@@ -119,6 +137,12 @@ internal sealed partial class CliCommandRunner
             await error.WriteLineAsync(ex.Message);
             return ExitUsage;
         }
+    }
+
+    private async Task<int> ScheduleNotFoundAsync(ScheduleLookup target)
+    {
+        await error.WriteLineAsync($"schedule '{target.JobNamespace}/{target.JobName}/{target.ScheduleName}' not found.");
+        return ExitNotFound;
     }
 
     private static bool TryParseScheduleLookup(string raw, out ScheduleLookup lookup, out string? error)

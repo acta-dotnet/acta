@@ -5,7 +5,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// schedule's state forbids; every other name reads as, and applies to, an active schedule at version 2 whose next
 /// occurrence is <see cref="NextOccurrence"/>, leaving it at version 3.
 /// </summary>
-internal sealed class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
+internal class FakeSchedules : ActingFake<FakeSchedules>, ISchedules
 {
     private static readonly DateTime NextOccurrence = new(2026, 6, 12, 10, 0, 0, DateTimeKind.Utc);
 

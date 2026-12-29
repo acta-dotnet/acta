@@ -77,5 +77,6 @@ internal sealed class CliCommand
                 or CliVerb.Events
                 or CliVerb.Explain
                 or CliVerb.ScheduleList
-                or CliVerb.ScheduleGet;
+                or CliVerb.ScheduleGet
+                or CliVerb.SchedulePreview;
 }

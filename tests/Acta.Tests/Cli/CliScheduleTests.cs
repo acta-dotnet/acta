@@ -10,7 +10,7 @@ using Xunit;
 namespace Acta.Tests.Cli;
 
 /// <summary>
-/// Parser, formatter, and SQLite runner tests for <c>jobs schedule &lt;list|get|upsert|remove|trigger&gt;</c>.
+/// Parser, formatter, and SQLite runner tests for <c>jobs schedule &lt;list|get|upsert|remove|trigger|preview&gt;</c>.
 /// </summary>
 public sealed class CliScheduleTests
 {
@@ -154,13 +154,14 @@ public sealed class CliScheduleTests
 
     private static readonly string[] Upsert = ["schedule", "upsert", "a/b/c", "--expression", "5m"];
     private static readonly string[] Get = ["schedule", "get", "a/b/c"];
+    private static readonly string[] Preview = ["schedule", "preview", "a/b/c"];
 
     // A flag out of place, or a value it cannot take, is refused with the sentence that names it, never skipped.
     public static TheoryData<string[], string> Refused =>
         new()
         {
-            { ["schedule"], "Verb 'schedule' requires a subcommand: list, get, upsert, remove, or trigger." },
-            { ["schedule", "unknown"], "Unknown schedule subcommand 'unknown'. Expected: list, get, upsert, remove, or trigger." },
+            { ["schedule"], "Verb 'schedule' requires a subcommand: list, get, upsert, remove, trigger, or preview." },
+            { ["schedule", "unknown"], "Unknown schedule subcommand 'unknown'. Expected: list, get, upsert, remove, trigger, or preview." },
             { ["schedule", "get"], "'jobs schedule get' requires a schedule path '<ns>/<job>/<name>'." },
             {
                 ["schedule", "get", "only-two/parts"],
@@ -195,6 +196,16 @@ public sealed class CliScheduleTests
             { [.. Get, "--end", "2027-01-01T00:00:00Z"], "Flag '--end'" + OnlyUpsert },
             { [.. Get, "--input", "{}"], "Flag '--input'" + OnlyUpsert },
             { [.. Get, "--description", "x"], "Flag '--description'" + OnlyUpsert },
+            { [.. Get, "--from", "2027-01-01T00:00:00Z"], "Flag '--from' is only valid for 'jobs schedule preview'." },
+            { [.. Get, "--count", "5"], "Flag '--count' is only valid for 'jobs schedule preview'." },
+            { ["schedule", "preview"], "'jobs schedule preview' requires a schedule path '<ns>/<job>/<name>'." },
+            { [.. Preview, "--count"], "Flag '--count' requires a value." },
+            { [.. Preview, "--count", "0"], "Flag '--count' requires a positive integer." },
+            { [.. Preview, "--count", "many"], "Flag '--count' requires a positive integer." },
+            { [.. Preview, "--from"], "Flag '--from' requires a value." },
+            { [.. Preview, "--from", "tomorrow"], "Flag '--from' requires an ISO-8601 UTC timestamp (e.g. '2027-01-01T00:00:00Z')." },
+            { [.. Preview, "--from", "26.3.2027"], "Flag '--from' requires an ISO-8601 UTC timestamp (e.g. '2027-01-01T00:00:00Z')." },
+            { [.. Preview, "--actor", "x"], "Flag '--actor' is not valid for 'jobs schedule preview'." },
             { ["schedule", "list", "--origin", "bogus"], "Flag '--origin' requires 'declared' or 'dynamic'." },
             { ["schedule", "list", "--origin", "unspecified"], "Flag '--origin' requires 'declared' or 'dynamic'." },
             { ["schedule", "list", "--take", "0"], "Flag '--take' requires a positive integer." },
@@ -269,6 +280,33 @@ public sealed class CliScheduleTests
         Assert.Equal(TimeSpan.FromMinutes(10), upsert.Schedule.ExpireAfter);
         // A timestamp with no offset is read as UTC, whatever zone the operator's machine is in.
         Assert.Equal(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero), upsert.Schedule.StartAtUtc);
+    }
+
+    [Fact]
+    public void Preview_parses_with_its_defaults_and_with_every_option()
+    {
+        Assert.True(CliCommandParser.TryParse(Preview, out var bare, out var bareError), bareError);
+        Assert.Equal((CliVerb.SchedulePreview, "a/b/c"), (bare.Verb, bare.Target));
+        Assert.True(bare.IsRead);
+        Assert.False(bare.Json);
+        Assert.Null(bare.Schedule!.FromUtc);
+        Assert.Equal(10, bare.Schedule.Count);
+
+        Assert.True(
+            CliCommandParser.TryParse(
+                [.. Preview, "--from", "2027-03-26T00:00:00+01:00", "--count", "3", "--json"],
+                out var full,
+                out var fullError
+            ),
+            fullError
+        );
+        Assert.True(full.Json);
+        Assert.Equal(new DateTimeOffset(2027, 3, 25, 23, 0, 0, TimeSpan.Zero), full.Schedule!.FromUtc);
+        Assert.Equal(3, full.Schedule.Count);
+
+        // As for --start, an instant with no offset is UTC, whatever zone the operator's machine is in.
+        Assert.True(CliCommandParser.TryParse([.. Preview, "--from", "2027-03-26T00:00:00"], out var unzoned, out var error), error);
+        Assert.Equal(new DateTimeOffset(2027, 3, 26, 0, 0, 0, TimeSpan.Zero), unzoned.Schedule!.FromUtc);
     }
 
     [Theory]
@@ -478,6 +516,41 @@ public sealed class CliScheduleTests
         var osUser = JobControlActor.Operator(Environment.UserName);
         Assert.Equal(["dana", osUser, "dana", osUser], actors);
         Assert.Equal([("nightly", "Rerun", "dana"), ("nightly", null, osUser)], jobs.Schedules.TriggerCalls);
+    }
+
+    [Fact]
+    public async Task A_preview_starts_from_the_clock_or_from_the_instant_it_is_given()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var schedules = new PreviewingSchedules();
+        var jobs = new FakeJobs { Schedules = schedules };
+        var nightly = new ScheduleLookup("billing", "digest", "nightly");
+
+        var fromNow = await ExecAsync(jobs, ["schedule", "preview", "billing/digest/nightly"], ct);
+        await ExecAsync(jobs, ["schedule", "preview", "billing/digest/nightly", "--count", "60"], ct);
+        await ExecAsync(jobs, ["schedule", "preview", "billing/digest/nightly", "--from", "2027-03-26T00:00:00Z", "--count", "3"], ct);
+
+        Assert.Equal(CliCommandRunner.ExitOk, fromNow.ExitCode);
+        Assert.Contains("2026-06-12 09:00:00 +00:00  2026-06-12T09:00:00Z", fromNow.Out, StringComparison.Ordinal);
+        Assert.Equal(
+            [(nightly, null, 10), (nightly, null, 60), (nightly, new DateTimeOffset(2027, 3, 26, 0, 0, 0, TimeSpan.Zero), 3)],
+            schedules.Previews
+        );
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData("--from", "2027-03-26T00:00:00Z")]
+    public async Task A_preview_of_a_missing_schedule_answers_as_get_does(params string[] options)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var jobs = new FakeJobs { Schedules = new PreviewingSchedules() };
+
+        var got = await ExecAsync(jobs, ["schedule", "get", "billing/digest/missing"], ct);
+        var previewed = await ExecAsync(jobs, ["schedule", "preview", "billing/digest/missing", .. options], ct);
+
+        Assert.Equal(CliCommandRunner.ExitNotFound, previewed.ExitCode);
+        Assert.Equal(got, previewed);
     }
 
     [Fact]

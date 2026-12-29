@@ -315,6 +315,7 @@ When enabled, `jobs` comes first, after any host switches such as `--environment
     [--start <utc>] [--end <utc>] [--tenant <tenant>] [--input <json>] [--description <text>] [--reason <msg>] [--actor <name>]
 <app> jobs schedule remove <ns>/<job>/<name> [--reason <msg>] [--actor <name>]
 <app> jobs schedule trigger <ns>/<job>/<name> [--reason <msg>] [--actor <name>]
+<app> jobs schedule preview <ns>/<job>/<name> [--from <instant>] [--count <n>] [--json]
 <app> jobs deploy  [--dry-run] [--force] [--json]
 <app> jobs migrate [--force] [--json]
 ```
@@ -352,6 +353,10 @@ An enqueue records no actor, here as over HTTP.
 `schedule trigger` runs a schedule's job now: it fires the schedule once, leaves its cadence as it is, and prints the ref of the job it made ready, the permanent job or a new one, for a worker to run.
 [Trigger now](./scheduling.md#trigger-now) says when it is rejected, and that a repeated call fires a per-occurrence schedule again.
 `restart` does not run a permanent job: it leaves the job `Idle` until its next firing.
+
+`schedule preview` prints when a schedule fires next, for example across a clock change: each line is one firing, first in the schedule's own time zone with its offset, then in UTC.
+It prints ten firings after now; `--count` asks for another number, up to 50, and `--from 2027-03-26T00:00:00Z` starts after that instant, read as UTC when it has no offset.
+It only reads, and a paused schedule previews as an active one does.
 
 `debug` resets the job to Ready with restart semantics, claims exactly it, and runs the handler in this process, so a breakpoint in the handler stops it; leases keep renewing while it is stopped.
 A live worker can take the job first, and an Executing job is refused.

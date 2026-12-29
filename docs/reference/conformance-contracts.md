@@ -892,6 +892,7 @@
 - **Guarantees:**
   - A namespace and job name address the permanent job, and are refused once a job has that text as its key
   - Schedule trigger fires the permanent job once, names it, and is rejected while that firing is outstanding
+  - Schedule preview prints the firings of a declared schedule after an instant, paused or not
   - Debug gives an idle permanent job one manual firing, runs it here, and says the firing was manual
   - Debug on a permanent job another worker fires or runs first makes no second firing, and exits one unless the job was fired again
 
@@ -3283,7 +3284,6 @@
   - Floors and takes of one new name that race give no number twice, and the sequence ends above every floor
   - A floor for a name a take would refuse, and a floor below zero, are refused before anything is stored
 
-### A number taken in a database step is stored with the step's record
 ### A read answers where a sequence stands and takes nothing
 - **Contract:** GetCurrentSequence answers the last number a sequence gave out or the floor it was stored at, null when it does not exist, and takes no number.
 - **Guarantees:**
@@ -3302,6 +3302,7 @@
   - An underscore in the prefix matches only itself
   - A prefix no sequence's name can start with is refused, a percent sign included
 
+### A number taken in a database step is stored with the step's record
 - **Contract:** A replayed database step answers the number it recorded, and a body that throws or an attempt that lost its job gives its number back.
 - **Guarantees:**
   - A step whose body only takes a number stores it, and the replay answers that number without a second take
@@ -3836,8 +3837,8 @@
 | `GetCalendar` | yes | yes | yes |
 | `GetCalendarPublication` | yes | yes | yes |
 | `GetCalendarVersion` | yes | yes | yes |
-| `GetDefinition` | yes | yes | yes |
 | `GetCurrentSequence` | yes | yes | yes |
+| `GetDefinition` | yes | yes | yes |
 | `GetDefinitionInputTemplate` | yes | yes | yes |
 | `GetDefinitionPerformance` | yes | yes | yes |
 | `GetJob` | yes | yes | yes |
@@ -3894,8 +3895,8 @@
 | `ListQuarantinedOutboxRows` | yes | yes | yes |
 | `ListScheduleStates` | yes | yes | yes |
 | `ListSchedules` | yes | yes | yes |
-| `ListStaleJobChildLatches` | yes | yes | yes |
 | `ListSequences` | yes | yes | yes |
+| `ListStaleJobChildLatches` | yes | yes | yes |
 | `ListTags` | yes | yes | yes |
 | `ListTenants` | yes | yes | yes |
 | `ListWorkers` | yes | yes | yes |

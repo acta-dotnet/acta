@@ -176,7 +176,7 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     public FakeLedger Ledger { get; } = new();
 
-    public FakeSchedules Schedules { get; } = new();
+    public FakeSchedules Schedules { get; init; } = new();
 
     public FakeCalendars Calendars { get; } = new();
 

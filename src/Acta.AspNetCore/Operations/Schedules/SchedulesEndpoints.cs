@@ -62,13 +62,23 @@ internal static class SchedulesEndpoints
                 "Schedule",
                 ActaApiResponseJsonContext.Relaxed.PreviewScheduleResponse,
                 static (http, call) =>
-                    call.Jobs.Schedules.PreviewAsync(
-                        Key(http),
-                        QueryReader.Bind(http.Request, static query => query.PositiveInt("limit")) ?? 10,
-                        call.Ct
+                    QueryReader.Bind(http.Request, static query =>
+                        (FromUtc: query.DateTime("fromUtc"), Limit: query.PositiveInt("limit") ?? 10)
                     )
+                        is { FromUtc: { } fromUtc, Limit: var limit }
+                        ? call.Jobs.Schedules.PreviewFromAsync(Key(http), fromUtc, limit, call.Ct)
+                        : call.Jobs.Schedules.PreviewAsync(
+                            Key(http),
+                            QueryReader.Bind(http.Request, static query => query.PositiveInt("limit")) ?? 10,
+                            call.Ct
+                        )
             )
             .WithQueryParameters([
+                new QueryParameterDoc(
+                    "fromUtc",
+                    QueryParameterKind.Instant,
+                    "Forecast the occurrences strictly after this instant; omit for the current clock."
+                ),
                 new QueryParameterDoc(
                     "limit",
                     QueryParameterKind.Int,

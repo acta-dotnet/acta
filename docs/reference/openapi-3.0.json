@@ -7681,6 +7681,15 @@
             "$ref": "#/components/parameters/ScheduleName"
           },
           {
+            "name": "fromUtc",
+            "in": "query",
+            "description": "Forecast the occurrences strictly after this instant; omit for the current clock.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "How many upcoming occurrences to forecast, at most 50: a larger value is clamped to 50.",

@@ -420,7 +420,7 @@ internal static partial class CliOutput
     public static void WriteUsage(TextWriter writer, IReadOnlyList<string> namespaces)
     {
         writer.WriteLine("Usage: <app> jobs <verb> <job> [options]");
-        writer.WriteLine("       <app> jobs schedule <list|get|upsert|remove|trigger> [args] [options]");
+        writer.WriteLine("       <app> jobs schedule <list|get|upsert|remove|trigger|preview> [args] [options]");
         writer.WriteLine("       <app> jobs enqueue <ns>/<job> [--input <json>] --key <key> [--tenant <tenant>] [--json]");
         writer.WriteLine("       <app> jobs migrate [--force] [--json]");
         writer.WriteLine("       <app> jobs deploy [--dry-run] [--force] [--json]");
@@ -451,6 +451,9 @@ internal static partial class CliOutput
         writer.WriteLine("  schedule upsert <ns>/<job>/<name> --expression|--calendar  create or update a runtime dynamic schedule");
         writer.WriteLine("  schedule remove <ns>/<job>/<name> [--reason]     hard-delete a runtime dynamic schedule");
         writer.WriteLine("  schedule trigger <ns>/<job>/<name> [--reason]    fire the schedule once now and print the ref of its job");
+        writer.WriteLine(
+            "  schedule preview <ns>/<job>/<name> [--from] [--count]  print the schedule's coming firings, in its zone and in UTC"
+        );
         writer.WriteLine("  migrate                                          apply the Acta migrations this database lacks, then deploy");
         writer.WriteLine("  deploy                                           write this build's job definitions and schedules, then exit");
         writer.WriteLine();
@@ -463,6 +466,8 @@ internal static partial class CliOutput
         writer.WriteLine("  --actor <name>   actor a control records on its event (default: the operating system's user name)");
         writer.WriteLine("  --take <n>       events page size (default 50, max 100)");
         writer.WriteLine("  --after <cursor> events continuation cursor from a previous page");
+        writer.WriteLine("  --from <instant> schedule preview: print the firings after this ISO-8601 instant (default: now)");
+        writer.WriteLine("  --count <n>      schedule preview: how many firings to print (default 10, max 50)");
         writer.WriteLine("  --ns <ns>        read the target as an idempotency key in this namespace alone");
         writer.WriteLine("  --break          debug: raise the debugger and stop at the job's handler entry");
         writer.WriteLine("  --dry-run        deploy: run the deploy and roll it back, writing nothing; exits as the deploy would");

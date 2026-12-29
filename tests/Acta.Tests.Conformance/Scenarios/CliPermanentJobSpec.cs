@@ -71,6 +71,28 @@ public sealed class CliPermanentJobSpec : ActaRuntimeTestBase<ConformanceFixture
         Assert.DoesNotContain("job:", refused.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "Schedule preview prints the firings of a declared schedule after an instant, paused or not")]
+    public async Task Schedule_preview_prints_the_coming_firings()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var path = $"{TestNamespace}/recurring-ping/every-5-minutes";
+        var preview = $"schedule preview {path} --from 2031-01-01T00:00:00Z --count 2";
+        string[] expected =
+        [
+            $"schedule: {path}",
+            "expression: */5 * * * * (UTC)",
+            "2031-01-01 00:05:00 +00:00  2031-01-01T00:05:00Z",
+            "2031-01-01 00:10:00 +00:00  2031-01-01T00:10:00Z",
+        ];
+
+        Assert.Equal(0, await CreateRunner(out var active).RunAsync(Parse(preview), ct));
+        Assert.Equal(expected, active.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+
+        await Jobs.Schedules.PauseAsync(new ScheduleLookup(TestNamespace, "recurring-ping", "every-5-minutes"), ct: ct);
+        Assert.Equal(0, await CreateRunner(out var paused).RunAsync(Parse(preview), ct));
+        Assert.Equal(active.ToString(), paused.ToString());
+    }
+
     [Fact(DisplayName = "Debug gives an idle permanent job one manual firing, runs it here, and says the firing was manual")]
     public async Task Debug_fires_an_idle_permanent_job_and_runs_it()
     {

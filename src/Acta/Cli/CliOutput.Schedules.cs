@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Acta;
 
 internal static partial class CliOutput
@@ -259,6 +261,49 @@ internal static partial class CliOutput
         if (result.JobRef is { } jobRef)
         {
             writer.WriteLine($"job: {jobRef}");
+        }
+    }
+
+    /// <summary>Writes each coming firing in the schedule's own zone, with the offset in force then, and in UTC.</summary>
+    public static void WriteSchedulePreview(
+        TextWriter writer,
+        ScheduleLookup target,
+        PreviewScheduleResponse preview,
+        DateTimeOffset? fromUtc,
+        bool json
+    )
+    {
+        var path = $"{target.JobNamespace}/{target.JobName}/{target.ScheduleName}";
+        if (json)
+        {
+            WriteJson(writer, w =>
+            {
+                w.WriteString("schedule", path);
+                w.WriteString("expression", preview.Expression);
+                w.WriteString("timeZoneId", preview.TimeZoneId);
+                w.WriteStartArray("nextOccurrencesUtc");
+                foreach (var occurrence in preview.NextOccurrencesUtc)
+                {
+                    w.WriteStringValue(Instant(occurrence));
+                }
+                w.WriteEndArray();
+            });
+            return;
+        }
+
+        writer.WriteLine($"schedule: {path}");
+        writer.WriteLine($"expression: {preview.Expression} ({preview.TimeZoneId})");
+        if (preview.NextOccurrencesUtc.Count == 0)
+        {
+            writer.WriteLine(fromUtc is { } from ? $"(no firing after {Instant(from.UtcDateTime)})" : "(no coming firing)");
+            return;
+        }
+
+        var zone = NextOccurrenceCalculator.ResolveTimeZone(preview.TimeZoneId);
+        foreach (var occurrence in preview.NextOccurrencesUtc)
+        {
+            var local = TimeZoneInfo.ConvertTime(new DateTimeOffset(occurrence, TimeSpan.Zero), zone);
+            writer.WriteLine($"{local.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF zzz", CultureInfo.InvariantCulture)}  {Instant(occurrence)}");
         }
     }
 }

@@ -1068,6 +1068,29 @@ public sealed class DashboardApiEndpointTests
     }
 
     [Fact]
+    public async Task Schedule_preview_from_an_instant_asks_for_the_occurrences_after_it()
+    {
+        var schedules = new PreviewingSchedules();
+        var fakes = new FakeOperations { Jobs = new FakeJobs { Schedules = schedules } };
+        var (app, client) = await TestDashboardHost.StartAsync(fakes: fakes);
+        await using var _ = app;
+        var ct = TestContext.Current.CancellationToken;
+        const string Preview = "/acta/api/v1/schedules/billing/send-invoice/daily/preview";
+
+        var after = await client.GetAsync($"{Preview}?fromUtc=2027-03-26T00:00:00Z&limit=3", ct);
+        var now = await client.GetAsync(Preview, ct);
+        var malformed = await client.GetAsync($"{Preview}?fromUtc=tomorrow", ct);
+
+        Assert.Equal(HttpStatusCode.OK, after.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, now.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+        Assert.Equal(
+            [(new DateTimeOffset(2027, 3, 26, 0, 0, 0, TimeSpan.Zero), 3), ((DateTimeOffset?)null, 10)],
+            schedules.Previews.Select(preview => (preview.FromUtc, preview.Count))
+        );
+    }
+
+    [Fact]
     public async Task Schedule_preview_of_an_unpublished_calendar_is_a_409_problem_naming_it()
     {
         var fakes = new FakeOperations();

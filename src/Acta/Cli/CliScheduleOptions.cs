@@ -1,7 +1,7 @@
 namespace Acta;
 
 /// <summary>
-/// Parsed options for <c>jobs schedule &lt;list|get|upsert|remove|trigger&gt;</c> subcommands.
+/// Parsed options for <c>jobs schedule &lt;list|get|upsert|remove|trigger|preview&gt;</c> subcommands.
 /// </summary>
 internal sealed class CliScheduleOptions
 {
@@ -22,6 +22,8 @@ internal sealed class CliScheduleOptions
     public readonly string? JobName;
     public readonly ScheduleOrigin? Origin;
     public readonly bool All;
+    public readonly DateTimeOffset? FromUtc;
+    public readonly int Count;
 
     public CliScheduleOptions(
         string? Expression = null,
@@ -40,7 +42,9 @@ internal sealed class CliScheduleOptions
         string? Description = null,
         string? JobName = null,
         ScheduleOrigin? Origin = null,
-        bool All = false
+        bool All = false,
+        DateTimeOffset? FromUtc = null,
+        int Count = 10
     )
     {
         this.Expression = Expression;
@@ -60,5 +64,7 @@ internal sealed class CliScheduleOptions
         this.JobName = JobName;
         this.Origin = Origin;
         this.All = All;
+        this.FromUtc = FromUtc;
+        this.Count = Count;
     }
 }

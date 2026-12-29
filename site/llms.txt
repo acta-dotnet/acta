@@ -276,6 +276,7 @@ dotnet run --no-build -v q -- jobs events  <job-ref> --json   # the timeline, ne
 - `status`, `info`, `input`, `result`, `explain`, and `events` read.
   `cancel`, `pause`, `resume`, `restart`, `signal`, `clear-signal`, `debug` (runs the handler in this process), `enqueue`, `deploy`, and `migrate` change things.
   `jobs schedule trigger shop/nightly-sync/nightly` fires a schedule once now and prints the ref of the job it made ready; `restart` leaves a permanent job idle until its next firing, and `jobs debug` on an idle one makes a manual firing and runs it in this process.
+  `jobs schedule preview shop/nightly-sync/nightly --from 2027-03-26T00:00:00Z --count 5` only reads: it prints the schedule's firings after that instant (after now without `--from`), each in the schedule's time zone and in UTC.
   `jobs enqueue shop/process-order --input '{"orderId":"A-1042"}' --key process-order:A-1042` enqueues a job by hand: the job's own serializer reads the input first and refuses, with exit 64, a wrong type and a name the input type does not have (an input this process has no job for goes in unchecked, and stderr says so), and a key a job already has answers that job, unless it is another tenant's than `--tenant` names, which refuses the enqueue.
   All but `enqueue`, `deploy` and `migrate` record `--actor <name>` as the actor on the job's event, and the operating system's user name without it.
 - A `ready` job with a future due instant, or a `suspended` one, is healthy: it is waiting for its time or its signal, and `explain` names what it waits for.
@@ -491,9 +492,9 @@ A number the application gives out, such as an invoice's, comes from a sequence,
 - A sequence is named as a lane is, in up to 64 characters and never `locks_fence_seq`, Acta's own, and belongs to the ledger and not to a namespace: a year or a customer with a series of its own goes into the name, `$"invoice.{year}"`.
 - A series the application already has goes on from its last number: `await jobs.Sequences.EnsureAsync("invoice", atLeast: 104283)` makes the next take answer 104284.
   It never lowers a sequence, so it can run at every start, and it answers where the sequence stands; no call sets a sequence back.
-
 - `await jobs.Sequences.GetCurrentAsync("invoice", ct)` reads where a sequence stands, null when it does not exist, and `await jobs.Sequences.ListAsync(new ListSequencesQuery(NamePrefix: "invoice."), ct)` pages through the sequences by name.
   Both take nothing and are refused in a database step's body, and a number read is no number to give out, because another take can come first.
+
 Every exception Acta has no reason to call final is retried, an `ArgumentException` or a validation error included.
 The ones it calls final by itself are `NotImplementedException`, `NotSupportedException` and the types derived from them, and exceptions of Acta's own that a replay would only throw again, among them `StepFailedException`, `StepInterruptedException`, `HandlerActivationException`, `StepResultContractMismatchException`, `SignalValueContractMismatchException`, `LedgerMismatchException`, and a waited job's or signal's outcome rethrown by `ThrowIfFailed`, `ThrowIfAnyFailed`, `ThrowIfTimedOut` or `ValueOrThrow`.
 Of .NET's own exception types those two are the whole list: `HttpRequestException`, `JsonException`, `IOException`, `TimeoutException` and `InvalidOperationException` are retried, and so is the `TaskCanceledException` of an `HttpClient` timeout.

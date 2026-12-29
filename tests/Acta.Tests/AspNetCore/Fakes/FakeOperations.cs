@@ -8,7 +8,7 @@ namespace Acta.Tests.AspNetCore.Fakes;
 /// </summary>
 internal sealed class FakeOperations
 {
-    public FakeJobs Jobs { get; } = new();
+    public FakeJobs Jobs { get; init; } = new();
 
     public FakeLedger Ledger => Jobs.Ledger;
 

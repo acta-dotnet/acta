@@ -146,6 +146,27 @@ public sealed class CliRegistrationTests
         }
     }
 
+    [Theory]
+    [InlineData]
+    [InlineData("--from", "2027-03-26T00:00:00Z")]
+    public async Task A_schedule_preview_opens_the_database_read_only_and_answers(params string[] options)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"acta-cli-preview-{Guid.NewGuid():N}.db");
+        try
+        {
+            Assert.Equal(0, (await MigrateAsync(path)).ExitCode);
+
+            var (exitCode, error, mode) = await ReadAsync(path, ["schedule", "preview", "payments/sys.retention/default", .. options]);
+
+            Assert.Equal((0, "", SqliteOpenMode.ReadOnly), (exitCode, error, mode));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
     // A verb the parser refuses and a control with no target are both settled before the ledger loads, so neither opens a
     // database, here one that cannot be opened at all.
     [Theory]

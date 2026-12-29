@@ -47,6 +47,7 @@ internal sealed partial class CliCommandRunner(
                 or CliVerb.ScheduleUpsert
                 or CliVerb.ScheduleRemove
                 or CliVerb.ScheduleTrigger
+                or CliVerb.SchedulePreview
         )
         {
             return await RunScheduleAsync(command, ct);

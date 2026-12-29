@@ -647,7 +647,7 @@ public class CliOutputTests
         Assert.Equal(
             [
                 "Usage: <app> jobs <verb> <job> [options]",
-                "       <app> jobs schedule <list|get|upsert|remove|trigger> [args] [options]",
+                "       <app> jobs schedule <list|get|upsert|remove|trigger|preview> [args] [options]",
                 "       <app> jobs enqueue <ns>/<job> [--input <json>] --key <key> [--tenant <tenant>] [--json]",
                 "       <app> jobs migrate [--force] [--json]",
                 "       <app> jobs deploy [--dry-run] [--force] [--json]",
@@ -672,6 +672,7 @@ public class CliOutputTests
                 "  schedule upsert <ns>/<job>/<name> --expression|--calendar  create or update a runtime dynamic schedule",
                 "  schedule remove <ns>/<job>/<name> [--reason]     hard-delete a runtime dynamic schedule",
                 "  schedule trigger <ns>/<job>/<name> [--reason]    fire the schedule once now and print the ref of its job",
+                "  schedule preview <ns>/<job>/<name> [--from] [--count]  print the schedule's coming firings, in its zone and in UTC",
                 "  migrate                                          apply the Acta migrations this database lacks, then deploy",
                 "  deploy                                           write this build's job definitions and schedules, then exit",
                 "",
@@ -684,6 +685,8 @@ public class CliOutputTests
                 "  --actor <name>   actor a control records on its event (default: the operating system's user name)",
                 "  --take <n>       events page size (default 50, max 100)",
                 "  --after <cursor> events continuation cursor from a previous page",
+                "  --from <instant> schedule preview: print the firings after this ISO-8601 instant (default: now)",
+                "  --count <n>      schedule preview: how many firings to print (default 10, max 50)",
                 "  --ns <ns>        read the target as an idempotency key in this namespace alone",
                 "  --break          debug: raise the debugger and stop at the job's handler entry",
                 "  --dry-run        deploy: run the deploy and roll it back, writing nothing; exits as the deploy would",
@@ -1164,6 +1167,7 @@ public class CliOutputTests
         nameof(CliOutput.WriteExplanation),
         nameof(CliOutput.WriteScheduleDetail),
         nameof(CliOutput.WriteScheduleList),
+        nameof(CliOutput.WriteSchedulePreview),
         nameof(CliOutput.WriteScheduleRemove),
         nameof(CliOutput.WriteScheduleTrigger),
         nameof(CliOutput.WriteScheduleUpsert),
@@ -1325,6 +1329,16 @@ public class CliOutputTests
             json
         );
         AssertRefsOnly(triggerWriter.ToString(), "billing/send-digest/acme-daily", SampleJobRef.ToString());
+
+        var previewWriter = new StringWriter();
+        CliOutput.WriteSchedulePreview(
+            previewWriter,
+            SentinelSchedule,
+            new PreviewScheduleResponse("0 9 * * *", "UTC", [ScheduleInstant]),
+            fromUtc: null,
+            json
+        );
+        AssertRefsOnly(previewWriter.ToString(), "billing/send-digest/acme-daily");
     }
 
     [Fact]
@@ -1547,6 +1561,81 @@ public class CliOutputTests
             ],
             Lines(json)
         );
+    }
+
+    [Fact]
+    public void Schedule_preview_keeps_the_local_time_across_a_clock_change_and_moves_the_utc_one()
+    {
+        var preview = new PreviewScheduleResponse(
+            "0 8 * * *",
+            "Europe/Ljubljana",
+            [
+                new DateTime(2027, 3, 26, 7, 0, 0, DateTimeKind.Utc),
+                new DateTime(2027, 3, 27, 7, 0, 0, DateTimeKind.Utc),
+                new DateTime(2027, 3, 28, 6, 0, 0, DateTimeKind.Utc),
+                new DateTime(2027, 3, 29, 6, 0, 0, DateTimeKind.Utc),
+            ]
+        );
+
+        var plain = new StringWriter();
+        CliOutput.WriteSchedulePreview(plain, SentinelSchedule, preview, fromUtc: null, json: false);
+        Assert.Equal(
+            [
+                "schedule: billing/send-digest/acme-daily",
+                "expression: 0 8 * * * (Europe/Ljubljana)",
+                "2027-03-26 08:00:00 +01:00  2027-03-26T07:00:00Z",
+                "2027-03-27 08:00:00 +01:00  2027-03-27T07:00:00Z",
+                "2027-03-28 08:00:00 +02:00  2027-03-28T06:00:00Z",
+                "2027-03-29 08:00:00 +02:00  2027-03-29T06:00:00Z",
+            ],
+            Lines(plain)
+        );
+
+        var json = new StringWriter();
+        CliOutput.WriteSchedulePreview(json, SentinelSchedule, preview, fromUtc: null, json: true);
+        Assert.Equal(
+            """{"schedule":"billing/send-digest/acme-daily","expression":"0 8 * * *","timeZoneId":"Europe/Ljubljana","nextOccurrencesUtc":["2027-03-26T07:00:00Z","2027-03-27T07:00:00Z","2027-03-28T06:00:00Z","2027-03-29T06:00:00Z"]}""",
+            json.ToString().Trim()
+        );
+    }
+
+    /// <summary>An interval counts from an anchor kept to the millisecond, so a firing can stand between two seconds.</summary>
+    [Fact]
+    public void Schedule_preview_shows_a_fraction_of_a_second_in_both_columns()
+    {
+        var preview = new PreviewScheduleResponse(
+            "00:15:00",
+            "Europe/Ljubljana",
+            [new DateTime(2027, 3, 26, 7, 0, 0, 750, DateTimeKind.Utc), new DateTime(2027, 3, 26, 7, 15, 0, 750, DateTimeKind.Utc)]
+        );
+
+        var plain = new StringWriter();
+        CliOutput.WriteSchedulePreview(plain, SentinelSchedule, preview, fromUtc: null, json: false);
+
+        Assert.Equal(
+            ["2027-03-26 08:00:00.75 +01:00  2027-03-26T07:00:00.75Z", "2027-03-26 08:15:00.75 +01:00  2027-03-26T07:15:00.75Z"],
+            Lines(plain)[2..]
+        );
+    }
+
+    [Fact]
+    public void Schedule_preview_says_when_no_firing_is_left()
+    {
+        var spent = new PreviewScheduleResponse("0 9 * * *", "UTC", []);
+        var from = new DateTimeOffset(2027, 3, 26, 1, 0, 0, TimeSpan.FromHours(1));
+        string[] head = ["schedule: billing/send-digest/acme-daily", "expression: 0 9 * * * (UTC)"];
+
+        var fromNow = new StringWriter();
+        CliOutput.WriteSchedulePreview(fromNow, SentinelSchedule, spent, fromUtc: null, json: false);
+        Assert.Equal([.. head, "(no coming firing)"], Lines(fromNow));
+
+        var fromInstant = new StringWriter();
+        CliOutput.WriteSchedulePreview(fromInstant, SentinelSchedule, spent, from, json: false);
+        Assert.Equal([.. head, "(no firing after 2027-03-26T00:00:00Z)"], Lines(fromInstant));
+
+        var json = new StringWriter();
+        CliOutput.WriteSchedulePreview(json, SentinelSchedule, spent, from, json: true);
+        Assert.EndsWith("\"nextOccurrencesUtc\":[]}", json.ToString().Trim(), StringComparison.Ordinal);
     }
 
     [Fact]

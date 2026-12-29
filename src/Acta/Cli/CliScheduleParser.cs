@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta;
 
 /// <summary>
-/// Parses <c>jobs schedule &lt;list|get|upsert|remove|trigger&gt;</c> invocations into a <see cref="CliCommand"/>.
+/// Parses <c>jobs schedule &lt;list|get|upsert|remove|trigger|preview&gt;</c> invocations into a <see cref="CliCommand"/>.
 /// </summary>
 internal static class CliScheduleParser
 {
@@ -14,7 +14,7 @@ internal static class CliScheduleParser
 
         if (args.Count < 2)
         {
-            error = "Verb 'schedule' requires a subcommand: list, get, upsert, remove, or trigger.";
+            error = "Verb 'schedule' requires a subcommand: list, get, upsert, remove, trigger, or preview.";
             return false;
         }
 
@@ -26,11 +26,12 @@ internal static class CliScheduleParser
             "upsert" => CliVerb.ScheduleUpsert,
             "remove" => CliVerb.ScheduleRemove,
             "trigger" => CliVerb.ScheduleTrigger,
+            "preview" => CliVerb.SchedulePreview,
             _ => (CliVerb?)null,
         };
         if (verb is null)
         {
-            error = $"Unknown schedule subcommand '{sub}'. Expected: list, get, upsert, remove, or trigger.";
+            error = $"Unknown schedule subcommand '{sub}'. Expected: list, get, upsert, remove, trigger, or preview.";
             return false;
         }
 
@@ -53,6 +54,8 @@ internal static class CliScheduleParser
         string? availability = null;
         DateTimeOffset? startAtUtc = null;
         DateTimeOffset? endBeforeUtc = null;
+        DateTimeOffset? fromUtc = null;
+        var count = 10;
         string? inputJson = null;
         string? description = null;
         string? reason = null;
@@ -92,6 +95,8 @@ internal static class CliScheduleParser
                 or "--availability"
                 or "--start"
                 or "--end"
+                or "--from"
+                or "--count"
                 or "--input"
                 or "--description"
                 or "--reason"
@@ -268,6 +273,35 @@ internal static class CliScheduleParser
                     }
                     endBeforeUtc = parsedEnd;
                     break;
+                case "--from":
+                    if (verb != CliVerb.SchedulePreview)
+                    {
+                        error = "Flag '--from' is only valid for 'jobs schedule preview'.";
+                        return false;
+                    }
+                    if (!TryParseUtcInstant(args[++i], out var parsedFrom))
+                    {
+                        error = "Flag '--from' requires an ISO-8601 UTC timestamp (e.g. '2027-01-01T00:00:00Z').";
+                        return false;
+                    }
+                    fromUtc = parsedFrom;
+                    break;
+                case "--count":
+                    if (verb != CliVerb.SchedulePreview)
+                    {
+                        error = "Flag '--count' is only valid for 'jobs schedule preview'.";
+                        return false;
+                    }
+                    if (
+                        !int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedCount)
+                        || parsedCount < 1
+                    )
+                    {
+                        error = "Flag '--count' requires a positive integer.";
+                        return false;
+                    }
+                    count = parsedCount;
+                    break;
                 case "--input":
                     if (!RequireUpsert(verb, token, out error))
                     {
@@ -364,7 +398,9 @@ internal static class CliScheduleParser
             Description: description,
             JobName: jobName,
             Origin: origin,
-            All: all
+            All: all,
+            FromUtc: fromUtc,
+            Count: count
         );
 
         command = new CliCommand(

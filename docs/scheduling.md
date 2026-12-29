@@ -440,6 +440,7 @@ await jobs.Schedules.ResumeAsync(nightly, reasonMessage: "maintenance complete")
   The exact forms are in [architecture decisions](./architecture-decisions.md#storage-and-naming).
 - Preview computes upcoming instants without touching the cursor, and is safe on a paused schedule.
   It counts from now; in code `jobs.Schedules.PreviewFromAsync(nightly, fromUtc, count: 5)` answers the occurrences after an instant you give, such as the end of a maintenance window.
+  `<app> jobs schedule preview <ns>/<job>/<name> [--from <instant>] [--count <n>]` prints them from the command line, in the schedule's time zone and in UTC.
 - A `Declared` schedule's expression and time zone are code-owned: a deploy changes them, and an operator pauses, resumes, or triggers.
   A `Dynamic` schedule is updated or removed at runtime via `ISchedules.UpsertAsync` / `RemoveAsync`, HTTP `PUT` / `DELETE`, or `jobs schedule upsert` / `remove`.
   An unchanged upsert returns `AlreadyInState` without bumping the version or recording `schedule.upserted`.
