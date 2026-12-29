@@ -1689,6 +1689,20 @@ A project name that is no C# namespace is spelled as one, so a project named `or
 If the name still surprises you, check the `[assembly: JobNamespace]` line and the `RootNamespace` property in the project file; a name that already ends in `Jobs` gets `Manifest` appended instead, so `"test-jobs"` gives `TestJobsManifest`.
 A build with no `[Job]` methods at all generates no manifest, and the same error then means the attribute is missing, not the `using`.
 
+### `IdempotencyKey` Is An Ambiguous Reference
+
+`CS0104: 'IdempotencyKey' is an ambiguous reference between 'Acta.IdempotencyKey' and 'MyApp.Models.IdempotencyKey'` means the application has a type of that name and one file imports both namespaces.
+Say once, in a file of its own such as `Usings.cs`, which of the two the bare name is:
+
+```csharp
+global using IdempotencyKey = MyApp.Models.IdempotencyKey;
+```
+
+An alias wins over every imported namespace.
+Acta builds a key with `ActaKey`, as in `ActaKey.From("acme", "invoice", 42)`.
+`Acta.IdempotencyKey` is its older class, which 1.2 deletes, and the clash goes with it; `o.IdempotencyKey("...")` on an enqueue is a method and stays as it is.
+The same line cures any other name the application and Acta both have.
+
 ## SQL recipes
 
 These recipes are Postgres-flavored against the default `acta` schema; on SQL Server, bracket identifiers as needed and replace interval arithmetic with `DATEADD`; on SQLite, write `acta_` for `acta.` (the view is `acta_jobs_view`) and write `now()` as `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`, with an interval as its modifier (`strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')`): a SQLite view shows its `_utc` columns as ISO 8601 UTC text, which compares in time order, while the ledger tables keep Unix epoch milliseconds.

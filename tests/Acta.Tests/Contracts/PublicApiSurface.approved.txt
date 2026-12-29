@@ -185,11 +185,34 @@ static class Acta.ActaHostExtensions
     static System.Threading.Tasks.Task<Acta.ActaDeployment> DeployActaAsync(this System.IServiceProvider services, System.Boolean force = false, System.Boolean dryRun = false, System.Threading.CancellationToken ct = default)
     static System.Threading.Tasks.Task<Acta.ActaDeployment> MigrateActaAsync(this Microsoft.Extensions.Hosting.IHost host, System.Boolean force = false, System.Threading.CancellationToken ct = default)
     static System.Threading.Tasks.Task<Acta.ActaDeployment> MigrateActaAsync(this System.IServiceProvider services, System.Boolean force = false, System.Threading.CancellationToken ct = default)
+record struct Acta.ActaKey
+    Acta.ActaKey Hashed(Acta.ActaSegment first, params Acta.ActaSegment[] more)
+    Acta.ActaKey Hashed(System.ReadOnlySpan<System.Byte> content)
+    Acta.ActaKey PerDay(System.DateOnly day)
+    Acta.ActaKey PerDay(System.String timeZoneId = "UTC", System.Nullable<System.DateTimeOffset> at = null)
+    Acta.ActaKey PerHour(System.Nullable<System.DateTimeOffset> at = null)
+    Acta.ActaKey PerMonth(System.DateOnly day)
+    Acta.ActaKey PerMonth(System.String timeZoneId = "UTC", System.Nullable<System.DateTimeOffset> at = null)
+    Acta.ActaKey PerTimeBucket(System.TimeSpan size, System.Nullable<System.DateTimeOffset> at = null)
+    Acta.ActaKey PerWeek(System.DateOnly day)
+    Acta.ActaKey PerWeek(System.String timeZoneId = "UTC", System.Nullable<System.DateTimeOffset> at = null)
+    System.String ToString()
+    System.Threading.Tasks.Task<Acta.ActaKey> HashedAsync(System.IO.Stream content, System.Threading.CancellationToken ct = default)
+    const System.Int32 MaxLength = 128
+    static Acta.ActaKey From(Acta.ActaSegment first, params Acta.ActaSegment[] more)
+    static Acta.ActaSegment op_Implicit(Acta.ActaKey key)
+    static System.Boolean TryParse(System.String? text, out Acta.ActaKey key)
+    static System.String op_Implicit(Acta.ActaKey key)
+sealed class Acta.ActaKeyJsonConverter : System.Text.Json.Serialization.JsonConverter<Acta.ActaKey>
+    .ctor()
+    Acta.ActaKey Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options)
+    System.Void Write(System.Text.Json.Utf8JsonWriter writer, Acta.ActaKey value, System.Text.Json.JsonSerializerOptions options)
 static class Acta.ActaName
     static System.Boolean IsValid(System.String? text, System.Int32 maxLength = 128)
     static System.String From(Acta.ActaSegment first, params System.ReadOnlySpan<Acta.ActaSegment> more)
     static System.String Hashed(Acta.ActaSegment first, params Acta.ActaSegment[] more)
     static System.String Hashed(System.ReadOnlySpan<System.Byte> content)
+    static System.Threading.Tasks.Task<System.String> HashedAsync(System.IO.Stream content, System.Threading.CancellationToken ct = default)
 static class Acta.ActaNameExtensions
     static System.String ToActaName(this System.String? text)
 sealed record Acta.ActaNamespaceDeployment

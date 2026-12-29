@@ -21,10 +21,10 @@ await host.StartAsync();
 var jobs = host.Services.GetRequiredService<IJobs>();
 
 // learn: 1. Enqueue with a key you can build again later
-// A typed enqueue stores its key exactly as given. This one puts the job's name in front with
-// `IdempotencyKey.ForDefinition`; whatever key you choose, build it the same way where you look the job up.
+// A typed enqueue stores its key exactly as given. This one is the job's name and the business key, joined by
+// `ActaKey.From`; whatever key you choose, build it the same way where you look the job up.
 var businessKey = "welcome:sam";
-var finalKey = IdempotencyKey.ForDefinition("send-welcome-email", businessKey);
+var finalKey = ActaKey.From("send-welcome-email", businessKey);
 await jobs.EnqueueAsync(new SendWelcomeEmail("sam@example.com", "Sam"), o => o.IdempotencyKey(finalKey));
 
 // learn: end

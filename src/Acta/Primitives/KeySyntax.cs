@@ -10,6 +10,9 @@ namespace Acta;
 /// </summary>
 internal static class KeySyntax
 {
+    /// <summary>What a key over its length is refused with.</summary>
+    public static string TooLong(long length, int maxLength) => $"Key length {length} exceeds the {maxLength}-char limit.";
+
     /// <summary>
     /// Returns the stored form of a key: <paramref name="value"/> trimmed, with its case. Throws
     /// <see cref="ArgumentNullException"/> when it is null, and <see cref="ArgumentException"/> when the trimmed key is
@@ -18,27 +21,30 @@ internal static class KeySyntax
     public static string Canonicalize(string value, string paramName, int maxLength = NameSyntax.ExtendedMaxLength)
     {
         ArgumentNullException.ThrowIfNull(value, paramName);
-        var trimmed = value.Trim();
-        if (trimmed.Length == 0)
+        return Refusal(value, maxLength, out var key) is { } refusal ? throw new ArgumentException(refusal, paramName) : key;
+    }
+
+    /// <summary>What <see cref="Canonicalize"/> refuses <paramref name="value"/> for, or null with its stored form in <paramref name="key"/>.</summary>
+    private static string? Refusal(string value, int maxLength, out string key)
+    {
+        key = NameSyntax.Trimmed(value);
+        if (key.Length == 0)
         {
-            throw new ArgumentException("Key must be non-whitespace.", paramName);
+            return "Key must be non-whitespace.";
         }
 
-        if (trimmed.Length > maxLength)
+        if (key.Length > maxLength)
         {
-            throw new ArgumentException($"Key length {trimmed.Length} exceeds the {maxLength}-char limit.", paramName);
+            return TooLong(key.Length, maxLength);
         }
 
-        for (var i = 0; i < trimmed.Length; i++)
+        for (var i = 0; i < key.Length; i++)
         {
-            var c = trimmed[i];
-            var paired = char.IsHighSurrogate(c) && i + 1 < trimmed.Length && char.IsLowSurrogate(trimmed[i + 1]);
+            var c = key[i];
+            var paired = char.IsHighSurrogate(c) && i + 1 < key.Length && char.IsLowSurrogate(key[i + 1]);
             if (char.IsControl(c) || (char.IsSurrogate(c) && !paired))
             {
-                throw new ArgumentException(
-                    "Key must not hold a control character, such as a tab or a line break, or a surrogate without its pair.",
-                    paramName
-                );
+                return "Key must not hold a control character, such as a tab or a line break, or a surrogate without its pair.";
             }
             if (paired)
             {
@@ -46,6 +52,30 @@ internal static class KeySyntax
             }
         }
 
-        return trimmed;
+        return null;
     }
+
+    /// <summary>
+    /// Returns the stored form of an idempotency key at enqueue: <see cref="Canonicalize"/>, and no key under <c>sys.</c>
+    /// in any case, because the deduplication index also holds the system jobs' keys (<c>sys.retention</c>). Lookups use
+    /// <see cref="Canonicalize"/> alone, so a system job's key still resolves.
+    /// </summary>
+    public static string CanonicalizeIdempotencyKey(string value, string paramName)
+    {
+        ArgumentNullException.ThrowIfNull(value, paramName);
+        return IdempotencyKeyRefusal(value, out var key) is { } refusal ? throw new ArgumentException(refusal, paramName) : key;
+    }
+
+    /// <summary><see cref="CanonicalizeIdempotencyKey"/> for a text from outside: false where that one throws, a null included.</summary>
+    public static bool TryCanonicalizeIdempotencyKey(string? value, out string key)
+    {
+        key = "";
+        return value is not null && IdempotencyKeyRefusal(value, out key) is null;
+    }
+
+    private static string? IdempotencyKeyRefusal(string value, out string key) =>
+        Refusal(value, NameSyntax.ExtendedMaxLength, out key) is { } refusal ? refusal
+        : NameSyntax.StartsWithSystemName(key) && key.Length > 3 && key[3] == '.'
+            ? $"Key '{key}' uses the reserved system prefix '{NameSyntax.SystemPrefix}': reserved for system-internal names."
+        : null;
 }

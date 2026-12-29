@@ -51,6 +51,17 @@ public readonly record struct ActaSegment
             ? throw new ArgumentException("Content to hash must hold a byte.", nameof(content))
             : Convert.ToHexStringLower(SHA256.HashData(content));
 
+    /// <summary>The SHA-256 of no bytes, by which a stream that held none is known.</summary>
+    private const string HashOfNothing = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    /// <summary><see cref="Hash(ReadOnlySpan{byte})"/> of what <paramref name="content"/> holds from its position to its end.</summary>
+    internal static async Task<string> HashAsync(Stream content, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(content, ct));
+        return hash == HashOfNothing ? throw new ArgumentException("Content to hash must hold a byte.", nameof(content)) : hash;
+    }
+
     public static implicit operator ActaSegment(string? text) => new(text);
 
     public static implicit operator ActaSegment(long? number) => new(number?.ToString(CultureInfo.InvariantCulture));

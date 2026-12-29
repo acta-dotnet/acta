@@ -25,7 +25,7 @@ internal static class JobEnqueueRequestValidation
             ),
             IdempotencyKey = request.IdempotencyKey is null
                 ? null
-                : IdempotencyKey.Canonicalize(request.IdempotencyKey, Field(paramName, nameof(EnqueueJobRequest.IdempotencyKey))),
+                : KeySyntax.CanonicalizeIdempotencyKey(request.IdempotencyKey, Field(paramName, nameof(EnqueueJobRequest.IdempotencyKey))),
             CorrelationKey = request.CorrelationKey is null
                 ? null
                 : KeySyntax.Canonicalize(request.CorrelationKey, Field(paramName, nameof(EnqueueJobRequest.CorrelationKey))),

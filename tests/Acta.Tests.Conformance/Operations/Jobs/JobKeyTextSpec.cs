@@ -28,7 +28,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     public async Task Idempotency_keys_in_any_script_are_kept_whole()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (one, other) = Pair(IdempotencyKey.MaxLength);
+        var (one, other) = Pair(ActaKey.MaxLength);
 
         var first = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), IdempotencyKey: one), ct);
         var second = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), IdempotencyKey: other), ct);
@@ -102,7 +102,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     public async Task An_expired_child_wait_names_a_key_in_any_script_whole()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (name, _) = Pair(IdempotencyKey.MaxLength);
+        var (name, _) = Pair(ActaKey.MaxLength);
 
         // A handler names its own children in kebab-case; a key in any script reaches a child through the parent id of a
         // request, so the parent learns of that child from its input.
@@ -134,7 +134,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
     public async Task A_batch_keeps_keys_in_any_script_whole()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (one, other) = Pair(IdempotencyKey.MaxLength);
+        var (one, other) = Pair(ActaKey.MaxLength);
         var (correlation, _) = Pair(NameSyntax.ExtendedMaxLength);
         var stored = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "add-numbers", Payload(), IdempotencyKey: one), ct);
 
@@ -322,7 +322,7 @@ public sealed class JobKeyTextSpec : ActaRuntimeTestBase<ConformanceFixture, Job
         var ct = TestContext.Current.CancellationToken;
         var table = "acta_outbox_keys_" + TestId;
         await Fixture.ApplyOutboxDdlAsync(table);
-        var (idempotency, concurrency) = Pair(IdempotencyKey.MaxLength);
+        var (idempotency, concurrency) = Pair(ActaKey.MaxLength);
         var (correlation, _) = Pair(NameSyntax.ExtendedMaxLength);
         var request = new EnqueueJobRequest(
             TestNamespace,

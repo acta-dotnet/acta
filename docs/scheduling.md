@@ -382,7 +382,7 @@ foreach (var day in requestedDays)
         new ReconcileDay(day),
         o => o
             .IdempotencyKey(
-                IdempotencyKey.ForDefinition("reconcile-day", day.ToString("O")))
+                ActaKey.From("reconcile-day", day))
             .CorrelationKey($"backfill:{requestId}"),
         ct);
 }

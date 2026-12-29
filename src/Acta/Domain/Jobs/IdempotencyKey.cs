@@ -8,6 +8,7 @@ namespace Acta;
 /// The completed key holds to the <see cref="KeySyntax"/> rule and the storage length, and may not start with the
 /// reserved <c>sys.</c> prefix in any case.
 /// </summary>
+[Obsolete("Use ActaKey.From(...) instead. This class is deleted in 1.2. See the 1.1.1 release notes for casing and key compatibility.")]
 public static class IdempotencyKey
 {
     /// <summary>Maximum key length, delegated to the shared extended identifier limit.</summary>

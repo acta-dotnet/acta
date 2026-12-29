@@ -64,6 +64,7 @@ From 1.0.1 the derivation of a step's idempotency key is frozen as well, because
 
 From 1.1.0 a patch release asks nothing of an application that builds and runs on the release before it.
 It renames and removes nothing, changes no default, adds no warning that is on by default, raises no dependency floor, and adds no required member to an interface an application implements: a member added there has a default body, so a class that implements the interface still builds and loads, and a call to a member it does not have throws `NotSupportedException`.
+1.1.1 makes one exception, early, before applications come to depend on the class: it marks `IdempotencyKey` as obsolete, and 1.2 deletes it ([moving to `ActaKey`](./release-notes.md#moving-from-idempotencykey-to-actakey)).
 A fix can change what a defect did, and the release notes name each such change.
 A change an application must act on waits for a minor release, whose notes name it first.
 A minor may add required members to `IJobs`, so an application that implements, decorates or fakes the interface adds them and rebuilds.

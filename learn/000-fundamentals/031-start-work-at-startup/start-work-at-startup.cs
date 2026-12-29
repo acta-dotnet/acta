@@ -32,7 +32,7 @@ async Task StartAndStopAsync()
     using var host = builder.Build();
     await host.StartAsync();
 
-    var today = JobLookup.ByIdempotencyKey("start-work-at-startup", IdempotencyKey.PerDay("import-catalogue", "startup"));
+    var today = JobLookup.ByIdempotencyKey("start-work-at-startup", ActaKey.From("import-catalogue", "startup").PerDay());
     (await host.Services.GetRequiredService<IJobs>().WaitAsync(today)).ThrowIfFailed();
     await host.StopAsync();
 }
@@ -48,7 +48,7 @@ namespace Acta.Learn.StartWorkAtStartup
         {
             var job = await jobs.EnqueueAsync(
                 StartWorkAtStartupJobs.ImportCatalogue(),
-                o => o.IdempotencyKey(IdempotencyKey.PerDay("import-catalogue", "startup")),
+                o => o.IdempotencyKey(ActaKey.From("import-catalogue", "startup").PerDay()),
                 ct
             );
             Console.WriteLine($"This start asked for the import: {job.Action}");

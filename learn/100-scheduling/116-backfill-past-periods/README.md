@@ -4,7 +4,7 @@
 
 - Acta has no backfill call of its own. A backfill is ordinary jobs, one for each period, with the period in the input.
 - The idempotency key names the period, here the store and the day, and nothing about who asked. A second request for the same period answers the first job instead of making another.
-- Make the key the way the everyday enqueue makes it. `IdempotencyKey.PerDay("reconcile-day", store, day)` is the key `PerDay("reconcile-day", store)` makes on that day, so a backfill does not repeat a day the daily enqueue already did.
+- Make the key the way the everyday enqueue makes it. `ActaKey.From("reconcile-day", store).PerDay(day)` is the key that `PerDay()` makes on that day, so a backfill does not repeat a day the daily enqueue already did.
 - The correlation key names the request. It is how someone finds every job of one backfill later, on the dashboard or with `ListAsync`.
 - A schedule that runs the same work every night keeps its own times while a backfill runs. Neither waits for the other, so decide whether the nightly run should stay on.
 - Before a large backfill, try a small range first, and check that finished jobs are kept long enough for the audit you will need.

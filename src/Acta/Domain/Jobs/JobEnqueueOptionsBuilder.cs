@@ -36,11 +36,12 @@ public sealed class JobEnqueueOptionsBuilder
     /// Set the job's idempotency key, stored trimmed and otherwise as passed, unique within the namespace for a root job.
     /// Write it as the job's name, a colon and the id of what the job works on, for example
     /// <c>"process-order:48211"</c>, since a bare id is shared by every kind of job. The key keeps its case, holds at
-    /// most <see cref="Acta.IdempotencyKey.MaxLength"/> characters and may not start with <c>sys.</c>.
+    /// most <see cref="ActaKey.MaxLength"/> characters and may not start with <c>sys.</c>. <see cref="ActaKey.From"/>
+    /// builds one from its segments.
     /// </summary>
     public JobEnqueueOptionsBuilder IdempotencyKey(string idempotencyKey)
     {
-        idempotencyKey = Acta.IdempotencyKey.Canonicalize(idempotencyKey, nameof(idempotencyKey));
+        idempotencyKey = KeySyntax.CanonicalizeIdempotencyKey(idempotencyKey, nameof(idempotencyKey));
         _idempotencyKey = idempotencyKey;
         return this;
     }

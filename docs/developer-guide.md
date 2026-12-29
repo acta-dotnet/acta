@@ -61,12 +61,68 @@ Under per-occurrence delivery each scheduled occurrence is a root job of its own
   Write a key as the job's name, a colon and the id of what the job works on (`process-order:48211`): the key is the namespace's, so a bare id is shared by every kind of job and by every kind of thing that carries that number.
   A new GUID for each call is no key, since no two calls then share one.
 
-The static `IdempotencyKey` helpers (`ForDefinition`, `PerHour`, `PerDay`, `PerTimeBucket`, `ForTenant`, `AcrossDefinitions`) compose a final key for `JobEnqueueOptionsBuilder.IdempotencyKey(key)`.
+`ActaKey` builds a key as a URI is built: segments in order, a colon between them, a text as the result.
+
+| Call after `ActaKey.` | Key |
+| --- | --- |
+| `From("process-order", order.Id)` | `process-order:1042` |
+| `From("acme", "invoice", 42)` | `acme:invoice:42` |
+| `From("sync-product", product.Id, product.Revision)` | `sync-product:42:3` |
+| `From("invoice", 42).PerDay(day)` | `invoice:42:2026-12-29` |
+| `From("invoice", 42).PerWeek(day)` | `invoice:42:2026-W53` |
+| `From("invoice", 42).PerMonth(day)` | `invoice:42:2026-12` |
+| `From("invoice", 42).PerHour(instant)` | `invoice:42:2026-12-31T23Z` |
+| `From("invoice", 42).PerTimeBucket(TimeSpan.FromMinutes(15), instant)` | `invoice:42:PT15M:2026-12-31T23:30:00Z` |
+| `From("import-file").Hashed(url)`, `From("import-file").Hashed(fileBytes)` | `import-file:` and 64 hex digits |
+
+The result goes where a key is asked for: `o.IdempotencyKey(ActaKey.From("invoice", customer.Id).PerMonth())`.
+A concurrency key and an alert's deduplication key take it as well: `o.ConcurrencyKey(ActaKey.From("customer", customer.Id))`.
+Where code takes an `object`, such as a parameter of a query, write `.ToString()`.
+An `ActaKey` in a job's input or a variable is stored as its text and read back as the same key.
+A key that comes from outside, such as a request's header, is checked without an exception: `ActaKey.TryParse(header, out var key)` answers false where `From` would throw.
+ASP.NET Core calls it for a parameter of the type, so an endpoint takes `[FromHeader(Name = "Idempotency-Key")] ActaKey key` and answers 400 for a text that is no key.
+To go on from a key kept as text, load it with `ActaKey.From(stored)`; to read one piece of it, split the text, `stored.Split(':')[1]`, and a name with `name.Split('.')[1]`.
+A split shows what the text holds between its separators, so an id with a colon in it, or an instant, reads as several pieces.
+
+**Segments.**
+Name every segment that makes the key its own; nothing is added for you.
+A segment is a text, a whole number, a Guid, a date, an instant or another key: `ActaKey.From(order, "payment")`.
+White space at both ends of a text is removed, and the rest stays as given, capitals included.
+A value is a segment whatever it means: the 0 of a row that is not saved yet gives every such order the key `process-order:0`, so build the key once the id exists.
+An instant is written with the fraction of a second it has, up to seven digits, so one read back from a column that keeps fewer, as PostgreSQL keeps six, can be another segment than the one in memory: build the key from the stored value.
+A null or a blank segment is refused, since the jobs that then shared a key would be one job.
+A colon inside a segment stays, so `("a:b", "c")` and `("a", "b:c")` are one key.
+
+**Periods.**
+`PerDay`, `PerWeek` and `PerMonth` take the present in UTC, a day of your own, or a time zone, `"UTC"` or an IANA id: `PerMonth("Europe/Ljubljana")` changes at midnight there.
+Work for an earlier period passes an instant in it, `PerMonth("Europe/Ljubljana", instant)`, so a run that starts late keeps its month.
+A handler can run again, after a retry or a wait, so a key it builds takes its instant from the job's input or from a recorded value and never from the clock: `PerDay("Europe/Ljubljana", order.CreatedAt)`.
+The zone chooses the period and is not in the key.
+Its rules are read from the host's time-zone data, as a schedule's are, so an instant gives one key on every host only while their data agree: after a country changes its clocks, a host that is not updated yet puts an instant near midnight on the other day.
+Where that must never happen, work the day out yourself and pass it, `PerDay(day)`, which reads no zone.
+A host without the zone's data refuses its id: a Linux image without tzdata, or Windows with ICU turned off.
+`PerHour` and `PerTimeBucket` count in UTC, and a bucket holds its start and not its end.
+Each call writes its own text: `PerTimeBucket(TimeSpan.FromHours(1))` covers the hours of `PerHour` under another key, so keep to one of them.
+The period is in the key and nowhere else: once retention deletes the period's job, an enqueue in the same period makes a new one.
+A period is one of the calendar or the clock, never "an hour since the last job": with `PerHour`, enqueues at 10:59:59 and 11:00:00 make two jobs.
+Pass an instant as a `DateTimeOffset`: C# turns a `DateTime` into one by itself, and reads one without a kind as the host's local time, so its key depends on where the process runs.
+
+**Hashes.**
+`Hashed` is for an id over 128 characters, such as a URL, or for content.
+It is made of the text exactly as given, white space included, the id can no longer be read from the key, and [any tool computes the same hash](#computing-a-hash-outside-acta).
+Several segments are joined by colons before they are hashed, so `Hashed("a:b", "c")` and `Hashed("a", "b:c")` are one hash.
+The hash and its colon take 65 of a key's 128 characters, and a period after it takes more.
+Where two ids can both hold a colon, hash one of them to keep them apart: `From("payment", transactionId).Hashed(merchantId)`.
+A file too large to hold in memory is hashed as it is read, and makes the key its bytes would make: `await ActaKey.From("import-file").HashedAsync(stream, ct)`.
+
+**The older class `IdempotencyKey` is deleted in 1.2.**
+It gives the keys it gave in 1.1.0, and a compiler warning; write no new call to it ([moving to `ActaKey`](./release-notes.md#moving-from-idempotencykey-to-actakey)).
+
 A key is any text, as a customer's name is: surrounding whitespace is trimmed and the rest is kept exactly, with no case folding or normalization, so `Order-1` and `order-1` are two keys; an empty key, a control character such as a tab or a line break, and half of a surrogate pair are refused, and a key holds at most 128 UTF-16 units, which is what `string.Length` counts.
 Keys are namespace-scoped, never tenant-scoped.
 An enqueue for one tenant whose key another tenant's job holds is refused with `EnqueueRejectionReason.TenantMismatch`, and so is the whole batch it came in.
 Where one side has no tenant the key matches: an enqueue with no tenant is answered by the tenant's job that holds its key, and a tenant's enqueue by a job with no tenant.
-`IdempotencyKey.ForTenant(tenantName, businessKey)` composes `<tenant>:<business-key>`, which keeps a tenant's keys apart from another tenant's.
+`ActaKey.From(tenantName, "invoice", 42)` keeps a tenant's keys apart from another tenant's.
 A key used with no tenant meets one of them only when it is spelled the same, as `<job-name>:<business-key>` is for a job that has a tenant's name.
 Whether a caller may see the job it is answered with is the application's check.
 A key shared across definitions returns the job that holds it, whatever its definition, and a typed wait on that job throws when its definition, as this process registers it, produces a different result type.
@@ -161,9 +217,9 @@ An identifier of your own, a printer's code or a customer's, may hold more than 
 ```csharp
 await jobs.EnqueueAsync(new PrintLabel(printer.Id), o => o.Lane(ActaName.From("printer", printer.Code)));
 
-var lane = printer.Code.ToActaName();                        // one part
-var customers = ActaName.From("customer", 42);               // customer.42: a whole number, a Guid or a DateOnly is a part too
-var series = ActaName.From("invoice", shop.Code, 2026);      // as many parts as it takes, each joined by a dot
+var lane = printer.Code.ToActaName();                        // one text
+var customers = ActaName.From("customer", 42);               // customer.42: a whole number, a Guid or a DateOnly is a segment too
+var series = ActaName.From("invoice", shop.Code, 2026);      // as many segments as it takes, joined by dots
 var asItIs = ActaName.IsValid(printer.Code);                 // whether it needs no conversion
 ```
 
@@ -189,14 +245,185 @@ var asItIs = ActaName.IsValid(printer.Code);                 // whether it needs
   An empty segment or line is left out, so `a..b` gives `a.b`, and `("shop", "nova.gorica")` and `("shop", "nova", "gorica")` are one name.
 - **It never throws.**
   What a name cannot hold is discarded, a letter with no Latin form included, a segment with nothing left is left out, and a name longer than 128 characters is cut.
-  A text with nothing left at all gives `default`, so every identifier written in another script shares that one name: use the row's number or `ActaName.Hashed` for those, above all for a tenant.
-- **`ActaName.Hashed("printer", printer.Code)` keeps every identifier apart.**
-  It gives `printer.` and 64 hex digits, the SHA-256 of the text exactly as given, so nobody can read the code from the name; `From` never adds a hash.
+  A text with nothing left at all gives `default`, so every identifier written in another script shares that one name, and after a word of your own it leaves the word alone: `("shop", "Москва")` and `("shop", "Казань")` are both `shop`.
+  Use the row's number or `ActaName.Hashed` for those, above all for a tenant.
+- **`ActaName.Hashed(printer.Code)` keeps every identifier apart.**
+  It gives the [64 hex digits](#computing-a-hash-outside-acta) of the hash of all it is given, so nobody can read the code from the name, and it refuses a missing code, which every printer without one would share.
+  Several segments are joined by colons before they are hashed, as [in a key](#three-identities), so `Hashed("a:b", "c")` and `Hashed("a", "b:c")` are one name.
+  Put a readable word in front with `ActaName.From("printer", ActaName.Hashed(printer.Code))`; `From` never adds a hash by itself.
 - **What takes the name still checks it.**
-  A name under `sys.` is Acta's own and stays as it is, so a lane refuses it, and a sequence refuses a name longer than 64 characters, a hashed one included.
+  A name under `sys.` is Acta's own and stays as it is, so a lane refuses it, and a sequence refuses a name longer than 64 characters, which a hash alone just fits and a hash after a prefix does not.
 - **The conversion never changes once it has shipped**, so a text gives the same name in every process and every version.
+  It reads no table of the runtime's, so the name is also the same on every runtime, operating system and globalization setting, and [another language makes it](#converting-a-name-outside-acta) from a few steps.
 - **An application that replaces a conversion of its own** switches while the lanes of the identifiers whose name changes are empty, requests staged in an outbox included: jobs waiting under the old name and new ones under the new name run side by side.
   A tenant or a counter that exists keeps the name it has: under another name it is another tenant, and the counter starts at 1 again.
+
+#### A name or a key
+
+`ActaName` and `ActaKey` are made alike and differ on purpose:
+
+| | `ActaName` | `ActaKey` |
+| --- | --- | --- |
+| For | a lane, a tenant, a tag, a schedule, a sequence | an idempotency key, a concurrency key, an alert's deduplication key |
+| Segments are joined by | a dot | a colon |
+| Characters | `a-z`, `0-9`, `-` and `_`, and a segment begins and ends with a letter or a digit | any text, with its case; only a control character and half of a surrogate pair are refused |
+| A segment's text | converted: lowercase, marks removed, everything else one `-` | kept as given, trimmed at both ends |
+| A `-`, `.`, `_` or `:` at an end | dropped, at the ends of every segment | kept: a key is an identity, so `customer:-5` is not `customer:5` |
+| A null or blank segment | left out | refused |
+| A text that is too long | cut at 128 characters | refused |
+| `Hashed` | the hash alone, 64 hex digits | one more segment, the same hash |
+| The result | a `string` | an `ActaKey`, a `string` wherever one is asked for |
+
+A key refuses where a name leaves out, because a missing segment of a key makes two orders one job, of which the second never runs, while a missing segment of a name puts two printers into one lane.
+`Hashed` refuses a missing id in both, since every missing id would share one hash.
+The separators differ so that a name fits inside a key: a job's name holds dots and never a colon, so `ActaKey.From("send-invoice.v2", 42)` is `send-invoice.v2:42`.
+
+### Converting a name outside Acta
+
+`ActaName.From` reads no table of the runtime it runs on, so another language makes the same name of the same text, from these steps and one table:
+
+1. Write each segment as text, as step 1 of [a hash](#computing-a-hash-outside-acta) writes it, and take a missing one as empty.
+   The segments are not joined here: each goes through steps 2 to 6 by itself.
+2. Lowercase `A` to `Z`, and no other letter.
+3. Split the text at each `.` and at each line break: U+000A, U+000C, U+000D, U+0085, U+2028 and U+2029.
+4. From both ends of a piece take off white space, `-` and `_`, in whatever order they stand there.
+   White space is U+0009, U+000B, U+0020, U+00A0, U+1680, U+2000 to U+200A, U+202F, U+205F and U+3000.
+5. A piece made only of `a` to `z`, `0` to `9`, `-` and `_` that begins and ends with a letter or a digit stays as it is.
+6. Any other piece is read one UTF-16 code unit at a time.
+   `a` to `z` and `0` to `9` are kept, and a letter of the table gives all the letters its row begins with, as `ß` gives `ss`.
+   A full-width letter or digit, U+FF10 to U+FF19, U+FF21 to U+FF3A and U+FF41 to U+FF5A, gives the ASCII one 0xFEE0 below it, a letter in lowercase.
+   A combining mark, U+0300 to U+036F, is left out.
+   Anything else gives `-`, or `_` where it is `_`, unless what the piece has given so far is empty or ends in `-` or `_`.
+   Then take each `-` and `_` off the end of what the piece gave.
+7. Join what the pieces gave with `.`, in the order of the segments and without a piece that gave nothing, cut the name at 128 characters, take each `.`, `-` and `_` off its end, and write `default` where nothing is left.
+
+```text
+a ÀÁÂÃÄÅàáâãäåĀāĂăĄąƏǍǎǞǟǠǡǺǻȀȁȂȃȦȧȺəᴀᶏḀḁẚẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặⱥ
+aa Ꜳꜳ
+ae ÆæǢǣǼǽᴁ
+ao Ꜵꜵ
+au Ꜷꜷ
+av ꜸꜹꜺꜻ
+ay Ꜽꜽ
+b ƀƁƂƃɃɓʙᴃᵬᶀḂḃḄḅḆḇ
+c ÇçĆćĈĉĊċČčƇƈȻȼɕᴄḈḉꞒꞓ
+d ÐðĎďĐđƉƊƋƌȡɖɗᴅᴆᵭᶁᶑḊḋḌḍḎḏḐḑḒḓꝱꝹꝺ
+db ȸ
+dz ǄǅǆǱǲǳʣʥ
+e ÈÉÊËèéêëĒēĔĕĖėĘęĚěƎƐǝȄȅȆȇȨȩɆɇɛᴇᶒᶓḔḕḖḗḘḙḚḛḜḝẸẹẺẻẼẽẾếỀềỂểỄễỆệⱸ
+f ƑƒᵮᶂḞḟꜰꝻꝼ
+ff ﬀ
+ffi ﬃ
+ffl ﬄ
+fi ﬁ
+fl ﬂ
+g ĜĝĞğĠġĢģƓǤǥǦǧǴǵɠɡɢʛᶃḠḡꞠꞡꞬ
+gh Ɣɣ
+h ĤĥĦħȞȟɦɧʜḢḣḤḥḦḧḨḩḪḫẖⱧⱨꞪ
+hv ƕǶ
+i ÌÍÎÏìíîïĨĩĪīĬĭĮįİıƖƗǏǐȈȉȊȋɨɩɪᵻᶖḬḭḮḯỈỉỊịꞮ
+ij Ĳĳ
+j ĴĵǰȷɈɉɟʝᴊꞲ
+k ĶķƘƙǨǩᴋᶄḰḱḲḳḴḵⱩⱪꝀꝁꝂꝃꝄꝅꞢꞣ
+l ĹĺĻļĽľĿŀŁłƚȴȽɫɬɭʟᴌᶅḶḷḸḹḺḻḼḽⱠⱡⱢꝆꝇꝈꝉꝲꞭ
+lj Ǉǈǉ
+ll Ỻỻ
+ls ʪ
+lz ʫ
+m ɱᴍᵯᶆḾḿṀṁṂṃⱮꝳ
+n ÑñŃńŅņŇňŉŊŋƝƞǸǹȠȵɲɳɴᵰᶇṄṅṆṇṈṉṊṋꝴꞐꞑꞤꞥ
+nj Ǌǋǌ
+o ÒÓÔÕÖØòóôõöøŌōŎŏŐőƆƠơǑǒǪǫǬǭǾǿȌȍȎȏȪȫȬȭȮȯȰȱɔᴏṌṍṎṏṐṑṒṓỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợⱺꝊꝋꝌꝍ
+oe Œœɶ
+oi Ƣƣ
+oo Ꝏꝏ
+p ƤƥᴘᵱᵽᶈṔṕṖṗⱣꝐꝑꝒꝓꝔꝕ
+q ĸʠꝖꝗꝘꝙ
+qp ȹ
+r ŔŕŖŗŘřƦȐȑȒȓɌɍɼɽɾʀᵲᵳᶉṘṙṚṛṜṝṞṟⱤꝵꝶꞦꞧ
+s ŚśŜŝŞşŠšſȘșȿʂᵴᶊṠṡṢṣṤṥṦṧṨṩẛẜẝⱾꜱꞨꞩꟅ
+ss ßẞ
+st ﬅﬆ
+t ŢţŤťŦŧƫƬƭƮȚțȶȾʈᴛᵵṪṫṬṭṮṯṰṱẗⱦꝷꞆꞇ
+th ÞþᵺꝤꝥꝦꝧ
+ts ʦ
+u ÙÚÛÜùúûüŨũŪūŬŭŮůŰűŲųƯưƱǓǔǕǖǗǘǙǚǛǜȔȕȖȗɄʉʊᴜᵾᶙṲṳṴṵṶṷṸṹṺṻỤụỦủỨứỪừỬửỮữỰự
+ue ᵫ
+v ƲʋᴠᶌṼṽṾṿỼỽⱱⱴꝞꝟ
+vy Ꝡꝡ
+w ŴŵʷᴡẀẁẂẃẄẅẆẇẈẉẘⱲⱳ
+x ᶍẊẋẌẍ
+y ÝýÿŶŷŸƳƴȲȳɎɏʏẎẏẙỲỳỴỵỶỷỸỹỾỿ
+z ŹźŻżŽžƵƶȤȥɀʐʑᴢᵶᶎẐẑẒẓẔẕⱫⱬⱿꟆ
+```
+
+Each row is what its letters give, a space, and the letters.
+The table holds the letters of the Latin script that Unicode's Latin-ASCII table spells in ASCII, each with its other case.
+It also holds the letters of living alphabets that Unicode's table leaves out: `ə` (U+0259) gives `a`, `ɔ` (U+0254) gives `o`, `ɣ` (U+0263) gives `gh`, `ǝ` (U+01DD) gives `e`, `ʊ` (U+028A) gives `u` and `ʷ` (U+02B7) gives `w`.
+With them it keeps every letter of the alphabets in Unicode's locale data (CLDR 49), but for those no ASCII letter stands for: the click letters, U+01C0 to U+01C3, the glottal stop, U+0294, and the saltillo, U+A78B and U+A78C.
+Two letters are not printed in the table, because they read as `Å` and as `K` and a tool that normalizes text turns them into those: add the Angstrom sign, U+212B, to the row of `a`, and the Kelvin sign, U+212A, to the row of `k`.
+A letter that is in no row, such as one of another script, is among the "anything else" of step 6.
+
+A port is checked over every code unit.
+For each one from U+0000 to U+FFFF, here `c`, write a line: its number as four uppercase hex digits, `=`, six names joined by `|`, and a line feed.
+The six names are, in this order:
+
+1. of the text `a`, `c`, `b`, written one after another;
+2. of the text `c`, `a`, `b`;
+3. of the text `a`, `b`, `c`;
+4. of the three segments `a`, `c` and `b`;
+5. of the text `c`, `a--b`;
+6. of the text `a--b`, `c`.
+
+The lines hold ASCII alone.
+The SHA-256 of those lines is `483fcc5cac00b0eaa358433a08516b179eb6ac80fbaacda264a77540fcaeee14`.
+
+That check reads one character at a time, so a port also gives these names:
+
+| Text | Name |
+| --- | --- |
+| `- a--b -` | `a--b` |
+| `a--b!` | `a-b` |
+| `a_ -b` | `a_b` |
+| `a -_b` | `a-b` |
+| 127 times `x`, then `ß` | 127 times `x`, then `s` |
+| 126 times `x`, then `/ß` | 126 times `x`, then `-s` |
+| 127 times `x`, then `/ß` | 127 times `x` |
+| two segments: 126 times `x`, and `ß` | 126 times `x`, then `.s` |
+| two segments: 127 times `x`, and `b` | 127 times `x` |
+| two segments: an empty one, and `b` | `b` |
+| `///` | `default` |
+
+The steps and the table never change, since the names made with them are stored.
+
+### Computing a hash outside Acta
+
+`Hashed` of an `ActaKey` and `ActaName.Hashed` make the same hash of the same segments, and another language or a query can make it too:
+
+1. Write each segment as text: a text exactly as it is, white space and case included, a whole number in decimal digits with a `-` before a negative one, a Guid in lowercase with its dashes, a date as `2026-12-29`, and an instant in UTC as `2026-12-29T07:00:00Z`.
+   An instant has a fraction of a second only where there is one, of up to seven digits and without the zeros at its end: a quarter of a second later is `2026-12-29T07:00:00.25Z`.
+2. Join the segments with a colon.
+3. Take the SHA-256 of the text's UTF-8 bytes, with no byte-order mark, and write it as 64 lowercase hex digits.
+
+Bytes are hashed as they are, so the hash of a file's content is the checksum other tools print for it.
+
+In a key, what stands before the hash is not part of it.
+So `ActaKey.From("sync").Hashed("north", 7)` is `sync:` and the hash of `north:7`, `ActaName.Hashed("north", 7)` is that hash alone, and each of these prints it:
+
+```bash
+printf 'north:7' | sha256sum
+```
+
+```sql
+-- PostgreSQL
+SELECT encode(sha256(convert_to('north:7', 'UTF8')), 'hex');
+
+-- SQL Server: the collation makes the bytes UTF-8.
+SELECT LOWER(CONVERT(varchar(64), HASHBYTES('SHA2_256',
+    CONVERT(varchar(max), N'north:7' COLLATE Latin1_General_100_BIN2_UTF8)), 2));
+```
+
+The algorithm never changes, since names and keys made with it are stored.
 
 ### Steps, variables, signals and timers
 
@@ -1778,7 +2005,7 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - The raw `EnqueueJobRequest` enqueue answers a `JobHandle` too; the batch, transactional, and child enqueues answer the plain `EnqueueJobResponse`.
 - To start work as the app starts, enqueue from an `IHostedService` registered after `AddActa`.
   Hosted services start in the order they were registered, and the one `AddActa` registers checks the database first, creating its tables where `MigrateOnStartup` is set; a `jobs` command exits inside it, so the enqueue never runs under one.
-  Every instance and every restart runs that line, so give it an idempotency key: `IdempotencyKey.PerDay("import-catalogue", "startup")` for work wanted once a day.
+  Every instance and every restart runs that line, so give it an idempotency key: `ActaKey.From("import-catalogue", "startup").PerDay()` for work wanted once a day.
 
 ### Same key, different input
 

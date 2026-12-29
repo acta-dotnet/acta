@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Acta.Tests.Conformance.Testing;
 using Xunit;
 
 namespace Acta.Tests.Abstractions;
@@ -312,6 +313,34 @@ public sealed class ActaNameTests
             var kept = char.IsAsciiLetterOrDigit(ascii) ? char.ToLowerInvariant(ascii).ToString() : "";
             Assert.Equal("x" + kept, ActaName.From("x" + c));
         }
+    }
+
+    /// <summary>
+    /// A port is written from the guide's "Converting a name outside Acta", so the table there is the one the conversion
+    /// has: every character from U+0080 up to the full-width forms that a name keeps, by what it becomes. The Kelvin sign
+    /// and the Angstrom sign read as K and as the A with a ring, so the guide names those two in a sentence.
+    /// </summary>
+    [Fact]
+    public void The_guide_lists_the_letters_a_name_keeps()
+    {
+        var guide = File.ReadAllText(Path.Combine(IntegrationConfig.FindRepoRoot(), "docs", "developer-guide.md")).ReplaceLineEndings("\n");
+        var section = guide[guide.IndexOf("### Converting a name outside Acta", StringComparison.Ordinal)..];
+        var from = section.IndexOf("```text\n", StringComparison.Ordinal) + "```text\n".Length;
+        var table = section[from..section.IndexOf("\n```", from, StringComparison.Ordinal)];
+
+        var kept = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        for (var c = '\u0080'; c < '\uFF00'; c++)
+        {
+            if (c is not ('\u212A' or '\u212B') && ActaName.From("x" + c) is { Length: > 1 } name)
+            {
+                kept[name[1..]] = kept.GetValueOrDefault(name[1..]) + c;
+            }
+        }
+
+        Assert.Equal(string.Join("\n", kept.Select(k => $"{k.Key} {k.Value}")), table);
+        Assert.Equal("xk", ActaName.From("x\u212A"));
+        Assert.Equal("xa", ActaName.From("x\u212B"));
+        Assert.Contains($"is `{EveryCharacter}`", section, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -86,6 +86,34 @@ public sealed class DocSampleDriftTests
         );
     }
 
+    /// <summary>An alias wins over imported namespaces, which is what the page's one line rests on.</summary>
+    [Fact]
+    public async Task The_alias_the_troubleshooting_page_gives_ends_the_clash_with_a_type_of_the_applications_own()
+    {
+        const string Alias = "global using IdempotencyKey = MyApp.Models.IdempotencyKey;";
+        Assert.Contains(DocSampleExtraction.CodeBlocks("docs/operator-guide.md"), block => block.Trim() == Alias);
+        (string File, string Code)[] app =
+        [
+            ("Models.cs", "namespace MyApp.Models { public readonly record struct IdempotencyKey(string Value); }"),
+            (
+                "Program.cs",
+                """
+                using Acta;
+                using MyApp.Models;
+
+                var own = new IdempotencyKey(ActaKey.From("acme-corp", "invoice-7"));
+                Console.WriteLine(own.Value + nameof(IJobs));
+                """
+            ),
+        ];
+
+        var clash = await ReaderProject.ConsoleErrorsAsync("MyApp", "Acta.Sqlite", app);
+        var aliased = await ReaderProject.ConsoleErrorsAsync("MyApp", "Acta.Sqlite", [.. app, ("Usings.cs", Alias)]);
+
+        Assert.Contains(clash, error => error.Contains("CS0104", StringComparison.Ordinal));
+        Assert.Empty(aliased);
+    }
+
     [Fact]
     public void The_documented_samples_actually_declare_job_names()
     {

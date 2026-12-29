@@ -408,7 +408,7 @@ public sealed record ReconcileInvoices(DateOnly BusinessDate);
 
 await jobs.EnqueueAsync(
     new ReconcileInvoices(DateOnly.FromDateTime(DateTime.UtcNow)),
-    o => o.IdempotencyKey(IdempotencyKey.PerDay("reconcile-invoices", "billing")),
+    o => o.IdempotencyKey(ActaKey.From("reconcile-invoices", "billing").PerDay()),
     ct);
 ```
 
@@ -418,7 +418,7 @@ For a host that only knows namespace and job name:
 var request = JobRequestBuilder
     .Create("billing", "reconcile-invoices")
     .Json(new { BusinessDate = DateOnly.FromDateTime(DateTime.UtcNow) }) // the same JSON the typed record writes
-    .IdempotencyKey(IdempotencyKey.PerDay("reconcile-invoices", "billing"))
+    .IdempotencyKey(ActaKey.From("reconcile-invoices", "billing").PerDay())
     .Build();
 
 await jobs.EnqueueAsync(request, ct);

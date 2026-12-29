@@ -1,6 +1,6 @@
 // How to allow one job per hour or per day
-// An idempotency key that carries the hour or the day lets one job in for that period: `IdempotencyKey.PerHour` and
-// `IdempotencyKey.PerDay`. A second enqueue inside the period answers the first one's job.
+// An idempotency key that carries the hour or the day lets one job in for that period: `PerHour` and `PerDay` of an
+// `ActaKey` add it. A second enqueue inside the period answers the first one's job.
 using Acta;
 using Acta.Learn.OneJobPerPeriod;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,12 +27,10 @@ var account = $"acme-{DateTime.UtcNow:yyyyMMddHHmmssfff}";
 // learn: 1. Make the key from the hour
 // `PerHour` puts the hour its instant falls in, counted in UTC, into the key, so every enqueue for the same
 // `account` inside that hour composes the same key. The everyday call leaves the instant out and reads the clock:
-// `IdempotencyKey.PerHour("send-summary", account)`. This program names its instants, so it prints the same on any
-// day: the first is ten to eleven.
+// `ActaKey.From("send-summary", account).PerHour()`. This program names its instants, so it prints the same on
+// any day: the first is ten to eleven.
 var tenTo = new DateTimeOffset(2025, 6, 1, 10, 50, 0, TimeSpan.Zero);
-var first = await jobs.EnqueueAsync(new SendSummary(account), o =>
-    o.IdempotencyKey(IdempotencyKey.PerHour("send-summary", account, tenTo))
-);
+var first = await jobs.EnqueueAsync(new SendSummary(account), o => o.IdempotencyKey(ActaKey.From("send-summary", account).PerHour(tenTo)));
 
 // learn: end
 
@@ -40,7 +38,7 @@ var first = await jobs.EnqueueAsync(new SendSummary(account), o =>
 // Five minutes later is the same hour and the same key. Nothing new is stored, and the answer is the first job.
 var fiveTo = tenTo.AddMinutes(5);
 var sameHour = await jobs.EnqueueAsync(new SendSummary(account), o =>
-    o.IdempotencyKey(IdempotencyKey.PerHour("send-summary", account, fiveTo))
+    o.IdempotencyKey(ActaKey.From("send-summary", account).PerHour(fiveTo))
 );
 
 // learn: end
@@ -50,7 +48,7 @@ Console.WriteLine($"Same hour: {sameHour.Action}, the first job again: {sameHour
 // Ten past eleven is fifteen minutes on and another hour, so the key differs and a new job is made.
 var tenPast = tenTo.AddMinutes(20);
 var nextHour = await jobs.EnqueueAsync(new SendSummary(account), o =>
-    o.IdempotencyKey(IdempotencyKey.PerHour("send-summary", account, tenPast))
+    o.IdempotencyKey(ActaKey.From("send-summary", account).PerHour(tenPast))
 );
 
 // learn: end
@@ -60,14 +58,12 @@ Console.WriteLine($"Next hour: {nextHour.Action}");
 // `PerDay` does the same with the day, and reads today's date in UTC when the day is left out. For any other size,
 // `PerTimeBucket` takes the size itself.
 var sunday = new DateOnly(2025, 6, 1);
-var daily = await jobs.EnqueueAsync(new SendSummary(account), o =>
-    o.IdempotencyKey(IdempotencyKey.PerDay("send-summary", account, sunday))
-);
+var daily = await jobs.EnqueueAsync(new SendSummary(account), o => o.IdempotencyKey(ActaKey.From("send-summary", account).PerDay(sunday)));
 var sameDay = await jobs.EnqueueAsync(new SendSummary(account), o =>
-    o.IdempotencyKey(IdempotencyKey.PerDay("send-summary", account, sunday))
+    o.IdempotencyKey(ActaKey.From("send-summary", account).PerDay(sunday))
 );
 var nextDay = await jobs.EnqueueAsync(new SendSummary(account), o =>
-    o.IdempotencyKey(IdempotencyKey.PerDay("send-summary", account, sunday.AddDays(1)))
+    o.IdempotencyKey(ActaKey.From("send-summary", account).PerDay(sunday.AddDays(1)))
 );
 
 // learn: end

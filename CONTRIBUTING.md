@@ -1041,7 +1041,7 @@ Definitions the boxes rest on: a worker is one process runtime registered for on
 - `Handlers/`: the handler API: `JobContext`, the job attributes, backoff and rate-limit specs, steps, waits, locks, children, and their outcomes.
 - `Configuration/`: `JobsOptions`, `SqlProviderOptions`, and the options validator.
 - `Payloads/`: `JobPayload`, the payload formats, and the serializers and their registry.
-- `Primitives/`: name, key, duration, and ref syntax, text limits, and message truncation.
+- `Primitives/`: name, key, duration, and ref syntax, the builders `ActaName` and `ActaKey`, text limits, and message truncation.
 - `Querying/`: `IPagedResponse`, paging and its cursors, query limits, and query validation.
 - `Storage/`: database access beside `Schema/`: the session, `ISqlDialect`, SQL identifier syntax, value coercion, deadlock retry, and the SQL resource catalog.
 - `Schema/`: the runtime parameter specs (`ActaSchema`), the migration runner, and the operator view sources in `Schema/Views/`.

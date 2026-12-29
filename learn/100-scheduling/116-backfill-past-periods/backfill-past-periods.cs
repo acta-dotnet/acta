@@ -35,14 +35,14 @@ async Task<List<JobHandle>> BackfillAsync(string requestId)
     // learn: Enqueue one job for each period, under a key made from the period
     // The day is in the job's input, so each day is a job of its own to watch and retry. `PerDay` makes the key
     // from the store and the day and nothing about the request, so a second request for a day answers the job the
-    // first one made. It is the key an everyday `PerDay("reconcile-day", store)` makes on that day.
+    // first one made. It is the key an everyday `PerDay()` makes on that day.
     // The correlation key marks every job this request made, for whoever looks for them later. For thousands of
     // periods, send them in batches with `EnqueueJobsAsync`.
     foreach (var day in missed)
     {
         asked.Add(
             await jobs.EnqueueAsync(new ReconcileDay(store, day), o =>
-                o.IdempotencyKey(IdempotencyKey.PerDay("reconcile-day", store, day)).CorrelationKey($"backfill:{requestId}")
+                o.IdempotencyKey(ActaKey.From("reconcile-day", store).PerDay(day)).CorrelationKey($"backfill:{requestId}")
             )
         );
     }

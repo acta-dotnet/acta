@@ -598,7 +598,7 @@ Never return the refusal as the step's result and fail after it: the step would 
 | `Task.WhenAll` over several `CallChildAsync` calls | `EnqueueChildAsync` each, then one `await ctx.WaitChildrenAsync([email, sms])` | `Task.WhenAll` does complete, with every child's outcome, so this row is about cost: the group wait wakes the parent only when the child it waits on lands, where `Task.WhenAll` wakes it on every landing, and a timeout on it is one deadline for every child |
 | `.Bare` on a ref in an application with one database and no `LedgerName` (`$"lock-{ctx.JobRef.Bare}"`) | the ref as it is: `$"lock-{ctx.JobRef}"` | a database with no ledger name prints every ref bare; `.Bare` is for a named ledger ("Another application's ledger") |
 | a bare id as an idempotency key (`o.IdempotencyKey(order.Id)`), or a new GUID for each call | the job's name, a colon and the id of what the job works on: `o.IdempotencyKey($"process-order:{order.Id}")` | a key is the namespace's, so a bare id is shared by every kind of job and by every kind of thing that carries that number, and a number comes back when a table is reseeded; a new GUID per call deduplicates nothing |
-| `JobLookup.ByIdempotencyKey(...)`, or a key rebuilt with `IdempotencyKey.ForDefinition(...)`, to reach a job your own code enqueued | keep the ref the enqueue answered (`handle.JobRef`, or `handle.JobRef.Value` for a `Guid` column) with your own row and pass it: `await jobs.RaiseSignalAsync(order.JobRef, "paid")` | a ref addresses its job with no namespace beside it and no key to rebuild; the lookup by key is for a job whose ref was not kept |
+| `JobLookup.ByIdempotencyKey(...)`, or a key rebuilt with `ActaKey.From(...)`, to reach a job your own code enqueued | keep the ref the enqueue answered (`handle.JobRef`, or `handle.JobRef.Value` for a `Guid` column) with your own row and pass it: `await jobs.RaiseSignalAsync(order.JobRef, "paid")` | a ref addresses its job with no namespace beside it and no key to rebuild; the lookup by key is for a job whose ref was not kept |
 | `DateTime.Now` | `DateTime.UtcNow`, or a value from the input | the ledger is UTC throughout |
 
 ## Waiting for an outside event
@@ -769,12 +769,19 @@ An enqueue lane overrides the definition's.
 A lane is a data name (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without leading or trailing `-` or `_`, up to 128 characters, lowercased on input).
 `o.Lane(...)` throws `ArgumentException` for a name it refuses, `sys` and every name under `sys.` among them, so an id that comes from outside goes behind a prefix of your own (`o.Lane($"customer-{id}")`), and one that may hold what a name does not take goes through `ActaName`: `o.Lane(ActaName.From("printer", printer.Code))` turns `Hall 2/A` into `printer.hall-2-a`.
 
-- `ActaName` serves a lane, a tenant, a tag, a schedule and a sequence, from one part or more joined by dots, each a text, a whole number, a Guid or a `DateOnly`, and a null one is left out: `ActaName.From("customer", 42)` gives `customer.42`, and a Guid keeps its dashes, so pass the Guid itself everywhere, since its text without them is another name.
+- `ActaName` serves a lane, a tenant, a tag, a schedule and a sequence, from one segment or more joined by dots, each a text, a whole number, a Guid, a date or an instant, and a null one is left out: `ActaName.From("customer", 42)` gives `customer.42`, and a Guid keeps its dashes, so pass the Guid itself everywhere, since its text without them is another name.
   `printer.Code.ToActaName()` is the form for one text, and `ActaName.IsValid(text)` tells whether a text needs no conversion.
-- Letters are lowercased, Latin letters lose their marks (`Črpalka 3` gives `crpalka-3`), a dot or a line break starts a new segment and an empty one is left out, and everything else becomes one `-`, or `_` where it starts with one.
-- Two ids can give one name, as `Printer/A` and `Printer A` do, and then share the lane: convert ids that stay apart without their punctuation, accents and case.
-- It never throws: what a name cannot hold is discarded, a letter with no Latin form included, a name past 128 characters is cut, and a text with nothing left gives `default`, which all such ids then share, so use a row id for those.
-- `ActaName.Hashed("printer", printer.Code)` is the separate call that keeps every id apart: `printer.` and the SHA-256 of the text as given, in 64 hex digits; a sequence takes no name that long.
+- `A` to `Z` are lowercased, a letter of the Latin script gives its ASCII spelling (`Črpalka 3` gives `crpalka-3`, `Straße` gives `strasse`), a full-width letter or digit gives the ASCII one, a dot or a line break starts a new segment and an empty one is left out, and everything else becomes one `-`, or `_` where it starts with one.
+- Two ids can give one name, as `Printer/A` and `Printer A` do, and as `-5` and `5` do, and then share the lane: convert ids that stay apart without their punctuation, accents and case.
+- The conversion is fixed for good and reads no table of the runtime's: a text gives one name on every runtime and in every release, and the developer guide's "Converting a name outside Acta" gives its steps and its letters for another language.
+- A name and a key differ on purpose.
+  A name (`ActaName`: a lane, a tenant, a tag, a schedule, a sequence) is lowercase segments of `a-z`, `0-9`, `-` and `_`, each beginning and ending with a letter or a digit, joined by `.`, at most 128 characters.
+  A key (`ActaKey`: an idempotency key, a concurrency key, an alert's deduplication key) is any text with its case kept, its segments joined by `:`, at most 128 characters, and only a control character and half of a surrogate pair are refused.
+  A job's name holds dots and never a colon, so it sits whole inside a key: `ActaKey.From("send-invoice.v2", 42)` is `send-invoice.v2:42`.
+  A missing segment is left out of a name and refused in a key.
+- `From` never throws: what a name cannot hold is discarded, a letter with no Latin form included, a name past 128 characters is cut, and a text with nothing left gives `default`, which all such ids then share, so use a row id for those.
+- `ActaName.Hashed(printer.Code)` is the separate call that keeps every id apart: the SHA-256 of all its segments joined by `:`, as given, in 64 hex digits, which a sequence takes too; a null or blank segment throws.
+  Put a readable word in front with `ActaName.From("printer", ActaName.Hashed(printer.Code))`.
   A name under `sys.` stays as it is, and what takes the name refuses it.
 
 Rules that bite: never enqueue a child into the lane of an unfinished ancestor (refused at enqueue), never put a lane on a scheduled definition (refused), give waits across lanes a timeout, and restart of a finished laned job runs that job again, right after the lane's current head.
@@ -809,7 +816,15 @@ A job back more than fifteen minutes after its turn takes a new one.
 - An unknown or suspended tenant's enqueue is refused (`EnqueueRejectionReason.TenantUnknown`, `TenantSuspended`).
   Suspension only stops admission: admitted jobs run on, the children they start are admitted, and restarts and signals still apply.
 - An idempotency key is the namespace's, not the tenant's: an enqueue whose key another tenant's job holds is refused (`EnqueueRejectionReason.TenantMismatch`), naming neither the job nor the tenant, while a side with no tenant still matches.
-  Build a tenant's key with `IdempotencyKey.ForTenant(tenantName, businessKey)`.
+  Put the tenant into its key: `ActaKey.From(tenantName, "invoice", 42)`.
+- `ActaKey.From("sync-product", product.Id, product.Revision)` gives `sync-product:42:3` from as many segments as it takes, each a text, a whole number, a Guid, a date or an instant, and refuses a null or a blank one.
+  A period follows: `.PerDay()` (`2026-12-29`), `.PerWeek()` (`2026-W53`) and `.PerMonth()` (`2026-12`) in UTC, or in an IANA zone with `.PerMonth("Europe/Ljubljana")` and, for an earlier instant, `.PerMonth("Europe/Ljubljana", instant)`; `.PerHour()` and `.PerTimeBucket(TimeSpan.FromMinutes(15))` count in UTC.
+  A zone's rules are read from the host's time-zone data, so where every host must agree whatever its data, work the day out yourself and pass it: `.PerDay(day)`.
+  Inside a handler pass the instant from the input, `.PerDay("UTC", input.CreatedAt)`: a retry after midnight would read the next day from the clock.
+  An `ActaKey` in an input or a variable is stored as its text; in a column of your own store `key.ToString()`, and read a piece of a stored key with `stored.Split(':')[1]`.
+  `ActaKey.TryParse(text, out var key)` reads a key from outside, such as a request's header, and answers false where `From` would throw; ASP.NET Core calls it for a parameter, so an endpoint takes `[FromHeader(Name = "Idempotency-Key")] ActaKey key` and answers 400 for a text that is no key.
+  `.Hashed(url)` or `.Hashed(bytes)` takes an id over 128 characters or content as its hash, and `await key.HashedAsync(stream, ct)` content too large for memory: the segments joined by `:`, the SHA-256 of their UTF-8 bytes, lowercase hex, as `ActaName.Hashed` makes it too.
+  Never write the older class `IdempotencyKey` (`ForDefinition`, `ForTenant`, `PerDay(name, key)`): 1.2 deletes it. `o.IdempotencyKey(...)` on an enqueue is a method and stays.
 - A tenant is not a security boundary.
   Acta authorizes no caller by tenant: its reads filter by tenant only when asked, and its HTTP API and dashboard show every tenant to whoever holds the permission, so a tenant-facing app checks `TenantName` itself before it shows or controls a job.
 

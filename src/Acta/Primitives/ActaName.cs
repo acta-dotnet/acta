@@ -53,6 +53,12 @@ public static class ActaName
     public static string Hashed(ReadOnlySpan<byte> content) => ActaSegment.Hash(content);
 
     /// <summary>
+    /// <see cref="Hashed(ReadOnlySpan{byte})"/> for content too large to hold in memory: reads <paramref name="content"/> from
+    /// its position to its end and answers the name the same bytes give. The stream stays the caller's to close.
+    /// </summary>
+    public static Task<string> HashedAsync(Stream content, CancellationToken ct = default) => ActaSegment.HashAsync(content, ct);
+
+    /// <summary>
     /// Whether a lane, a tenant, a tag, a schedule or a sequence takes <paramref name="text"/> as it is, in any letter case.
     /// The names <c>sys</c> and <c>sys.*</c> are Acta's own, so they are not valid. A sequence takes 64 characters: pass that
     /// as <paramref name="maxLength"/>. It also keeps one name for itself, <c>locks_fence_seq</c>, which is valid here. A

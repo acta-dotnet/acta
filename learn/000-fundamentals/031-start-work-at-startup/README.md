@@ -3,7 +3,7 @@
 ## Remember
 
 - Every instance of the app runs the startup line, and so does every restart. Without a key, each one makes a job of its own.
-- `IdempotencyKey.PerDay` puts the day, counted in UTC, into the key: one job a day, however often the app starts. `PerHour` does the same for an hour. A key with no period in it holds for as long as its job is kept.
+- `PerDay` puts the day, counted in UTC, into the key: one job a day, however often the app starts. `PerHour` does the same for an hour. A key with no period in it holds for as long as its job is kept.
 - A start that finds the day's job gets that job back, whatever state it is in. A job that failed this morning is not run again by a restart this afternoon; restart the job itself.
 - Register the hosted service after `AddActa`. Hosted services start in the order they were registered, and the one `AddActa` registers checks the database first, and creates its tables where `MigrateOnStartup` is set.
 - A `jobs` command, such as `jobs migrate`, exits before a hosted service registered after `AddActa` starts, so it enqueues nothing.
