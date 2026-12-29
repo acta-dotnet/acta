@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 364 300">
+    <text x="8" y="28" class="m" style="font-size:16px;fill:#3f3f3f">step.NextSequenceAsync("invoice")</text>
+    <rect x="6" y="50" width="312" height="58" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="38" cy="79" r="15" fill="#1f7a5e"/>
+    <path d="M31 79l5 5 9-10" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="66" y="85" class="m" style="font-size:18px">invoice 1042</text>
+    <text x="300" y="85" text-anchor="end" class="m" style="font-size:14px;fill:#1f7a5e">stored</text>
+    <rect x="6" y="130" width="312" height="58" rx="12" fill="#fff" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="38" cy="159" r="15" fill="#b93a2f"/>
+    <path d="M32 153l12 12M44 153l-12 12" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+    <text x="66" y="165" class="m" style="font-size:18px">invoice 1043</text>
+    <text x="300" y="165" text-anchor="end" class="m" style="font-size:14px;fill:#b93a2f;font-weight:700">rolled back</text>
+    <rect x="6" y="210" width="312" height="66" rx="12" fill="#cfeadd" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="38" cy="243" r="15" fill="#1f7a5e"/>
+    <path d="M31 243l5 5 9-10" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="66" y="249" class="m" style="font-size:18px;font-weight:700">invoice 1043</text>
+    <text x="300" y="249" text-anchor="end" class="m" style="font-size:14px;fill:#1f7a5e;font-weight:700">stored</text>
+    <path d="M326 158c28 4 34 30 28 52-4 14-12 24-22 30" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M343 243l-13 0 5-12" fill="none" stroke="#1f7a5e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

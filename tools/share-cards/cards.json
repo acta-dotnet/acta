@@ -181,6 +181,18 @@
       "sub": "Keep each customer's jobs in order."
     },
     {
+      "slug": "number-the-invoice",
+      "group": "team",
+      "title": "Invoice numbers with no gap",
+      "lines": [
+        "Number the invoice.",
+        "Leave no gap."
+      ],
+      "say": "Number your invoices with no gap. Acta's sequences take the number in the transaction that stores the invoice, so a rollback gives the number back and the next invoice gets it.",
+      "sub": "Acta's sequences count inside your transaction. A rollback gives the number back.",
+      "shows": "The call step.NextSequenceAsync(\"invoice\") above three rows: invoice 1042 stored, invoice 1043 rolled back in red, and invoice 1043 stored again in green."
+    },
+    {
       "slug": "zero-servers",
       "group": "lead",
       "title": "Zero extra servers",
@@ -627,6 +639,30 @@
       "say": "Hit a non-determinism error after inserting one new step? Acta matches finished steps by name instead of replaying every call in order.",
       "sub": "Acta matches finished steps by name, not by replaying every call in order.",
       "shows": "A code card with a red squiggle under an inserted step call and NonDeterminismException below."
+    },
+    {
+      "slug": "saga-if-statement",
+      "group": "opinionated",
+      "title": "A saga is an if statement",
+      "lines": [
+        "A saga is",
+        "an if statement."
+      ],
+      "say": "A saga is an if statement. Acta saves each step, so undoing them is ordinary C#: no payment in three days, cancel it and release the stock.",
+      "sub": "No payment in three days? Cancel it and release the stock, in plain C#.",
+      "shows": "A code card: the file name OrderSaga.cs struck out above an if block that runs the steps cancel-payment and release-stock."
+    },
+    {
+      "slug": "fixed-a-typo",
+      "group": "opinionated",
+      "title": "Fixed a typo",
+      "lines": [
+        "Fixed a typo.",
+        "Charged you twice."
+      ],
+      "say": "Fixed a typo in a step's name? A job in flight finds nothing under the new name and runs the step again. Acta's deploy compares the names, says so first, and can refuse the deploy.",
+      "sub": "Acta's deploy flags a renamed step before a job in flight runs it again.",
+      "shows": "A code change that turns the step name chrage into charge, above a receipt that lists both names at 49.00 and a total of 98.00 in red."
     },
     {
       "slug": "while-loop",
