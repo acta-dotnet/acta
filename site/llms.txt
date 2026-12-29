@@ -767,7 +767,16 @@ A head that must never be passed therefore must not spend its `MaxAttempts`: it 
 Rows staged in sequence through the outbox with a lane reach it in staging order, a rejected row keeping its place.
 An enqueue lane overrides the definition's.
 A lane is a data name (`[a-z0-9][a-z0-9_-]*` segments joined by `.`, without leading or trailing `-` or `_`, up to 128 characters, lowercased on input).
-`o.Lane(...)` throws `ArgumentException` for a name it refuses, `sys` and every name under `sys.` among them, so an id that comes from outside goes behind a prefix of your own (`o.Lane($"customer-{id}")`), and one that may hold what a name does not take, or be too long for one, goes in as the hex of its SHA-256 hash, which is the same in every process; two ids that differ only by case share a lane unless they are hashed.
+`o.Lane(...)` throws `ArgumentException` for a name it refuses, `sys` and every name under `sys.` among them, so an id that comes from outside goes behind a prefix of your own (`o.Lane($"customer-{id}")`), and one that may hold what a name does not take goes through `ActaName`: `o.Lane(ActaName.From("printer", printer.Code))` turns `Hall 2/A` into `printer.hall-2-a`.
+
+- `ActaName` serves a lane, a tenant, a tag, a schedule and a sequence, from one part or more joined by dots, each a text, a whole number, a Guid or a `DateOnly`, and a null one is left out: `ActaName.From("customer", 42)` gives `customer.42`, and a Guid keeps its dashes, so pass the Guid itself everywhere, since its text without them is another name.
+  `printer.Code.ToActaName()` is the form for one text, and `ActaName.IsValid(text)` tells whether a text needs no conversion.
+- Letters are lowercased, Latin letters lose their marks (`Črpalka 3` gives `crpalka-3`), a dot or a line break starts a new segment and an empty one is left out, and everything else becomes one `-`, or `_` where it starts with one.
+- Two ids can give one name, as `Printer/A` and `Printer A` do, and then share the lane: convert ids that stay apart without their punctuation, accents and case.
+- It never throws: what a name cannot hold is discarded, a letter with no Latin form included, a name past 128 characters is cut, and a text with nothing left gives `default`, which all such ids then share, so use a row id for those.
+- `ActaName.Hashed("printer", printer.Code)` is the separate call that keeps every id apart: `printer.` and the SHA-256 of the text as given, in 64 hex digits; a sequence takes no name that long.
+  A name under `sys.` stays as it is, and what takes the name refuses it.
+
 Rules that bite: never enqueue a child into the lane of an unfinished ancestor (refused at enqueue), never put a lane on a scheduled definition (refused), give waits across lanes a timeout, and restart of a finished laned job runs that job again, right after the lane's current head.
 A lane orders jobs, it does not stop code: after a cancel or a recovery the next attempt or job can start while the old handler is still finishing, so keep outside effects idempotent.
 

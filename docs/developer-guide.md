@@ -153,6 +153,51 @@ When the head reaches Succeeded, Failed on its last attempt, or Cancelled, the n
   Waits across lanes can form a cycle Acta cannot see; give them a timeout.
 - Execution stays at-least-once: cancelling or recovering a running head can let the next job start while the old handler still finishes.
 
+### Names from your own identifiers
+
+A lane, a tenant, a tag, a schedule and a sequence take a name: lowercase segments of `[a-z0-9][a-z0-9_-]*` that end in a letter or a digit, joined by `.`, up to 128 characters, 64 for a sequence, with `sys` and `sys.` reserved.
+An identifier of your own, a printer's code or a customer's, may hold more than that, and `ActaName` makes a name of it:
+
+```csharp
+await jobs.EnqueueAsync(new PrintLabel(printer.Id), o => o.Lane(ActaName.From("printer", printer.Code)));
+
+var lane = printer.Code.ToActaName();                        // one part
+var customers = ActaName.From("customer", 42);               // customer.42: a whole number, a Guid or a DateOnly is a part too
+var series = ActaName.From("invoice", shop.Code, 2026);      // as many parts as it takes, each joined by a dot
+var asItIs = ActaName.IsValid(printer.Code);                 // whether it needs no conversion
+```
+
+| Text | Name |
+| --- | --- |
+| `printer-a`, `Printer-A` | `printer-a` |
+| `Printer/A`, `Printer A` | `printer-a` |
+| `"printer"` and `Hall 2/A` | `printer.hall-2-a` |
+| `ana@shop.example` | `ana-shop.example` |
+| `Črpalka 3` | `crpalka-3` |
+| `Straße 12` | `strasse-12` |
+| `Đuro & Ørsted` | `duro-orsted` |
+| `a..b` | `a.b` |
+| `Hall 2.Printer/A`, or `Hall 2` and `Printer/A` on two lines | `hall-2.printer-a` |
+| `///`, a blank text | `default` |
+
+- **Two identifiers can give one name**, as `Printer/A` and `Printer A` do.
+  So do `-5` and `5`, since a sign at the start is punctuation like any other, two texts that begin with the same 128 characters, and `Склад 1` and `Офис 1`, of which only the `1` is kept.
+  They then share a lane, a tenant or a counter, so convert only identifiers that stay apart without their punctuation, accents and letter case, and use an id of your own, such as the row's number, or `ActaName.Hashed`, for the others.
+- **A letter of the Latin script gives its ASCII spelling**, in lowercase: `Črpalka` gives `crpalka`, `Straße` gives `strasse`, `Rĳn` gives `rijn`, `Kɔfi` gives `kofi` and `Tamaziɣt` gives `tamazight`.
+  A full-width letter or digit gives the ASCII one, and [the table](#converting-a-name-outside-acta) lists every letter that is kept.
+- **A dot or a line break in a text starts a new segment, and each segment is converted by itself.**
+  An empty segment or line is left out, so `a..b` gives `a.b`, and `("shop", "nova.gorica")` and `("shop", "nova", "gorica")` are one name.
+- **It never throws.**
+  What a name cannot hold is discarded, a letter with no Latin form included, a segment with nothing left is left out, and a name longer than 128 characters is cut.
+  A text with nothing left at all gives `default`, so every identifier written in another script shares that one name: use the row's number or `ActaName.Hashed` for those, above all for a tenant.
+- **`ActaName.Hashed("printer", printer.Code)` keeps every identifier apart.**
+  It gives `printer.` and 64 hex digits, the SHA-256 of the text exactly as given, so nobody can read the code from the name; `From` never adds a hash.
+- **What takes the name still checks it.**
+  A name under `sys.` is Acta's own and stays as it is, so a lane refuses it, and a sequence refuses a name longer than 64 characters, a hashed one included.
+- **The conversion never changes once it has shipped**, so a text gives the same name in every process and every version.
+- **An application that replaces a conversion of its own** switches while the lanes of the identifiers whose name changes are empty, requests staged in an outbox included: jobs waiting under the old name and new ones under the new name run side by side.
+  A tenant or a counter that exists keeps the name it has: under another name it is another tenant, and the counter starts at 1 again.
+
 ### Steps, variables, signals and timers
 
 `JobContext` exposes named durable state that belongs to the parent job and shares its claim, lease, retry, cancellation, and event lifecycle.

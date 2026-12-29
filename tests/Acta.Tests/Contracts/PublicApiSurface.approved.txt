@@ -185,6 +185,13 @@ static class Acta.ActaHostExtensions
     static System.Threading.Tasks.Task<Acta.ActaDeployment> DeployActaAsync(this System.IServiceProvider services, System.Boolean force = false, System.Boolean dryRun = false, System.Threading.CancellationToken ct = default)
     static System.Threading.Tasks.Task<Acta.ActaDeployment> MigrateActaAsync(this Microsoft.Extensions.Hosting.IHost host, System.Boolean force = false, System.Threading.CancellationToken ct = default)
     static System.Threading.Tasks.Task<Acta.ActaDeployment> MigrateActaAsync(this System.IServiceProvider services, System.Boolean force = false, System.Threading.CancellationToken ct = default)
+static class Acta.ActaName
+    static System.Boolean IsValid(System.String? text, System.Int32 maxLength = 128)
+    static System.String From(Acta.ActaSegment first, params System.ReadOnlySpan<Acta.ActaSegment> more)
+    static System.String Hashed(Acta.ActaSegment first, params Acta.ActaSegment[] more)
+    static System.String Hashed(System.ReadOnlySpan<System.Byte> content)
+static class Acta.ActaNameExtensions
+    static System.String ToActaName(this System.String? text)
 sealed record Acta.ActaNamespaceDeployment
     .ctor(System.String NamespaceName, System.String DeploymentVersion, System.String? EnvironmentName, System.String? CurrentDeploymentVersion, System.Boolean IsOlder, System.Collections.Generic.IReadOnlyList<System.String> Added, System.Collections.Generic.IReadOnlyList<System.String> Changed, System.Int32 Unchanged, System.Collections.Generic.IReadOnlyList<System.String> Undeclared, System.Collections.Generic.IReadOnlyList<System.String> Paused)
     System.Boolean IsOlder { get;init; }
@@ -197,6 +204,14 @@ sealed record Acta.ActaNamespaceDeployment
     System.String NamespaceName { get;init; }
     System.String? CurrentDeploymentVersion { get;init; }
     System.String? EnvironmentName { get;init; }
+record struct Acta.ActaSegment
+    static Acta.ActaSegment op_Implicit(System.Char letter)
+    static Acta.ActaSegment op_Implicit(System.Nullable<System.Char> letter)
+    static Acta.ActaSegment op_Implicit(System.Nullable<System.DateOnly> date)
+    static Acta.ActaSegment op_Implicit(System.Nullable<System.DateTimeOffset> instant)
+    static Acta.ActaSegment op_Implicit(System.Nullable<System.Guid> id)
+    static Acta.ActaSegment op_Implicit(System.Nullable<System.Int64> number)
+    static Acta.ActaSegment op_Implicit(System.String? text)
 static class Acta.ActaServiceCollectionExtensions
     static Microsoft.Extensions.DependencyInjection.IHealthChecksBuilder AddActaHealthChecks(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Nullable<Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus> failureStatus = null, System.Collections.Generic.IEnumerable<System.String>? tags = null)
     static Microsoft.Extensions.DependencyInjection.IServiceCollection AddActa(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Acta.IActaBuilder> configure)

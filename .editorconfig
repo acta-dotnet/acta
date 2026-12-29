@@ -528,6 +528,12 @@ dotnet_diagnostic.CA1711.severity = none
 [src/Acta/Domain/Jobs/JobLookup.cs]
 dotnet_diagnostic.CA2225.severity = none
 
+# CA2225: the implicit conversions into ActaSegment, from a text, a whole number, a Guid, a date, an instant and a
+# character. They are the whole of the type: a call passes the value and never names the segment, so the alternates the rule
+# asks for would be public members with no caller.
+[src/Acta/Primitives/ActaSegment.cs]
+dotnet_diagnostic.CA2225.severity = none
+
 # CA2225: JobRef's implicit conversion to Guid. The alternate the rule asks for exists as the Value
 # property, which the operator returns; a ToGuid() beside it would be a second name for the same read.
 [src/Acta/Domain/Jobs/JobRef.cs]

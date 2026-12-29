@@ -24,6 +24,63 @@ internal static class NameSyntax
     /// channel and tag names, and caller-supplied keys.</summary>
     public const int ExtendedMaxLength = 128;
 
+    /// <summary>
+    /// Whether <paramref name="c"/> is white space, which a key, a segment and an <see cref="ActaName"/> lose at their ends:
+    /// one of the 25 characters <see cref="string.Trim()"/> took off in .NET 10. Listed so that no later table of a
+    /// runtime's changes a stored key or name.
+    /// </summary>
+    public static bool IsWhiteSpace(char c) =>
+        c <= ' '
+            ? c is ' ' or (>= '\t' and <= '\r')
+            : c >= '\u0085'
+                && c
+                    is '\u0085'
+                        or '\u00A0'
+                        or '\u1680'
+                        or (>= '\u2000' and <= '\u200A')
+                        or '\u2028'
+                        or '\u2029'
+                        or '\u202F'
+                        or '\u205F'
+                        or '\u3000';
+
+    /// <summary>
+    /// <paramref name="text"/> without the white space at its two ends, and without each <c>-</c> and <c>_</c> there
+    /// when <paramref name="dashes"/> is set, as a piece of an <see cref="ActaName"/> loses them.
+    /// </summary>
+    public static ReadOnlySpan<char> Trim(ReadOnlySpan<char> text, bool dashes = false)
+    {
+        var start = 0;
+        while (start < text.Length && IsEnd(text[start], dashes))
+        {
+            start++;
+        }
+
+        var end = text.Length;
+        while (end > start && IsEnd(text[end - 1], dashes))
+        {
+            end--;
+        }
+
+        return text[start..end];
+    }
+
+    private static bool IsEnd(char c, bool dashes) => IsWhiteSpace(c) || (dashes && c is '-' or '_');
+
+    /// <summary><paramref name="text"/> without the white space at its two ends: itself where it has none there.</summary>
+    public static string Trimmed(string text) =>
+        text.Length > 0 && (IsWhiteSpace(text[0]) || IsWhiteSpace(text[^1])) ? Trim(text).ToString() : text;
+
+    /// <summary>Whether <paramref name="text"/> holds nothing but white space.</summary>
+    public static bool IsBlank(ReadOnlySpan<char> text) => Trim(text).IsEmpty;
+
+    /// <summary>
+    /// Whether <paramref name="text"/> starts with <c>sys</c> in either case of those three letters. Written out, so that
+    /// a runtime's casing table has no say in what a key or an <see cref="ActaName"/> may not be.
+    /// </summary>
+    public static bool StartsWithSystemName(ReadOnlySpan<char> text) =>
+        text.Length >= 3 && (text[0] | 0x20) == 's' && (text[1] | 0x20) == 'y' && (text[2] | 0x20) == 's';
+
     /// <summary>True if <paramref name="value"/> starts with <see cref="SystemPrefix"/>.</summary>
     public static bool StartsWithSystemPrefix(string value) =>
         value is not null && value.StartsWith(SystemPrefix, StringComparison.Ordinal);
@@ -70,6 +127,10 @@ internal static class NameSyntax
     /// <summary>Whether <paramref name="value"/> is already in the stored form of a name a handler records.</summary>
     internal static bool IsStoredName(string value) =>
         Problem(value, value, ExtendedMaxLength, reserveSystem: false, strict: false) is null;
+
+    /// <summary>Whether <see cref="CanonicalizeDataName"/> takes <paramref name="value"/> with the system names reserved.</summary>
+    internal static bool IsDataName(string value, int maxLength) =>
+        Problem(value, value.Trim().ToLowerInvariant(), maxLength, reserveSystem: true, strict: false) is null;
 
     private static readonly System.Buffers.SearchValues<char> s_ledgerNameChars = System.Buffers.SearchValues.Create(
         "abcdefghijklmnopqrstuvwxyz0123456789-"
