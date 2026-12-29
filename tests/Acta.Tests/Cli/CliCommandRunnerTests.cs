@@ -243,6 +243,20 @@ public sealed class CliCommandRunnerTests
         Assert.Equal(JobLookup.ById(NothingJobs.KnownJobId), Assert.Single(jobs.Controls));
     }
 
+    /// <summary>A job's name may be as long as a key, so its path is longer than any key and is looked up as a path alone.</summary>
+    [Fact]
+    public async Task A_path_longer_than_a_key_names_the_permanent_job()
+    {
+        var job = new string('n', NameSyntax.ExtendedMaxLength);
+        var jobs = new NothingJobs { PermanentJob = ("shop", job) };
+
+        var (exit, error) = await RunTargetAsync(jobs, $"shop/{job}");
+
+        Assert.Equal((0, ""), (exit, error));
+        Assert.Equal(JobLookup.Permanent("shop", job), Assert.Single(jobs.Lookups));
+        Assert.Equal(JobLookup.ById(NothingJobs.KnownJobId), Assert.Single(jobs.Controls));
+    }
+
     /// <summary>One job found is the job meant, whichever namespace holds it, and no flag is asked for.</summary>
     [Fact]
     public async Task A_key_is_looked_up_in_every_registered_namespace()

@@ -24,6 +24,9 @@ internal static class KeySyntax
         return Refusal(value, maxLength, out var key) is { } refusal ? throw new ArgumentException(refusal, paramName) : key;
     }
 
+    /// <summary>Whether <see cref="Canonicalize"/> takes <paramref name="value"/>.</summary>
+    public static bool IsKey(string value) => Refusal(value, NameSyntax.ExtendedMaxLength, out _) is null;
+
     /// <summary>What <see cref="Canonicalize"/> refuses <paramref name="value"/> for, or null with its stored form in <paramref name="key"/>.</summary>
     private static string? Refusal(string value, int maxLength, out string key)
     {

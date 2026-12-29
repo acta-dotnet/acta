@@ -222,7 +222,14 @@ internal sealed partial class CliCommandRunner(
     private async Task<List<(GetJobResponse Job, string What)>> FindByTextAsync(string target, string? onlyNamespace, CancellationToken ct)
     {
         var found = new List<(GetJobResponse Job, string What)>();
-        foreach (var ns in onlyNamespace is null ? namespaces : [onlyNamespace])
+        var (jobNamespace, jobName) = ("", "");
+        var path = onlyNamespace is null && TrySplitJobPath(target, out jobNamespace, out jobName);
+        // A job's name may be as long as a key, so its path can be longer than any key: such a text is a path alone.
+        foreach (
+            var ns in path && !KeySyntax.IsKey(target) ? []
+            : onlyNamespace is null ? namespaces
+            : [onlyNamespace]
+        )
         {
             if (await jobs.GetAsync(JobLookup.ByIdempotencyKey(ns, target), ct) is { } keyed)
             {
@@ -230,11 +237,7 @@ internal sealed partial class CliCommandRunner(
             }
         }
 
-        if (
-            onlyNamespace is null
-            && TrySplitJobPath(target, out var jobNamespace, out var jobName)
-            && await jobs.GetAsync(JobLookup.Permanent(jobNamespace, jobName), ct) is { } permanent
-        )
+        if (path && await jobs.GetAsync(JobLookup.Permanent(jobNamespace, jobName), ct) is { } permanent)
         {
             found.Add((permanent, $"the permanent job of {jobNamespace}/{jobName}"));
         }
