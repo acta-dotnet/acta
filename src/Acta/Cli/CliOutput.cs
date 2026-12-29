@@ -421,6 +421,7 @@ internal static partial class CliOutput
     {
         writer.WriteLine("Usage: <app> jobs <verb> <job> [options]");
         writer.WriteLine("       <app> jobs schedule <list|get|upsert|remove|trigger|preview> [args] [options]");
+        writer.WriteLine("       <app> jobs sequence <list|get|ensure> [args] [options]");
         writer.WriteLine("       <app> jobs enqueue <ns>/<job> [--input <json>] --key <key> [--tenant <tenant>] [--json]");
         writer.WriteLine("       <app> jobs migrate [--force] [--json]");
         writer.WriteLine("       <app> jobs deploy [--dry-run] [--force] [--json]");
@@ -454,6 +455,9 @@ internal static partial class CliOutput
         writer.WriteLine(
             "  schedule preview <ns>/<job>/<name> [--from] [--count]  print the schedule's coming firings, in its zone and in UTC"
         );
+        writer.WriteLine("  sequence list [--prefix]                         list sequences and the number each stands at");
+        writer.WriteLine("  sequence get <name>                              print the number a sequence stands at");
+        writer.WriteLine("  sequence ensure <name> --at-least <n>            bring a sequence to at least a number; never lowers it");
         writer.WriteLine("  migrate                                          apply the Acta migrations this database lacks, then deploy");
         writer.WriteLine("  deploy                                           write this build's job definitions and schedules, then exit");
         writer.WriteLine();
@@ -464,10 +468,12 @@ internal static partial class CliOutput
         writer.WriteLine("  --key <key>      enqueue: the idempotency key; a key a job already has answers that job and enqueues nothing");
         writer.WriteLine("  --tenant <name>  enqueue: the tenant the job is about");
         writer.WriteLine("  --actor <name>   actor a control records on its event (default: the operating system's user name)");
-        writer.WriteLine("  --take <n>       events page size (default 50, max 100)");
-        writer.WriteLine("  --after <cursor> events continuation cursor from a previous page");
+        writer.WriteLine("  --take <n>       events, schedule list, sequence list: page size (default 50, max 100)");
+        writer.WriteLine("  --after <cursor> events, schedule list, sequence list: continuation cursor from a previous page");
         writer.WriteLine("  --from <instant> schedule preview: print the firings after this ISO-8601 instant (default: now)");
         writer.WriteLine("  --count <n>      schedule preview: how many firings to print (default 10, max 50)");
+        writer.WriteLine("  --prefix <text>  sequence list: only the sequences whose names start with this");
+        writer.WriteLine("  --at-least <n>   sequence ensure: the number to bring the sequence to, 0 or more");
         writer.WriteLine("  --ns <ns>        read the target as an idempotency key in this namespace alone");
         writer.WriteLine("  --break          debug: raise the debugger and stop at the job's handler entry");
         writer.WriteLine("  --dry-run        deploy: run the deploy and roll it back, writing nothing; exits as the deploy would");

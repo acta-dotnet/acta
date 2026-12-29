@@ -31,4 +31,7 @@ internal enum CliVerb : byte
     Input = 20,
     Enqueue = 21,
     SchedulePreview = 22,
+    SequenceList = 23,
+    SequenceGet = 24,
+    SequenceEnsure = 25,
 }

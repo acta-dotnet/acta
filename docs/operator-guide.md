@@ -316,6 +316,9 @@ When enabled, `jobs` comes first, after any host switches such as `--environment
 <app> jobs schedule remove <ns>/<job>/<name> [--reason <msg>] [--actor <name>]
 <app> jobs schedule trigger <ns>/<job>/<name> [--reason <msg>] [--actor <name>]
 <app> jobs schedule preview <ns>/<job>/<name> [--from <instant>] [--count <n>] [--json]
+<app> jobs sequence list [--prefix <text>] [--take <n>] [--after <cursor>] [--json]
+<app> jobs sequence get <name> [--json]
+<app> jobs sequence ensure <name> --at-least <n> [--json]
 <app> jobs deploy  [--dry-run] [--force] [--json]
 <app> jobs migrate [--force] [--json]
 ```
@@ -358,6 +361,13 @@ An enqueue records no actor, here as over HTTP.
 It prints ten firings after now; `--count` asks for another number, up to 50, and `--from 2027-03-26T00:00:00Z` starts after that instant, read as UTC when it has no offset.
 It only reads, and a paused schedule previews as an active one does.
 
+`sequence list` prints each [sequence](./developer-guide.md#sequence-numbers) and the number it stands at, by name, `--prefix invoice.` only those whose names start that way, and `sequence get invoice` prints one.
+A list prints 50 sequences, or as many as `--take` asks for, up to 100, and ends with a `next-cursor:` line when there are more; `--after` with that cursor prints the next page.
+Both only read, and take no number.
+`sequence ensure invoice --at-least 104283` brings a sequence to at least that number, storing one that does not exist, so the next take answers 104284, and prints the number it stands at.
+It never lowers a sequence: one that already stands at the number or above it is left alone, and the verb exits 0.
+It writes no event, so it takes no `--reason` and no `--actor`.
+
 `debug` resets the job to Ready with restart semantics, claims exactly it, and runs the handler in this process, so a breakpoint in the handler stops it; leases keep renewing while it is stopped.
 A live worker can take the job first, and an Executing job is refused.
 An `Idle` permanent job, which a restart would leave `Idle`, gets a manual firing instead, whatever the state of its schedules: `firing: manual` in the output says so, and the handler finds `ctx.TriggeringSchedules` empty.
@@ -368,7 +378,7 @@ When the job was fired meanwhile, or a worker takes that firing first, `debug` e
 |------|--------------------------------------|
 | 0    | Applied, already in state (a `pause` of a paused job, a `cancel` of a cancelled one, a `signal` repeated with its value, an `enqueue` whose key a job already has), found, migrated, or debug run succeeded |
 | 1    | Rejected, an `enqueue` for an unknown job or tenant included, handler failed, migration failed, deploy refused for contract drift (or a dry run that would be), database not provisioned, or a host configured for a ledger name this database's ledger does not answer to |
-| 2    | Job not found                        |
+| 2    | Job, schedule or sequence not found  |
 | 64   | Usage error, a target addressed to another ledger and an `enqueue` input the job cannot read included |
 | 130  | Cancelled (Ctrl-C)                    |
 

@@ -67,7 +67,7 @@ public sealed partial class OperationsIndexTests
         var facadeMethods = FacadeMethods(operations);
         var routes = RouteMap(root);
         var httpOnly = HttpOnlyOperations(operations, routeOperations);
-        var verbs = CliVerbs(Path.Combine(root, "src", "Acta", "Cli", "CliCommandRunner.cs"), facadeMethods);
+        var verbs = CliVerbs(Path.Combine(root, "src", "Acta", "Cli"), facadeMethods);
 
         var sb = new StringBuilder();
         sb.AppendLine("# Operations");
@@ -491,22 +491,32 @@ public sealed partial class OperationsIndexTests
             _ => null,
         };
 
-    // The CLI verb whose switch arm, or the runner method the arm calls, runs the operation.
+    // The CLI verb whose switch arm or case, or the runner method the arm calls, runs the operation.
     private static List<(string Verb, string Operation)> CliVerbs(
-        string runner,
+        string cli,
         List<(string Facade, string Method, string Operation)> facadeMethods
     )
     {
-        var nodes = Parse(runner).ToList();
+        var nodes = Directory.EnumerateFiles(cli, "CliCommandRunner*.cs").Order(StringComparer.Ordinal).SelectMany(Parse).ToList();
         var methods = nodes.OfType<MethodDeclarationSyntax>().GroupBy(m => m.Identifier.Text).ToDictionary(g => g.Key, g => g.First());
 
-        // A verb as it is typed: the parser's arm that maps its text to the CliVerb member.
-        var typed = Parse(Path.Combine(Path.GetDirectoryName(runner)!, "CliCommandParser.cs"))
-            .OfType<SwitchExpressionArmSyntax>()
-            .Select(arm =>
+        // A verb as it is typed: the parser's arm that maps its text to the CliVerb member, after the noun a parser of its
+        // own is named for, as CliScheduleParser is.
+        var typed = Directory
+            .EnumerateFiles(cli, "Cli*Parser.cs")
+            .SelectMany(file =>
+                Parse(file)
+                    .OfType<SwitchExpressionArmSyntax>()
+                    .Select(arm => (Arm: arm, Noun: Path.GetFileNameWithoutExtension(file)["Cli".Length..^"Parser".Length]))
+            )
+            .Select(parsed => (parsed.Arm, Prefix: parsed.Noun == "Command" ? "" : Camel(parsed.Noun) + " "))
+            .Select(parsed =>
                 (
-                    arm.Pattern is ConstantPatternSyntax { Expression: LiteralExpressionSyntax text } ? text.Token.ValueText : null,
-                    arm.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "CliVerb" } } verb
+                    parsed.Arm.Pattern is ConstantPatternSyntax { Expression: LiteralExpressionSyntax text }
+                        ? parsed.Prefix + text.Token.ValueText
+                        : null,
+                    parsed.Arm.Expression
+                        is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "CliVerb" } } verb
                         ? verb.Name.Identifier.Text
                         : null
                 )
@@ -537,6 +547,23 @@ public sealed partial class OperationsIndexTests
                     )
                     .LastOrDefault(op => op is not null);
             if (operation is not null)
+            {
+                found.Add((typed[member.Name.Identifier.Text], operation));
+            }
+        }
+
+        foreach (var section in nodes.OfType<SwitchSectionSyntax>())
+        {
+            if (
+                section.Labels
+                    is [
+                        CaseSwitchLabelSyntax
+                        {
+                            Value: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "CliVerb" } } member
+                        },
+                    ]
+                && MainOperation(section, facadeMethods) is { } operation
+            )
             {
                 found.Add((typed[member.Name.Identifier.Text], operation));
             }

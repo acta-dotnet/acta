@@ -28,6 +28,12 @@ internal sealed class CliCommand
     public readonly string? IdempotencyKey;
     public readonly string? TenantName;
 
+    /// <summary>The start of the names sequence list keeps, or null for all of them.</summary>
+    public readonly string? NamePrefix;
+
+    /// <summary>The number sequence ensure brings its sequence to; null on every other verb.</summary>
+    public readonly long? AtLeast;
+
     public CliCommand(
         CliVerb Verb,
         string? Target,
@@ -45,7 +51,9 @@ internal sealed class CliCommand
         CliScheduleOptions? Schedule = null,
         string? InputJson = null,
         string? IdempotencyKey = null,
-        string? TenantName = null
+        string? TenantName = null,
+        string? NamePrefix = null,
+        long? AtLeast = null
     )
     {
         this.Verb = Verb;
@@ -65,6 +73,8 @@ internal sealed class CliCommand
         this.InputJson = InputJson;
         this.IdempotencyKey = IdempotencyKey;
         this.TenantName = TenantName;
+        this.NamePrefix = NamePrefix;
+        this.AtLeast = AtLeast;
     }
 
     /// <summary>Whether the verb only reads the ledger: nothing it runs writes, so its database can be opened read-only.</summary>
@@ -78,5 +88,7 @@ internal sealed class CliCommand
                 or CliVerb.Explain
                 or CliVerb.ScheduleList
                 or CliVerb.ScheduleGet
-                or CliVerb.SchedulePreview;
+                or CliVerb.SchedulePreview
+                or CliVerb.SequenceList
+                or CliVerb.SequenceGet;
 }

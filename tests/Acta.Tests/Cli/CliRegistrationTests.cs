@@ -167,6 +167,67 @@ public sealed class CliRegistrationTests
         }
     }
 
+    [Fact]
+    public async Task The_sequence_verbs_store_read_and_list_a_sequence()
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var path = Path.Combine(Path.GetTempPath(), $"acta-cli-sequence-{id}.db");
+        var (name, missing) = ($"invoice.{id}", $"order.{id}");
+        try
+        {
+            Assert.Equal(0, (await MigrateAsync(path)).ExitCode);
+
+            var ensured = await RunAsync(path, ["sequence", "ensure", name, "--at-least", "104283"]);
+            Assert.Equal((0, ""), (ensured.ExitCode, ensured.Error));
+            Assert.Equal([$"sequence: {name}", "current: 104283"], Lines(ensured.Output));
+            Assert.NotEqual(SqliteOpenMode.ReadOnly, ensured.Mode);
+
+            // A lower floor changes nothing, and is no failure.
+            Assert.Equal(ensured, await RunAsync(path, ["sequence", "ensure", name, "--at-least", "7"]));
+
+            var got = await RunAsync(path, ["sequence", "get", name]);
+            Assert.Equal((0, ensured.Output, "", SqliteOpenMode.ReadOnly), got);
+
+            var listed = await RunAsync(path, ["sequence", "list"]);
+            Assert.Equal((0, "", SqliteOpenMode.ReadOnly), (listed.ExitCode, listed.Error, listed.Mode));
+            Assert.Equal([$"{name}  104283"], Lines(listed.Output));
+
+            var absent = await RunAsync(path, ["sequence", "get", missing]);
+            Assert.Equal((2, ""), (absent.ExitCode, absent.Output));
+            Assert.Equal([$"sequence '{missing}' not found."], Lines(absent.Error));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("get", "Not A Name")]
+    [InlineData("get", "locks_fence_seq")]
+    [InlineData("ensure", "sys.invoice", "--at-least", "1")]
+    [InlineData("list", "--prefix", "100%")]
+    [InlineData("list", "--after", "no-cursor")]
+    public async Task A_sequence_argument_the_api_refuses_exits_64_with_its_reason(params string[] args)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"acta-cli-refused-{Guid.NewGuid():N}.db");
+        try
+        {
+            Assert.Equal(0, (await MigrateAsync(path)).ExitCode);
+
+            var (exitCode, output, error, _) = await RunAsync(path, ["sequence", .. args]);
+
+            Assert.Equal((64, ""), (exitCode, output));
+            Assert.Single(Lines(error));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
     // A verb the parser refuses and a control with no target are both settled before the ledger loads, so neither opens a
     // database, here one that cannot be opened at all.
     [Theory]
@@ -251,11 +312,21 @@ public sealed class CliRegistrationTests
         return (exitCode, output.ToString());
     }
 
+    private static async Task<(int ExitCode, string Error, SqliteOpenMode Mode)> ReadAsync(
+        string databasePath,
+        string[] cliArgs,
+        string? ledgerName = null
+    )
+    {
+        var (exitCode, _, error, mode) = await RunAsync(databasePath, cliArgs, ledgerName);
+        return (exitCode, error, mode);
+    }
+
     /// <summary>
-    /// Runs a read verb through the CLI host a SQLite container registers, as the process would, with the open mode its
+    /// Runs a verb through the CLI host a SQLite container registers, as the process would, with the open mode its
     /// session's connection string names.
     /// </summary>
-    private static async Task<(int ExitCode, string Error, SqliteOpenMode Mode)> ReadAsync(
+    private static async Task<(int ExitCode, string Output, string Error, SqliteOpenMode Mode)> RunAsync(
         string databasePath,
         string[] cliArgs,
         string? ledgerName = null
@@ -264,10 +335,10 @@ public sealed class CliRegistrationTests
         var services = BuildWith(cliArgs, j => UseSqlite(j, databasePath, ledgerName));
         await using var provider = services.AddLogging().BuildServiceProvider();
         var host = provider.GetServices<IHostedService>().OfType<CliCommandHost>().Single();
-        var error = new StringWriter();
-        var exitCode = await host.RunAsync(new StringWriter(), error, TestContext.Current.CancellationToken);
+        var (output, error) = (new StringWriter(), new StringWriter());
+        var exitCode = await host.RunAsync(output, error, TestContext.Current.CancellationToken);
         var mode = new SqliteConnectionStringBuilder(provider.GetRequiredService<SqlProviderOptions>().ConnectionString).Mode;
-        return (exitCode, error.ToString(), mode);
+        return (exitCode, output.ToString(), error.ToString(), mode);
     }
 
     private static IActaBuilder UseSqlite(IActaBuilder j, string databasePath, string? ledgerName) =>

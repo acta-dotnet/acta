@@ -648,6 +648,7 @@ public class CliOutputTests
             [
                 "Usage: <app> jobs <verb> <job> [options]",
                 "       <app> jobs schedule <list|get|upsert|remove|trigger|preview> [args] [options]",
+                "       <app> jobs sequence <list|get|ensure> [args] [options]",
                 "       <app> jobs enqueue <ns>/<job> [--input <json>] --key <key> [--tenant <tenant>] [--json]",
                 "       <app> jobs migrate [--force] [--json]",
                 "       <app> jobs deploy [--dry-run] [--force] [--json]",
@@ -673,6 +674,9 @@ public class CliOutputTests
                 "  schedule remove <ns>/<job>/<name> [--reason]     hard-delete a runtime dynamic schedule",
                 "  schedule trigger <ns>/<job>/<name> [--reason]    fire the schedule once now and print the ref of its job",
                 "  schedule preview <ns>/<job>/<name> [--from] [--count]  print the schedule's coming firings, in its zone and in UTC",
+                "  sequence list [--prefix]                         list sequences and the number each stands at",
+                "  sequence get <name>                              print the number a sequence stands at",
+                "  sequence ensure <name> --at-least <n>            bring a sequence to at least a number; never lowers it",
                 "  migrate                                          apply the Acta migrations this database lacks, then deploy",
                 "  deploy                                           write this build's job definitions and schedules, then exit",
                 "",
@@ -683,10 +687,12 @@ public class CliOutputTests
                 "  --key <key>      enqueue: the idempotency key; a key a job already has answers that job and enqueues nothing",
                 "  --tenant <name>  enqueue: the tenant the job is about",
                 "  --actor <name>   actor a control records on its event (default: the operating system's user name)",
-                "  --take <n>       events page size (default 50, max 100)",
-                "  --after <cursor> events continuation cursor from a previous page",
+                "  --take <n>       events, schedule list, sequence list: page size (default 50, max 100)",
+                "  --after <cursor> events, schedule list, sequence list: continuation cursor from a previous page",
                 "  --from <instant> schedule preview: print the firings after this ISO-8601 instant (default: now)",
                 "  --count <n>      schedule preview: how many firings to print (default 10, max 50)",
+                "  --prefix <text>  sequence list: only the sequences whose names start with this",
+                "  --at-least <n>   sequence ensure: the number to bring the sequence to, 0 or more",
                 "  --ns <ns>        read the target as an idempotency key in this namespace alone",
                 "  --break          debug: raise the debugger and stop at the job's handler entry",
                 "  --dry-run        deploy: run the deploy and roll it back, writing nothing; exits as the deploy would",
@@ -1171,12 +1177,14 @@ public class CliOutputTests
         nameof(CliOutput.WriteScheduleRemove),
         nameof(CliOutput.WriteScheduleTrigger),
         nameof(CliOutput.WriteScheduleUpsert),
+        nameof(CliOutput.WriteSequence),
+        nameof(CliOutput.WriteSequenceList),
         nameof(CliOutput.WriteSnapshot),
         nameof(CliOutput.WriteStatus),
         // Usage text lists verbs and namespace names, migrate prints a schema and migration names, and
         // deploy prints namespace names, job names and versions; both print the ledger, whose response
-        // carries its ref and no integer id, so none has an integer identity to leak. Listed here so the
-        // surface comparison stays exact rather than filtered.
+        // carries its ref and no integer id. A sequence is its name and its number. So none has an integer
+        // identity to leak. Listed here so the surface comparison stays exact rather than filtered.
         nameof(CliOutput.WriteDeploy),
         nameof(CliOutput.WriteMigrate),
         nameof(CliOutput.WriteUsage),
@@ -1670,6 +1678,49 @@ public class CliOutputTests
             ],
             Lines(json)
         );
+    }
+
+    [Fact]
+    public void Sequence_writes_the_name_and_the_number_it_stands_at()
+    {
+        var plain = new StringWriter();
+        CliOutput.WriteSequence(plain, "invoice", 104283, json: false);
+        Assert.Equal(["sequence: invoice", "current: 104283"], Lines(plain));
+
+        var json = new StringWriter();
+        CliOutput.WriteSequence(json, "invoice", 104283, json: true);
+        Assert.Equal("""{"name":"invoice","current":104283}""", json.ToString().Trim());
+    }
+
+    [Fact]
+    public void Sequence_list_writes_each_sequence_and_the_next_cursor()
+    {
+        ListSequencesItem[] items = [new("invoice.2026", 104283), new("invoice.2027", 0)];
+        var page = new ListSequencesResponse(items, SentinelCursor, true, 2, null);
+
+        var plain = new StringWriter();
+        CliOutput.WriteSequenceList(plain, page, json: false);
+        Assert.Equal(["invoice.2026  104283", "invoice.2027  0", "next-cursor: cursor-token"], Lines(plain));
+
+        var json = new StringWriter();
+        CliOutput.WriteSequenceList(json, page, json: true);
+        Assert.Equal(
+            """{"items":[{"name":"invoice.2026","current":104283},{"name":"invoice.2027","current":0}],"hasMore":true,"nextCursor":"cursor-token"}""",
+            json.ToString().Trim()
+        );
+    }
+
+    [Fact]
+    public void Sequence_list_says_so_when_there_are_no_sequences()
+    {
+        var empty = new ListSequencesResponse([], null, false, 50, null);
+        var plain = new StringWriter();
+        CliOutput.WriteSequenceList(plain, empty, json: false);
+        Assert.Equal(["(no sequences)"], Lines(plain));
+
+        var json = new StringWriter();
+        CliOutput.WriteSequenceList(json, empty, json: true);
+        Assert.Equal("""{"items":[],"hasMore":false,"nextCursor":null}""", json.ToString().Trim());
     }
 
     [Theory]

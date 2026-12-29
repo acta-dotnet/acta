@@ -221,20 +221,20 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 | Operation | Facade | HTTP | CLI | SQL | Writes | Specs |
 | --- | --- | --- | --- | --- | --- | --- |
 | `AdmitScheduleFirings` | · | · | · | inline | `checkpoints`, `events`, `jobs`, `jobs_state`, `schedules`, `schedules_state` | `AdmitScheduleFiringsSpec` |
-| `GetSchedule` | `ISchedules.GetAsync` | `GET /schedules/{jobNamespace}/{jobName}/{scheduleName}` (`getSchedule`, `acta.read`) | · | inline | · | `GetScheduleSpec` |
+| `GetSchedule` | `ISchedules.GetAsync` | `GET /schedules/{jobNamespace}/{jobName}/{scheduleName}` (`getSchedule`, `acta.read`) | `schedule get` | inline | · | `GetScheduleSpec` |
 | `GetScheduleHorizon` | · | · | · | inline | · | `GetScheduleHorizonSpec` |
 | `GetScheduleTarget` | · | · | · | inline | · | `GetScheduleTargetSpec` |
 | `GetScheduleUpsertTarget` | · | · | · | inline | · | `GetScheduleUpsertTargetSpec` |
 | `ListDueSchedules` | · | · | · | inline | · | `ListDueSchedulesSpec` |
 | `ListScheduleStates` | · | · | · | inline | · | `ListScheduleStatesSpec` |
-| `ListSchedules` | `ISchedules.ListAsync` | `GET /schedules` (`listSchedules`, `acta.read`) | · | inline | · | `ListSchedulesFilterMatrixSpec`, `ListSchedulesSpec` |
+| `ListSchedules` | `ISchedules.ListAsync` | `GET /schedules` (`listSchedules`, `acta.read`) | `schedule list` | inline | · | `ListSchedulesFilterMatrixSpec`, `ListSchedulesSpec` |
 | `PauseSchedule` | `ISchedules.PauseAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/pause` (`pauseSchedule`, `acta.control`) | · | inline | `events`, `jobs_state`, `schedules`, `schedules_state` | `PauseScheduleSpec` |
-| `PreviewSchedule` | `ISchedules.PreviewAsync` | `GET /schedules/{jobNamespace}/{jobName}/{scheduleName}/preview` (`previewSchedule`, `acta.read`) | · | · | · | `PreviewScheduleSpec`, `PreviewScheduleSysNameSpec` |
+| `PreviewSchedule` | `ISchedules.PreviewAsync` | `GET /schedules/{jobNamespace}/{jobName}/{scheduleName}/preview` (`previewSchedule`, `acta.read`) | `schedule preview` | · | · | `PreviewScheduleSpec`, `PreviewScheduleSysNameSpec` |
 | `RegisterSchedules` | · | · | · | inline | `events`, `jobs`, `jobs_state`, `schedules`, `schedules_state` | `RegisterSchedulesBoundsSpec`, `RegisterSchedulesCursorSpec`, `RegisterSchedulesNoteSpec`, `RegisterSchedulesPerOccurrenceSpec`, `RegisterSchedulesSpec` |
-| `RemoveSchedule` | `ISchedules.RemoveAsync` | `DELETE /schedules/{jobNamespace}/{jobName}/{scheduleName}` (`removeSchedule`, `acta.control`) | · | inline | `events`, `schedules`, `schedules_state` | `RemoveScheduleSpec` |
+| `RemoveSchedule` | `ISchedules.RemoveAsync` | `DELETE /schedules/{jobNamespace}/{jobName}/{scheduleName}` (`removeSchedule`, `acta.control`) | `schedule remove` | inline | `events`, `schedules`, `schedules_state` | `RemoveScheduleSpec` |
 | `ResumeSchedule` | `ISchedules.ResumeAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/resume` (`resumeSchedule`, `acta.control`) | · | inline | `events`, `jobs_state`, `schedules`, `schedules_state` | `ResumeScheduleSpec` |
-| `TriggerSchedule` | `ISchedules.TriggerAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/trigger` (`triggerSchedule`, `acta.control`) | · | inline | `checkpoints`, `events`, `jobs_state` | `TriggerScheduleSpec` |
-| `UpsertSchedule` | `ISchedules.UpsertAsync` | `PUT /schedules/{jobNamespace}/{jobName}/{scheduleName}` (`upsertSchedule`, `acta.control`) | · | inline | `events`, `jobs`, `jobs_state`, `schedules`, `schedules_state` | `UpsertScheduleRuntimeSpec`, `UpsertScheduleSpec` |
+| `TriggerSchedule` | `ISchedules.TriggerAsync` | `POST /schedules/{jobNamespace}/{jobName}/{scheduleName}/trigger` (`triggerSchedule`, `acta.control`) | `schedule trigger` | inline | `checkpoints`, `events`, `jobs_state` | `TriggerScheduleSpec` |
+| `UpsertSchedule` | `ISchedules.UpsertAsync` | `PUT /schedules/{jobNamespace}/{jobName}/{scheduleName}` (`upsertSchedule`, `acta.control`) | `schedule upsert` | inline | `events`, `jobs`, `jobs_state`, `schedules`, `schedules_state` | `UpsertScheduleRuntimeSpec`, `UpsertScheduleSpec` |
 
 `ISchedules.PreviewFromAsync` runs `PreviewSchedule`.
 
@@ -251,9 +251,9 @@ One row per operation folder, `src/Acta/Operations/<Group>/<Operation>/`, and on
 
 | Operation | Facade | HTTP | CLI | SQL | Writes | Specs |
 | --- | --- | --- | --- | --- | --- | --- |
-| `EnsureSequence` | `ISequences.EnsureAsync` | · | · | inline | `sequences` | `EnsureSequenceSpec` |
-| `GetCurrentSequence` | `ISequences.GetCurrentAsync` | · | · | inline | · | `GetCurrentSequenceSpec` |
-| `ListSequences` | `ISequences.ListAsync` | · | · | inline | · | `ListSequencesSpec` |
+| `EnsureSequence` | `ISequences.EnsureAsync` | · | `sequence ensure` | inline | `sequences` | `EnsureSequenceSpec` |
+| `GetCurrentSequence` | `ISequences.GetCurrentAsync` | · | `sequence get` | inline | · | `GetCurrentSequenceSpec` |
+| `ListSequences` | `ISequences.ListAsync` | · | `sequence list` | inline | · | `ListSequencesSpec` |
 | `NextSequence` | `ISequences.NextAsync` | · | · | inline | `sequences` | `NextSequenceSpec`, `NextSequenceStepSpec` |
 
 ## Signals

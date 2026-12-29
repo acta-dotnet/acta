@@ -896,6 +896,11 @@
   - Debug gives an idle permanent job one manual firing, runs it here, and says the firing was manual
   - Debug on a permanent job another worker fires or runs first makes no second firing, and exits one unless the job was fired again
 
+### The CLI prints and raises the ledger's sequences
+- **Contract:** The sequence verbs print where a sequence stands as the API answers it, and ensure stores or raises one and never lowers it.
+- **Guarantees:**
+  - Sequence ensure, get and list print what the API answers, and a lower floor changes nothing
+
 ### Cancel Pause Resume Restart apply legal transitions and audit
 - **Contract:** IJobs control verbs apply legal transitions stamping Operator/ControlManual, persist reason on reason-bearing states, reject illegal moves and report not-found.
 - **Guarantees:**

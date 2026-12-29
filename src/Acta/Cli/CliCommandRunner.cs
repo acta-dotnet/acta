@@ -50,7 +50,12 @@ internal sealed partial class CliCommandRunner(
                 or CliVerb.SchedulePreview
         )
         {
-            return await RunScheduleAsync(command, ct);
+            return await RunNounAsync(RunScheduleAsync, command, ct);
+        }
+
+        if (command.Verb is CliVerb.SequenceList or CliVerb.SequenceGet or CliVerb.SequenceEnsure)
+        {
+            return await RunNounAsync(RunSequenceAsync, command, ct);
         }
 
         if (command.Verb == CliVerb.Enqueue)
@@ -138,6 +143,22 @@ internal sealed partial class CliCommandRunner(
             CliVerb.Explain => await ExplainAsync(job, command.Json, ct),
             _ => ExitUsage,
         };
+    }
+
+    /// <summary>Runs a verb of a noun on the host's own ledger; an argument or a cursor the API refuses is a usage error.</summary>
+    private async Task<int> RunNounAsync(Func<CliCommand, CancellationToken, Task<int>> run, CliCommand command, CancellationToken ct)
+    {
+        ledgers?.Check(await jobs.Ledger.GetAsync(ct));
+
+        try
+        {
+            return await run(command, ct);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidQueryException or InvalidPageCursorException)
+        {
+            await error.WriteLineAsync(ex.Message);
+            return ExitUsage;
+        }
     }
 
     /// <summary>

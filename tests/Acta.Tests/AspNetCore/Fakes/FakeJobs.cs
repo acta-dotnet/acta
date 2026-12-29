@@ -178,6 +178,8 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
 
     public FakeSchedules Schedules { get; init; } = new();
 
+    public FakeSequences Sequences { get; } = new();
+
     public FakeCalendars Calendars { get; } = new();
 
     public FakeDefinitions Definitions { get; } = new();
@@ -251,6 +253,8 @@ internal sealed class FakeJobs : ActingFake<FakeJobs>, IJobs
     ILedger IJobs.Ledger => Ledger;
 
     ISchedules IJobs.Schedules => Schedules.As(Actor);
+
+    ISequences IJobs.Sequences => Sequences;
 
     ICalendars IJobs.Calendars => Calendars.As(Actor);
 

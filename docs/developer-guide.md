@@ -823,6 +823,7 @@ var withAGap = await jobs.Sequences.NextAsync("invoice", ct);
   `await jobs.Sequences.ListAsync(new ListSequencesQuery(NamePrefix: "invoice."))` answers the sequences whose names start that way, by name, one page at a time.
   Another take can come first, so neither the number read nor the one after it is yours until a take answers it.
   Both calls are refused in a database step's body.
+- **The floor and the two reads are also verbs of the [CLI](./operator-guide.md#built-in-control-cli)**, `ensure`, `get` and `list`: `<app> jobs sequence ensure invoice --at-least 104283`.
 - **In tests a sequence makes unique values.**
   Tests that share one schema get numbers that differ across the whole run, and a test host on its default throwaway schema starts at 1 again.
 
