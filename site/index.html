@@ -101,7 +101,7 @@
 
     <section class="wrap" id="how">
       <p class="record">Recovery demo</p>
-      <h2>Stop a worker. Watch it recover.</h2>
+      <h2>Kill a worker. Watch it recover.</h2>
       <div class="demo">
         <div class="demo-code">
           <p class="demo-head"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14" /></svg>ProcessOrder.cs</span><span>C#</span></p>
@@ -109,7 +109,7 @@
             <li><code>[<span class="t">Job</span>(<span class="s">"process-order"</span>)]</code></li>
             <li><code><span class="k">public</span> <span class="k">async</span> <span class="t">Task</span> <span class="f">Process</span>(<span class="t">Order</span> order, <span class="t">JobContext</span> ctx, …)</code></li>
             <li><code>{</code></li>
-            <li class="in" data-step="payment"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"request-payment"</span>, …);</code></li>
+            <li class="in lost" data-step="payment"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"request-payment"</span>, …);</code></li>
             <li class="in" data-step="paid"><code><span class="k">var</span> paid = <span class="k">await</span> ctx.<span class="f">WaitSignalAsync</span>(<span class="s">"paid"</span>, …);</code></li>
             <li class="in"><code><span class="k">if</span> (paid.TimedOut) { … }</code></li>
             <li class="in" data-step="shipment"><code><span class="k">await</span> ctx.<span class="f">RunStepAsync</span>(<span class="s">"book-shipment"</span>, …);</code></li>
@@ -121,22 +121,22 @@
         <div class="demo-record">
           <p class="demo-head"><span>Execution record</span><span class="workers" aria-hidden="true"><i>worker-01</i><i>worker-02</i></span></p>
           <ol class="steps">
-            <li data-s="done"><span class="mark" aria-hidden="true"></span><div><code>request-payment</code><span>One key, on every retry</span></div><span class="badge">Recorded</span></li>
-            <li data-s="wait"><span class="mark" aria-hidden="true"></span><div><code>paid</code><span>Waits, holding no worker</span></div><span class="badge">Waiting</span></li>
+            <li data-s="lost"><span class="mark" aria-hidden="true"></span><div><code>request-payment</code><span>One key, on every retry</span></div><span class="badge">No result</span></li>
+            <li data-s="todo"><span class="mark" aria-hidden="true"></span><div><code>paid</code><span>Waits, holding no worker</span></div><span class="badge">Not yet</span></li>
             <li data-s="todo"><span class="mark" aria-hidden="true"></span><div><code>book-shipment</code><span>Calls the carrier API</span></div><span class="badge">Not yet</span></li>
             <li data-s="todo"><span class="mark" aria-hidden="true"></span><div><code>issue-invoice</code><span>After booking and payment</span></div><span class="badge">Not yet</span></li>
             <li data-s="todo"><span class="mark" aria-hidden="true"></span><div><code>send-receipt</code><span>Same invoice, same key</span></div><span class="badge">Not yet</span></li>
           </ol>
         </div>
         <div class="demo-bar">
-          <p class="demo-say" aria-live="polite"><b data-demo-title>One step saved. The order waits for its payment.</b><span data-demo-text>Its worker is shut down while it waits, and another worker finishes the order.</span></p>
+          <p class="demo-say" aria-live="polite"><b data-demo-title>A worker is killed in the middle of a payment call.</b><span data-demo-text>Another worker runs the step again with the same key, and the order goes on.</span></p>
           <div class="demo-controls">
             <button type="button" class="icon-button" data-demo-reset title="Back to the start" aria-label="Put the demo back to its start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></svg></button>
             <button type="button" class="button primary" data-demo-button>Run demo</button>
           </div>
         </div>
       </div>
-      <p class="hint">A simulation of what the engine does. Acta reads finished steps from your database, and a job that waits is a row that holds no worker. A step interrupted before it is saved runs again, so the carrier must recognize the key it has already seen. <a href="#ex-workflow">See the full handler</a>.</p>
+      <p class="hint">A simulation of what the engine does. Acta reads finished steps from your database, and a job that waits is a row that holds no worker. A step interrupted before it is saved runs again, so the service it calls must recognize the key it has already seen. <a href="#ex-workflow">See the full handler</a>.</p>
     </section>
 
     <section class="wrap" id="flagship">

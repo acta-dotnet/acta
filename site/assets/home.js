@@ -86,38 +86,41 @@
     carry();
   }
 
-  // The recovery demo: an order whose worker is shut down while the order waits for its payment, and a second worker
-  // finishes it.
+  // The recovery demo: an order whose worker is killed in the middle of the payment call. A second worker runs the step
+  // again with the same key, and finishes the order once the payment arrives.
   const demo = document.querySelector('.demo');
   const part = (name) => demo.querySelector(`[data-demo-${name}]`);
   const button = part('button');
   const lines = [...demo.querySelectorAll('.clines [data-step]')];
   const rows = [...demo.querySelectorAll('.steps li')];
   const workers = [...demo.querySelectorAll('.workers i')];
-  // A frame: how long it stands, the bar's two lines, the two workers, the line the job is at, the lines that show a
-  // saved result, and each row's state and badge.
-  const show = ([, title, text, [first, second], now, saved, ...marks]) => {
+  // A frame: how long it stands, the bar's two lines, the two workers, the line the job is at, the note a line carries
+  // (a saved result returned, a call that left no result, a call made again), and each row's state and badge.
+  const show = ([, title, text, [first, second], now, notes, ...marks]) => {
     part('title').textContent = title;
     part('text').textContent = text;
     workers[0].dataset.w = first;
     workers[1].dataset.w = second;
     for (const line of lines) {
       line.classList.toggle('now', line.dataset.step === now);
-      line.classList.toggle('saved', saved.includes(line.dataset.step));
+      for (const note of ['saved', 'lost', 'again']) line.classList.toggle(note, notes[line.dataset.step] === note);
     }
     rows.forEach((row, i) => {
       row.dataset.s = marks[i][0];
       row.querySelector('.badge').textContent = marks[i][1];
     });
   };
-  const idle = [0, part('title').textContent, part('text').textContent, ['', ''], '', [], ...rows.map((row) => [row.dataset.s, row.querySelector('.badge').textContent])];
+  const idle = [0, part('title').textContent, part('text').textContent, ['', ''], '', { payment: 'lost' }, ...rows.map((row) => [row.dataset.s, row.querySelector('.badge').textContent])];
   const states = [
-    [1500,"worker-01 asks for the payment.","The request carries the step's key. A retry would send the same key.",["on",""],"payment",[],["run","Running"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
-    [2400,"The order waits for its payment.","A waiting job is a row. It holds no worker, for up to three days.",["",""],"paid",[],["done","Recorded"],["wait","Waiting"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
-    [2400,"worker-01 is shut down.","Nothing is lost: the job is in the database, not in a worker's memory.",["off",""],"paid",[],["done","Recorded"],["wait","Day 2"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
-    [2600,"The payment arrives. worker-02 runs the handler again.","The provider's webhook raised the signal. The finished step returns its saved result, so the payment is not requested twice.",["off","on"],"shipment",["payment"],["done","Recorded"],["done","Paid"],["run","Running"],["todo","Not yet"],["todo","Not yet"]],
-    [2000,"worker-02 books the shipment, issues the invoice and sends the receipt.","Each step is saved before the next one starts.",["off","on"],"receipt",["payment"],["done","Recorded"],["done","Paid"],["done","Recorded"],["done","Recorded"],["run","Running"]],
-    [0,"All four steps recorded.","Four finished steps and one wait, each a row you can read in SQL.",["off","on"],"",["payment"],["done","Recorded"],["done","Paid"],["done","Recorded"],["done","Recorded"],["done","Recorded"]],
+    [1800,"worker-01 asks for the payment.","The request carries the step's key. A retry would send the same key.",["on",""],"payment",{},["run","Running"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
+    [2600,"worker-01 is killed in the middle of the call.","The provider has the request. No result was saved.",["off",""],"",{payment:"lost"},["lost","No result"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
+    // Within two leases and up to a heartbeat for the pass: 180 s, 180 s and 45 s by default (features, "Crash recovery with no leader").
+    [3000,"The lease lapses, and worker-02 takes the job.","A dead worker's jobs are back within two leases: under seven minutes by default.",["off","on"],"",{},["lost","No result"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
+    [3200,"The step runs again and sends the same key.","The provider answers with the payment it already created. There is one payment, not two.",["off","on"],"payment",{payment:"again"},["run","Running"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
+    [2600,"The order waits for its payment.","A waiting job is a row. It holds no worker, for up to three days.",["off",""],"paid",{},["done","Recorded"],["wait","Waiting"],["todo","Not yet"],["todo","Not yet"],["todo","Not yet"]],
+    [3000,"The payment arrives. worker-02 runs the handler again.","The provider's webhook raised the signal. The finished step returns its saved result, so the payment is not requested twice.",["off","on"],"shipment",{payment:"saved"},["done","Recorded"],["done","Paid"],["run","Running"],["todo","Not yet"],["todo","Not yet"]],
+    [2000,"worker-02 books the shipment, issues the invoice and sends the receipt.","Each step is saved before the next one starts.",["off","on"],"receipt",{payment:"saved"},["done","Recorded"],["done","Paid"],["done","Recorded"],["done","Recorded"],["run","Running"]],
+    [0,"All four steps recorded.","Four finished steps and one wait, each a row you can read in SQL.",["off","on"],"",{payment:"saved"},["done","Recorded"],["done","Paid"],["done","Recorded"],["done","Recorded"],["done","Recorded"]],
   ];
   let timer;
   const step = (at) => {
