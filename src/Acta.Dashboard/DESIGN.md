@@ -69,6 +69,7 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
   Muted text does not read there.
 - Status badges in every theme use a quiet leading dot + neutral text idiom: a crisp 7.5px semantic circle (or hollow ring for neutral states) beside neutral `--ink` text, with no pill border or tinted pill fill.
   A calendar version's badge keeps its status mark in the dot's place, in the same tone.
+  A badge's words share the baseline of the text beside them, whatever the two sizes, and its mark centres on its words.
 - The five status colours differ in lightness as well as in hue, so no two read alike to an eye that cannot tell red from green.
   Success, warning and failure are also set as text, and read at 4.5:1 on every surface that carries them, their own wash on the canvas included.
   Running and held are a dot, a wire or a mark, and read at 3:1.
@@ -182,6 +183,7 @@ Focus is the dashboard's interface model, with clear hierarchy, contextual actio
 - Definition Detail's rows are `Effective policy` and `Performance`, both open until closed, then `Policy overrides`, `Tags`, `Change history`, and `Metadata`, which holds the contract, so none reads as visually different from its siblings.
 - A page that is one form (Enqueue job, Register tenant) is the same frame: the form is an open row, and the note on what sending it does is an open row under it, read with the form and never behind a disclosure.
 - A row's text starts at one edge: a disclosure's chevron hangs before its title, its hint follows the title, and an open section's heading stands where a title would.
+  The title and the hint share one baseline, and the chevron centres on the title's line.
   A disclosure's title is its section's heading, and the body under it repeats no heading of the same name, shown or hidden.
   On a narrow screen the edge is the frame's own: a section's content and a disclosure's chevron start there, and only a disclosure's title stands after its chevron.
   A disclosure inside a row's body is a ruled line of that body, not a second frame.

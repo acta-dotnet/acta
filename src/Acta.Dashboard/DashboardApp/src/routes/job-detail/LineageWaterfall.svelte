@@ -72,11 +72,11 @@
   /* A ring outside a line would lie over the lines beside it. */
   button.lineage-line:focus-visible { outline-offset: -2px; }
 
-  .job { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .job { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
   /* The status words differ in length: one width for them, and for the place of a line that has none, keeps the names in a column. */
   .job :global(.badge), .no-status { flex: none; width: 7.6em; color: var(--muted); font-size: var(--text-micro); }
   .child .job { padding-left: calc(var(--depth) * 14px); }
-  .names { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .names { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
   .child-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
   .child-job, .child-ref { color: var(--muted); font-size: var(--text-micro); }
   /* Where the line is short the job name gives way first, whole, before the name its parent gave loses a letter. */

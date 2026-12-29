@@ -70,7 +70,7 @@
   }
   .schedule-head {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 8px;

@@ -47,7 +47,8 @@
 .detail-related-note { flex-basis: 100%; }
 .detail-related-note .detail-help { margin: 0; }
 .focus-disclosure { min-width: 0; }
-.focus-disclosure > summary { display: flex; align-items: center; gap: 4px 10px; min-height: 50px; padding: 6px 20px; cursor: pointer; list-style: none; font-size: var(--text-section); }
+/* A single-line flex box would set baseline-aligned words at its top; one that may wrap centres its line in the row. */
+.focus-disclosure > summary { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 4px 10px; min-height: 50px; padding: 6px 20px; cursor: pointer; list-style: none; font-size: var(--text-section); }
 .focus-disclosure > summary::-webkit-details-marker { display: none; }
 .focus-disclosure > summary:hover { background: var(--panel-subtle); }
 /* A ring outside a row would lie over the rows beside it and the frame's edge. */
@@ -56,7 +57,7 @@
 .detail-main > .focus-disclosure:first-child > summary { border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0; }
 .detail-main > .focus-disclosure:last-child:not([open]) > summary { border-radius: 0 0 calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px); }
 .detail-main > .focus-disclosure:only-child:not([open]) > summary { border-radius: calc(var(--radius-panel) - 1px); }
-.focus-disclosure > summary > .ic { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.focus-disclosure > summary > .ic { top: 0; align-self: center; width: 14px; height: 14px; flex: none; color: var(--muted); }
 .focus-disclosure[open] > summary > .ic { transform: rotate(90deg); }
 /* The title is its section's heading, set as the summary's own line of text. */
 .focus-disclosure > summary > .disclosure-title { margin: 0; font-size: inherit; font-family: var(--font-display); font-weight: 500; }
@@ -292,23 +293,23 @@ button.iconly { gap: 0; padding: 6px 8px; }
 .verdict-label:has(.ic) { display: inline-flex; align-items: center; gap: 8px; }
 
 /* A status is a small dot and its words in the text colour, in every theme: no pill, border or tint. The dot alone
-   carries the tone, and a state with no tone takes a hollow ring. */
+   carries the tone, and a state with no tone takes a hollow ring. The badge's baseline is its words', so it stands on
+   the line of the text beside it, and the mark centres on the words. */
 .badge {
   --tone: var(--muted);
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 7px;
-  vertical-align: middle;
   font-size: inherit;   /* match the surrounding row text rather than shrinking it */
   color: var(--ink);
   text-transform: capitalize;
   white-space: nowrap;
 }
-.badge::before { content: ''; box-sizing: border-box; width: 7.5px; height: 7.5px; border-radius: 50%; flex: none; border: 1.5px solid var(--tone); }
+.badge::before { content: ''; align-self: center; box-sizing: border-box; width: 7.5px; height: 7.5px; border-radius: 50%; flex: none; border: 1.5px solid var(--tone); }
 .badge:is(.ok, .warn, .bad, .run, .held)::before { background: var(--tone); }
 /* A badge that brings a mark of its own, as a calendar version does, draws no dot: its mark takes the tone. */
 .badge.marked::before { content: none; }
-.badge.marked > :first-child { color: var(--tone); }
+.badge.marked > :first-child { align-self: center; color: var(--tone); }
 .badge.ok { --tone: var(--ok); }
 .badge.warn { --tone: var(--warn); }
 .badge.bad { --tone: var(--bad); }
@@ -886,7 +887,7 @@ button.timeline-steps-earlier:hover:not(:disabled) { color: var(--accent); }
   .entity-summary { align-items: center; }
   .focus-state { padding: 2px 0 2px 14px; }
   /* A narrow frame keeps its width for content: a row's text starts at the frame's edge, the chevron in line with it. */
-  .focus-disclosure > summary { padding: 8px 16px; flex-wrap: wrap; }
+  .focus-disclosure > summary { padding: 8px 16px; }
   .focus-disclosure-body { padding: 2px 16px 16px; }
   .panel, .detail-panel { padding: 14px; }
   .detail-main > :is(.panel, .detail-panel) { padding: 16px; }

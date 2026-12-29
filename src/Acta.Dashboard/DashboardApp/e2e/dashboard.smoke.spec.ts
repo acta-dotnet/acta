@@ -3123,6 +3123,41 @@ test('the Overview\'s time column holds a time written out, in every theme and a
   await context.close();
 });
 
+test('a badge stands on the baseline of the name before it, and a disclosure\'s hint on its title\'s, in every text size', async ({ page }) => {
+  await mockDashboard(page, { controls: true, schedules: [{ ...scheduleRow(30_000), origin: 'declared' }] });
+  await page.route((url) => url.pathname.endsWith('/api/v1/events'), (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(paged([])) }));
+  // The baseline is where an empty inline box set before an element's words comes to rest.
+  const baseline = (element: Element) => {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'display:inline-block;width:0;height:0';
+    const words = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim())!;
+    // In a flex box the probe would be an item of its own, so it goes in with the words.
+    const line = document.createElement('span');
+    words.replaceWith(line);
+    line.append(probe, words);
+    const at = probe.getBoundingClientRect().bottom;
+    line.replaceWith(words);
+    return at;
+  };
+  for (const textSize of ['small', 'default', 'large']) {
+    await page.goto('about:blank');
+    await page.addInitScript((textSize) => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'crna-prst', textSize })), textSize);
+    await page.goto('/#/schedules');
+    await expect(page.locator('html')).toHaveAttribute('data-text-size', textSize);
+    const cell = page.locator('table.data tbody td').first();
+    await expect(cell.locator('.badge')).toHaveText('declared');
+    expect(Math.abs(await cell.locator('a').evaluate(baseline) - await cell.locator('.badge').evaluate(baseline))).toBeLessThan(0.1);
+
+    await page.goto('/#/namespaces/billing');
+    const summary = page.locator('.focus-disclosure > summary', { hasText: 'No recorded changes' });
+    const title = summary.locator('.disclosure-title');
+    expect(Math.abs(await title.evaluate(baseline) - await summary.locator('.disclosure-hint').evaluate(baseline))).toBeLessThan(0.1);
+    const middle = (element: Element) => { const box = element.getBoundingClientRect(); return box.top + box.height / 2; };
+    expect(Math.abs(await title.evaluate(middle) - await summary.locator('.ic').evaluate(middle))).toBeLessThan(0.1);
+    expect(Math.abs(await title.evaluate(middle) - await summary.evaluate(middle))).toBeLessThan(0.1);
+  }
+});
+
 test('the wordmark closes on a drawn dot of the accent colour, on its baseline', async ({ page }) => {
   // A pale accent: set as a full stop, a dot this small reads as white on a screen that smooths text by subpixel.
   await page.addInitScript(() => localStorage.setItem('acta-appearance-v2', JSON.stringify({ themeId: 'jadran' })));

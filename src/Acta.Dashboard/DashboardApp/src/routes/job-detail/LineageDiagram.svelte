@@ -151,7 +151,7 @@
   /* Several children drawn as one: the edge of a second card shows behind the first. */
   .cluster::after { content: ''; position: absolute; inset: 5px -5px -5px 5px; border: solid var(--line); border-width: 0 1px 1px 0; border-radius: 0 0 8px; pointer-events: none; }
 
-  .node-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+  .node-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
   .node-line :global(.badge) { flex: none; color: var(--muted); font-size: var(--text-micro); }
   .child-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
   /* One line height whatever the line holds, a lone reference in its smaller face included: every capsule is equally tall. */
