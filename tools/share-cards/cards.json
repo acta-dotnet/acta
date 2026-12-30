@@ -653,6 +653,18 @@
       "shows": "A code card: the file name OrderSaga.cs struck out above an if block that runs the steps cancel-payment and release-stock."
     },
     {
+      "slug": "silence-means-yes",
+      "group": "opinionated",
+      "title": "Silence means yes",
+      "lines": [
+        "Silence means yes.",
+        "Vacation approved."
+      ],
+      "say": "Silence means yes. Vacation approved. A wait in Acta has a deadline and says how it ended, so what a day without an answer means is one line of your C#.",
+      "sub": "A wait in Acta has a deadline. What silence means is one line of your C#.",
+      "shows": "A code card: the file name VacationRequest.bpmn struck out above a wait of one day for the manager's signal and an if on its timeout that approves the request."
+    },
+    {
       "slug": "fixed-a-typo",
       "group": "opinionated",
       "title": "Fixed a typo",
