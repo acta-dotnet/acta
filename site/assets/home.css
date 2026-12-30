@@ -125,6 +125,8 @@
 .flow-rows .d { grid-column: 1 / -1; color: var(--muted); font-size: .9375rem; line-height: 1.55; }
 
 /* The measured numbers, on a band across the page. */
+/* The drawing of the parts ends in the link to its page. */
+.home #production .golink { margin-top: 1.6rem; }
 .home main > section#numbers { padding-block: clamp(48px, 6vw, 72px); border: 0; background: var(--tint); box-shadow: 0 0 0 100vmax var(--tint); clip-path: inset(0 -100vmax); }
 .home main > section#numbers + section { border-top: 0; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 48px; align-items: center; }

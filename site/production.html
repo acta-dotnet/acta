@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Acta in production · what a back end needs, in one library on your database</title>
+  <meta name="description" content="What a back end needs in production and the few lines of C# that answer each need: jobs, workflows, waits, schedules, calendars, order, limits, keys, an outbox, sequences, alerts and a dashboard, all rows in the database you already run." />
+  <link rel="canonical" href="https://useacta.net/production" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Acta for AI assistants" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Acta for .NET" />
+  <meta property="og:title" content="Acta in production · what a back end needs, in one library on your database" />
+  <meta property="og:description" content="Jobs, workflows, waits, schedules, calendars, order, limits, keys, an outbox, sequences, alerts and a dashboard: each a few lines of C#, each rows in the database you already run." />
+  <meta property="og:url" content="https://useacta.net/production" />
+  <meta property="og:image" content="https://useacta.net/assets/social-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Acta: durable execution for .NET. Postgres, SQL Server, SQLite." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@markovoncina" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/inter-700.woff" as="font" type="font/woff" crossorigin />
+  <link rel="preload" href="/assets/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/site.css" />
+  <link rel="stylesheet" href="/assets/diagrams.css" />
+  <script src="/assets/theme.js"></script>
+  <style>
+    /* The parts are ruled rows, as the questions of How it works are: the need on the left, the answer beside it. */
+    .vs-row .who b { max-width: 15ch; }
+    .vs-row .why p { margin-bottom: .6rem; }
+    .vs-row .why .call code { overflow-wrap: anywhere; }
+    .links { display: flex; flex-wrap: wrap; gap: .4rem 1.6rem; }
+    .links .golink { display: inline; margin-top: .3rem; }
+    .links .golink::after { margin-left: .35em; white-space: nowrap; }
+    .vs-row { scroll-margin-top: calc(var(--header) + 12px); }
+    .page-head .facts { margin-top: 2.6rem; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="chrome">
+    <div class="wrap chrome-inner">
+      <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+      <nav class="primary" aria-label="Primary links">
+        <a href="/how-it-works">How it works</a>
+        <a href="/features">Features</a>
+        <a href="/learn">Learn</a>
+        <a href="/benchmark">Benchmark</a>
+        <a href="/support">Support</a>
+        <a href="/share">Share</a>
+      </nav>
+      <div class="chrome-tools">
+        <a class="icon-button" href="https://github.com/acta-dotnet/acta" aria-label="Acta on GitHub" title="Acta on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></a>
+        <button type="button" class="icon-button" data-snow-toggle aria-label="Turn the December snowfall on or off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M4.93 7l14.14 10M19.07 7 4.93 17M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M3.5 10l3.5.5-1.5 3M20.5 10l-3.5.5 1.5 3"/></svg></button>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+        <a class="chrome-cta" href="/start">Get started</a>
+        <details class="menu">
+          <summary aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+          <nav aria-label="All pages">
+            <a href="/start">Get started</a>
+            <a href="/how-it-works" aria-current="page">How it works</a>
+            <a href="/features">Features</a>
+            <a href="/learn">Learn</a>
+            <a href="/benchmark">Benchmark</a>
+            <a href="/support">Support</a>
+            <a href="/share">Share</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+  <main id="content">
+    <header class="wrap page-head">
+      <p class="record">Acta in production</p>
+      <h1>What a back end needs in production, in one library on your database.</h1>
+      <p class="lede">Work that must finish, at the right time, in order and within limits, together with your own data, and in plain sight. None of it is a service to operate: each part is a few lines of C# and rows in the database you already run.</p>
+      <figure class="drawing" id="foundation">
+<svg class="dg dg-production-wide" viewBox="36 0 1168 322" role="img" aria-label="Your application stands on these parts: jobs, workflows, waits, schedules, calendars, order, limits, keys, outbox, sequences, alerts, dashboard. Each is a call from your code, and each is recorded as rows in your database: PostgreSQL, SQL Server or SQLite.">
+  <rect class="dg-worker" x="36" y="8" width="1168" height="56" rx="8"/>
+  <text class="dg-t-ink" x="56" y="42">Your application</text>
+  <text class="dg-t-muted" x="1184" y="42" text-anchor="end">the code you write, and the requests it answers</text>
+  <rect class="dg-db-bed" x="36" y="128" width="1168" height="104" rx="8"/>
+  <text class="dg-t-ink" x="56" y="212">Rows in your database</text>
+  <text class="dg-t-muted" x="1184" y="212" text-anchor="end">PostgreSQL, SQL Server or SQLite</text>
+  <line class="dg-record-line" x1="96" y1="168" x2="1144" y2="168"/>
+  <line class="dg-edge-rec" x1="96" y1="64" x2="96" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 91.5 153 L 96 158.5 L 100.5 153"/>
+  <rect class="dg-step-rec" x="90" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="96" y="266" text-anchor="middle">Jobs</text>
+  <line class="dg-edge-rec" x1="191.5" y1="64" x2="191.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 187 153 L 191.5 158.5 L 196 153"/>
+  <rect class="dg-step-rec" x="185.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="191.5" y="266" text-anchor="middle">Workflows</text>
+  <line class="dg-edge-rec" x1="286.5" y1="64" x2="286.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 282 153 L 286.5 158.5 L 291 153"/>
+  <rect class="dg-step-rec" x="280.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="286.5" y="266" text-anchor="middle">Waits</text>
+  <line class="dg-edge-rec" x1="382" y1="64" x2="382" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 377.5 153 L 382 158.5 L 386.5 153"/>
+  <rect class="dg-step-rec" x="376" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="382" y="266" text-anchor="middle">Schedules</text>
+  <line class="dg-edge-rec" x1="477" y1="64" x2="477" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 472.5 153 L 477 158.5 L 481.5 153"/>
+  <rect class="dg-step-rec" x="471" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="477" y="266" text-anchor="middle">Calendars</text>
+  <line class="dg-edge-rec" x1="572.5" y1="64" x2="572.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 568 153 L 572.5 158.5 L 577 153"/>
+  <rect class="dg-step-rec" x="566.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="572.5" y="266" text-anchor="middle">Order</text>
+  <line class="dg-edge-rec" x1="667.5" y1="64" x2="667.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 663 153 L 667.5 158.5 L 672 153"/>
+  <rect class="dg-step-rec" x="661.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="667.5" y="266" text-anchor="middle">Limits</text>
+  <line class="dg-edge-rec" x1="763" y1="64" x2="763" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 758.5 153 L 763 158.5 L 767.5 153"/>
+  <rect class="dg-step-rec" x="757" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="763" y="266" text-anchor="middle">Keys</text>
+  <line class="dg-edge-rec" x1="858" y1="64" x2="858" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 853.5 153 L 858 158.5 L 862.5 153"/>
+  <rect class="dg-step-rec" x="852" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="858" y="266" text-anchor="middle">Outbox</text>
+  <line class="dg-edge-rec" x1="953.5" y1="64" x2="953.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 949 153 L 953.5 158.5 L 958 153"/>
+  <rect class="dg-step-rec" x="947.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="953.5" y="266" text-anchor="middle">Sequences</text>
+  <line class="dg-edge-rec" x1="1048.5" y1="64" x2="1048.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 1044 153 L 1048.5 158.5 L 1053 153"/>
+  <rect class="dg-step-rec" x="1042.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="1048.5" y="266" text-anchor="middle">Alerts</text>
+  <line class="dg-edge-rec" x1="1144" y1="64" x2="1144" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 1139.5 153 L 1144 158.5 L 1148.5 153"/>
+  <rect class="dg-step-rec" x="1138" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="1144" y="266" text-anchor="middle">Dashboard</text>
+  <line class="dg-edge" x1="66" y1="284" x2="316.5" y2="284"/>
+  <text class="dg-t-muted dg-words" x="191.25" y="310" text-anchor="middle">work that must finish</text>
+  <line class="dg-edge" x1="352" y1="284" x2="507" y2="284"/>
+  <text class="dg-t-muted dg-words" x="429.5" y="310" text-anchor="middle">at the right time</text>
+  <line class="dg-edge" x1="542.5" y1="284" x2="793" y2="284"/>
+  <text class="dg-t-muted dg-words" x="667.75" y="310" text-anchor="middle">in order, within limits, once</text>
+  <line class="dg-edge" x1="828" y1="284" x2="983.5" y2="284"/>
+  <text class="dg-t-muted dg-words" x="905.75" y="310" text-anchor="middle">with your own data</text>
+  <line class="dg-edge" x1="1018.5" y1="284" x2="1174" y2="284"/>
+  <text class="dg-t-muted dg-words" x="1096.25" y="310" text-anchor="middle">in plain sight</text>
+</svg>
+<svg class="dg dg-production-tall" viewBox="0 0 340 332" role="img" aria-label="Your application stands on these parts: jobs, workflows, waits, schedules, calendars, order, limits, keys, outbox, sequences, alerts, dashboard. Each is a call from your code, and each is recorded as rows in your database: PostgreSQL, SQL Server or SQLite.">
+  <rect class="dg-worker" x="0" y="4" width="340" height="44" rx="8"/>
+  <text class="dg-t-ink" x="14" y="31">Your application</text>
+  <rect class="dg-db-bed" x="0" y="282" width="340" height="46" rx="8"/>
+  <text class="dg-t-ink" x="14" y="310">Rows in your database</text>
+  <line class="dg-edge-rec" x1="22" y1="48" x2="22" y2="282"/>
+  <line class="dg-edge-rec" x1="192" y1="48" x2="192" y2="282"/>
+  <rect class="dg-step-rec" x="16" y="76" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="86.5">Jobs</text>
+  <rect class="dg-step-rec" x="16" y="110" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="120.5">Workflows</text>
+  <rect class="dg-step-rec" x="16" y="144" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="154.5">Waits</text>
+  <rect class="dg-step-rec" x="16" y="178" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="188.5">Schedules</text>
+  <rect class="dg-step-rec" x="16" y="212" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="222.5">Calendars</text>
+  <rect class="dg-step-rec" x="16" y="246" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="256.5">Order</text>
+  <rect class="dg-step-rec" x="186" y="76" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="86.5">Limits</text>
+  <rect class="dg-step-rec" x="186" y="110" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="120.5">Keys</text>
+  <rect class="dg-step-rec" x="186" y="144" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="154.5">Outbox</text>
+  <rect class="dg-step-rec" x="186" y="178" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="188.5">Sequences</text>
+  <rect class="dg-step-rec" x="186" y="212" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="222.5">Alerts</text>
+  <rect class="dg-step-rec" x="186" y="246" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="256.5">Dashboard</text>
+</svg>
+      </figure>
+      <div class="facts">
+        <div>
+          <b>A worker can stop</b>
+          <p>A worker holds each job under a lease. When it dies the lease lapses, another worker takes the job, and the steps that finished are not run again.</p>
+        </div>
+        <div>
+          <b>A deploy can roll</b>
+          <p>An old and a new build work on one database at the same time. A worker that claims a job it has no handler for hands it back, and a rollback keeps the queue.</p>
+        </div>
+        <div>
+          <b>Nothing new to run</b>
+          <p>No broker and no workflow server. Acta is a package in your process and tables in PostgreSQL, SQL Server or SQLite, and every row is one you can query.</p>
+        </div>
+      </div>
+    </header>
+
+    <section class="wrap" id="parts">
+      <p class="record">The parts</p>
+      <h2>What production asks for, and the line that answers it.</h2>
+      <div class="vs">
+        <div class="vs-row" id="jobs">
+          <div class="who"><b>Run it after the request, and again if it fails.</b><span>Jobs</span></div>
+          <div class="why">
+            <p>A job is a row before any worker runs. A failure is retried with the backoff you declare, up to its budget, and a job whose worker died is taken by another.</p>
+            <p class="call"><code>await jobs.EnqueueAsync(new WelcomeEmail(user.Email, user.Name));</code></p>
+            <div class="links"><a class="golink" href="/features#fire-and-forget">Fire-and-forget jobs</a><a class="golink" href="/features#retries">Retries</a><a class="golink" href="/features#crash-recovery">Crash recovery</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="workflows">
+          <div class="who"><b>Do several things, and never the finished ones twice.</b><span>Workflows</span></div>
+          <div class="why">
+            <p>A workflow is a handler in plain C#. Each step saves its result, so a retry or a restart reads what is done and runs the rest. A parent starts a child job for each item of a list and joins their results.</p>
+            <p class="call"><code>await ctx.RunStepAsync("charge", step =&gt; payments.ChargeAsync(order, step.IdempotencyKey, ct));</code></p>
+            <div class="links"><a class="golink" href="/features#steps">Durable steps</a><a class="golink" href="/features#fan-out">Map and WaitChildren</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="waits">
+          <div class="who"><b>Wait days for an answer, holding nothing.</b><span>Waits</span></div>
+          <div class="why">
+            <p>A job that waits for a payment, an approval or a date is a row and nothing more: no worker and no thread until the signal comes or the time is up.</p>
+            <p class="call"><code>var paid = await ctx.WaitSignalAsync("paid", TimeSpan.FromDays(3));</code></p>
+            <div class="links"><a class="golink" href="/features#signals">Signals</a><a class="golink" href="/features#sleeps">Durable sleeps and timers</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="schedules">
+          <div class="who"><b>Run it every night, in your time zone.</b><span>Schedules</span></div>
+          <div class="why">
+            <p>A cron or an interval on the job, read in the time zone you name. What happens to an occurrence missed during an outage is a setting you choose.</p>
+            <p class="call"><code>[Schedule("nightly", "0 2 * * *", TimeZoneId = "Europe/Ljubljana")]</code></p>
+            <div class="links"><a class="golink" href="/features#recurring">Scheduled jobs</a><a class="golink" href="/features#misfire">Missed occurrences</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="calendars">
+          <div class="who"><b>Only on working days, and never on a holiday.</b><span>Calendars</span></div>
+          <div class="why">
+            <p>A calendar is data: business days, closures and opening hours under a name. A schedule takes its days from one, or fires only inside the hours of another.</p>
+            <p class="call"><code>[Schedule("payroll", Calendar = "pay-days", Availability = "office-hours")]</code></p>
+            <div class="links"><a class="golink" href="/features#catalog-calendars">Calendars as data</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="order">
+          <div class="who"><b>One customer's jobs, one at a time, in order.</b><span>Order</span></div>
+          <div class="why">
+            <p>Jobs that share a lane run in the order they were enqueued, across every worker. The ones behind the head wait without costing anything, and different lanes run side by side.</p>
+            <p class="call"><code>o =&gt; o.Lane($"customer-{order.CustomerId}")</code></p>
+            <div class="links"><a class="golink" href="/features#lanes">Lanes for strict order</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="limits">
+          <div class="who"><b>No more than four at once, or ten a second.</b><span>Limits</span></div>
+          <div class="why">
+            <p>A limit says how many attempts run at once, and a rate how often they start. Both are kept in the database, so every worker shares them.</p>
+            <p class="call"><code>[Job("send-invoice", ConcurrencyLimit = 4, RateLimit = "10/s")]</code></p>
+            <div class="links"><a class="golink" href="/features#concurrency-limits">Concurrency limits</a><a class="golink" href="/features#rate-limits">Rate limits</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="keys">
+          <div class="who"><b>A double click is still one job.</b><span>Keys</span></div>
+          <div class="why">
+            <p>A key names one job: a second enqueue under it is answered with the job that holds it. A key is built from what makes the request its own.</p>
+            <p class="call"><code>o =&gt; o.IdempotencyKey(ActaKey.From("process-order", order.Id))</code></p>
+            <div class="links"><a class="golink" href="/features#idempotency-keys">Idempotency keys</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="outbox">
+          <div class="who"><b>Save the order and its job together, or neither.</b><span>Outbox</span></div>
+          <div class="why">
+            <p>An enqueue takes your open transaction, so the order row and its job commit or roll back as one. With EF Core the job is saved with the entity.</p>
+            <p class="call"><code>await jobs.EnqueueAsync(transaction, new ShipOrder(orderId), ct: ct);</code></p>
+            <div class="links"><a class="golink" href="/features#transactional">Enqueue inside your own transaction</a><a class="golink" href="/features#ef-core">With EF Core</a><a class="golink" href="/features#outbox">An outbox for a separate database</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="sequences">
+          <div class="who"><b>Give every invoice the next number.</b><span>Sequences</span></div>
+          <div class="why">
+            <p>A number taken in a database step is stored with the row that carries it, or given back when the step rolls back, so the series has no gap and no duplicate.</p>
+            <p class="call"><code>var number = await step.NextSequenceAsync("invoice");</code></p>
+            <div class="links"><a class="golink" href="/features#sequences">Invoice numbers without a gap</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="alerts">
+          <div class="who"><b>Know when work failed, without watching.</b><span>Alerts</span></div>
+          <div class="why">
+            <p>A job's failures become alerts, delivered to a log, a Slack webhook or a transport you write, and closed when the job succeeds. A handler raises its own for what the code noticed.</p>
+            <p class="call"><code>await ctx.AlertAsync("Stock low", "Bin 7 is empty", AlertSeverity.Warning);</code></p>
+            <div class="links"><a class="golink" href="/features#failure-alerts">Alerting for jobs</a><a class="golink" href="/features#handler-alerts">Alerts raised from code</a></div>
+          </div>
+        </div>
+        <div class="vs-row" id="dashboard">
+          <div class="who"><b>See every job, and ask why one is not moving.</b><span>Dashboard</span></div>
+          <div class="why">
+            <p>A dashboard, an HTTP API and a command line run inside your application and read the rows you can also query in SQL. Explain says in words what a job waits for and what to do next.</p>
+            <p class="call"><code>app.MapActa("/acta");</code></p>
+            <div class="links"><a class="golink" href="/features#dashboard">The embedded dashboard</a><a class="golink" href="/features#explain">Explain a stuck or failed job</a><a class="golink" href="/features#sql">Rows you can query</a></div>
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="button primary" href="/start">Get started</a>
+        <a class="button" href="/features">Read every feature</a>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about">
+          <a class="brand" href="/" aria-label="Acta home"><svg viewBox="3.95 4.95 30.1 30.1" fill="none" stroke="currentColor" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 33 19 7 32 33" /><circle class="brand-dot" cx="19" cy="27" r="3" stroke="none" /></svg><span class="brand-word">Acta</span></a>
+          <p>Durable execution for .NET.</p>
+          <p>A library inside your application.<br />Durable state in your SQL database.</p>
+          <p class="word-origin"><b>acta</b>, n. pl., Latin: <i>the things that have been done; the official record of proceedings.</i></p>
+        </div>
+        <nav aria-label="Explore">
+          <p class="footer-head">Explore</p>
+          <a href="/how-it-works">How Acta works</a>
+          <a href="/features">Features</a>
+          <a href="/engine">Inside one worker</a>
+          <a href="/fleet">Workers and recovery</a>
+          <a href="/gates">Order and limits</a>
+          <a href="/benchmark">Benchmark and evidence</a>
+        </nav>
+        <nav aria-label="Learn">
+          <p class="footer-head">Learn</p>
+          <a href="/articles/what-you-can-do-with-acta">Articles</a>
+          <a href="/learn#tutorials">Tutorials</a>
+          <a href="/learn#how-tos">How-tos</a>
+          <a href="/hosting">Hosting</a>
+          <a href="/choosing">Choosing Acta</a>
+          <a href="/llms.txt">llms.txt for AI assistants</a>
+        </nav>
+        <nav aria-label="Build">
+          <p class="footer-head">Build</p>
+          <a href="/start">Get started</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/docs">Documentation</a>
+          <a href="https://github.com/acta-dotnet/acta/tree/main/learn">How-to programs</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/engineering-labs.md">Engineering labs</a>
+        </nav>
+        <nav aria-label="Release">
+          <p class="footer-head">Release</p>
+          <a class="footer-version" href="https://github.com/acta-dotnet/acta/releases"><span class="release-dot" aria-hidden="true"></span>Releases</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/compatibility-and-support.md">Compatibility</a>
+          <a href="https://github.com/acta-dotnet/acta/blob/main/docs/known-limitations.md#stability-status">Stability status</a>
+          <a href="/support">Support Acta</a>
+          <a href="/share">Share Acta</a>
+          <a class="footer-source" href="https://github.com/acta-dotnet/acta"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg>Source on GitHub</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p>Apache-2.0, built in the open.</p>
+        <button type="button" class="icon-button" data-theme-toggle aria-label="Switch between the light and the dark theme" title="Switch theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg></button>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -139,6 +139,114 @@
       <p class="hint">A simulation of what the engine does. Acta reads finished steps from your database, and a job that waits is a row that holds no worker. A step interrupted before it is saved runs again, so the service it calls must recognize the key it has already seen. <a href="#ex-workflow">See the full handler</a>.</p>
     </section>
 
+    <section class="wrap" id="production">
+      <p class="record">In production</p>
+      <h2>What a back end needs in production, in one library on your database.</h2>
+      <p class="lede">Work that must finish, at the right time, in order and within limits, together with your own data, and in plain sight. None of it is a service to operate.</p>
+      <figure class="drawing">
+<svg class="dg dg-production-wide" viewBox="36 0 1168 322" role="img" aria-label="Your application stands on these parts: jobs, workflows, waits, schedules, calendars, order, limits, keys, outbox, sequences, alerts, dashboard. Each is a call from your code, and each is recorded as rows in your database: PostgreSQL, SQL Server or SQLite.">
+  <rect class="dg-worker" x="36" y="8" width="1168" height="56" rx="8"/>
+  <text class="dg-t-ink" x="56" y="42">Your application</text>
+  <text class="dg-t-muted" x="1184" y="42" text-anchor="end">the code you write, and the requests it answers</text>
+  <rect class="dg-db-bed" x="36" y="128" width="1168" height="104" rx="8"/>
+  <text class="dg-t-ink" x="56" y="212">Rows in your database</text>
+  <text class="dg-t-muted" x="1184" y="212" text-anchor="end">PostgreSQL, SQL Server or SQLite</text>
+  <line class="dg-record-line" x1="96" y1="168" x2="1144" y2="168"/>
+  <line class="dg-edge-rec" x1="96" y1="64" x2="96" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 91.5 153 L 96 158.5 L 100.5 153"/>
+  <rect class="dg-step-rec" x="90" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="96" y="266" text-anchor="middle">Jobs</text>
+  <line class="dg-edge-rec" x1="191.5" y1="64" x2="191.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 187 153 L 191.5 158.5 L 196 153"/>
+  <rect class="dg-step-rec" x="185.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="191.5" y="266" text-anchor="middle">Workflows</text>
+  <line class="dg-edge-rec" x1="286.5" y1="64" x2="286.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 282 153 L 286.5 158.5 L 291 153"/>
+  <rect class="dg-step-rec" x="280.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="286.5" y="266" text-anchor="middle">Waits</text>
+  <line class="dg-edge-rec" x1="382" y1="64" x2="382" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 377.5 153 L 382 158.5 L 386.5 153"/>
+  <rect class="dg-step-rec" x="376" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="382" y="266" text-anchor="middle">Schedules</text>
+  <line class="dg-edge-rec" x1="477" y1="64" x2="477" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 472.5 153 L 477 158.5 L 481.5 153"/>
+  <rect class="dg-step-rec" x="471" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="477" y="266" text-anchor="middle">Calendars</text>
+  <line class="dg-edge-rec" x1="572.5" y1="64" x2="572.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 568 153 L 572.5 158.5 L 577 153"/>
+  <rect class="dg-step-rec" x="566.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="572.5" y="266" text-anchor="middle">Order</text>
+  <line class="dg-edge-rec" x1="667.5" y1="64" x2="667.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 663 153 L 667.5 158.5 L 672 153"/>
+  <rect class="dg-step-rec" x="661.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="667.5" y="266" text-anchor="middle">Limits</text>
+  <line class="dg-edge-rec" x1="763" y1="64" x2="763" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 758.5 153 L 763 158.5 L 767.5 153"/>
+  <rect class="dg-step-rec" x="757" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="763" y="266" text-anchor="middle">Keys</text>
+  <line class="dg-edge-rec" x1="858" y1="64" x2="858" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 853.5 153 L 858 158.5 L 862.5 153"/>
+  <rect class="dg-step-rec" x="852" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="858" y="266" text-anchor="middle">Outbox</text>
+  <line class="dg-edge-rec" x1="953.5" y1="64" x2="953.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 949 153 L 953.5 158.5 L 958 153"/>
+  <rect class="dg-step-rec" x="947.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="953.5" y="266" text-anchor="middle">Sequences</text>
+  <line class="dg-edge-rec" x1="1048.5" y1="64" x2="1048.5" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 1044 153 L 1048.5 158.5 L 1053 153"/>
+  <rect class="dg-step-rec" x="1042.5" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="1048.5" y="266" text-anchor="middle">Alerts</text>
+  <line class="dg-edge-rec" x1="1144" y1="64" x2="1144" y2="157.5"/>
+  <path class="dg-arrow-rec" d="M 1139.5 153 L 1144 158.5 L 1148.5 153"/>
+  <rect class="dg-step-rec" x="1138" y="162" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="1144" y="266" text-anchor="middle">Dashboard</text>
+  <line class="dg-edge" x1="66" y1="284" x2="316.5" y2="284"/>
+  <text class="dg-t-muted dg-words" x="191.25" y="310" text-anchor="middle">work that must finish</text>
+  <line class="dg-edge" x1="352" y1="284" x2="507" y2="284"/>
+  <text class="dg-t-muted dg-words" x="429.5" y="310" text-anchor="middle">at the right time</text>
+  <line class="dg-edge" x1="542.5" y1="284" x2="793" y2="284"/>
+  <text class="dg-t-muted dg-words" x="667.75" y="310" text-anchor="middle">in order, within limits, once</text>
+  <line class="dg-edge" x1="828" y1="284" x2="983.5" y2="284"/>
+  <text class="dg-t-muted dg-words" x="905.75" y="310" text-anchor="middle">with your own data</text>
+  <line class="dg-edge" x1="1018.5" y1="284" x2="1174" y2="284"/>
+  <text class="dg-t-muted dg-words" x="1096.25" y="310" text-anchor="middle">in plain sight</text>
+</svg>
+<svg class="dg dg-production-tall" viewBox="0 0 340 332" role="img" aria-label="Your application stands on these parts: jobs, workflows, waits, schedules, calendars, order, limits, keys, outbox, sequences, alerts, dashboard. Each is a call from your code, and each is recorded as rows in your database: PostgreSQL, SQL Server or SQLite.">
+  <rect class="dg-worker" x="0" y="4" width="340" height="44" rx="8"/>
+  <text class="dg-t-ink" x="14" y="31">Your application</text>
+  <rect class="dg-db-bed" x="0" y="282" width="340" height="46" rx="8"/>
+  <text class="dg-t-ink" x="14" y="310">Rows in your database</text>
+  <line class="dg-edge-rec" x1="22" y1="48" x2="22" y2="282"/>
+  <line class="dg-edge-rec" x1="192" y1="48" x2="192" y2="282"/>
+  <rect class="dg-step-rec" x="16" y="76" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="86.5">Jobs</text>
+  <rect class="dg-step-rec" x="16" y="110" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="120.5">Workflows</text>
+  <rect class="dg-step-rec" x="16" y="144" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="154.5">Waits</text>
+  <rect class="dg-step-rec" x="16" y="178" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="188.5">Schedules</text>
+  <rect class="dg-step-rec" x="16" y="212" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="222.5">Calendars</text>
+  <rect class="dg-step-rec" x="16" y="246" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="38" y="256.5">Order</text>
+  <rect class="dg-step-rec" x="186" y="76" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="86.5">Limits</text>
+  <rect class="dg-step-rec" x="186" y="110" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="120.5">Keys</text>
+  <rect class="dg-step-rec" x="186" y="144" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="154.5">Outbox</text>
+  <rect class="dg-step-rec" x="186" y="178" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="188.5">Sequences</text>
+  <rect class="dg-step-rec" x="186" y="212" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="222.5">Alerts</text>
+  <rect class="dg-step-rec" x="186" y="246" width="12" height="12" rx="2.5"/>
+  <text class="dg-t-ink dg-name" x="208" y="256.5">Dashboard</text>
+</svg>
+      </figure>
+      <a class="golink" href="/production">Each part, with its line of C#</a>
+    </section>
+
     <section class="wrap" id="flagship">
       <p class="record">Examples</p>
       <h2>From C# to SQL.</h2>
