@@ -119,8 +119,9 @@
 .flow-rows { padding: 0; list-style: none; }
 .flow-rows li { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; padding: 16px 0; border-bottom: 1px solid var(--outline); }
 .flow-rows li:first-child { padding-top: 4px; }
-.flow-rows b { color: var(--link); font: 500 .8125rem var(--mono); }
-.flow-rows .v { justify-self: end; color: var(--subtle); font: .75rem var(--mono); }
+/* A set line height, so a row is as tall before the mono face has loaded as after. */
+.flow-rows b { color: var(--link); font: 500 .8125rem/1.0625rem var(--mono); }
+.flow-rows .v { justify-self: end; color: var(--subtle); font: .75rem/1.0625rem var(--mono); }
 .flow-rows .d { grid-column: 1 / -1; color: var(--muted); font-size: .9375rem; line-height: 1.55; }
 
 /* The measured numbers, on a band across the page. */
