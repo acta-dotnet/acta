@@ -1,5 +1,169 @@
 # Release notes
 
+## 1.1.1
+
+Tagged 2026-12-30.
+1.1.1 is a patch release: it adds to 1.1.0 and asks nothing of an application.
+An application that builds and runs on 1.1.0 builds and runs on 1.1.1 unchanged, on the database it has.
+Where warnings are errors, two things need a line each: a call to the class `IdempotencyKey`, and a `switch` of your own that names every `JobLookupKind`.
+It adds three things: `ActaKey`, which builds the key that keeps a job from running twice, sequences, which number invoices and orders without a gap, and `ActaName`, which makes a name of a business identifier.
+It gives one notice: **the older class `IdempotencyKey` is deleted in 1.2**, and until then it works as it did ([moving to `ActaKey`](#moving-from-idempotencykey-to-actakey)).
+Upgrade every Acta package together: a host refuses to start on a provider package of another version than `Acta`.
+
+### What stays as it is
+
+- **The database.**
+  No table, routine, view or persisted code changes, and no migration ships.
+  A database that 1.0.2 or 1.1.0 provisioned runs 1.1.1 unchanged, and 1.1.0 runs on it again afterwards: the [upgrade proof](#evidence) runs both ways on the three databases.
+- **The engine.**
+  No statement that claims, completes or recovers a job changes, so the certification and the benchmark of 1.1.0 stand for this release.
+- **The public API.**
+  It gains members and loses none, and no default changes.
+  A class of your own that implements `IJobs`, `ISchedules` or `IActaTestHost` still builds, because each member added there has a default body ([freeze policy](./compatibility-and-support.md#freeze-policy)).
+- **What is stored.**
+  Job refs, step keys, persisted codes and the keys the class `IdempotencyKey` writes are the ones 1.1.0 wrote.
+- **What the two new helpers write, from this release on.**
+  Keys and names are stored with jobs, so what `ActaKey` and `ActaName` write is fixed with the release that brings them: a text gives the same key and the same name in every later release, on every runtime and operating system.
+  A key is kept exact, a name is converted by steps and a table of letters that the guide prints, and a test holds what each makes of every character.
+  One thing is read from the host: a time zone's rules, where a key takes its day from a zone, as a schedule does.
+
+### One notice, for 1.2
+
+**1.2 deletes the class `IdempotencyKey`**, and 1.1.1 says so a minor release ahead: a call to it gives the compiler warning CS0618.
+The class works as it did and writes the keys it wrote, and `o.IdempotencyKey(...)` on an enqueue is a method and stays.
+`ActaKey` replaces it, since the class shares its name with a type many applications have, takes two segments and no more, and writes a day as a number nobody can read.
+It goes early, before applications come to depend on it, and it is the one exception the [freeze policy](./compatibility-and-support.md#freeze-policy) makes to a patch that adds no warning.
+Move the call ([how](#moving-from-idempotencykey-to-actakey)), or keep it until 1.2 with `<WarningsNotAsErrors>CS0618</WarningsNotAsErrors>` where warnings are errors.
+
+### What an upgrade can notice
+
+None of these asks for a change in an application, and each can be seen by someone who looks:
+
+- **A caller's wait carries the message a job failed with.**
+  `JobOutcome.FailureMessage` was always null outside a handler and now holds the message where one was recorded, and the text of the `JobFailedException` that `ThrowIfFailed()` and `ValueOrThrow()` throw ends with it.
+  Code or an alert that matches the whole text of that exception sees another text.
+- **`jobs explain` on a Blocked job names the job that holds its lane up**, in place of what Blocked means.
+  The headline and the next actions change in `IJobs.ExplainAsync`, over HTTP and in the dashboard alike.
+- **Three CLI outputs say more.**
+  A line of `jobs schedule list` for a permanent job ends with `job=<ref>`, `jobs schedule get` ends with a `job:` line, and the JSON of both has `jobRef`.
+  The help line of `jobs restart` says what a restart does to a permanent job.
+- **`jobs debug` on an idle permanent job runs it.**
+  It restarted the job, which leaves a permanent job idle, and then failed to claim it.
+  It now makes a manual firing and runs that, the output says `firing: manual`, and the event is `job.rescheduled` where it was `job.restarted`.
+- **A CLI verb finds its job without `--ns`.**
+  A key is looked up in every namespace the application registers, where an application with several was asked for `--ns`, and a target such as `shop/nightly-sync` names the permanent job of that definition, where it answered "job not found".
+  A target that names several jobs prints their refs, does nothing and exits 64; that includes a key spelled exactly as the path of a permanent job.
+- **A patch may add a member with a default body** to an interface an application implements ([freeze policy](./compatibility-and-support.md#freeze-policy)).
+  This one adds `IJobs.Sequences`, `ISchedules.PreviewFromAsync`, and three members of `IActaTestHost`.
+  A class of your own that implements one of them still builds and loads, and a call to a member it does not have throws `NotSupportedException` naming the class.
+  A decorator of `IJobs` should return the `Sequences` of the instance it wraps.
+
+### `ActaKey`: one job per order, per month, per file
+
+An idempotency key is built as a URI is: segments in order, a colon between them ([the guide](./developer-guide.md#three-identities)).
+
+```csharp
+o.IdempotencyKey(ActaKey.From("process-order", order.Id))                          // process-order:1042
+o.IdempotencyKey(ActaKey.From("acme", "invoice", 42).PerMonth("Europe/Ljubljana")) // acme:invoice:42:2026-12
+o.IdempotencyKey(ActaKey.From("import-file").Hashed(fileBytes))                    // import-file: and the file's SHA-256
+```
+
+- **Any number of segments**: texts, whole numbers, Guids, dates, instants and other keys.
+- **One job per period**: `PerHour`, `PerDay`, `PerWeek`, `PerMonth` and `PerTimeBucket`, for now or for an instant you pass, and a day, a week or a month by the calendar of an IANA time zone, whose rules are read from the host's time-zone data as a schedule's are.
+- **`Hashed`** takes an id over 128 characters, or a file's bytes, and [any tool computes the same hash](./developer-guide.md#computing-a-hash-outside-acta).
+  `HashedAsync(stream)` gives the same key for content too large to hold in memory.
+- **A missing id is refused**, where a key put together by hand becomes one key for every order.
+- **A key is kept exact.**
+  Nothing but the white space at a segment's ends is taken off, so `ActaKey.From("customer", -5)` is `customer:-5`, and the same text passed as a plain string is the same key.
+- **A key in a job's input or a variable is stored as its text** and read back as the same key.
+- **`ActaKey.TryParse(text, out var key)`** checks a key that comes from outside, such as a request's header, without an exception.
+  ASP.NET Core calls it for a parameter, so an endpoint takes `[FromHeader(Name = "Idempotency-Key")] ActaKey key` and answers 400 for a text that is no key.
+- **The same text serves every key**: a concurrency key and an alert's deduplication key take it as well, as in `o.ConcurrencyKey(ActaKey.From("customer", customer.Id))`.
+
+#### Moving from `IdempotencyKey` to `ActaKey`
+
+**1.2 deletes the class `IdempotencyKey`.**
+In 1.1.1 it gives the same keys as in 1.1.0, and a warning.
+`o.IdempotencyKey(...)` on an enqueue is a method and stays.
+
+| `IdempotencyKey` | `ActaKey` | The key |
+| --- | --- | --- |
+| `ForDefinition("invoice", id)` | `From("invoice", id)` | the same |
+| `ForTenant("acme", id)` | `From("acme", id)` | the same |
+| `ForDefinition("invoice", ForTenant("acme", id))` | `From("invoice", "acme", id)` | the same |
+| `PerDay("invoice", id, day)` | `From("invoice", id).PerDay(day)` | `invoice:42:2026-12-29`, was `invoice:42:bucket:1d:20816` |
+| `PerHour("invoice", id, at)` | `From("invoice", id).PerHour(at)` | `invoice:42:2026-12-31T23Z`, was `invoice:42:bucket:1h:499655` |
+| `PerTimeBucket("invoice", id, at, size)` | `From("invoice", id).PerTimeBucket(size, at)` | `invoice:42:PT15M:2026-12-31T23:30:00Z`, was `invoice:42:bucket:15m:1998622` |
+
+- **A period that already has a job under the old key gets a second one under the new key.**
+  Where that would do harm, switch by the period and not by the deploy: every producer of the key takes the new call from one period on, and an earlier period keeps the old call, its retries and backfills included.
+- **A `PerTimeBucket` key is about ten characters longer**, and more where its size is under a second, so a key close to 128 characters can be refused.
+  A day's and an hour's key are shorter than they were.
+- **A name keeps its capitals.**
+  The old class turned a definition's or a tenant's name into lowercase, so write it in lowercase to keep the key: `From("acme", id)` for `ForTenant("Acme", id)`.
+
+### Additions
+
+- **Sequences: named counters for numbers an application gives out** ([sequence numbers](./developer-guide.md#sequence-numbers)).
+  `step.NextSequenceAsync("invoice")` in a database step, `jobs.Sequences.NextAsync(transaction, "invoice")` on a transaction of your own and `db.NextSequenceAsync("invoice")` on an EF Core context store the number with the row that carries it or give it back, so the series has no gap and no duplicate.
+  `jobs.Sequences.NextAsync("invoice")` with no transaction is unique and rising.
+  A series you already have goes on from its last number: `jobs.Sequences.EnsureAsync("invoice", atLeast: 104283)` makes the next take answer 104284, and never lowers a sequence.
+  `jobs.Sequences.GetCurrentAsync("invoice")` reads where a sequence stands and `jobs.Sequences.ListAsync()` lists them all; a number read is no number to give out, since another take can come first.
+  The counters are rows of the `sequences` table that 1.0.0 installed.
+- **`ActaName` makes a name from a business identifier** ([names from your own identifiers](./developer-guide.md#names-from-your-own-identifiers)).
+  `ActaName.From("printer", "Hall 2/A")` gives `printer.hall-2-a` and `ActaName.From("shop", 7, "Printer/A")` gives `shop.7.printer-a`, for a lane, a tenant, a tag, a schedule or a sequence.
+  A letter of the Latin script gives its ASCII spelling, so `Črpalka 3` gives `crpalka-3` and `Straße 12` gives `strasse-12`.
+  `From` never throws: what a name cannot hold is discarded, and a text with nothing left gives `default`.
+  Two identifiers can give one name, as `Printer/A` and `Printer A` do; `ActaName.Hashed(code)`, a separate call, gives each its own 64 hex digits and refuses a missing one.
+  The conversion reads no table of the runtime's, so a text gives one name on every runtime, operating system and globalization setting, and [another language makes it](./developer-guide.md#converting-a-name-outside-acta) from a few steps and one table of letters.
+- **`GetJobResponse.FailureMessage`** answers what a Failed job failed with, over HTTP as `failureMessage`.
+- **An alert carries its deduplication key** in the list, in the single read and over HTTP, and `new ListAlertsQuery("billing") { DeduplicationKey = "stock-low-bin-7" }` lists one key's alerts in that namespace.
+- **`ctx.FailureCount`** is the number of failures charged before this execution: the number to branch on for a retry, where `ctx.ExecutionNumber` also counts resumes and polls.
+- **`jobs.Schedules.PreviewFromAsync(schedule, fromUtc, count)`** previews a schedule from an instant of your choice, over HTTP with `fromUtc` on the preview route.
+- **`JobLookup.Permanent("shop", "nightly-sync")`** addresses the permanent job of a definition by its name, in every call that takes a job: `jobs.RescheduleAsync` with it runs the job now.
+  `JobLookupKind` gains `Permanent`, so a `switch` of your own that names every kind gets a compiler warning until it names this one.
+- **`SignalRejectionReasons`** holds the texts a rejected raise answers in `Reason`.
+- **CLI** ([built-in control CLI](./operator-guide.md#built-in-control-cli)):
+  `jobs schedule trigger <ns>/<job>/<name>` runs a schedule once now, `jobs schedule preview <ns>/<job>/<name>` prints its coming firings in its own time zone and in UTC, `jobs input <job>` prints a job's stored input, and `jobs enqueue <ns>/<job> --input '<json>' --key <key>` enqueues a job once the job's own serializer has read the input, or unchecked, and says so, where this process cannot read it.
+- **`Acta.Testing`** ([testing custom jobs](./developer-guide.md#testing-custom-jobs)):
+  `host.SetVariableAsync` stores a variable a handler continues from, `host.ForceJobAgeAsync` makes a job old enough for its deadline, and `host.RunScheduleOnceAsync` fires one schedule and runs its job.
+  The guide shows a test host beside an application's own registration method.
+
+### Fixes
+
+- **`MigrateOnStartup` accepts an existing database under any name.**
+  A name with capitals was refused on PostgreSQL and SQL Server, although only a database that Acta creates needs a name that is safe to write into `CREATE DATABASE`.
+- **The guides and `llms.txt`** say how an image without a shell applies the schema, what to do about a class of your own named `IdempotencyKey`, how to hold a job until a person releases it, that a title and a message of an alert are cut to 512 characters, how `Acta.EntityFrameworkCore` puts an enqueue and a step on the context's transaction, and what else than a poll moves `ctx.ExecutionNumber`.
+- **In the dashboard a badge stands on the line of the text before it**, as `Declared` after a schedule's name does, and the note beside a section's title on the line of the title.
+- **The dashboard's packages** are updated, Svelte 5.63 and Vite 8.4 among them.
+
+### Evidence
+
+1.1.1 has no Acta Verify release run of its own, and 1.1.0's stands for it.
+The release ships no migration and changes no table, routine or view, and the statements it adds or changes work on a sequence or read an alert or a job, so the SQL that claims, completes and recovers a job is the SQL that run certified and measured.
+What did change is held by the checks below.
+Each ran on `f12e93d3b` with these notes in the tree, less this section: the commit after it holds the notes, the home page's release details and the header of `llms.txt`, and changes no code.
+Not measured on 1.1.1's binaries, then: the chaos certification and every throughput figure, which stay 1.1.0's.
+
+- **Gates.** The Release build, the formatter, the generated-file check with `--release`, the fast suite (5,638 passed, 3 skipped), Verify's own tests, the three conformance suites (PostgreSQL 2,325 passed and 3 skipped, SQL Server 2,307 and 5, SQLite 2,119 and 139), the EF Core suite, the how-tos' tests, every runnable how-to, the SQL Server suite with read committed snapshot off, the fast suite and the SQL Server suite on the dependency floors, the Native AOT publish, the package smoke test, and the dashboard's unit, build, size and browser smoke checks.
+  The SQL Server suite also passed on driver 7.1.2, the major that 1.0 hosts carry.
+  The formatter, the generated-file check, the fast suite and the package smoke test, since each package carries `llms.txt`, passed again on the tag commit's tree.
+- **Names and keys.** A test holds, as one hash each, what `ActaName` makes of every UTF-16 code unit and what `ActaKey` takes or refuses of each.
+  Both gave their hash on .NET 10 and on .NET 11, with ICU, with NLS and with invariant globalization.
+  Two more implementations of the name conversion gave the same hash from the guide's steps and table: one in JavaScript, which also gave the same names for 400,000 made-up texts, and one in Python, which an assistant wrote from that section of the guide and nothing else.
+- **Upgrade from 1.1.0.** The upgrade proof passed on SQLite, PostgreSQL and SQL Server: the packed build applied nothing to a database the published 1.1.0 made, finished the work 1.1.0 left in flight, and 1.1.0 then started again on that database and ran one more job.
+  On PostgreSQL and SQL Server the two were also at work on one database, each claiming jobs the other enqueued and each finishing the jobs of the other's killed worker.
+- **CockroachDB and YugabyteDB.** The PostgreSQL conformance suite passed on one-node CockroachDB, 2,289 tests with 39 skipped, and on one-node YugabyteDB, 2,302 with 26 skipped, each on a server made for the run.
+  The three-node run was not repeated, and 1.1.0's stands.
+- **Models.** The lease, the wait and the step are modelled in TLA+ under `tests/TlaModels`, and every configuration reported what its expected result says.
+  No model changed in this release.
+  Two files their action maps name did, for `ctx.FailureCount` and for a sequence number taken in a step's transaction, and the models ran after both changes, on an earlier candidate of this release.
+  After that run nothing in the folder changed but a sentence of its README.
+- **Not done for this release.** The dashboard's manual accessibility pass (keyboard, a screen reader, zoom).
+  The conformance suites on the other PostgreSQL and SQL Server versions, and the suites on the .NET 11 runtime, run in GitHub's checks alone.
+- **Release record.** Servers: PostgreSQL 18.6, SQL Server 2022 CU27 (16.0.4295.3), SQLite 3.54.0, CockroachDB 26.4.1, YugabyteDB 2026.1.3.1.
+  GitHub's checks had not run on this release's commits when these notes were written: they run on the tag, and the packages are published only once every check the publish job waits for is green.
+
 ## 1.1.0
 
 Tagged 2026-12-27.
