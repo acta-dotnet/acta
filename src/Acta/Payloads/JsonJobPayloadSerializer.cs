@@ -107,6 +107,7 @@ public sealed class JsonJobPayloadSerializer(JsonSerializerOptions options) : IJ
             Encoder = StoredJson.Encoder,
             Converters =
             {
+                new JsonStringEnumConverter<EnqueueJobAction>(JsonNamingPolicy.CamelCase),
                 new BareRefJsonConverter<JobRef>(new JobRefJsonConverter(), r => r.Bare),
                 new BareRefJsonConverter<WorkerRef>(new WorkerRefJsonConverter(), r => r.Bare),
                 new BareRefJsonConverter<AlertRef>(new AlertRefJsonConverter(), r => r.Bare),
@@ -179,6 +180,8 @@ internal sealed class BareRefJsonConverter<TRef>(JsonConverter<TRef> printed, Fu
 [JsonSerializable(typeof(DateTimeOffset))]
 [JsonSerializable(typeof(decimal))]
 [JsonSerializable(typeof(double))]
+[JsonSerializable(typeof(EnqueueJobResponse))]
+[JsonSerializable(typeof(EnqueueJobsResponse))]
 [JsonSerializable(typeof(float))]
 [JsonSerializable(typeof(Guid))]
 [JsonSerializable(typeof(int))]

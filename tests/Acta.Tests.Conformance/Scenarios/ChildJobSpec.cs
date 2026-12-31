@@ -28,6 +28,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     "job-parent-map-typed",
     "job-parent-of-failing-child",
     "job-parent-of-restarted-child",
+    "job-parent-of-stored-child",
     "job-parent-one",
     "job-wait-signal",
     "old-then-failing-probe"
@@ -117,11 +118,13 @@ public sealed class ChildJobSpec : ActaRuntimeTestBase<ConformanceFixture, JobsO
         Assert.Single(await ReadChildrenAsync(parent.JobId, ct));
     }
 
-    [Fact(DisplayName = "WaitChildAsync returns an outcome record and never throws on child failure")]
-    public async Task Failed_child_returns_outcome_record_and_envelope_round_trips()
+    [Theory(DisplayName = "WaitChildAsync returns an outcome record and never throws on child failure, also for a handle a step stored")]
+    [InlineData("job-parent-of-failing-child")]
+    [InlineData("job-parent-of-stored-child")]
+    public async Task Failed_child_returns_outcome_record_and_envelope_round_trips(string job)
     {
         var ct = TestContext.Current.CancellationToken;
-        var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-parent-of-failing-child", JobPayload.None), ct);
+        var parent = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, job, JobPayload.None), ct);
 
         Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(parent, ct));
         var child = Assert.Single(await ReadChildrenAsync(parent.JobId, ct));

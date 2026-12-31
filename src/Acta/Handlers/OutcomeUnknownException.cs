@@ -1,14 +1,16 @@
 namespace Acta;
 
 /// <summary>
-/// Thrown by a step body that cannot tell whether its effect happened, such as a payment call that timed out after the
-/// request left. In an <c>AtMostOnce</c> step it ends the step the way a crash does, bare or inside another exception: the
-/// step stays started, the call throws <see cref="StepInterruptedException"/>, and no retry or restart runs the body again,
-/// so the handler reconciles against the outside system by a stable reference. In any other step, and outside a step, it is
-/// an ordinary failure.
+/// Acta throws this when a step's commit throws. The attempt ends even if the handler catches it. The next
+/// attempt checks the record and replays a stored success. A pending at-most-once step is interrupted.
+/// Throw it from the body when an outside effect is uncertain, such as a payment whose answer never came.
+/// Under at-most-once, even a wrapped exception leaves the step started and raises <see cref="StepInterruptedException"/>.
+/// Reconcile with the provider by a stable reference. Otherwise the job's retry policy applies.
 /// </summary>
 public sealed class OutcomeUnknownException : ActaException
 {
+    internal string? StepName { get; init; }
+
     /// <summary>An outcome the body cannot know, described by <paramref name="message"/>.</summary>
     public OutcomeUnknownException(string message)
         : base(message) { }

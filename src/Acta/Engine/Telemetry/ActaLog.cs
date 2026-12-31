@@ -594,6 +594,9 @@ internal static partial class ActaLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "Acta: disposing a failed command or reader failed.")]
     public static partial void CommandDisposeFailed(ILogger log, Exception exception);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Acta: disposing a resource of step {ActaDetail} failed.")]
+    public static partial void StepDisposeFailed(ILogger log, Exception exception, string actaDetail);
+
     /// <summary>
     /// The logger a worker's loops write through, which never lets a sink's failure out: a host's logger rethrows a
     /// provider's exception as an <see cref="AggregateException"/>, and a line on a completion's way to its write must not

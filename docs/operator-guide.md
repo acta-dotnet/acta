@@ -992,7 +992,9 @@ Set a number only in these cases:
 
 A downstream system's limit belongs on the job: `[Job(ConcurrencyLimit = N)]` and `RateLimit` count across every worker of the namespace, where a worker's number multiplies with each replica.
 The connection pool bounds a worker too: handlers that ask for more connections at once than the pool holds wait their turn for one, so raise the pool's maximum where a worker's database work should run wider than that.
-A [database step](./developer-guide.md#database-steps) keeps one connection for as long as its transaction is open, where an ordinary step holds none between its writes, so count one for each executor that can run such a step.
+A [step that uses the database](./developer-guide.md#using-the-database-in-a-step) keeps one connection from its first database ask until the transaction ends.
+Count one for each executor that should be in that part of the body at once.
+On PostgreSQL and SQL Server a step past that count awaits a connection at that line without holding a thread.
 
 Watch database CPU, lock waits, connection pool pressure, job latency, failure rate, and downstream saturation.
 
@@ -1931,7 +1933,8 @@ SELECT job_id, job_ref, namespace_name, definition_name, step_name, step_status,
 ```
 
 An ordinary step is one row, written when it succeeds: `recorded_execution_number` is the execution that recorded it, and `started_execution_number` is null.
-The exception is an ordinary step whose record failed and left no row, and whose handler then calls it again in the same execution: that call writes the row as it starts, so the row also names the execution that started it.
+When a record sent on its own fails, a second call in that execution checks for a row and stores a start if it finds none.
+When a record fails on the body's transaction it rolls back with the writes, so a second call needs no such check.
 The row of an at-most-once step, and of a step whose call says `recordStart: true`, is written when the step starts: `started_execution_number` is that execution, and never changes, and `recorded_execution_number` is null while the step is `pending`.
 A step's idempotency key is not a column: `IJobs.ListStepsAsync`, `GET /jobs/{jobRef}/steps` and the dashboard report it.
 

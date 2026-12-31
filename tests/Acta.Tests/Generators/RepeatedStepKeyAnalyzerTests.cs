@@ -31,7 +31,6 @@ public sealed class RepeatedStepKeyAnalyzerTests
         "await ctx.RunStepAsync(\"charge\", new Func<StepContext, Task>(step => Pay(step.IdempotencyKey))); await ctx.ResetStateAsync();"
     )]
     [InlineData("var id = await ctx.RunStepAsync(\"charge\", step => PayFor(step.IdempotencyKey)); await ctx.ResetStateAsync();")]
-    [InlineData("await ctx.RunDbStepAsync(\"charge\", step => Pay(step.IdempotencyKey)); await ctx.ResetStateAsync();")]
     [InlineData(
         "if (period != name) { await ctx.RunStepAsync(\"charge\", step => Pay(step.IdempotencyKey)); } await ctx.ResetStateAsync();"
     )]

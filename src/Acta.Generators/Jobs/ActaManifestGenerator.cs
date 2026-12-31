@@ -235,13 +235,24 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         var returnModel = AnalyzeReturnType(method, location, parameterModel, diagnostics);
         CheckInputParameters(method, parameterModel, location, diagnostics);
 
-        return BuildDiscoveredJob(method, location, jobName, attr, diagnostics, parameterModel, returnModel, schedules);
+        return BuildDiscoveredJob(
+            ctx.SemanticModel.Compilation,
+            method,
+            location,
+            jobName,
+            attr,
+            diagnostics,
+            parameterModel,
+            returnModel,
+            schedules
+        );
     }
 
     private static bool ReachableInAssembly(Accessibility accessibility) =>
         accessibility is not (Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal);
 
     internal static DiscoveredJob BuildDiscoveredJob(
+        Compilation compilation,
         IMethodSymbol method,
         Location location,
         string jobName,
@@ -257,6 +268,18 @@ public sealed class ActaManifestGenerator : IIncrementalGenerator
         var inputType = parameterModel.InputType;
         var takesArguments = parameterModel.InputParameters.Length > 1;
         var resultType = returnModel?.ResultType;
+        foreach (var input in parameterModel.InputParameters)
+        {
+            if (StoredObjectAnalyzer.JobProblem(input.Type, true, compilation) is { } inputProblem)
+            {
+                diagnostics.Add(new DiagnosticRecord(ManifestDiagnostics.StoredObject, inputProblem, location));
+            }
+        }
+
+        if (resultType is not null && StoredObjectAnalyzer.JobProblem(resultType, false, compilation) is { } message)
+        {
+            diagnostics.Add(new DiagnosticRecord(ManifestDiagnostics.StoredObject, message, location));
+        }
 
         // Symmetric to the input rule: a parameterless data-less TResult (e.g. `Task<Acked>` where
         // `Acked` is a marker record) carries no information. Collapse it to "no result" so the

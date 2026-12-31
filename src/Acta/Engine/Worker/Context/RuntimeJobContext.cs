@@ -48,7 +48,7 @@ internal sealed partial class RuntimeJobContext(
     /// </summary>
     internal bool AttemptTimedOut => inFlightJob?.TimedOut ?? false;
 
-    /// <summary>The attempt's services, from which a database step's contexts are made; null where no executor built the context.</summary>
+    /// <summary>The attempt's services, from which a step's contexts are made; null where no executor built the context.</summary>
     internal IServiceProvider? AttemptServices { get; init; }
 
     /// <summary>
@@ -199,6 +199,12 @@ internal sealed partial class RuntimeJobContext(
         }
 
         var value = await valueFactory();
+        if (UnknownCommit is { } lost)
+        {
+            // As for a step's body: a value stored now would hide a step in the factory whose commit did not land.
+            throw new OutcomeUnknownException(lost.Message, lost);
+        }
+
         var payload = value is null ? JobPayload.None : JsonSerializer().Serialize(value);
         if (payload.IsNone || payload.IsJsonNull)
         {
@@ -356,7 +362,7 @@ internal sealed partial class RuntimeJobContext(
         // expire, because nothing will raise a latch nobody writes. Without the check here it would cancel whatever
         // job holds that id by now, in another namespace or tenant, irreversibly and silently. The child's own row is
         // read by key, so a sibling another transaction is still enqueuing never holds the check up.
-        var stored = await jobOperations.GetAsync(JobLookup.ById(child.JobId), ct);
+        var stored = await jobOperations.GetAsync(child, ct);
         if (stored?.ParentJobId != JobId)
         {
             // The awaiting job and its namespace are already on the log scope, so the detail names only the
@@ -373,33 +379,58 @@ internal sealed partial class RuntimeJobContext(
 
         // The child's own latch on this job is Expired, so no raise is needed or possible here; the walk raises
         // each descendant's latch on its parent, which it has already made terminal.
-        await FencedAsync(() => jobOperations.CancelTreeAsync(child.JobId, input, Fence, ct));
+        await FencedAsync(() => jobOperations.CancelTreeAsync(stored.JobId, input, Fence, ct));
     }
 
-    /// <summary>
-    /// Only a child raises the latch its parent waits on, so a wait on any other job could do nothing but expire, and
-    /// with no bound would park this job for good. A child this attempt enqueued or found by name is this job's by
-    /// construction and costs no read; any other handle is read once. A row that is gone passes: a child's latch
-    /// outlives the child, and a replay still reads it.
-    /// </summary>
-    private protected override async Task CheckChildCoreAsync(EnqueueJobResponse child, CancellationToken ct)
+    /// <summary>Read replayed children together. A missing row still has a latch on its parent.</summary>
+    private protected override async ValueTask<IReadOnlyList<EnqueueJobResponse>> WithIdsAsync(IReadOnlyList<EnqueueJobResponse> children)
     {
-        if (child.JobRef.Ledger is not null)
+        List<Guid>? refs = null;
+        foreach (var child in children)
         {
-            // The id lookup checks the ref's ledger and passes the id through without a read.
-            await jobOperations.GetIdAsync(child, ct);
+            if (child.JobRef.Ledger is not null)
+            {
+                await jobOperations.Ledger.CheckAsync(child.JobRef, CancellationToken);
+            }
+            if (child.JobId == 0)
+            {
+                (refs ??= []).Add(child.JobRef.Value);
+            }
+            else if (
+                _childNames?.ContainsKey(RaiseChildLatch.Name(child.JobRef.Value)) != true
+                && await jobOperations.GetAsync(child, CancellationToken) is { } stored
+            )
+            {
+                CheckParent(stored.ParentJobId, stored.JobRef);
+            }
         }
-
-        if (
-            _childNames?.ContainsKey(RaiseChildLatch.Name(child.JobRef.Value)) != true
-            && await jobOperations.GetAsync(JobLookup.ById(child.JobId), ct) is { } stored
-            && stored.ParentJobId != JobId
-        )
+        if (refs is null)
         {
-            throw new NotSupportedException(
-                $"Job {stored.JobRef} is not a child of this job, and only a child tells its parent that it finished. "
-                    + "Enqueue it with EnqueueChildAsync to wait on it."
-            );
+            return children;
+        }
+        var rows = await jobOperations.ListJobsByRefAsync(refs.Distinct().ToArray(), CancellationToken);
+        var found = rows.Jobs.ToDictionary(row => row.JobRef);
+        var resolved = children.ToArray();
+        for (var i = 0; i < resolved.Length; i++)
+        {
+            var child = resolved[i];
+            if (child.JobId == 0 && found.TryGetValue(child.JobRef.Value, out var row))
+            {
+                CheckParent(row.ParentJobId, child.JobRef);
+                resolved[i] = child with { JobId = row.JobId };
+            }
+        }
+        return resolved;
+
+        void CheckParent(long? parent, JobRef jobRef)
+        {
+            if (parent != JobId)
+            {
+                throw new NotSupportedException(
+                    $"Job {jobRef} is not a child of this job, and only a child tells its parent that it finished. "
+                        + "Enqueue it with EnqueueChildAsync to wait on it."
+                );
+            }
         }
     }
 

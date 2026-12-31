@@ -207,7 +207,7 @@ public abstract class LedgerSpecBase : DeployDurableNamesBase
 
         public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
 
-        public DbTransaction BeginStepTransaction() => inner.BeginStepTransaction();
+        public Task<DbTransaction> BeginStepTransactionAsync(CancellationToken ct) => inner.BeginStepTransactionAsync(ct);
 
         public Task CommitStepTransactionAsync(DbTransaction transaction) => inner.CommitStepTransactionAsync(transaction);
 

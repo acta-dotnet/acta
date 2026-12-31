@@ -22,7 +22,7 @@ internal sealed class NoLedgerSession : IDbSession
 
     public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => throw Refuse();
 
-    public DbTransaction BeginStepTransaction() => throw Refuse();
+    public Task<DbTransaction> BeginStepTransactionAsync(CancellationToken ct) => throw Refuse();
 
     public Task CommitStepTransactionAsync(DbTransaction transaction) => throw Refuse();
 

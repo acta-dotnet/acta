@@ -153,17 +153,25 @@ internal sealed partial class DbSession : IDbSession, IAsyncDisposable, IDisposa
         return rows.Count > 0 ? rows[^1] : null;
     }
 
-    public DbTransaction BeginStepTransaction()
+    public async Task<DbTransaction> BeginStepTransactionAsync(CancellationToken ct)
     {
+        await EnsureAmbientAndPeerCheckedAsync(ct);
         var connection = _dialect.CreateCallerConnection(_connectionString);
         try
         {
-            connection.Open();
-            return connection.BeginTransaction();
+            await connection.OpenAsync(ct);
+            return await connection.BeginTransactionAsync(ct);
         }
         catch
         {
-            connection.Dispose();
+            try
+            {
+                await connection.DisposeAsync();
+            }
+            catch (Exception cleanup)
+            {
+                ActaLog.ConnectionDisposeFailed(_log, cleanup);
+            }
             throw;
         }
     }

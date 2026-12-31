@@ -1,7 +1,7 @@
 // How to save your own rows and a step in one transaction
-// `ctx.RunDbStepAsync` hands its body a transaction on the database Acta uses and commits it together with the step's
-// record, so a write no retry may repeat happens once. Here the first attempt throws inside the body and the second
-// throws after the step, and three attempts take the tubs off the shelf one time and start one label job.
+// `ctx.RunStepAsync` opens a transaction at the first database call on the step. The stock update, label job and
+// step record commit together. The first attempt throws inside the body and the second throws after the step.
+// Three attempts take the tubs off the shelf once and start one label job.
 using System.Data.Common;
 using Acta;
 using Acta.Learn.DatabaseStep;
@@ -61,22 +61,23 @@ namespace Acta.Learn.DatabaseStep
 
     public sealed record PrintLabel(string Flavour, int Tubs);
 
-    public sealed class PickOrderJob(IJobs jobs)
+    public sealed class PickOrderJob
     {
         // Two attempts fail on purpose, so the job keeps a third.
         [Job("pick-order", MaxAttempts = 3, Backoff = "0s")]
         public async Task Handle(PickOrder order, JobContext ctx, CancellationToken ct)
         {
-            // learn: 1. Write your rows in a database step
-            // The body writes on the step's transaction and never commits it. When the body returns, Acta writes the
-            // step's record on that transaction and commits both, and a job enqueued with `step.Transaction` commits with
-            // them. The first attempt throws after its writes: the rollback takes the tubs and the label job back, so the
-            // second attempt finds ten tubs again.
-            var left = await ctx.RunDbStepAsync("take-from-shelf", async step =>
+            // learn: 1. Write your rows on the step's transaction
+            // The first database call opens the connection. Pass the transaction to the stock update, then await the
+            // enqueue on the same step. Acta commits both with the result. The first attempt throws before that commit,
+            // so the second finds ten tubs and no label job.
+            var left = await ctx.RunStepAsync("take-from-shelf", async step =>
             {
-                var remaining = await Shelf.TakeAsync(step.Connection, step.Transaction, order.Flavour, order.Tubs, ct);
+                var connection = await step.GetDbConnectionAsync();
+                var transaction = await step.GetDbTransactionAsync();
+                var remaining = await Shelf.TakeAsync(connection, transaction, order.Flavour, order.Tubs, ct);
                 var label = new PrintLabel(order.Flavour, order.Tubs);
-                await jobs.EnqueueAsync(step.Transaction, label, o => o.CorrelationKey(order.Flavour), ct);
+                await step.EnqueueAsync(label, o => o.CorrelationKey(order.Flavour));
                 Console.WriteLine($"[attempt {ctx.ExecutionNumber}] the body took {order.Tubs} tubs, {remaining} left");
                 if (ctx.ExecutionNumber == 1)
                 {
@@ -90,7 +91,7 @@ namespace Acta.Learn.DatabaseStep
 
             // learn: 3. A failure after the step does not repeat it
             // The second attempt fails after the step has committed. The third finds the step's record, so
-            // `RunDbStepAsync` answers the stored result and the body does not run: no more tubs leave the shelf.
+            // `RunStepAsync` answers the stored result and the body does not run: no more tubs leave the shelf.
             if (ctx.ExecutionNumber == 2)
             {
                 throw new InvalidOperationException("The courier's API timed out after the step.");
@@ -112,9 +113,9 @@ namespace Acta.Learn.DatabaseStep
     public static class Shelf
     {
         // learn: 2. Give every command the step's transaction
-        // The first read of `step.Connection` or `step.Transaction` opens a connection to the database Acta uses and
-        // begins the transaction. The command is made on that connection and carries that transaction, so its write is
-        // part of what Acta commits. With Dapper the same write is
+        // `await step.GetDbConnectionAsync()` and `await step.GetDbTransactionAsync()` answer the step's connection and
+        // the transaction on it; the step holds neither before its first ask. The command is made on that connection
+        // and carries that transaction, so its write is part of what Acta commits. With Dapper the same write is
         // `connection.ExecuteScalarAsync<long>(sql, new { tubs, flavour }, transaction)`.
         public static async Task<long> TakeAsync(
             DbConnection connection,

@@ -112,9 +112,6 @@ public sealed class ManifestDefaultInputTests
                 [Job("nullable-value")]
                 public static void NullableValue(int? input) { }
 
-                [Job("tuple-input")]
-                public static void TupleInput((int A, string B) input) { }
-
                 [Job("multi-args")]
                 public static void MultiArgs(string a, int b) { }
 

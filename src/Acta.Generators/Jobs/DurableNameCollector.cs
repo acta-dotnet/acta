@@ -34,7 +34,7 @@ internal static class DurableNameCollector
     public static string? Kind(string method) =>
         method switch
         {
-            "RunStepAsync" or "RunDbStepAsync" => "step",
+            "RunStepAsync" => "step",
             "WaitSignalAsync" => "signal",
             "SleepAsync" or "SleepUntilAsync" => "timer",
             "SetVariableAsync"

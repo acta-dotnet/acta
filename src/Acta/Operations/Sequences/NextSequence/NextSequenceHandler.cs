@@ -7,14 +7,8 @@ internal sealed class NextSequenceHandler(IDbSession session)
 {
     public async Task<NextSequenceResponse> HandleAsync(NextSequenceCommand command, CancellationToken ct)
     {
+        RequireStepTransaction(command.Transaction);
         var name = SequenceName.Canonicalize(command.Name);
-        if (DbStepContext.Running is { } step && (command.Transaction is null || command.Transaction != step.Opened))
-        {
-            throw new InvalidOperationException(
-                $"A number of sequence '{name}' taken inside the database step '{step.Name}', but not on its transaction, would "
-                    + "commit apart from the step. Take it with step.NextSequenceAsync, which stores it with the step or not at all."
-            );
-        }
 
         var store = new StoreCommand("NextSequence");
         void Bind(DbCommand cmd) => cmd.Add(session.Dialect, ActaSchema.Sequence.SequenceName, name);
@@ -24,5 +18,17 @@ internal sealed class NextSequenceHandler(IDbSession session)
         return numbers.Count > 0
             ? new NextSequenceResponse(numbers[0])
             : throw new InvalidOperationException($"Sequence '{name}' has given out its last number, {long.MaxValue}.");
+    }
+
+    internal static StepContext? RequireStepTransaction(DbTransaction? transaction)
+    {
+        var step = StepContext.Transactional;
+        if (step is not null && (transaction is null || transaction != step.Opened))
+        {
+            throw step.Refuse(
+                "A number taken off the step's transaction would commit apart from the step. Take it with step.NextSequenceAsync."
+            );
+        }
+        return step;
     }
 }

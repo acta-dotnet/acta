@@ -21,6 +21,10 @@ internal sealed class TriggerScheduleHandler(
 
     public async Task<TriggerScheduleResponse> HandleAsync(TriggerScheduleCommand command, CancellationToken ct)
     {
+        if (StepContext.Transactional is { } step)
+        {
+            throw step.Refuse("A manual trigger can start a job apart from the step. Trigger the schedule outside the step.");
+        }
         for (var replan = 0; ; replan++)
         {
             if (await getScheduleTarget.HandleAsync(new GetScheduleTargetQuery(command.Schedule), ct) is not { } target)

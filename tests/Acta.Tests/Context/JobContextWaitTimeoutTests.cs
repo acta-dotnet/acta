@@ -77,7 +77,7 @@ public sealed class JobContextWaitTimeoutTests
         var child = await ctx.EnqueueChildAsync("only", new { });
 
         var badTimeout = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WaitChildAsync(child, TimeSpan.MaxValue));
-        var badId = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WaitChildAsync(Child(0), TimeSpan.FromMinutes(5)));
+        var badId = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WaitChildAsync(Child(-1), TimeSpan.FromMinutes(5)));
         // A handle without a ref would wait on a latch no child raises, since the latch is named by the ref.
         var noRef = new EnqueueJobResponse(child.JobId, default, EnqueueJobAction.Inserted);
         var badRef = await Assert.ThrowsAsync<ArgumentException>(() => ctx.WaitChildAsync(noRef, TimeSpan.FromMinutes(5)));

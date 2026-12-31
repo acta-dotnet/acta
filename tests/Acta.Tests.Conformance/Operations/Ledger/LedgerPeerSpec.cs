@@ -93,6 +93,33 @@ public sealed class LedgerPeerSpec : LedgerSpecBase
         Assert.Equal(0, await Fixture.CountTablesAsync(absent));
     }
 
+    [Fact(DisplayName = "An enqueue through a peer on a transaction of the peer's database commits and rolls back with it")]
+    public async Task An_enqueue_through_a_peer_on_a_transaction_commits_and_rolls_back_with_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var ns = await DeployPeerAsync("analytics", ct);
+        await using var host = await HostAsync("analytics");
+        var peer = host.GetRequiredService<IJobs>().For("analytics");
+        await using var connection = await Db.OpenConnectionAsync(ct);
+
+        JobRef rolledBack;
+        await using (var transaction = await connection.BeginTransactionAsync(ct))
+        {
+            rolledBack = (await peer.EnqueueAsync(transaction, Request(ns), ct)).JobRef;
+            await transaction.RollbackAsync(ct);
+        }
+        JobRef committed;
+        await using (var transaction = await connection.BeginTransactionAsync(ct))
+        {
+            committed = (await peer.EnqueueAsync(transaction, Request(ns), ct)).JobRef;
+            await transaction.CommitAsync(ct);
+        }
+
+        Assert.Null(await peer.GetAsync(rolledBack, ct));
+        Assert.Equal(JobStatus.Ready, (await peer.GetAsync(committed, ct))?.Status);
+        Assert.Equal("analytics", committed.Ledger);
+    }
+
     private static EnqueueJobRequest Request(string ns) =>
         new(ns, DurableNamesFirstManifest.Job, JobPayload.Json(new TestJobs.AddNumbers(1, 2)), DelaySeconds: 3600);
 

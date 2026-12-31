@@ -14,7 +14,7 @@ public abstract partial class JobContext
     {
         ThrowIfRefused(nameof(WaitChildAsync), suspends: true);
         ValidateChild(child, nameof(child));
-        return (await WaitChildCoreAsync(child, timeout: null)).Outcome;
+        return (await WaitChildCoreAsync(await WithIdAsync(child), timeout: null)).Outcome;
     }
 
     /// <summary>
@@ -28,7 +28,7 @@ public abstract partial class JobContext
     {
         ThrowIfRefused(nameof(WaitChildAsync), suspends: true);
         ValidateChild(child, nameof(child));
-        return (await WaitChildCoreAsync(child, timeout)).Outcome;
+        return (await WaitChildCoreAsync(await WithIdAsync(child), timeout)).Outcome;
     }
 
     /// <summary>
@@ -41,7 +41,7 @@ public abstract partial class JobContext
     {
         ThrowIfRefused(nameof(WaitChildAsync), suspends: true);
         ValidateChild(child, nameof(child));
-        return await SettleChildAsync<TResult>(child, timeout: null);
+        return await SettleChildAsync<TResult>(await WithIdAsync(child), timeout: null);
     }
 
     /// <summary>
@@ -53,7 +53,7 @@ public abstract partial class JobContext
     {
         ThrowIfRefused(nameof(WaitChildAsync), suspends: true);
         ValidateChild(child, nameof(child));
-        return await SettleChildAsync<TResult>(child, timeout);
+        return await SettleChildAsync<TResult>(await WithIdAsync(child), timeout);
     }
 
     /// <summary>
@@ -64,7 +64,6 @@ public abstract partial class JobContext
     private async Task<(JobOutcome Outcome, long? ExecutionNumber)> WaitChildCoreAsync(EnqueueJobResponse child, TimeSpan? timeout)
     {
         int? seconds = timeout is { } bound ? ToWaitTimeoutSeconds(bound) : null;
-        await CheckChildCoreAsync(child, CancellationToken);
         var latch = seconds is null
             ? await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), CancellationToken)
             : await WaitSignalCoreAsync(RaiseChildLatch.Name(child.JobRef.Value), seconds, CancellationToken);
@@ -95,10 +94,20 @@ public abstract partial class JobContext
         return (JobOutcome.Expired(child.JobId, child.JobRef, JobStatus.Cancelled), null);
     }
 
+    /// <summary>
+    /// The child with its id. A handle a step returned is read back from the step's record without one, since the stored
+    /// JSON carries the ref alone, so its id is read by that ref.
+    /// </summary>
+    private async ValueTask<EnqueueJobResponse> WithIdAsync(EnqueueJobResponse child) => (await WithIdsAsync([child]))[0];
+
+    /// <summary>Resolve replayed refs and check parentage before storing any latch or group deadline.</summary>
+    private protected virtual ValueTask<IReadOnlyList<EnqueueJobResponse>> WithIdsAsync(IReadOnlyList<EnqueueJobResponse> children) =>
+        ValueTask.FromResult(children);
+
     private static void ValidateChild(EnqueueJobResponse child, string paramName)
     {
         ArgumentNullException.ThrowIfNull(child, paramName);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(child.JobId, paramName);
+        ArgumentOutOfRangeException.ThrowIfNegative(child.JobId, paramName);
         if (child.JobRef.Value == Guid.Empty)
         {
             throw new ArgumentException("A child's handle must carry its JobRef: the wait is named by it.", paramName);
@@ -115,13 +124,6 @@ public abstract partial class JobContext
     private protected virtual Task CancelTimedOutChildCoreAsync(EnqueueJobResponse child, CancellationToken ct) => Task.CompletedTask;
 
     /// <summary>
-    /// Subclass sink: refuse a job this one cannot wait on, before any latch or deadline of its wait is stored: one whose
-    /// ref is addressed to another ledger, and one that is not this job's child. The default checks nothing, so a
-    /// <see cref="JobContext"/> subclass without a ledger keeps working.
-    /// </summary>
-    private protected virtual Task CheckChildCoreAsync(EnqueueJobResponse child, CancellationToken ct) => Task.CompletedTask;
-
-    /// <summary>
     /// The one home of the group deadline rule; every group API funnels through it, and a null timeout is unbounded.
     /// Every member's wait is bounded by the group's stored instant itself, so a member first reached after it times out
     /// in the same pass as the rest instead of suspending the parent once per member. The members are waited on in item
@@ -134,10 +136,7 @@ public abstract partial class JobContext
         TimeSpan? timeout
     )
     {
-        foreach (var child in children)
-        {
-            await CheckChildCoreAsync(child, CancellationToken);
-        }
+        children = await WithIdsAsync(children);
 
         DateTime? deadlineAtUtc = null;
         if (timeout is { } bound)

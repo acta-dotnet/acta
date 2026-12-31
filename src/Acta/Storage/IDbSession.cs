@@ -25,14 +25,14 @@ internal interface IDbSession
     Task<DbConnection> OpenConnectionAsync(CancellationToken ct);
 
     /// <summary>
-    /// Begins the transaction of a database step on a connection of the step's own
-    /// (<see cref="ISqlDialect.CreateCallerConnection"/>), opened on the calling thread: the first read of a property
-    /// cannot await. The step disposes the transaction, then its <see cref="DbTransaction.Connection"/>.
+    /// Opens a connection of a step's own (<see cref="ISqlDialect.CreateCallerConnection"/>) and begins the
+    /// step's transaction on it, when the step's body asks: the wait for a pooled connection is awaited here. The step
+    /// disposes both.
     /// </summary>
-    DbTransaction BeginStepTransaction();
+    Task<DbTransaction> BeginStepTransactionAsync(CancellationToken ct);
 
     /// <summary>
-    /// Commits a database step's transaction. Never cancelled: a commit its client abandons midway can still land.
+    /// Commits a step's transaction. Never cancelled: a commit its client abandons midway can still land.
     /// </summary>
     Task CommitStepTransactionAsync(DbTransaction transaction);
 

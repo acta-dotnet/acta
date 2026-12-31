@@ -92,7 +92,13 @@ mk ActaStep ordinary recordStart "A step that stores its start (recordStart: tru
 mk ActaStep ordinary atMostOnce "An at-most-once step." 's/Mode = "ordinary"/Mode = "atMostOnce"/'
 for m in ordinary recordStart atMostOnce; do
   mk ActaStep "$m" "$m-retry" "ActaStep.$m.cfg with a handler that catches a failed step call and calls the step again, up to twice." 's/CallRetries = 0/CallRetries = 2/'
+  mk ActaStep "$m-retry" "$m-db" "ActaStep.$m-retry.cfg with the success on the body's transaction." 's/Database = FALSE/Database = TRUE/' 's/"throw"}/"throw", "rollback"}/'
 done
+mutation ActaStep recordStart-db unlockEarly INVARIANTS Fence
+mutation ActaStep recordStart-db skipStart INVARIANTS StartStored
+mutation ActaStep recordStart-db recordApart INVARIANTS AtomicWrite
+mutation ActaStep atMostOnce-db commitStale INVARIANTS AtomicWrite
+mutation ActaStep ordinary-db retryUnknown INVARIANTS RecordedNeverReruns
 mutation ActaStep atMostOnce noInterrupt INVARIANTS AtMostOnce
 mutation ActaStep ordinary noStepFence INVARIANTS Fence
 mutation ActaStep atMostOnce-retry noVersionCheck INVARIANTS SettledStays

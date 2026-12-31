@@ -125,6 +125,20 @@ public sealed partial class JsonPayloadRefTests
         Assert.Null(rtAlert.Ledger);
     }
 
+    [Fact]
+    public void Receipts_need_no_registration_and_replay_with_only_the_bare_ref_and_action()
+    {
+        var json = new JsonJobPayloadSerializer(ReflectionFree(app: null));
+        var receipt = new EnqueueJobResponse(42, Job, EnqueueJobAction.Deduplicated);
+        var expected = new EnqueueJobResponse(0, new JobRef(Job.Value), receipt.Action);
+        var replay = json.Deserialize<EnqueueJobResponse>(json.Serialize(receipt));
+        Assert.Equal(expected, replay);
+        Assert.Null(replay.JobRef.Ledger);
+        Assert.Equal(Text(JsonJobPayloadSerializer.Default.Serialize(receipt)), Text(json.Serialize(receipt)));
+        var batch = new EnqueueJobsResponse([receipt]);
+        Assert.Equal(expected, Assert.Single(json.Deserialize<EnqueueJobsResponse>(json.Serialize(batch)).Jobs));
+    }
+
     private static JsonJobPayloadSerializer Serializer(string mode) =>
         mode switch
         {

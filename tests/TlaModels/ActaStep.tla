@@ -5,12 +5,10 @@
 (* against reclaim, a later attempt's replay, lost answers and requests    *)
 (* the database runs late.                                                 *)
 (*                                                                         *)
-(* Each database call is one transaction.  A step call share-locks the     *)
-(* job's jobs_state row (the execution fence) to its commit, and a claim   *)
-(* or a reclaim needs that row exclusively, so a step call and a change of *)
-(* the row's execution never overlap: each call is one atomic step here.   *)
-(* What is not atomic is the handler: the body runs between two calls, and *)
-(* an answer can be lost after its call committed.                         *)
+(* A start commits before the body. A body can write one business row on   *)
+(* its transaction. The record locks the job and the step to commit. Only  *)
+(* the commit makes either write visible. A body that throws rolls back    *)
+(* before an at-most-once failure is recorded separately.                  *)
 (*                                                                         *)
 (* An attempt is named by its execution number.  A lease that ran out is   *)
 (* the flag "lapsed"; ActaLease covers leases and owners.                  *)
@@ -21,9 +19,10 @@ EXTENDS Integers, FiniteSets, TLC
 
 CONSTANTS
     Mode,         \* the step call: "ordinary", "recordStart" or "atMostOnce"
+    Database,     \* the body asks for the database
     CallRetries,  \* how often the HANDLER catches a failed step call and calls the step again in the same attempt
     MaxExec,      \* model bound: no claim past this execution number
-    Faults,       \* subset of {"crash", "lose", "lapse", "late", "throw"}
+    Faults,       \* subset of {"crash", "lose", "lapse", "late", "throw", "rollback"}
     FaultBudget,  \* fault events allowed in one behaviour
     Mutation      \* "none", or a deliberate break (README.md, "Mutations")
 
@@ -31,28 +30,31 @@ VARIABLES
     row,     \* jobs_state: st, exec (execution_number)
     lapsed,  \* the current execution's lease has run out
     step,    \* the steps row of the name: st, ver (version)
+    writes,  \* committed business rows
     att,     \* att[n]: the attempt of execution n
     zq,      \* requests whose worker gave up on them, which the database may still run
     budget,  \* fault events left
     g        \* history (ghost) variables, read only by the properties
 
-vars == <<row, lapsed, step, att, zq, budget, g>>
+vars == <<row, lapsed, step, writes, att, zq, budget, g>>
 
 Execs == 1..MaxExec
 NoStep == [st |-> "None", ver |-> 0]
 NoAtt == [pc |-> "none", stored |-> FALSE, ver |-> -1, tries |-> 0, sawSucc |-> FALSE, wrote |-> FALSE]
-\* pc: none, begin (before the first step call), call, body, record, recordFail, finish, fail, failFinal
+\* pc: none, begin (before the first step call), call, body, record, recordFail, commit, finish, fail, failFinal
 \* stored: the name is in _storedSteps; ver: the version start_job_step answered, -1 when no start was asked
 \* sawSucc (ghost): the step was recorded when this execution was claimed; wrote (ghost): this attempt's record landed
 
 CanFault == budget > 0
 Owns(n) == row.st = "Executing" /\ row.exec = n
 Fenced(n) == ~Owns(n) /\ Mutation # "noStepFence"
+Locked == \E n \in Execs : att[n].pc = "commit"
 
 Init ==
     /\ row = [st |-> "Ready", exec |-> 0]
     /\ lapsed = FALSE
     /\ step = NoStep
+    /\ writes = 0
     /\ att = [n \in Execs |-> NoAtt]
     /\ zq = {}
     /\ budget = FaultBudget
@@ -103,7 +105,7 @@ Lapse ==
     /\ UNCHANGED <<row, step, att, zq, g>>
 
 Reclaim ==
-    /\ row.st = "Executing" /\ lapsed
+    /\ row.st = "Executing" /\ lapsed /\ (~Locked \/ Mutation = "unlockEarly")
     /\ row' = [row EXCEPT !.st = "Ready"]
     /\ lapsed' = FALSE
     /\ UNCHANGED <<step, att, zq, budget, g>>
@@ -128,7 +130,7 @@ Preload(n) ==
        ELSE att' = [att EXCEPT ![n].pc = "call", ![n].stored = (step.st # "None")]
     /\ UNCHANGED <<row, lapsed, step, zq, budget, g>>
 
-AsksStart(n) == Mode \in {"atMostOnce", "recordStart"} \/ att[n].stored
+AsksStart(n) == (Mode # "ordinary" /\ Mutation # "skipStart") \/ att[n].stored
 
 \* RunStepImplAsync with no start to ask: the body runs at once.
 SkipStart(n) ==
@@ -184,7 +186,7 @@ Body(n) ==
 \* fails leaves the name remembered; the mutation rememberAfterAnswer calls it only once a record has answered
 \* that it wrote.
 RecordCall(n) ==
-    /\ att[n].pc \in {"record", "recordFail"}
+    /\ (att[n].pc = "recordFail" \/ (~Database /\ att[n].pc = "record"))
     /\ LET ok == att[n].pc = "record"
            remembered == [att EXCEPT ![n].stored = @ \/ Mutation # "rememberAfterAnswer"]
        IN IF Fenced(n)
@@ -228,9 +230,48 @@ RecordCall(n) ==
                   /\ UNCHANGED <<step, g>>
     /\ UNCHANGED <<row, lapsed>>
 
+\* The body's write is private. Record on that transaction under the version the start answered, if any.
+\* Only a written record goes on to commit. A failed call rolls back even if the request runs late.
+DbRecord(n) ==
+    /\ Database /\ att[n].pc = "record"
+    /\ IF Fenced(n) THEN /\ att' = [att EXCEPT ![n] = NoAtt]
+                         /\ UNCHANGED budget
+       ELSE \/ /\ RecordResult(att[n].ver, TRUE).out = "stale" /\ Mutation # "commitStale"
+               /\ CallFailed(n)
+               /\ UNCHANGED budget
+            \/ /\ (RecordResult(att[n].ver, TRUE).out = "written" \/ Mutation = "commitStale")
+               /\ att' = [att EXCEPT ![n].pc = "commit"]
+               /\ UNCHANGED budget
+            \/ /\ "lose" \in Faults /\ CanFault
+               /\ CallFailed(n)
+               /\ budget' = budget - 1
+    /\ UNCHANGED <<row, lapsed, step, zq, g>>
+
+\* No reclaim or late step call can change these rows between the record and commit.
+\* A commit error ends this attempt whether or not the database committed.
+Commit(n) ==
+    /\ att[n].pc = "commit"
+    /\ LET new == RecordResult(att[n].ver, TRUE).step IN
+       \/ /\ step' = new /\ writes' = writes + 1
+          /\ g' = Note(n, new)
+          /\ \/ /\ att' = [att EXCEPT ![n].pc = "finish", ![n].stored = TRUE, ![n].wrote = TRUE]
+                /\ UNCHANGED budget
+             \/ /\ "lose" \in Faults /\ CanFault
+                /\ budget' = budget - 1
+                /\ IF Mutation = "retryUnknown"
+                   THEN /\ att[n].tries < CallRetries
+                        /\ att' = [att EXCEPT ![n].pc = "call", ![n].tries = @ + 1, ![n].wrote = TRUE]
+                   ELSE att' = [att EXCEPT ![n].pc = "fail", ![n].wrote = TRUE]
+       \/ /\ "rollback" \in Faults /\ CanFault
+          /\ step' = IF Mutation = "recordApart" THEN new ELSE step
+          /\ UNCHANGED <<writes, g>>
+          /\ att' = [att EXCEPT ![n].pc = "fail"]
+          /\ budget' = budget - 1
+    /\ UNCHANGED <<row, lapsed, zq>>
+
 \* A request nobody waits for runs: the same transaction, the same fence.
 LateExec(q) ==
-    /\ q \in zq
+    /\ q \in zq /\ ~Locked
     /\ zq' = zq \ {q}
     /\ IF Fenced(q.n) THEN UNCHANGED <<step, g, att>>
        ELSE LET new == IF q.kind = "start" THEN StartResult.step ELSE RecordResult(q.ver, q.ok).step IN
@@ -256,10 +297,14 @@ Crash(n) ==
     /\ budget' = budget - 1
     /\ UNCHANGED <<row, lapsed, step, zq, g>>
 
-Next ==
+BeforeCommit ==
     \/ Claim \/ Lapse \/ Reclaim
-    \/ \E n \in Execs : Preload(n) \/ SkipStart(n) \/ StartCall(n) \/ Body(n) \/ RecordCall(n) \/ Complete(n) \/ Crash(n)
+    \/ \E n \in Execs : Preload(n) \/ SkipStart(n) \/ StartCall(n) \/ Body(n) \/ RecordCall(n) \/ DbRecord(n) \/ Complete(n) \/ Crash(n)
     \/ \E q \in zq : LateExec(q)
+
+Next ==
+    \/ BeforeCommit /\ UNCHANGED writes
+    \/ \E n \in Execs : Commit(n)
 
 Spec == Init /\ [][Next]_vars
 
@@ -271,6 +316,7 @@ TypeOK ==
     /\ row.exec \in 0..MaxExec
     /\ step.st \in {"None", "Pending", "Succeeded", "Failed", "Interrupted"}
     /\ g.bodies \in 0..2
+    /\ writes \in Nat
 
 \* Fence: a step call changed the step's row only for the execution that held the job.
 Fence == ~g.late
@@ -288,4 +334,10 @@ SettledStays == ~g.unstable
 
 \* A job that Succeeded recorded its step.
 SucceededMeansRecorded == row.st = "Succeeded" => step.st = "Succeeded"
+
+\* A requested start is durable from the moment the body begins, even after rollback.
+StartStored == (Mode # "ordinary" /\ g.bodies > 0) => step.st # "None"
+
+\* Exactly one business write with success, none with any other outcome.
+AtomicWrite == Database => writes = (IF step.st = "Succeeded" THEN 1 ELSE 0)
 =============================================================================

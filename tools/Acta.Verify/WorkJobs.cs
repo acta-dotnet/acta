@@ -103,12 +103,13 @@ public sealed class WorkHandler(EffectClient effects, SqlProviderOptions store)
         {
             // The effect is a row in the ledger's own database, written on the step's transaction. A worker killed at
             // the barrier leaves it uncommitted, so however often the body runs, the table holds the row once.
-            await ctx.RunDbStepAsync("effect", async step =>
+            await ctx.RunStepAsync("effect", async step =>
             {
-                await using var insert = step.Connection.CreateCommand();
-                insert.Transaction = step.Transaction;
+                var connection = await step.GetDbConnectionAsync();
+                await using var insert = connection.CreateCommand();
+                insert.Transaction = await step.GetDbTransactionAsync();
                 insert.CommandText =
-                    $"INSERT INTO {DomainEffects.Table(step.Connection is SqliteConnection, store.Schema)}(business_key) VALUES(@key)";
+                    $"INSERT INTO {DomainEffects.Table(connection is SqliteConnection, store.Schema)}(business_key) VALUES(@key)";
                 var key = insert.CreateParameter();
                 key.ParameterName = "@key";
                 key.Value = input.Key;

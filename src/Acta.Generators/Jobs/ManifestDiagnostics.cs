@@ -333,11 +333,30 @@ internal static partial class ManifestDiagnostics
 
     internal static readonly DiagnosticDescriptor StoredObject = new(
         id: "ACTA0163",
-        title: "A step's result or a get-or-set variable is declared as object or as a job handle",
+        title: "A stored value includes object, dynamic, a value tuple, a job handle or StagedJob",
         messageFormat: "{0}",
         category: "Acta",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         helpLinkUri: HelpBase + "acta0163"
+    );
+
+    internal static readonly DiagnosticDescriptor BorrowedResource = new(
+        id: "ACTA0164",
+        title: "A resource borrowed from a step is put under a using",
+        messageFormat: "{0}",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0164"
+    );
+    internal static readonly DiagnosticDescriptor AsyncEnqueueOptions = new(
+        id: "ACTA0165",
+        title: "An enqueue options builder is asynchronous",
+        messageFormat: "An asynchronous options builder returns before its options are ready. Await the values before configuring the enqueue.",
+        category: "Acta",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpBase + "acta0165"
     );
 }

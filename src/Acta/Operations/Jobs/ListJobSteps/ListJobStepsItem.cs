@@ -16,13 +16,13 @@ public sealed class ListJobStepsItem
     /// <summary>Why an at-most-once step ended failed or interrupted; null for every other step.</summary>
     public string? FailureMessage { get; init; }
 
-    /// <summary>When the step's row was written first, in UTC: at its success, or at an at-most-once step's start.</summary>
+    /// <summary>When the step's row was first written, in UTC. This is the start if stored, otherwise the success.</summary>
     public DateTime CreatedAtUtc { get; init; }
 
     /// <summary>When the row last changed, in UTC, possibly in a later execution.</summary>
     public DateTime ModifiedAtUtc { get; init; }
 
-    /// <summary>The number of the job's execution that started an at-most-once step; a later execution keeps it. Null for an ordinary step, which is written once, when it succeeds.</summary>
+    /// <summary>The execution that stored the step's start, including for recordStart and atMostOnce. A later execution keeps it. Null when only the success was stored.</summary>
     public long? StartedExecutionNumber { get; init; }
 
     /// <summary>The number of the job's execution that recorded the step's outcome: its success, its failure, or its interruption; null while the step is pending.</summary>

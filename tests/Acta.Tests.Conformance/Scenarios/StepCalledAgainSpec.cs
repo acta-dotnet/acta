@@ -16,7 +16,7 @@ namespace Acta.Tests.Conformance.Scenarios;
     Area = "Steps",
     Contract = "A step called again in the same attempt returns a stored result without running its body, and runs the body again when nothing was stored."
 )]
-[Deploys("job-db-step", "job-step-called-again")]
+[Deploys("job-step-transaction", "job-step-called-again")]
 public sealed class StepCalledAgainSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<StepCalledAgainSpec>>
 {
     private const string ProbeTable = "acta_txn_stepagain";
@@ -67,41 +67,39 @@ public sealed class StepCalledAgainSpec : ActaRuntimeTestBase<ConformanceFixture
     }
 
     [Fact(
-        DisplayName = "A database step whose record failed on its transaction stored nothing: the second call asks no start, and the step is one write"
+        DisplayName = "A step whose record failed on its transaction stored nothing: the second call asks no start, and the step is one write"
     )]
-    public async Task Database_step_whose_record_failed_stays_one_write()
+    public async Task Step_whose_record_failed_stays_one_write()
     {
         var ct = TestContext.Current.CancellationToken;
-        var enqueued = await EnqueueDbStepAsync(DbStepProbes.CallAgain, ct);
+        var enqueued = await EnqueueWriteAsync(StepTransactionProbes.CallAgain, ct);
         _faults.FailStepRecordOnce();
 
         Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
-        Assert.Equal(2, DbStepProbes.KeysOf(enqueued.JobId).Count);
+        Assert.Equal(2, StepTransactionProbes.KeysOf(enqueued.JobId).Count);
         var step = await StepOfAsync(enqueued.JobId, ct);
         Assert.Equal((StepStatus.Succeeded, null), (step.Status, step.StartedExecutionNumber));
     }
 
-    [Fact(
-        DisplayName = "A database step that committed is not repeated: called a second time, it returns the stored result, and the body ran once"
-    )]
-    public async Task Database_step_that_committed_is_not_repeated()
+    [Fact(DisplayName = "A step that committed is not repeated: called a second time, it returns the stored result, and the body ran once")]
+    public async Task Step_that_committed_is_not_repeated()
     {
         var ct = TestContext.Current.CancellationToken;
-        var enqueued = await EnqueueDbStepAsync(DbStepProbes.Twice, ct);
+        var enqueued = await EnqueueWriteAsync(StepTransactionProbes.Twice, ct);
 
         Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(enqueued, ct));
 
-        Assert.Single(DbStepProbes.KeysOf(enqueued.JobId));
+        Assert.Single(StepTransactionProbes.KeysOf(enqueued.JobId));
         Assert.Equal(StepStatus.Succeeded, (await StepOfAsync(enqueued.JobId, ct)).Status);
     }
 
-    private async Task<EnqueueJobResponse> EnqueueDbStepAsync(string then, CancellationToken ct)
+    private async Task<EnqueueJobResponse> EnqueueWriteAsync(string then, CancellationToken ct)
     {
         await using var connection = await Db.OpenConnectionAsync(ct);
         var table = await Fixture.EnsureBusinessProbeTableAsync(connection, Schema.SchemaName, ProbeTable);
-        var run = new DbStepRun(table, Unique("marker"), then);
-        return await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-db-step", JobPayload.Json(run)), ct);
+        var run = new StepTransactionRun(table, Unique("marker"), then);
+        return await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-transaction", JobPayload.Json(run)), ct);
     }
 
     private async Task<StepEntity> StepOfAsync(long jobId, CancellationToken ct) =>

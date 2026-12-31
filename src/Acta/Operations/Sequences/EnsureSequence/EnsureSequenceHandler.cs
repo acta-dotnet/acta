@@ -8,15 +8,15 @@ internal sealed class EnsureSequenceHandler(IDbSession session)
 {
     public async Task<EnsureSequenceResponse> HandleAsync(EnsureSequenceCommand command, CancellationToken ct)
     {
-        var name = SequenceName.Canonicalize(command.Name);
-        ArgumentOutOfRangeException.ThrowIfNegative(command.AtLeast, "atLeast");
-        if (DbStepContext.Running is { } step)
+        if (StepContext.Transactional is { } step)
         {
-            throw new InvalidOperationException(
-                $"A floor for sequence '{name}' set inside the database step '{step.Name}' would commit apart from the step, and "
+            throw step.Refuse(
+                "A floor set after the step's first database ask would commit apart from the step, and "
                     + "would wait without end for a number the step has taken. Set it where the application starts."
             );
         }
+        var name = SequenceName.Canonicalize(command.Name);
+        ArgumentOutOfRangeException.ThrowIfNegative(command.AtLeast, "atLeast");
 
         var numbers = await session.ExecuteAsync(
             new StoreCommand("EnsureSequence"),

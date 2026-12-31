@@ -38,8 +38,7 @@ internal sealed class UnstableNameAnalyzer : DiagnosticAnalyzer
     {
         var call = (IInvocationOperation)context.Operation;
         var isKey =
-            call.TargetMethod.Name == "IdempotencyKeyFor"
-            && call.TargetMethod.ContainingType.ToDisplayString() is "Acta.StepContext" or "Acta.DbStepContext";
+            call.TargetMethod.Name == "IdempotencyKeyFor" && call.TargetMethod.ContainingType.ToDisplayString() == "Acta.StepContext";
         var rest = isKey
             ? "this idempotency key with it: a body that runs again then sends the provider a key it has not seen, and "
                 + "the provider acts a second time. Use what stays the same: a fixed label for each effect of the body, or "

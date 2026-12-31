@@ -1,12 +1,11 @@
 namespace Acta;
 
 /// <summary>
-/// Thrown from <c>ctx.RunStepAsync</c> when a step fails for good: an <c>AtMostOnce</c> body threw, so its row is terminal
-/// <c>Failed</c> and no retry invokes the body again; or a step's result could not be recorded (not serializable, too large
-/// to store), which leaves the step started; or, before the body runs, the result's type has no JSON metadata or the step's
-/// name is already running. An ordinary exception, not a control signal: left uncaught it fails the job at once
-/// (<c>non-retryable-exception</c>), since a retry would throw again or run a finished body twice, or a handler catches
-/// it to compensate and continue. A replay of a failed step re-throws until a restart clears it.
+/// A step failed for good. An at-most-once body that threw leaves a failed row. A result that cannot be
+/// recorded can leave a pending start or no row at all. Missing JSON metadata and an overlapping call
+/// with the same name fail before the body runs. Ending the transaction or leaving changes or
+/// staged jobs unsaved prevents success. Left uncaught this exception fails the job
+/// at once (<c>non-retryable-exception</c>). Only a recorded failure rethrows on replay until restart.
 /// </summary>
 public sealed class StepFailedException : ActaException
 {

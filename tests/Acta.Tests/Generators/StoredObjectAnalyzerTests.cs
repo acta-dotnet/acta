@@ -7,11 +7,7 @@ using Xunit;
 
 namespace Acta.Tests.Generators;
 
-/// <summary>
-/// ACTA0163 reports a step or a get-or-set variable of a job's context whose stored type is <c>object</c>,
-/// <c>dynamic</c> or a job handle, written out or inferred, and leaves alone every other type, one that only holds such a
-/// value among them, a type parameter, and a namesake.
-/// </summary>
+/// <summary>ACTA0163 checks stored types, including array elements and generic arguments.</summary>
 public sealed class StoredObjectAnalyzerTests
 {
     [Theory]
@@ -20,7 +16,6 @@ public sealed class StoredObjectAnalyzerTests
     [InlineData("ctx.RunStepAsync<object>(\"load\", async () => await LoadOrderAsync())")]
     [InlineData("ctx.RunStepAsync<object?>(\"load\", () => LoadOrNothingAsync())")]
     [InlineData("ctx.RunStepAsync<dynamic>(\"load\", () => LoadDynamicAsync())")]
-    [InlineData("ctx.RunDbStepAsync<object>(\"load\", step => LoadAsync())")]
     [InlineData("ctx.GetOrSetVariableAsync<object>(\"order\", () => new Order(1))")]
     [InlineData("ctx.GetOrSetVariableAsync<object>(\"order\", () => LoadAsync())")]
     [InlineData("ctx.GetOrSetVariableAsync<dynamic>(\"order\", () => new Order(1))")]
@@ -32,25 +27,56 @@ public sealed class StoredObjectAnalyzerTests
     [InlineData("ctx.RunStepAsync(\"load\", LoadAsync)")]
     [InlineData("ctx.RunStepAsync(\"load\", () => LoadOrNothingAsync())")]
     [InlineData("ctx.RunStepAsync(\"load\", () => LoadDynamicAsync())")]
-    [InlineData("ctx.RunDbStepAsync(\"load\", step => LoadAsync())")]
     [InlineData("ctx.GetOrSetVariableAsync(\"order\", () => (object)new Order(1))")]
     [InlineData("ctx.GetOrSetVariableAsync(\"order\", () => LoadAsync())")]
+    [InlineData("ctx.RunStepAsync(\"load\", () => Task.FromResult(new Dictionary<string, object>()))")]
+    [InlineData("ctx.RunStepAsync(\"load\", () => Task.FromResult(new List<object>()))")]
+    [InlineData("ctx.GetOrSetVariableAsync(\"order\", () => new Dictionary<string, object>())")]
     public async Task A_stored_type_inferred_as_object_is_reported(string call) => Assert.Equal(call, await ReportedAsync(call));
+
+    [Theory]
+    [InlineData("ctx.RunStepAsync(\"number\", () => Task.FromResult((1L, \"INV-7\")))")]
+    [InlineData("ctx.RunStepAsync<(long Id, string Number)>(\"number\", () => Task.FromResult((1L, \"INV-7\")))")]
+    [InlineData("ctx.RunStepAsync<(long, string)?>(\"number\", () => Task.FromResult<(long, string)?>(null))")]
+    [InlineData("ctx.RunStepAsync(\"number\", step => Task.FromResult((1L, \"INV-7\")))")]
+    [InlineData("ctx.GetOrSetVariableAsync(\"number\", () => (1L, \"INV-7\"))")]
+    public async Task A_stored_tuple_is_reported(string call) => Assert.Equal(call, await ReportedAsync(call));
+
+    [Theory]
+    [InlineData("ctx.RunStepAsync(\"number\", () => Task.FromResult(new Order(1)))")]
+    [InlineData("ctx.RunStepAsync(\"number\", () => Task.FromResult(Tuple.Create(1L, \"INV-7\")))")]
+    public async Task A_record_and_a_reference_tuple_are_quiet(string call) => Assert.Null(await ReportedAsync(call));
+
+    [Theory]
+    [InlineData("ctx.RunStepAsync(\"rows\", () => Task.FromResult(new List<(long, string)>()))")]
+    [InlineData("ctx.RunStepAsync(\"rows\", () => Task.FromResult(new (long, string)[0]))")]
+    [InlineData("ctx.RunStepAsync(\"rows\", step => Task.FromResult(new Dictionary<string, (long, string)>()))")]
+    [InlineData("ctx.GetOrSetVariableAsync(\"rows\", () => new List<(long, string)?>())")]
+    public async Task A_stored_type_written_with_a_tuple_is_reported(string call) => Assert.Equal(call, await ReportedAsync(call));
+
+    [Fact]
+    public async Task A_lone_enqueue_as_a_steps_body_is_told_to_enqueue_with_the_step() =>
+        Assert.EndsWith(
+            "Enqueue with step.EnqueueAsync.",
+            Assert.Single(await AnalyzeAsync("ctx.RunStepAsync(\"plan\", step => jobs.EnqueueAsync(new Order(1)))")).GetMessage(),
+            StringComparison.Ordinal
+        );
 
     [Theory]
     [InlineData("ctx.RunStepAsync(\"plan\", step => jobs.EnqueueAsync(new Order(1)))")]
     [InlineData("ctx.RunStepAsync(\"plan\", () => jobs.EnqueueAsync(new Order(1)))")]
     [InlineData("ctx.RunStepAsync(\"plan\", step => EnqueueTypedAsync(jobs))")]
     [InlineData("ctx.RunStepAsync<JobHandle?>(\"plan\", async step => await jobs.EnqueueAsync(new Order(1)))")]
-    [InlineData("ctx.RunDbStepAsync(\"plan\", step => jobs.EnqueueAsync(new Order(1)))")]
     [InlineData("ctx.GetOrSetVariableAsync(\"plan\", () => jobs.EnqueueAsync(new Order(1)))")]
+    [InlineData("ctx.RunStepAsync(\"plan\", () => Task.FromResult(new List<JobHandle>()))")]
+    [InlineData("ctx.RunStepAsync(\"plan\", () => Task.WhenAll(jobs.EnqueueAsync(new Order(1)),jobs.EnqueueAsync(new Order(2))))")]
+    [InlineData("ctx.RunStepAsync(\"plan\", () => Task.FromResult(new List<Acta.EntityFrameworkCore.StagedJob>()))")]
     public async Task A_stored_job_handle_is_reported(string call) => Assert.Equal(call, await ReportedAsync(call));
 
     [Theory]
     [InlineData("ctx.RunStepAsync(\"plan\", async step => { await jobs.EnqueueAsync(new Order(1)); })")]
     [InlineData("ctx.RunStepAsync(\"plan\", async step => (await jobs.EnqueueAsync(new Order(1))).JobRef)")]
     [InlineData("ctx.GetOrSetVariableAsync(\"plan\", async () => (await jobs.EnqueueAsync(new Order(1))).JobRef)")]
-    [InlineData("ctx.RunStepAsync(\"plan\", () => Task.FromResult(new List<JobHandle>()))")]
     public async Task An_enqueue_that_stores_no_handle_is_quiet(string call) => Assert.Null(await ReportedAsync(call));
 
     /// <summary>The premise of the rule and of what its error recommends.</summary>
@@ -72,21 +98,18 @@ public sealed class StoredObjectAnalyzerTests
     [Theory]
     [InlineData("ctx.RunStepAsync(\"load\", () => LoadOrderAsync())")]
     [InlineData("ctx.RunStepAsync<JsonElement>(\"load\", () => Task.FromResult(default(JsonElement)))")]
-    [InlineData("ctx.RunStepAsync(\"load\", () => Task.FromResult(new Dictionary<string, object>()))")]
-    [InlineData("ctx.RunStepAsync(\"load\", () => Task.FromResult(new List<object>()))")]
     [InlineData("ctx.RunStepAsync(\"load\", () => Task.FromResult(new Envelope(1)))")]
-    [InlineData("ctx.RunDbStepAsync(\"load\", step => LoadOrderAsync())")]
+    [InlineData("ctx.RunStepAsync(\"load\", step => LoadOrderAsync())")]
     [InlineData("ctx.GetOrSetVariableAsync(\"order\", () => new Order(1))")]
     [InlineData("ctx.GetOrSetVariableAsync(\"order\", () => LoadOrderAsync())")]
     [InlineData("ctx.GetOrSetVariableAsync<JsonElement>(\"order\", () => default(JsonElement))")]
-    [InlineData("ctx.GetOrSetVariableAsync(\"order\", () => new Dictionary<string, object>())")]
     public async Task Another_type_is_quiet_even_when_it_holds_an_object(string call) => Assert.Null(await ReportedAsync(call));
 
     [Theory]
     // A step without a result stores none.
     [InlineData("ctx.RunStepAsync(\"send\", () => Task.CompletedTask)")]
     [InlineData("ctx.RunStepAsync(\"send\", async () => { await LoadAsync(); })")]
-    [InlineData("ctx.RunDbStepAsync(\"send\", step => Task.CompletedTask)")]
+    [InlineData("ctx.RunStepAsync(\"send\", step => Task.CompletedTask)")]
     // The type a generic helper is called with is not known where it calls the step.
     [InlineData("KeepAsync<object>(ctx, () => LoadAsync())")]
     [InlineData("new Other().RunStepAsync<object>(\"load\", () => LoadAsync())")]
@@ -110,7 +133,7 @@ public sealed class StoredObjectAnalyzerTests
         "After a retry or a wait the same call returns what is read from the stored JSON, by default a JsonElement"
     )]
     [InlineData(
-        "ctx.RunDbStepAsync<dynamic>(\"load\", step => LoadDynamicAsync())",
+        "ctx.RunStepAsync<dynamic>(\"load\", step => LoadDynamicAsync())",
         "This step's result is declared as dynamic.",
         "by default a JsonElement"
     )]
@@ -135,6 +158,7 @@ public sealed class StoredObjectAnalyzerTests
         "ctx.RunStepAsync(\"plan\", step => jobs.EnqueueAsync(new Order(1)))",
         "This step's result is declared as Acta.JobHandle, as a body that is a lone enqueue makes it. A handle is stored and cannot be "
             + "read back, so the job fails at its next entry. Await the call in a body that returns nothing, or return the handle's JobRef."
+            + " To commit the job with the step, use the step's transaction. Enqueue with step.EnqueueAsync."
     )]
     [InlineData(
         "ctx.GetOrSetVariableAsync(\"plan\", () => EnqueueTypedAsync(jobs))",
@@ -143,6 +167,15 @@ public sealed class StoredObjectAnalyzerTests
     )]
     public async Task The_error_on_a_handle_says_what_to_store_instead(string call, string message) =>
         Assert.Equal(message, Assert.Single(await AnalyzeAsync(call)).GetMessage());
+
+    [Fact]
+    public async Task The_error_on_a_tuple_says_what_comes_back_and_what_to_declare() =>
+        Assert.Equal(
+            "This step's result is declared as (long, string). A tuple's items are fields, which by default are not stored: the "
+                + "attempt that runs the body gets what the body made, and after a retry or a wait the same call returns default "
+                + "values in the items' place. Declare a record, whose properties are stored.",
+            Assert.Single(await AnalyzeAsync("ctx.RunStepAsync(\"number\", () => Task.FromResult((1L, \"INV-7\")))")).GetMessage()
+        );
 
     /// <summary>The text the one report on <paramref name="call"/> stands on, or null when there is none.</summary>
     private static async Task<string?> ReportedAsync(string call) =>

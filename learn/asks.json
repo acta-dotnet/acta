@@ -97,7 +97,7 @@
     "orleans": "707",
     "native aot": "901",
     "ef core": "030",
-    "database step": "227",
+    "use the database in a step": "227",
     "update a balance exactly once": "227",
     "dbcontext in a step": "228",
     "invoice numbers without gaps": "229",

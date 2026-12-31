@@ -56,6 +56,10 @@ internal static class OutboxStaging
         string? schema
     )
     {
+        if (StepContext.Transactional is { } step)
+        {
+            throw step.Refuse("An outbox job cannot join the step's transaction. Use step.EnqueueAsync.");
+        }
         ArgumentNullException.ThrowIfNull(transaction);
         var tableRef = OutboxIdentifier.Qualify(table, schema);
         var row = Stage(request);

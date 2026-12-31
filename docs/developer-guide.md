@@ -431,7 +431,7 @@ The algorithm never changes, since names and keys made with it are stored.
 
 | What | Table | Model |
 | --- | --- | --- |
-| Step | `steps` | Named run-once work. A succeeded step returns its stored result on replay instead of running the body again. A database step commits its body's writes with that record. |
+| Step | `steps` | Named run-once work. A succeeded step returns its stored result on replay instead of running the body again. Writes on the step's transaction commit with that record. |
 | Variable | `checkpoints` (kind `variable`) | Durable per-job value and compute-once cache. |
 | Signal | `checkpoints` (kind `signal`) | External release point. `WaitSignalAsync` parks until `IJobs.RaiseSignalAsync` sets the named signal. |
 | Timer/Sleep | `checkpoints` (kind `timer`) | Durable wait. `SleepAsync` / `SleepUntilAsync` free the executor and resume when due. |
@@ -494,7 +494,7 @@ The runtime uses those descriptors and does not infer result behavior from retur
 Execution is at-least-once: a crash, a lease expiry, a failed completion write, or a shutdown re-runs the attempt, and an operator restart or a database restore can re-run work whose external effects already happened, so a handler must tolerate the same input more than once.
 Acta makes state transitions durable, not external effects single; use idempotency keys, durable steps, `atMostOnce: true`, and reconciliation.
 A step is replay-safe only once its result is recorded, so a crash between an external effect and the recording re-runs the effect.
-A write to the ledger's own database has no such window in a [database step](#database-steps), which commits the write and the record together.
+In the ledger's database, [use the step's transaction](#using-the-database-in-a-step) to commit the write and the record together.
 
 Names given to steps, signals, timers, variables, children, and child groups are persisted keys: renaming one makes a new one (see [renaming a step, variable, signal or timer](#renaming-a-step-variable-signal-or-timer)).
 Durable state belongs to the job, not to one fire, so a permanent job's succeeded step replays its stored result on the next fire: put the fire or the period in the step's name (`$"plan.{ctx.FiringId:N}"`).
@@ -513,7 +513,8 @@ foreach (var line in order.Lines)
 ```
 
 Under one name for every item, `"send"`, only the first item is sent: each later pass finds the step recorded and returns its result without running its body.
-Run together (`Task.WhenAll`), the second call finds the name still running and throws `StepFailedException` before its body, which ends the job.
+If the calls overlap, the second throws `StepFailedException` before its body runs.
+Even under `Task.WhenAll` the first call can finish before the second starts, in which case the second replays it.
 A sleep and a signal wait follow the same rule: under one name only the first pass sleeps, and every later pass gets the first signal's value, or its timeout, at once.
 `ACTA0158` warns at build when a step, a sleep or a signal wait in a loop has a name with nothing of the pass in it, and stays silent for one after which the loop always ends, by a `return`, a `throw` or a `break`.
 
@@ -536,9 +537,13 @@ public async Task ImportFiles(JobContext ctx)
 ```
 
 A step retries through its job.
-A body that throws fails the attempt, which spends one of the job's `MaxAttempts` and waits out its `Backoff`; the retry replays the steps that already succeeded and runs this one again.
-A wait, sleep, or child wait inside an ordinary step body works: the resume runs the body again up to the wait, which returns what it already has, and nothing is charged.
-An at-most-once body refuses a wait.
+A retryable failure that escapes the handler spends one of the job's `MaxAttempts`.
+If another attempt is allowed, it waits out `Backoff`, replays the steps that succeeded and runs this one again.
+A permanent failure ends the job at once.
+Wait, sleep or wait for a child before the step's first database ask.
+On resume the body runs again up to the wait, which returns what it already has and charges nothing.
+From the first ask the step refuses all three.
+An at-most-once body refuses them from the start.
 
 The budget is the job's, and `ctx.FailureCount` is what it had spent when this execution began, whichever step threw.
 A sleep, a wait or a step that completed between two failures takes nothing back; only a success, a restart, and a permanent job's next firing set the count to 0.
@@ -563,7 +568,7 @@ catch (Exception ex) when (ctx.EndsJob(ex))
 }
 ```
 
-`ctx.EndsJob(ex)` answers what the worker will do with the exception: true for `ctx.FailAsync` and `CancelAsync`, an expired wait, an interrupted step, a non-retryable exception (`StepFailedException`, which an at-most-once body that threw, any step whose result could not be recorded, a step name called again while its body runs and a database step whose body ended its transaction raise, `NotSupportedException`, `NotImplementedException`, a waited job's failure, timeout or missing result rethrown by `ThrowIfFailed`, `ThrowIfAnyFailed` or `ValueOrThrow`, and a type the application declared with `DoNotRetry`), an exception that wraps a control-flow exception of this attempt (an aggregate only when every exception it holds does), and any other error when `IsLastAttempt` is true; false for a wait, sleep, reschedule or pause, which end only the attempt, and for the exception of a cancelled attempt.
+`ctx.EndsJob(ex)` answers what the worker will do with the exception: true for `ctx.FailAsync` and `CancelAsync`, an expired wait, an interrupted step, a non-retryable exception (`StepFailedException`, `NotSupportedException`, `NotImplementedException`, a waited job's failure, timeout or missing result rethrown by `ThrowIfFailed`, `ThrowIfAnyFailed` or `ValueOrThrow`, and a type the application declared with `DoNotRetry`), an exception that wraps a control-flow exception of this attempt (an aggregate only when every exception it holds does), and any other error when `IsLastAttempt` is true; false for a wait, sleep, reschedule or pause, which end only the attempt, and for the exception of a cancelled attempt.
 
 Compensation in a catch is best effort.
 A worker crash or a lost lease on the last attempt skips the catch block, and a reclaim can spend the budget and fail the job with no handler code running, so the compensation is an idempotent step of its own.
@@ -587,7 +592,8 @@ Neither is exactly-once.
 
 #### The step's idempotency key
 
-Every step body is handed the step: `step => ...`.
+Write `step => ...` to take the step in the body.
+Omit the parameter when the body needs nothing from the step.
 `step.IdempotencyKey` is a key for the step's outside effect, and it never changes.
 It is made from the job's UUID and the step's name and from nothing else, so every run of the step's body sends the key its first run sent: after a retry, a crash, a reclaim, a restart, a later firing of a permanent job, a `ctx.ResetStateAsync`, and a deploy that adds `atMostOnce: true` or `recordStart: true` to the step.
 The key is a UUID (version 8) in its dashed lowercase form, 36 characters, so it fits a provider that takes only a UUID or caps a key near 36 characters.
@@ -613,7 +619,8 @@ Three rules shape such a step, shown here with Stripe's behaviour:
 - **A key from the business operation stays the stronger choice where one exists.**
   Two jobs for one order have two step keys, so an order that can be enqueued twice is charged under a key of the order's own, or the enqueue carries the order's idempotency key.
 
-A step's own database write is made safe to repeat with its key too, in any database; in the ledger's own database a [database step](#database-steps) needs no key.
+A write on [the step's transaction](#using-the-database-in-a-step) needs no key.
+For a write apart from the step, use its key in any database.
 Keep the key in a unique column of the row the step writes, and a repeat writes nothing new:
 
 ```csharp
@@ -678,45 +685,150 @@ For the job `job_0192f3c45b6a7d8e9f0123456789abcd` and the step `charge-card`:
 In a shell: `printf '%s' '0192f3c45b6a7d8e9f0123456789abcd/charge-card' | sha256sum`.
 `tests/Acta.Tests/Context/StepContextTests.cs` holds these two keys and more as fixed values.
 
-#### Database steps
+<a id="database-steps"></a>
 
-A write to the ledger's own database needs no guard.
-`ctx.RunDbStepAsync` commits what its body writes in one transaction with the step's record, so both are stored or neither is:
+#### Using the database in a step
+
+Run the step with `ctx.RunStepAsync`.
+Ask `step` for the connection and transaction to commit a write in the ledger's database with the step's record.
+On replay Acta returns the stored result without running the body, so the same debit needs no separate table of applied keys.
 
 ```csharp
-await ctx.RunDbStepAsync("deduct-balance", async step =>
+await ctx.RunStepAsync("deduct-balance", async step =>
 {
-    await step.Connection.ExecuteAsync(
+    var connection = await step.GetDbConnectionAsync();
+    var transaction = await step.GetDbTransactionAsync();
+    await connection.ExecuteAsync(
         "UPDATE accounts SET balance = balance - @amount WHERE id = @id",
-        new { amount, id }, step.Transaction);
+        new { amount, id }, transaction);
 });
 ```
 
-The first read of `step.Transaction` or `step.Connection` opens a connection to the ledger's database and begins the transaction.
-Pass `step.Transaction` with every command; when the body returns, Acta writes the step's record on it and commits.
-A body that throws rolls everything back and fails the attempt, and the retry runs the body again.
-After a crash the next attempt finds the record and the write together, and returns the stored result without running the body, or it finds neither and runs the body.
+**Before the first database ask, use `ctx` as usual.**
+A wait can suspend the job unless the step runs at most once.
+Set a variable or enqueue a job here and that write stands even if the step later rolls back.
+Give an outside call an idempotency key, since the body can run again.
+Until the first ask the step holds no connection or transaction.
 
-The step's result commits with the write, and so does a job enqueued on the transaction: it exists only if the step commits, and a worker is woken for it once the step has.
+**From the first ask, do only database work.**
+Asking `step` for a connection, transaction, EF Core context, sequence number or enqueue starts the transaction at the provider's default isolation level.
+From that call on, a `ctx` call that acts on the job throws `InvalidOperationException`.
+The rule applies even in a helper and even if opening fails.
+PostgreSQL and SQL Server await a free pooled connection without tying up a thread.
+SQLite executes database work synchronously even through its async APIs.
+If you use EF Core, **ask for the context first**, as shown below.
+
+Pass the transaction to every command.
+Only writes on that transaction commit with the step.
+When the body throws, Acta rolls back.
+A crash leaves both the write and the success record or neither.
+A step that never asks for the database opens no transaction of its own.
+
+**Store a start when you need one.**
+`recordStart: true` and `atMostOnce: true` each commit a `pending` start before the body runs.
+Success updates that row on the transaction that holds the body's writes.
+A rollback leaves the start in place.
+With `recordStart` alone a retry can run the body again.
+With `atMostOnce`, Acta records a known failure after rollback, on a separate connection.
+If the start is still pending on re-entry, Acta interrupts the [at-most-once step](#at-most-once-steps) without running the body again.
+
+**Await all work before returning.**
+Acta runs database calls on `step` in the order they join its queue, including acquisition, `step.EnqueueAsync` and `step.NextSequenceAsync` for a [sequence number](#sequence-numbers).
+An enqueue takes its place before it builds the request, and takes a copy of the batch and the tags before it returns its task.
+The options builder runs at the call site, even when the write has to wait.
+For example, `await Task.WhenAll(step.EnqueueAsync(a), step.EnqueueAsync(b))` submits both and runs them in order.
+When the body finishes, Acta closes the queue and waits for every call that joined it, even one still building a request in a helper whose task the body discarded.
+A helper that first calls the step after the body returns gets `ObjectDisposedException`.
+An options builder or interceptor inside a step call must not call back into the same step, since that would wait for itself.
+Run application commands, EF operations and saves one at a time and await them yourself.
+Acta cannot wait for arbitrary tasks or detect every failure of commands you run directly.
+
+**Let an exception leave the body to roll back.**
+If you catch a failed call and return, Acta commits what the transaction still holds with the step's result.
+For example, if you take an invoice number and then catch an enqueue Acta refused, the number stays taken.
+A statement that the database failed leaves less: PostgreSQL aborts the transaction, so the commit fails and the attempt with it, unless the body rolled back to a savepoint of its own, as EF Core does for a failed save.
+SQL Server and SQLite undo the failed statement alone, and an error that ends the whole transaction on SQL Server, as a deadlock does, fails the step for good.
+Calls already in the queue still run unless cancelled.
+
+**Enqueue on the same transaction.**
+A new job becomes visible at commit, and Acta then tries to wake a worker.
+A deduplicated enqueue can return a job that already exists.
 
 ```csharp
-var invoiceId = await ctx.RunDbStepAsync("create-invoice", async step =>
+var invoiceId = await ctx.RunStepAsync("create-invoice", async step =>
 {
+    var connection = await step.GetDbConnectionAsync();
+    var transaction = await step.GetDbTransactionAsync();
     // RETURNING is PostgreSQL and SQLite syntax.
-    var id = await step.Connection.ExecuteScalarAsync<long>(
+    var id = await connection.ExecuteScalarAsync<long>(
         "INSERT INTO invoices (order_id, total) VALUES (@orderId, @total) RETURNING id",
-        new { orderId = order.Id, total = order.Total }, step.Transaction);
-    await jobs.EnqueueAsync(step.Transaction, new SendInvoice(id), ct: ct);
+        new { orderId = order.Id, total = order.Total }, transaction);
+    await step.EnqueueAsync(new SendInvoice(id));
     return id;
 });
 ```
 
-With the `Acta.EntityFrameworkCore` package the step hands out the context, on its transaction:
+Pass the input or generated call to `step.EnqueueAsync` with an optional options builder, or pass a ready request with its options already set.
+To change a request use `await step.EnqueueAsync(request with { IdempotencyKey = key });`.
+Await the key before configuring the enqueue, since an async options builder can return before it has set the key ([ACTA0165](./diagnostics.md#acta0165)).
+
+A lone `step => step.EnqueueAsync(input)` returns a receipt, so Acta stores it even if the handler ignores it.
+When nothing needs the receipt, return nothing.
 
 ```csharp
-var orderId = await ctx.RunDbStepAsync("place-order", async step =>
+await ctx.RunStepAsync("send", async step =>
 {
-    var db = step.Db<ShopDb>();
+    var key = await GetKeyAsync(ct);
+    await step.EnqueueAsync(input, o => o.IdempotencyKey(key));
+});
+```
+
+From the first ask, `jobs.EnqueueAsync` without the step's transaction throws `InvalidOperationException`.
+An enqueue before that ask can commit on its own and survive a rollback.
+A call on a [peer ledger](#peer-ledgers) follows the same rule: `jobs.For("analytics").EnqueueAsync(new Rebuild(orderId))` throws there, and `jobs.For("analytics").EnqueueAsync(transaction, new Rebuild(orderId))` on the step's transaction commits with the step.
+Hand a peer the step's transaction only when its ledger is in this job's database: the call is not checked and runs where the transaction is.
+Acta also refuses `jobs.CallAsync`, `jobs.Schedules.TriggerAsync`, `AddToActaOutboxAsync` and a job for a `UseActaOutbox()` context from that ask on.
+An enqueue that another database stores goes before or after the step, in a step of its own under that step's idempotency key:
+
+```csharp
+await ctx.RunStepAsync("notify-analytics", async s =>
+{
+    await jobs.For("analytics").EnqueueAsync(new Rebuild(orderId), o => o.IdempotencyKey(s.IdempotencyKey));
+});
+```
+
+`jobs.EnqueueAsync(transaction, input)`, `jobs.EnqueueJobsAsync(transaction, requests)` and `jobs.Sequences.NextAsync(transaction, name)` join that queue only when called on the step's transaction in the body's async flow.
+Both the attempt's token and a token you give the call apply when its turn starts and while the command runs.
+Keep that flow and await every helper.
+A job that stands apart from the step is enqueued before or after it, as a child with `ctx.EnqueueChildAsync`, or with `jobs.EnqueueAsync` under an idempotency key, since the handler can run more than once.
+
+| Where the line is written | The line | When a new job becomes visible |
+|---|---|---|
+| On the step's transaction | `await step.EnqueueAsync(new SendInvoice(id));` | Only if the step commits |
+| On the step's transaction, several jobs | `await jobs.EnqueueJobsAsync(await step.GetDbTransactionAsync(), requests);` | Only if the step commits |
+| On the step's transaction, EF Core | `db.Enqueue(order, o => new SendInvoice(o.Id));` | `SaveChangesAsync` writes the job and commit makes it visible |
+| In a handler, after the step | `await ctx.EnqueueChildAsync("send-invoice", new SendInvoice(id));` | Once per name, as a child of the running job |
+| On a transaction of the application's own | `await jobs.EnqueueAsync(transaction, new SendInvoice(id));` | When that transaction commits |
+| Outside a handler | `await jobs.EnqueueAsync(new SendInvoice(id));` | At once |
+
+`step.EnqueueAsync` returns an `EnqueueJobResponse`.
+It can be passed to job lookups, but enqueuing a job this way does not make it a child.
+With Acta's JSON serializer a replay returns the original `Action` and the UUID of `JobRef`, with `JobId` set to 0 and `JobRef.Ledger` null.
+The [bare ref](#three-identities) still identifies the job on its ledger.
+For a peer, store the ledger name separately and use `jobs.For(ledger).GetStatusAsync(receipt.JobRef)`.
+Acta supplies JSON metadata for `EnqueueJobResponse` and `EnqueueJobsResponse` even with reflection off.
+
+**Using EF Core**
+
+Install `Acta.EntityFrameworkCore` and import its namespace.
+Ask for the context before the connection, transaction, sequence number or enqueue.
+The first context opens its own connection, so its credentials and Npgsql data source mappings, including enums and NodaTime, apply without extra step configuration.
+Asking for the first context after the step opened the ledger's connection throws `InvalidOperationException`.
+
+```csharp
+var orderId = await ctx.RunStepAsync("place-order", async step =>
+{
+    var db = await step.GetDbContextAsync<ShopDb>();
     var order = new Order { CustomerId = input.CustomerId, Total = input.Total };
     db.Orders.Add(order);
     db.Enqueue(order, o => new SendInvoice(o.Id));
@@ -725,50 +837,125 @@ var orderId = await ctx.RunDbStepAsync("place-order", async step =>
 });
 ```
 
-`step.Db<ShopDb>()` makes a context for this run of the body from the options `ShopDb` is registered with, and a second call returns the same one.
-The first context asked for begins the step's transaction on its own connection, so its type mappings apply; a context of another type joins that transaction, and so does one asked for after `step.Transaction`.
+`await step.GetDbContextAsync<ShopDb>()` makes a context for this run of the body from the options `ShopDb` is registered with, and a second call returns the same one.
+The context is on the step's transaction from that line: everything the body runs through it is inside the transaction, a query, a save, `ExecuteUpdateAsync`, `ExecuteDeleteAsync`, SQL of the body's own and a locking read among them.
 The order, the staged job and the step's record are stored together or not at all.
 
 - **Register the context with `UseActa()`**, as `db.Enqueue` asks, by `AddDbContext`, `AddDbContextPool` or `AddDbContextFactory`.
-  The step never rents from a pool, and its context does not retry on its own: the job's retry runs the step again.
+  The step makes a new context for each run of the body, also where the context is registered with `AddDbContextPool`, and that context does not retry on its own: the job's retry runs the step again.
 - **The context is for the ledger's database.**
-  `step.Db<T>()` compares the server and the database of the context's connection string with the ledger's, as the provider reads the two strings, and refuses a context that names another.
-  Write both the same in the two strings, the host's spelling included.
-- **The body saves with `SaveChangesAsync()` before it returns.**
-  A body that returns with unsaved changes or staged jobs fails the step with `StepFailedException`, and `SaveChangesAsync(false)` is refused.
-- **A save that fails ends the attempt.**
-  Let the exception leave the body: the attempt fails, and the retry runs the step again.
-  A body that catches it and returns fails the attempt too, because the transaction may hold part of the save.
-- **Only the step's contexts save inside the body.**
-  A save there on another context registered with `UseActa()`, the handler's injected one among them, throws: it would commit outside the step's transaction.
-- **The step disposes its contexts.**
-  Do not wrap one in `using`, and do not use one after the body has returned.
-- **On Npgsql, ask first for a context whose data source maps types**, such as an enum or NodaTime, so the step's connection comes from that data source.
+  Acta compares the data source and database name from the context's connection string with those from the ledger's.
+  Matching names cannot tell you where an alias or proxy will send you.
+- **Save before returning.**
+  Use `await db.SaveChangesAsync(ct)` when staging jobs with `db.Enqueue`.
+  A synchronous `db.SaveChanges()` works for changes without staged jobs.
+  Unsaved changes or staged jobs fail the step with `StepFailedException`.
+  Both save methods refuse `acceptAllChangesOnSuccess: false`.
+  If you catch a failed or cancelled save and return with nothing left unsaved, earlier writes commit.
+- **Return a finished value.**
+  Materialize a query with `await query.ToListAsync(ct)` before returning.
+  Acta checks for unsaved work before serializing the result, so keep getters and converters free of side effects.
+  A deferred query could reach a disposed context on the first call where a replay gets a list.
+- **From the first ask, write through the step's contexts.**
+  A job staged there with `Enqueue` on another context registered with `UseActa()` throws: a later save would store it apart from the step, and a replay of the recorded step would skip it.
+  A save there on another context registered with `UseActa()`, the handler's injected one among them, throws, and so does an `ExecuteUpdateAsync`, `ExecuteDeleteAsync` or `ExecuteSqlAsync` on it: each would commit outside the step's transaction.
+  A read through such a context is allowed, and runs outside the transaction.
+  Acta cannot tell a query that writes from a read, so SQL of the body's own that writes and answers rows is not caught there.
+  From that ask a `UseActaOutbox()` context refuses both staging a job and saving a staged job, whether the save is synchronous or asynchronous.
+  Stage it before or after the step, in a step of its own under that step's idempotency key.
+  Other writes through that context go to its own database and are not watched.
+- **The step begins the transaction and disposes its contexts.**
+  `Database.BeginTransactionAsync()` on a step's context throws, since the context is in the step's transaction already.
+  Leave the context on its transaction and never dispose the context, connection or transaction yourself.
+  [ACTA0164](./diagnostics.md#acta0164) flags a direct `using` on these resources.
+- **A plain command beside a context asks the step too.**
+  `await step.GetDbConnectionAsync()` and `await step.GetDbTransactionAsync()` answer the connection and the transaction the context is on, so the command and the context's saves commit together.
+  Ask for the context first, so the transaction is on its connection:
 
-The rules of the body:
+  ```csharp
+  await ctx.RunStepAsync("number-invoice", async step =>
+  {
+      var db = await step.GetDbContextAsync<ShopDb>();
+      var number = await step.NextSequenceAsync("invoice");
+      var connection = await step.GetDbConnectionAsync();
+      var transaction = await step.GetDbTransactionAsync();
+      await connection.ExecuteAsync("UPDATE counters SET last = @number", new { number }, transaction);
+      db.Invoices.Add(new Invoice { Number = number });
+      await db.SaveChangesAsync(ct);
+  });
+  ```
+- **Additional context types join the first context's transaction.**
+  The first connection must support all the required type mappings and permissions.
 
-- **The job's context is closed inside the body.**
-  Every `ctx` call there throws `InvalidOperationException` before it writes anything: a wait, a variable, a note, a child, a lock, another step.
-  Make those calls before or after the step, where replay makes each happen once.
+Here the save writes the staged label job.
+The first enqueue of the invoice under its key inserts the job, and the second, shown to make the match visible, returns its ref with `Action` set to `Deduplicated`.
+On replay the handler gets that second receipt without staging, saving or enqueueing again.
+Only the job started after the step is a child.
+
+```csharp
+var receipt = await ctx.RunStepAsync("pack-order", async step =>
+{
+    var db = await step.GetDbContextAsync<ShopDb>();
+    db.Enqueue(new PrintLabel(orderId));
+    await db.SaveChangesAsync(ct);
+    var request = jobs.CreateRequest(new SendInvoice(orderId),
+        o => o.IdempotencyKey(step.IdempotencyKey));
+    await step.EnqueueAsync(request);
+    return await step.EnqueueAsync(request);
+});
+await ctx.EnqueueChildAsync("track-invoice", new TrackInvoice(receipt.JobRef));
+```
+
+**Rules for the body**
+
+- **Call `ctx` before the first database ask or after the step.**
+  From the first ask every `ctx` call that acts on the job throws `InvalidOperationException` before it checks its arguments.
+  This includes a wait, a variable, a note, a child, a lock and another step.
   The context's properties, `ctx.JobRef` and `ctx.CancellationToken` among them, stay readable.
+- **A refused call throws `InvalidOperationException` at the call site.**
+  Catch it and the body can go on without that write.
+  If it escapes the handler, the usual retry policy applies.
 - **Acta ends the transaction.**
-  A body that commits, rolls back or disposes it fails the step with `StepFailedException`, which ends the job as it does for any step.
+  A body that commits, rolls back or disposes it fails the step with `StepFailedException`.
   A write the body committed itself stays, with no record beside it.
-- **An outside call goes first and carries the key.**
+- **An outside call goes above the first ask and carries the key.**
   The transaction covers the ledger's database and nothing else, and the body can run more than once.
-  Call a provider before the first read of `step.Transaction`, with `step.IdempotencyKey`, as in an ordinary step.
-- **The part after the first read stays short.**
-  The open transaction holds its locks until the commit.
-  On PostgreSQL it also holds back vacuum, and on SQLite it holds the database's one write lock, so every other write to that database, Acta's own included, waits for the commit.
-  On SQLite the step waits for that lock by itself, outside the in-process queue Acta's other writes take turns in, so a burst of hundreds of database steps in one second can take seconds each, where an ordinary step's record takes its turn in the queue.
+  Call a provider before the body's first ask, with `step.IdempotencyKey`.
+  Until that ask the step holds no connection and no transaction, however long the call takes.
+  The attempt's execution timeout covers the call as it covers the whole handler: five minutes unless the job sets `ExecutionTimeout`.
+
+  ```csharp
+  await ctx.RunStepAsync("pay-order", async step =>
+  {
+      var receipt = await payments.ChargeAsync(input.Total, step.IdempotencyKey, ct);
+      var db = await step.GetDbContextAsync<ShopDb>();
+      var order = await db.Orders.SingleAsync(o => o.Id == input.OrderId, ct);
+      order.PaidAt = receipt.At;
+      await db.SaveChangesAsync(ct);
+  });
+  ```
+
+  If the call needs a value from the database, read it before the ask through the handler's own context.
+  That read is outside the transaction.
+  Read the row again on the step's context before writing from it.
+- **Keep the transaction short.**
+  The transaction can keep locks until it ends.
+  On PostgreSQL a long transaction can keep vacuum from removing old row versions, depending on its snapshot and what it has done.
+  On SQLite it holds the database's one write lock, so every other write to that database, Acta's own included, waits for the commit.
+  The step waits for that lock outside the queue Acta uses for other writes, including a step's record when its body asks for no transaction.
+  When hundreds of bodies ask for the database in one second, each can wait seconds.
 - **A child is enqueued after the step.**
   An enqueue on the step's transaction that names the running job as its parent is refused; `ctx.EnqueueChildAsync` after the step starts the child once.
 - **A commit that fails ends the attempt.**
-  When the commit itself throws, the client cannot tell whether it landed: `RunDbStepAsync` throws `OutcomeUnknownException`, and every later `ctx` call of the attempt throws it again, whatever the handler caught.
-  The next attempt reads the step's record: with it the write is stored too and the body does not run again, and without it the body runs.
+  When the commit itself throws, the client cannot tell whether it landed.
+  `RunStepAsync` throws `OutcomeUnknownException`.
+  Even if the handler catches it, every later job operation on `ctx` in that attempt throws it again.
+  A surrounding step or get-or-set factory that catches the exception and returns cannot record success.
+  An enclosing at-most-once step can instead be interrupted.
+  If another attempt reaches the step, it replays a stored success.
+  If the commit did not land, it runs the body again unless `atMostOnce` left a pending start.
+  In that case the step is interrupted.
 
-A body that reads neither `step.Transaction` nor `step.Connection` records as an ordinary step does.
-`atMostOnce` and `recordStart` are not offered, and the transaction begins at the provider's default isolation level.
 `ctx.ResetStateAsync` deletes the step's record as it deletes every step's, so the step runs again after a reset while its earlier write stays.
 
 Runnable versions: [`learn/200-durable-execution/227-database-step`](../learn/200-durable-execution/227-database-step/) with plain commands, and [`learn/200-durable-execution/228-database-step-ef-core`](../learn/200-durable-execution/228-database-step-ef-core/) with EF Core.
@@ -777,14 +964,18 @@ Runnable versions: [`learn/200-durable-execution/227-database-step`](../learn/20
 
 `jobs.Sequences` keeps named counters in the ledger's database, for numbers your application gives out: an invoice's, an order's.
 The first take of a name answers 1, and each later one the next number.
-A number taken in the transaction that stores its row is stored with the row or not at all, so the series has no gap and no duplicate:
+Take the number on the transaction that stores its row.
+A rollback gives the number back.
+For a series without gaps, every committed take must have its row, since a commit that leaves a number unused keeps it just the same.
 
 ```csharp
 // In a handler: on the step's transaction.
-var number = await ctx.RunDbStepAsync("number-invoice", async step =>
+var number = await ctx.RunStepAsync("number-invoice", async step =>
 {
     var next = await step.NextSequenceAsync("invoice");
-    await InsertInvoiceAsync(step.Connection, step.Transaction, next, order, ct);
+    var connection = await step.GetDbConnectionAsync();
+    var transaction = await step.GetDbTransactionAsync();
+    await InsertInvoiceAsync(connection, transaction, next, order, ct);
     return next;
 });
 
@@ -798,9 +989,10 @@ var onTheContext = await db.NextSequenceAsync("invoice", ct);
 var withAGap = await jobs.Sequences.NextAsync("invoice", ct);
 ```
 
-- **In a handler, take the number in a database step, and return it from the body.**
+- **In a handler, take the number with `await step.NextSequenceAsync(name)` and return it from the body.**
   A replay then answers the recorded number.
-  A take in a bare line runs again on every entry and takes another number, and one in the step's body on no transaction, or on another than the step's, is refused.
+  A take on its own runs again on every entry and takes another number.
+  From the first database ask a take off the step's transaction is refused.
 - **A number is final at the commit.**
   One taken in a transaction that rolls back is given out again, so print it or send it only after the commit.
 - **After a failure, roll the whole transaction back.**
@@ -811,18 +1003,20 @@ var withAGap = await jobs.Sequences.NextAsync("invoice", ct);
   Takes of different names do not wait for each other, with two exceptions: SQLite has one writer, and on SQL Server the first take of a name in a `SERIALIZABLE` transaction can hold up the first take of a name beside it.
 - **A take can fail with a serialization error or as a deadlock victim**, and then your code runs the whole transaction again; Acta does not repeat a transaction of yours.
   It happens to a transaction above read committed that meets another take (PostgreSQL's repeatable read, SQL Server's snapshot), and to any on CockroachDB or YugabyteDB.
-  In a database step it fails the attempt, and the job's retry runs the body again.
+  Let the error leave the step so a retry can run the whole body again.
+  With `atMostOnce` a known failure ends the step for good.
 - **A sequence is named as a lane is**, in up to 64 characters: lowercase segments joined by dots, with `sys`, `sys.` and `locks_fence_seq` reserved, so `Invoice` and `invoice` are one counter.
   It belongs to the ledger, not to a namespace, and what has a series of its own goes into the name: `$"invoice.{year}"`.
   Applications that share a ledger share its counters, so two that each want a series of their own begin the name with their own: `shop.invoice.2026`.
 - **A series you already have goes on from its last number.**
-  `await jobs.Sequences.EnsureAsync("invoice", atLeast: 104283)` brings the sequence to that number, so the next take answers 104284.
+  `await jobs.Sequences.EnsureAsync("invoice", atLeast: 104283)` sets a floor of 104283 outside the step.
+  The next take returns 104284 if the sequence was no higher and nobody took a number first.
   A sequence that stands higher is left alone and none is ever lowered, so the line can run every time the application starts; it answers the number the sequence stands at.
 - **A read takes nothing, so a number read is no number to give out.**
   `await jobs.Sequences.GetCurrentAsync("invoice")` answers the last number the sequence gave out, or the number `EnsureAsync` stored it at, and null when it does not exist.
   `await jobs.Sequences.ListAsync(new ListSequencesQuery(NamePrefix: "invoice."))` answers the sequences whose names start that way, by name, one page at a time.
   Another take can come first, so neither the number read nor the one after it is yours until a take answers it.
-  Both calls are refused in a database step's body.
+  Both reads and `EnsureAsync` are refused from a step's first database ask.
 - **The floor and the two reads are also verbs of the [CLI](./operator-guide.md#built-in-control-cli)**, `ensure`, `get` and `list`: `<app> jobs sequence ensure invoice --at-least 104283`.
 - **In tests a sequence makes unique values.**
   Tests that share one schema get numbers that differ across the whole run, and a test host on its default throwaway schema starts at 1 again.
@@ -832,13 +1026,14 @@ Runnable version: [`learn/200-durable-execution/229-sequence-numbers`](../learn/
 #### Continuing as a new job
 
 A job that records steps without end reads all of them on every run after the first.
-End it and go on in a new job: as the handler's last line, a database step enqueues the next one.
+End it and go on in a new job.
+As the handler's last line, enqueue the next job on the step's transaction.
 
 ```csharp
-await ctx.RunDbStepAsync("continue", async step =>
+await ctx.RunStepAsync("continue", async step =>
 {
-    await jobs.EnqueueAsync(step.Transaction, new FollowAccount(input.AccountId, cursor),
-        o => o.IdempotencyKey($"follow-account:{input.AccountId}:{cursor}"), ct);
+    await step.EnqueueAsync(new FollowAccount(input.AccountId, cursor),
+        o => o.IdempotencyKey($"follow-account:{input.AccountId}:{cursor}"));
 });
 ```
 
@@ -913,7 +1108,8 @@ Uncaught, the exception fails the job terminally (`step-interrupted`).
 A body that throws leaves the step `Failed`, and `RunStepAsync` throws `StepFailedException` then and on every replay without running the body; catch it where the job can go on.
 Uncaught, it fails the job at once instead of retrying it, since every retry would throw again.
 Restarting the job runs the step again.
-A body that ends the job with `ctx.FailAsync` or `ctx.CancelAsync` leaves its step `Failed` too, with that reason, and a restart runs it again as well.
+Before the first database ask, a body can end the job with `ctx.FailAsync` or `ctx.CancelAsync`.
+That leaves its step `Failed` with the same reason, and a restart runs it again.
 
 A body that cannot know whether its effect happened, such as a capture that timed out after the request left, throws `OutcomeUnknownException` instead of failing or ending the job.
 The step then ends as a crash ends it: it stays started, `RunStepAsync` throws `StepInterruptedException`, and neither a retry nor a restart runs the body again, so an operator restart cannot charge twice.
@@ -1219,7 +1415,9 @@ JSON has no NaN or Infinity, so serializing either throws at enqueue.
 Under reflection-free Native AOT, Acta supplies the metadata for the standard scalars; every other input or result type, an enum included, goes in the context passed to `UseJsonPayloads`, enums with `UseStringEnumConverter = true`.
 A host that starts without reflection checks every job's JSON input and result type and refuses to start, naming each one the context lacks; step, variable and signal types are checked when first used.
 A step whose result type the serializer has no metadata for is refused before its body runs, and a get-or-set variable before its factory.
-A step or a get-or-set variable declared as `object` or `dynamic` does not build (`ACTA0163`): stored JSON does not name the .NET type it was written from, so by default the value is read back as a `JsonElement`, for a step after a retry or a wait and for a variable always.
+[ACTA0163](./diagnostics.md#acta0163) checks job inputs and results, step results and get-or-set variables, including their array elements and generic arguments.
+An `object` or `dynamic` there reads back by default as a `JsonElement`.
+One that is a tuple, or is written with one as `List<(long, string)>` is, does not build either, and neither does a job whose input or result is: a tuple's items are fields, which by default are not stored, so `(invoice.Id, invoice.Number)` would come back as `(0, null)`; return a record.
 Declare the type the value has, or `JsonElement` for JSON of any shape.
 A `JobHandle` cannot be read back at all, so a step whose body is a lone enqueue (`step => jobs.EnqueueAsync(...)`) does not build either: await the call in a body that returns nothing, or return the handle's `JobRef`.
 
@@ -1600,7 +1798,9 @@ Register the service, deploy, and restart the job.
 ### Diagnostics
 
 The generator reports these at build time.
-All are errors unless noted, and an erroring job is left out of the manifest.
+All are errors unless noted.
+A generator error can exclude a job from its manifest.
+An analyzer error fails compilation independently of manifest generation.
 Each id's help link, which the IDE shows on the diagnostic, opens its section of [diagnostics.md](diagnostics.md) at the commit the package was built from: the cause, the fix, and the smallest example that clears it.
 
 | ID         | Rule                                                                                                                                                                                                              |
@@ -1635,7 +1835,9 @@ Each id's help link, which the IDE shows on the diagnostic, opens its section of
 | `ACTA0160` | A step of one fixed name that reads its idempotency key, in the handler of a `Permanent` job that calls `ResetStateAsync` (warning): every firing sends the first firing's key. Put the firing or the period into the name. |
 | `ACTA0161` | A value that can change between executions (`Guid.NewGuid()`, the clock, a random number, `ctx.ExecutionNumber`, `ctx.FailureCount`, `ctx.WorkerId`) written into a name the handler records or into `IdempotencyKeyFor` (warning): a later execution does not find what an earlier one recorded, or sends another key. Use the input, `ctx.FiringId` in a scheduled job, or a value a step or a variable recorded. |
 | `ACTA0162` | A durable wait (`SleepAsync`, `SleepUntilAsync`, `WaitSignalAsync`, `WaitChildAsync`, `CallChildAsync`, `WaitChildrenAsync`, `MapAsync`) handed to `Task.WhenAny`, written in the argument or put into the local task or collection of tasks that is raced (warning): the task the race hands back says nothing about what happened first, and the job parks on that one wait, fails, or succeeds without having waited. Give the wait its timeout, or wait for one signal whose value says which event it was. |
-| `ACTA0163` | A `RunStepAsync`, `RunDbStepAsync` or `GetOrSetVariableAsync` whose type, written out or inferred, is `object`, `dynamic` or a job handle: by default an object is read back as a `JsonElement`, for a step after a retry or a wait and for a variable always, and a handle not at all. Declare the type the value has, or `JsonElement` for JSON of any shape; of a handle store the `JobRef`. |
+| `ACTA0163` | A job input or result, step result or get-or-set variable uses `object`, `dynamic`, a value tuple, a job handle or `StagedJob`, including in array elements and generic arguments. Store a concrete type, a record or a job ref. |
+| `ACTA0164` | A direct `using` or `await using` disposes a connection, transaction or context borrowed from a step. Leave disposal to Acta. |
+| `ACTA0165` | An async enqueue options builder can finish after the enqueue. Await its values first. |
 
 Placement on anything but a method (for example a request DTO) is rejected by `[AttributeUsage(AttributeTargets.Method)]` at compile time, not by a diagnostic.
 
@@ -1842,6 +2044,7 @@ await jobs.For("analytics").EnqueueAsync(ReportJobs.Rebuild(day));
   The host never migrates it, deploys nothing to it and runs no worker on it: a job enqueued through `For` is one the peer's application deployed, and its workers run it.
   The enqueue wakes none of them, and they find the job at their next poll.
 - A ref a peer hands out is addressed to it (`job_...@analytics`), and the host's own ledger refuses it with `LedgerMismatchException`.
+  Acta [stores the ref bare](#three-identities), including in a step's receipt, so keep the peer's name beside it and look up the job through that peer.
 - A peer takes a connection string and a schema, `acta` when omitted.
   Its command timeout and deadlock retries are the host's.
 - The CLI serves the host's own ledger, and a call through a peer records no `acta.*` metric.
@@ -1981,7 +2184,9 @@ Receipt again = (await once.WaitAsync<Receipt>()).ValueOrThrow();
 - `jobs.Ledger.ListEventsAsync(new ListEventsQuery(Job: jobRef, IncludeChildren: true))` reads the events of a job and of its direct children as one timeline, newest first, for a screen that shows a parent with its children; each event carries the `JobRef` it is about.
   It is one level, not the tree below, and every page reads all their events before it takes the newest, so it suits a parent of tens or hundreds of children, not of thousands.
 - `IJobs.ListStepsAsync(new ListJobStepsQuery(jobRef))` lists a job's steps.
-  An ordinary step is stored once, when it succeeds, so the list shows it only then; the one exception is a step called again in the same execution after a record that failed and left no row, which stores its start ([step state](./operator-guide.md#step-state)).
+  By default a step appears when it succeeds.
+  If a record sent on its own fails, a second call in that execution checks for a row and stores a start if it finds none ([step state](./operator-guide.md#step-state)).
+  A record that failed on the body's transaction rolls back with it and needs no such check.
   A step a screen shows while it runs stores its start: `await ctx.RunStepAsync("charge-card", () => gateway.ChargeAsync(order), recordStart: true)` lists it `pending` from the moment its body begins, with `CreatedAtUtc` as that moment, and `succeeded` once it is recorded.
   It costs one more database write per step, so mark the steps a screen shows.
   A failed or lost attempt leaves the step `pending` while the job waits for its retry, and the retry runs the body again under the same key.
@@ -2135,7 +2340,7 @@ The context's migrations never hold Acta's tables; [Beside EF Core migrations](.
   Give such a job an `IdempotencyKey`, so the retry answers `Deduplicated`, and such a row a natural unique key, which turns the retry into a `DbUpdateException`.
   The key covers your own transaction too: when its commit lands and still reports a failure, as EF Core's `verifySucceeded` handles, a save that accepted nothing leaves its jobs staged, and the next save writes them again.
 - In a handler, give each step a context of its own from `IDbContextFactory<TContext>`.
-  A [database step](#database-steps) hands out its own, `step.Db<TContext>()`, and commits what it saves with the step's record.
+  [Ask the step for a context](#using-the-database-in-a-step) with `await step.GetDbContextAsync<TContext>()` to commit what it saves with the step's record.
   A context shared across the attempt keeps a failed step's added rows and staged jobs, and the next step's save, a compensating step's included, commits them.
 - On SQLite the save holds the database's one write lock until it commits.
   Code that runs inside the save, such as an interceptor or a `SavingChanges` handler, must not call Acta outside the save's transaction: the call waits for the lock the save holds, and fails with `SqliteException` once `Default Timeout` and `DeadlockRetryAttempts` run out.
@@ -2208,7 +2413,7 @@ j.AddWorker<OrdersJobs>(worker =>
   A namespace has at most one source.
 - An unreachable source fails that relay tick, alerts, and retries; other jobs are unaffected.
 
-An ambient `TransactionScope` is rejected: Acta connections never enlist.
+Acta refuses an ambient `TransactionScope` when opening a connection of its own.
 Use one of the two paths above, or wrap the call in `TransactionScope(TransactionScopeOption.Suppress)` for a deliberate independent commit.
 
 ### Relay behaviour

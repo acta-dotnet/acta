@@ -31,7 +31,7 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
     /// stages <paramref name="value"/> under <c>UseActaOutbox</c>; <paramref name="builtAtSave"/> is the input type of a
     /// job the save builds, null for one built now.
     /// </summary>
-    public static StagedJob Stage<T>(
+    public StagedJob Stage<T>(
         DbContext db,
         Func<IJobs, DbTransaction, CancellationToken, Task<EnqueueJobResponse>> enqueue,
         Func<T> value,
@@ -40,16 +40,9 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
     )
         where T : notnull
     {
-        ArgumentNullException.ThrowIfNull(db);
-        var name = db.GetType().Name;
-        var interceptor = Find(db.GetService<IDbContextOptions>())
-            ?? throw new InvalidOperationException(
-                $"{name} is not registered for Acta: add .UseActa(), or .UseActaOutbox() to stage outbox rows, to its options "
-                    + $"where the context is registered, for example services.AddDbContext<{name}>(o => o.UseNpgsql(connectionString).UseActa())."
-            );
         var options = BuildOptions(configure);
         Func<IJobs?, DbTransaction, CancellationToken, Task<Answer>> send;
-        if (interceptor.Outbox is { } staging)
+        if (outbox is { } staging)
         {
             var insert = staging.Stage(db, value, options, builtAtSave);
             send = async (_, transaction, ct) => new Answer(null, await insert(transaction, ct));
@@ -105,13 +98,17 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
 
     public InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
-        RefuseOutsideStep(eventData.Context);
+        StepContextExtensions.RefuseOutsideStep(this, eventData.Context);
         if (Get(eventData.Context) is not { Jobs.Count: > 0 } pending)
         {
             return result;
         }
         // Refused before it began, so no event ends this save.
         pending.Saving = false;
+        if (outbox is not null)
+        {
+            StepContextExtensions.RefuseOutbox(eventData.Context!);
+        }
         throw new InvalidOperationException(
             $"{eventData.Context!.GetType().Name} has staged Acta jobs, and Acta enqueues asynchronously only: call "
                 + "SaveChangesAsync. Nothing was written, and the jobs stay staged."
@@ -124,10 +121,16 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
         CancellationToken cancellationToken = default
     )
     {
-        RefuseOutsideStep(eventData.Context);
+        StepContextExtensions.RefuseOutsideStep(this, eventData.Context);
         if (eventData.Context is not { } db || Get(db) is not { Jobs.Count: > 0 } pending)
         {
             return ValueTask.FromResult(result);
+        }
+
+        if (outbox is not null && StepContext.Transactional is not null)
+        {
+            pending.Saving = false;
+            StepContextExtensions.RefuseOutbox(db);
         }
         // A save a later interceptor refused before it began never reached the hooks that end it.
         End(db, pending);
@@ -146,20 +149,14 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
         return ValueTask.FromResult(result);
     }
 
-    /// <summary>
-    /// Refuses a save inside a database step's body on a context the step did not hand out: it would commit outside the
-    /// step's transaction. A context that stages outbox rows writes to another database and is not watched.
-    /// </summary>
-    private void RefuseOutsideStep(DbContext? db)
+    /// <summary>Catch bulk updates, deletes and SQL before the provider runs the command.</summary>
+    public InterceptionResult<DbCommand> CommandCreating(CommandCorrelatedEventData eventData, InterceptionResult<DbCommand> result)
     {
-        if (outbox is null && db is not null && DbStepContext.Running is { } step && !step.Handed.ContainsValue(db))
+        if (eventData.ExecuteMethod == DbCommandMethod.ExecuteNonQuery)
         {
-            var name = db.GetType().Name;
-            throw new InvalidOperationException(
-                $"This {name} was not handed out by the database step '{step.Name}', so its save would commit outside the "
-                    + $"step's transaction. Save through step.Db<{name}>() inside the body."
-            );
+            StepContextExtensions.RefuseOutsideStep(this, eventData.Context);
         }
+        return result;
     }
 
     /// <summary>
@@ -256,14 +253,16 @@ internal sealed class ActaSaveInterceptor(ActaOutbox? outbox) : ISaveChangesInte
     }
 
     public Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default) =>
-        SaveChangesCanceledAsync(eventData, cancellationToken);
+        EndUnsavedAsync(eventData);
+
+    public Task SaveChangesCanceledAsync(DbContextEventData eventData, CancellationToken cancellationToken = default) =>
+        EndUnsavedAsync(eventData);
 
     /// <summary>
-    /// EF Core reports a cancelled save here, never to <see cref="SaveChangesFailedAsync"/>, and raises no event that ends
-    /// it. Jobs the save's own transaction committed before a later hook failed are written, so they are accepted rather
-    /// than left staged for a second write.
+    /// Ends a save that failed or was cancelled. Jobs the save's own transaction committed before a later hook failed
+    /// are written, so they are accepted rather than left staged for a second write.
     /// </summary>
-    public async Task SaveChangesCanceledAsync(DbContextEventData eventData, CancellationToken cancellationToken = default)
+    private async Task EndUnsavedAsync(DbContextEventData eventData)
     {
         if (eventData.Context is { } db && Get(db) is { } pending)
         {

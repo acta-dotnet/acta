@@ -550,8 +550,28 @@ public class DbSessionRetryRegionTests
 
     // The provider catalog selects the command form. This fake records execution boundaries and
     // injects failures at points that are difficult to trigger deterministically with real drivers.
+    [Fact]
+    public async Task A_broken_step_connection_does_not_replace_the_open_failure_during_disposal()
+    {
+        var log = new List<string>();
+        var session = NewSession(new FakeDialect(log) { BreakOpenAndDisposal = true });
+        await Assert.ThrowsAsync<LostConnectionException>(() => session.BeginStepTransactionAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(["open", "conn-dispose"], log);
+    }
+
+    [Fact]
+    public async Task A_step_cannot_open_an_owned_connection_under_an_ambient_transaction()
+    {
+        var log = new List<string>();
+        using var scope = new System.Transactions.TransactionScope(System.Transactions.TransactionScopeAsyncFlowOption.Enabled);
+        var session = NewSession(new FakeDialect(log));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.BeginStepTransactionAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(log);
+    }
+
     private sealed class FakeDialect(List<string> log) : ISqlDialect
     {
+        public bool BreakOpenAndDisposal { get; init; }
         public Func<int, bool> FailExecuteWhile { get; init; } = static _ => false;
 
         public Func<int, bool> FailTransactionDisposeWhile { get; init; } = static _ => false;
@@ -716,6 +736,10 @@ public class DbSessionRetryRegionTests
         public override void Open()
         {
             log.Add("open");
+            if (dialect.BreakOpenAndDisposal)
+            {
+                throw new LostConnectionException();
+            }
             _state = ConnectionState.Open;
         }
 
@@ -728,6 +752,10 @@ public class DbSessionRetryRegionTests
             if (disposing)
             {
                 log.Add("conn-dispose");
+                if (dialect.BreakOpenAndDisposal)
+                {
+                    throw new TransientException();
+                }
             }
 
             base.Dispose(disposing);

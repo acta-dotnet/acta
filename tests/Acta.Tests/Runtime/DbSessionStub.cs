@@ -19,7 +19,7 @@ internal class DbSessionStub : IDbSession
 
     public virtual Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => throw new NotSupportedException();
 
-    public virtual DbTransaction BeginStepTransaction() => throw new NotSupportedException();
+    public virtual Task<DbTransaction> BeginStepTransactionAsync(CancellationToken ct) => throw new NotSupportedException();
 
     public virtual Task CommitStepTransactionAsync(DbTransaction transaction) => throw new NotSupportedException();
 

@@ -168,8 +168,6 @@ public sealed class ControlFlowCatchAnalyzerTests
             "NoteAsync",
             "ResolveAlertAsync",
             "ResetStateAsync",
-            // Its body cannot call a wait: the context is closed inside it.
-            "RunDbStepAsync",
             "SetProgressAsync",
             "SetVariableAsync",
             "EnqueueChildAsync",

@@ -55,6 +55,14 @@ internal sealed class ScriptedSession : DbSessionStub
             var row => [(T)row],
         };
 
+    public override Task<IReadOnlyList<T>> ExecuteInTransactionAsync<T>(
+        DbTransaction transaction,
+        StoreCommand command,
+        Action<DbCommand> bind,
+        Func<DbDataReader, T> mapRow,
+        CancellationToken ct
+    ) => ExecuteAsync(command, bind, mapRow, ct);
+
     public override async Task<T?> ExecuteSingleAsync<T>(
         StoreCommand command,
         Action<DbCommand> bind,

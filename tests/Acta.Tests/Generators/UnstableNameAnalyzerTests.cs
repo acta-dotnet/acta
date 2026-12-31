@@ -57,7 +57,7 @@ public sealed class UnstableNameAnalyzerTests
     [InlineData("await ctx.RunStepAsync(ctx.IsLastAttempt ? \"final\" : \"charge\", step => Task.CompletedTask);", "ctx.IsLastAttempt")]
     [InlineData("await ctx.RunStepAsync(ctx.IsOverdue ? \"late\" : \"charge\", step => Task.CompletedTask);", "ctx.IsOverdue")]
     [InlineData("await ctx.RunStepAsync($\"left-{ctx.TimeUntilDeadline}\", step => Task.CompletedTask);", "ctx.TimeUntilDeadline")]
-    [InlineData("await ctx.RunDbStepAsync($\"save-{Guid.NewGuid()}\", step => Task.CompletedTask);", "Guid.NewGuid()")]
+    [InlineData("await ctx.RunStepAsync($\"save-{Guid.NewGuid()}\", step => Task.CompletedTask);", "Guid.NewGuid()")]
     [InlineData("await ctx.SetVariableAsync($\"seen-{Guid.NewGuid()}\", 1);", "Guid.NewGuid()")]
     [InlineData("await ctx.WaitSignalAsync($\"approved-{Guid.NewGuid()}\");", "Guid.NewGuid()")]
     [InlineData("await ctx.SleepAsync($\"cooldown-{DateTime.UtcNow.Ticks}\", TimeSpan.FromMinutes(1));", "DateTime.UtcNow")]
@@ -70,7 +70,7 @@ public sealed class UnstableNameAnalyzerTests
         "await ctx.RunStepAsync(\"charge\", step => Pay(step.IdempotencyKeyFor($\"try-{ctx.ExecutionNumber}\")));",
         "ctx.ExecutionNumber"
     )]
-    [InlineData("await ctx.RunDbStepAsync(\"charge\", step => Pay(step.IdempotencyKeyFor($\"{DateTime.UtcNow:O}\")));", "DateTime.UtcNow")]
+    [InlineData("await ctx.RunStepAsync(\"charge\", step => Pay(step.IdempotencyKeyFor($\"{DateTime.UtcNow:O}\")));", "DateTime.UtcNow")]
     public async Task A_value_that_changes_between_executions_is_reported_where_it_is_read(string body, string read)
     {
         var diagnostic = Assert.Single(await AnalyzeAsync(body));

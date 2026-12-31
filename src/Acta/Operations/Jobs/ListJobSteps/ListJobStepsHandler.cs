@@ -93,6 +93,6 @@ internal sealed class ListJobStepsRow
             ModifiedAtUtc,
             StartedExecutionNumber,
             RecordedExecutionNumber,
-            new StepContext(Name, JobRef).IdempotencyKey
+            StepContext.Key(JobRef, Name)
         );
 }

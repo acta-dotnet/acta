@@ -1,5 +1,195 @@
 # Release notes
 
+## 1.2.0
+
+Use `ctx.RunStepAsync` for every step.
+If you used `ctx.RunDbStepAsync` in 1.1.1, [change the call and its body together](#moving-a-step-to-120).
+Keep the step's name so a stored success still replays.
+If a helper names the 1.1.1 type `DbStepContext`, change it to `StepContext`.
+With EF Core, ask for the context first.
+Review enqueues, writes through injected contexts and the build errors [ACTA0163](./diagnostics.md#acta0163), [ACTA0164](./diagnostics.md#acta0164) and [ACTA0165](./diagnostics.md#acta0165) before upgrading.
+Upgrade all Acta packages together.
+The database schema is unchanged.
+
+### The stall, and what ends it
+
+In 1.1.1 `ctx.RunDbStepAsync` took its connection where its body first read `step.Transaction`, `step.Connection` or `step.Db<T>()`, and such a read cannot wait without holding its thread.
+With more steps in flight than the pool has connections, the waiting reads held the thread pool's threads, the steps that had a connection could not run on to give it back, the waits timed out, and jobs retried a minute later.
+A worker runs up to 256 handlers at once and both server drivers pool 100 connections unless told otherwise, so a host with seven or more cores could meet it.
+
+PostgreSQL and SQL Server now await a pooled connection without holding a thread.
+SQLite still does its database work synchronously.
+
+One worker ran 1,000 four-stage workflows of queued jobs with 256 executors and a pool of 100 connections.
+
+| Work | Synchronous open | Jobs retried | Awaited open |
+|---|---:|---:|---:|
+| SQL Server, plain commands | 104 s | 154 | 0.90 s |
+| PostgreSQL, plain commands | 134 s | 212 | 0.37 s |
+| PostgreSQL, EF Core | 151 s | 303 | 0.70 s |
+
+In a separate rate test on PostgreSQL, a step that wrote to the database sustained 19.2 jobs/s before the fix and 8,890 jobs/s after it.
+Both tests measured the change to how the step opens its connection, before Acta queued calls on the step.
+The open is unchanged since those measurements.
+
+### Moving a step to 1.2.0
+
+Make these edits in one pass.
+
+| 1.1.1 | 1.2.0 |
+|---|---|
+| `ctx.RunDbStepAsync(` | `ctx.RunStepAsync(` |
+| `step.Connection` | `await step.GetDbConnectionAsync()` |
+| `step.Transaction` | `await step.GetDbTransactionAsync()` |
+| `step.Db<T>()` | `await step.GetDbContextAsync<T>()` |
+
+The synchronous getters that caused the stall are gone without a release of warning.
+The compiler points out each use.
+The same release removes the separate method and its context so callers edit each step once ([freeze policy](./compatibility-and-support.md#freeze-policy)).
+
+Rebuild handlers and helpers that use `StepContext`, even if the body never asks for the database.
+The `readonly record struct` of 1.1.1 is now a sealed class.
+Pass the instance Acta gives the body.
+`default(StepContext)` is now null and equality compares references.
+To identify the same step across attempts, compare `step.IdempotencyKey`.
+
+- **Before the first database ask, use `ctx` as usual.**
+  A wait can suspend the job unless the step runs at most once.
+  A write made on its own stands even when the step later rolls back.
+  Give an outside call the step's idempotency key.
+  However long it takes, the step holds no connection or transaction yet.
+- **From the first ask, do only database work.**
+  Ask `step` for a connection, transaction, EF Core context, sequence number or enqueue to begin the transaction.
+  Calls on `ctx` that act on the job are refused from that line, even while the connection opens.
+  Acta commits the writes on that transaction with the step's success.
+- **A requested start commits before the body runs.**
+  With `recordStart: true`, a rollback leaves the start in place and the body can run again.
+  With `atMostOnce: true`, Acta always stores the start and records a known failure after rollback.
+  A start still pending on re-entry interrupts an at-most-once step.
+- **Enqueue on the step's transaction with `await step.EnqueueAsync(new SendInvoice(id));`.**
+  Pass the input or the generated call and an optional options builder.
+  A new job becomes visible at commit, after which Acta tries to wake a worker.
+  A deduplicated enqueue can return an existing job.
+  `step.EnqueueAsync` also takes a request made with `jobs.CreateRequest(...)`.
+  A request with a second options builder no longer builds.
+  Write `await step.EnqueueAsync(request with { IdempotencyKey = key });` instead.
+  Await the key before configuring an enqueue, since an async options builder can return too soon and now fails the build (`ACTA0165`).
+- **The step runs its own writes in turn.**
+  `await Task.WhenAll(step.EnqueueAsync(a), step.EnqueueAsync(b))` submits both enqueues and runs them in order.
+  A call joins the queue before it builds a request, and the step waits for all admitted calls before it records or releases anything.
+  Await your own commands, saves and helper tasks before returning.
+  An interceptor or options builder running inside a step call cannot call back into the same step.
+  `jobs.EnqueueAsync(transaction, ...)`, `jobs.EnqueueJobsAsync(transaction, ...)` and `jobs.Sequences.NextAsync(transaction, ...)` join the queue only on the step's transaction in the body's async flow.
+  A turn checks the attempt and caller tokens before starting work.
+
+### Changes an application makes
+
+**Check where each enqueue runs.**
+From the first database ask, `jobs.EnqueueAsync` with no transaction or with another transaction throws `InvalidOperationException`.
+In 1.1.1 the job could be stored even when the step rolled back.
+This still holds for an independent enqueue before the first ask.
+Enqueue with `await step.EnqueueAsync(new SendInvoice(id));`, or enqueue before or after the step, as a child with `ctx.EnqueueChildAsync` or with `jobs.EnqueueAsync` under an idempotency key.
+Use `CallAsync`, manual schedule triggers and `AddToActaOutboxAsync` before the first ask or after the step.
+
+**Ask for the first EF Core context before any other database call on the step.**
+`GetDbContextAsync<ShopDb>()` now throws after the ledger has opened the transaction for a connection, transaction, sequence number or enqueue.
+This prevents using the ledger's credentials or mappings in place of the context's own.
+After the first context, other context types and plain commands share its connection and transaction.
+Acta compares the data source and database name in the two connection strings.
+
+**From the first ask, write through the step's context.**
+`ExecuteUpdateAsync`, `ExecuteDeleteAsync` and `ExecuteSqlAsync` on another context registered with `UseActa()`, the handler's injected one among them, now throw as a save on it already did.
+In 1.1.1 such a command committed apart from the step.
+Run it on the context of `await step.GetDbContextAsync<ShopDb>()`.
+Leave the context on its transaction.
+Return a finished value and keep serialization free of side effects.
+Reads on another context remain allowed, including SQL that looks like a query but has side effects.
+
+**A direct `using` on a resource borrowed from a step no longer builds** (`ACTA0164`).
+Write `var db = await step.GetDbContextAsync<ShopDb>();`.
+Omit `using` and `await using` on the connection and transaction too.
+Acta disposes these resources after the step ends.
+The analyzer follows `WaitAsync`, `ConfigureAwait` and local initializers whose value holds through to the `using`.
+It can miss a resource passed through a helper.
+
+**From the first ask, stage jobs only on the step's own `UseActa()` contexts.**
+`shop.Enqueue(...)` on the handler's injected context throws there: a save after the step would store the job apart from it, and a replay of the recorded step would skip it.
+Enqueue with `step.EnqueueAsync`, or stage on the step's context and call `SaveChangesAsync`.
+Synchronous `SaveChanges()` still works without staged jobs.
+Staging a job on a `UseActaOutbox()` context and saving a staged job are refused from that ask too.
+Another database stores the row, so the job would exist whether or not the step commits.
+A call on a peer ledger follows the rule of every enqueue there: `jobs.For("analytics").EnqueueAsync(...)` without the step's transaction throws, and with it commits with the step, which is right only where the peer's ledger is in this job's database.
+An enqueue that another database stores goes before or after the step, in a step of its own under that step's idempotency key.
+
+**Store a concrete value or a job ref.**
+ACTA0163 checks step results, get-or-set variables and job inputs and results for `object`, `dynamic`, job handles and `StagedJob`, including array elements and generic arguments.
+Read the [diagnostic](./diagnostics.md#acta0163) if your serializer supplies a converter.
+For a staged job return its `Ref` after saving.
+
+**A tuple as a step's result, a get-or-set variable, or a job's input or result no longer builds** (`ACTA0163`), nor does a type written with one, as `List<(long, string)>` is.
+A tuple's items are fields, which by default are not stored: `return (invoice.Id, invoice.Number);` gave the attempt that ran a step's body its numbers, and gave a replay `(0, null)`, with no error, in every release so far.
+A job's result that is a tuple gave every reader `(0, null)`, and a job's input gave it to the handler.
+Declare a record: `public sealed record Numbered(long Id, string Number);`.
+
+### What an upgrade can notice
+
+- **Let an exception leave the body to roll back.**
+  A refused call throws `InvalidOperationException` and follows the usual retry policy if uncaught.
+  If the body catches an error and returns, Acta commits what the transaction still holds.
+  In 1.1.1 a failed EF Core save that the body caught still failed the attempt; now a body that clears or corrects the tracked changes commits.
+  Changes or staged jobs left unsaved still fail the step with `StepFailedException`.
+  On PostgreSQL a failed statement aborts the transaction, so the attempt fails unless the body rolled back to a savepoint, as EF Core does for a failed save.
+- **A body that never asks the step for the database is an ordinary step.**
+  A save through the handler's injected context commits there on its own, apart from the step's record; 1.1.1 refused it inside `RunDbStepAsync`.
+  Ask the step for the context so the write commits with the record.
+- **Catching a commit error cannot save a surrounding step or get-or-set variable.**
+  In 1.1.1 Acta recorded the enclosing result if the body or factory caught `OutcomeUnknownException` and returned.
+  A retry then skipped the inner step even if its commit never landed.
+  Now the attempt ends and the enclosing result stays unrecorded.
+- **An enqueue's answer that a step returned can be read after a replay.**
+  `jobs.GetStatusAsync(receipt)` and `ctx.WaitChildAsync(child)` threw `ArgumentOutOfRangeException` on the replay, since the stored answer carries no id; each now reads the job by its ref.
+  Acta supplies JSON metadata for single and batch receipts with reflection off.
+  Replay keeps the action and the ref's UUID, with `JobId` 0 and `JobRef.Ledger` null.
+  Keep a peer's name separately to look up the job there.
+- **A commit whose answer is unknown names the step and the provider error.**
+  A later attempt, if allowed, replays a stored success.
+  If the commit did not land it runs the body again, or interrupts the step under `atMostOnce`.
+  A cleanup failure logs a warning and leaves the outcome alone.
+
+### Examples of the edit
+
+With plain commands, ask for the connection and transaction where the body first used either.
+
+```csharp
+// 1.1.1
+await ctx.RunDbStepAsync("save", async step =>
+{
+    await step.Connection.ExecuteAsync(sql, args, step.Transaction);
+    await jobs.EnqueueAsync(step.Transaction, new SendInvoice(id), ct: ct);
+});
+
+// 1.2.0
+await ctx.RunStepAsync("save", async step =>
+{
+    var connection = await step.GetDbConnectionAsync();
+    var transaction = await step.GetDbTransactionAsync();
+    await connection.ExecuteAsync(sql, args, transaction);
+    await jobs.EnqueueAsync(transaction, new SendInvoice(id), ct: ct);
+});
+```
+
+With EF Core, await the context before any other database call on the step.
+
+```csharp
+// 1.1.1
+var db = step.Db<ShopDb>();
+
+// 1.2.0
+var db = await step.GetDbContextAsync<ShopDb>();
+```
+
+Finish calls to other systems before acquiring the connection, so they hold no transaction open.
+
 ## 1.1.1
 
 Tagged 2026-12-30.

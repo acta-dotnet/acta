@@ -22,7 +22,7 @@ internal static class JobRunAndWait
         CancellationToken ct
     )
     {
-        var budget = ValidatedTimeout(timeout);
+        var budget = CallTimeout(timeout);
         var enqueued = await jobs.EnqueueAsync(request(), ct);
         var wait = await AwaitAsync(jobs, wakeup, enqueued.JobId, budget, ct);
         return Outcome(wait.Snapshot ?? throw Vanished(enqueued.JobRef), wait.TimedOut);
@@ -39,7 +39,7 @@ internal static class JobRunAndWait
     )
         where TResult : notnull
     {
-        var budget = ValidatedTimeout(timeout);
+        var budget = CallTimeout(timeout);
         var enqueued = await jobs.EnqueueAsync(request(), ct);
         var started = Stopwatch.GetTimestamp();
         while (true)
@@ -183,6 +183,15 @@ internal static class JobRunAndWait
         // A success with no value passes the result-type check a stored result passes when it decodes.
         routing.EnsureResultType<TResult>(now.JobNamespace, now.JobName);
         return (JobOutcome<TResult>.Empty(jobId, jobRef, now.JobName), now);
+    }
+
+    private static TimeSpan CallTimeout(TimeSpan? timeout)
+    {
+        if (StepContext.Transactional is { } step)
+        {
+            throw step.Refuse("CallAsync would enqueue and wait apart from the step. Call it outside the step.");
+        }
+        return ValidatedTimeout(timeout);
     }
 
     private static TimeSpan ValidatedTimeout(TimeSpan? timeout)

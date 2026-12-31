@@ -242,6 +242,62 @@ public class ManifestCallsTests
         Assert.Contains("SerializeResult: null", manifest);
     }
 
+    [Theory]
+    [InlineData("object", "object")]
+    [InlineData("JobHandle[]", "List<JobHandle<int>>")]
+    [InlineData("List<object>", "dynamic")]
+    public void Job_inputs_and_results_use_the_stored_type_rule(string input, string result)
+    {
+        var run = RunGenerator(
+            $$"""
+            using System.Collections.Generic;
+            using System.Threading.Tasks;
+            using Acta;
+            namespace GenTests;
+            public static class Handler
+            {
+                [Job("load")]
+                public static Task<{{result}}> Run({{input}} value) => throw new System.NotSupportedException();
+            }
+            """
+        );
+        var errors = run.Diagnostics.Where(d => d.Id == "ACTA0163").ToArray();
+        Assert.Contains(errors, d => d.GetMessage().StartsWith("This job's input", StringComparison.Ordinal));
+        Assert.Contains(errors, d => d.GetMessage().StartsWith("This job's result", StringComparison.Ordinal));
+    }
+
+    // A tuple's items are fields, which the default serializer does not store.
+    [Theory]
+    [InlineData("public static Task<(long Id, string Number)> Run(Order order) => Task.FromResult((1L, \"INV-7\"));", "This job's result")]
+    [InlineData(
+        "public static Task<List<(long, string)>> Run(Order order) => Task.FromResult(new List<(long, string)>());",
+        "This job's result"
+    )]
+    [InlineData("public static Task Run((long Id, string Number) numbered) => Task.CompletedTask;", "This job's input")]
+    public void A_tuple_as_a_jobs_input_or_result_errors_ACTA0163(string handler, string claim)
+    {
+        var result = RunGenerator(
+            $$"""
+            using System.Collections.Generic;
+            using System.Threading.Tasks;
+            using Acta;
+            namespace GenTests;
+
+            public sealed record Order(long Id);
+
+            public static class Handler
+            {
+                [Job("number")]
+                {{handler}}
+            }
+            """
+        );
+
+        var error = Assert.Single(result.Diagnostics, d => d.Id == "ACTA0163");
+        Assert.StartsWith(claim, error.GetMessage(), StringComparison.Ordinal);
+        Assert.EndsWith("Declare a record, whose properties are stored.", error.GetMessage(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_schedule_on_a_job_taking_several_parameters_errors_ACTA0123()
     {

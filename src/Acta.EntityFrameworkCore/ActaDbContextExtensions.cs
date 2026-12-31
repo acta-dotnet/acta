@@ -21,13 +21,15 @@ public static class ActaDbContextExtensions
     [OverloadResolutionPriority(1)]
     public static StagedJob Enqueue<TInput>(this DbContext db, JobCall<TInput> job, Action<JobEnqueueOptionsBuilder>? configure = null)
         where TInput : notnull =>
-        ActaSaveInterceptor.Stage(
-            db,
-            (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct),
-            () => job,
-            configure,
-            builtAtSave: null
-        );
+        StepContextExtensions
+            .ForStaging(db)
+            .Stage(
+                db,
+                (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct),
+                () => job,
+                configure,
+                builtAtSave: null
+            );
 
     /// <summary>Stages <paramref name="job"/>, built now, for the next <c>SaveChangesAsync</c> to write.</summary>
     [OverloadResolutionPriority(1)]
@@ -38,20 +40,23 @@ public static class ActaDbContextExtensions
     )
         where TInput : notnull
         where TResult : notnull =>
-        ActaSaveInterceptor.Stage(
-            db,
-            (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct),
-            () => job,
-            configure,
-            builtAtSave: null
-        );
+        StepContextExtensions
+            .ForStaging(db)
+            .Stage(
+                db,
+                (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job, configure, ct),
+                () => job,
+                configure,
+                builtAtSave: null
+            );
 
     /// <summary>Stages a job taking <paramref name="input"/>, built now, for the next <c>SaveChangesAsync</c> to write.</summary>
     public static StagedJob Enqueue<TInput>(this DbContext db, TInput input, Action<JobEnqueueOptionsBuilder>? configure = null)
         where TInput : notnull
     {
+        var interceptor = StepContextExtensions.ForStaging(db);
         ArgumentNullException.ThrowIfNull(input);
-        return ActaSaveInterceptor.Stage(
+        return interceptor.Stage(
             db,
             (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, input, configure, ct),
             () => input,
@@ -77,9 +82,10 @@ public static class ActaDbContextExtensions
         where TEntity : class
         where TInput : notnull
     {
+        var interceptor = StepContextExtensions.ForStaging(db);
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(job);
-        return ActaSaveInterceptor.Stage(
+        return interceptor.Stage(
             db,
             (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job(Saved(db, entity)), configure, ct),
             () => job(Saved(db, entity)),
@@ -100,9 +106,10 @@ public static class ActaDbContextExtensions
         where TInput : notnull
         where TResult : notnull
     {
+        var interceptor = StepContextExtensions.ForStaging(db);
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(job);
-        return ActaSaveInterceptor.Stage(
+        return interceptor.Stage(
             db,
             (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, job(Saved(db, entity)), configure, ct),
             () => job(Saved(db, entity)),
@@ -127,9 +134,10 @@ public static class ActaDbContextExtensions
         where TEntity : class
         where TInput : notnull
     {
+        var interceptor = StepContextExtensions.ForStaging(db);
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(input);
-        return ActaSaveInterceptor.Stage(
+        return interceptor.Stage(
             db,
             (jobs, transaction, ct) => jobs.EnqueueAsync(transaction, input(Saved(db, entity)), configure, ct),
             () => input(Saved(db, entity)),
@@ -141,24 +149,29 @@ public static class ActaDbContextExtensions
     /// <summary>
     /// The next number of the sequence <paramref name="name"/> (<see cref="ISequences"/>), taken on the context's current
     /// transaction: begin one with <c>Database.BeginTransactionAsync</c>, take the number, save and commit. A context that
-    /// <c>step.Db</c> handed out is on the step's transaction already. After a failed save, roll the whole transaction back: the
-    /// savepoint EF Core set before the save keeps the number taken. The context is registered with <c>UseActa()</c>.
+    /// a step handed out is on the step's transaction already. After a failed save, roll the whole transaction
+    /// back, or in a step let the failure leave the body: the savepoint EF Core set before the save keeps the
+    /// number taken. The context is registered with <c>UseActa()</c>.
     /// </summary>
     public static Task<long> NextSequenceAsync(this DbContext db, string name, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(db);
         var context = db.GetType().Name;
-        return ActaSaveInterceptor.Find(db.GetService<IDbContextOptions>()) is not { Outbox: null }
-                ? throw new InvalidOperationException(
-                    $"{context} is not registered with UseActa(), which db.NextSequenceAsync needs: add .UseActa() to its options "
-                        + "where the context is registered."
-                )
-            : db.Database.CurrentTransaction is not { } current
-                ? throw new InvalidOperationException(
-                    $"{context} has no open transaction, so the number would commit apart from the row it is for: call "
-                        + "Database.BeginTransactionAsync before db.NextSequenceAsync, and commit after the save."
-                )
-            : ActaSaveInterceptor.Jobs(db).Sequences.NextAsync(current.GetDbTransaction(), name, ct);
+        if (ActaSaveInterceptor.Find(db.GetService<IDbContextOptions>()) is not { Outbox: null })
+        {
+            throw new InvalidOperationException(
+                $"{context} is not registered with UseActa(), which db.NextSequenceAsync needs. Add .UseActa() to its options where the context is registered."
+            );
+        }
+
+        if (db.Database.CurrentTransaction is not { } current)
+        {
+            throw new InvalidOperationException(
+                $"{context} has no open transaction, so the number would commit apart from the row it is for: call "
+                    + "Database.BeginTransactionAsync before db.NextSequenceAsync, and commit after the save."
+            );
+        }
+        return ActaSaveInterceptor.Jobs(db).Sequences.NextAsync(current.GetDbTransaction(), name, ct);
     }
 
     /// <summary>

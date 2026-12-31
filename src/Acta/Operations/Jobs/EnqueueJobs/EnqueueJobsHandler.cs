@@ -28,6 +28,13 @@ internal sealed class EnqueueJobsHandler(
     public async Task<EnqueueJobsResponse> HandleAsync(EnqueueJobsCommand command, CancellationToken ct)
     {
         var requests = command.Requests;
+        if (StepContext.RequireEnqueueTransaction(session, command.Transaction) is not null && requests is not null)
+        {
+            foreach (var request in requests)
+            {
+                StepContext.Enqueue(session, command.Transaction, request?.ParentJobId, wakeup);
+            }
+        }
         ArgumentNullException.ThrowIfNull(requests);
         if (requests.Count == 0)
         {
@@ -60,13 +67,6 @@ internal sealed class EnqueueJobsHandler(
         }
 
         var (prepared, rows) = Prepare(requests, _maxInlinePayloadBytes);
-        if (command.Transaction is not null)
-        {
-            foreach (var row in rows)
-            {
-                DbStepContext.EnqueueInTransaction(row.ParentJobId, wakeup);
-            }
-        }
 
         // The public ref is allocated here, never by the database, unless the caller gives it; the routine writes it onto
         // the inserted row and echoes it back, or returns the existing ref of a deduplicated row.

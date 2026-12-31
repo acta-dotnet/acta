@@ -96,6 +96,16 @@ public static class ChildJobProbes
         return ChildOutcomeEntry.Of(await ctx.WaitChildAsync(child));
     }
 
+    /// <summary>As <see cref="ParentOfFailingChild"/>, with the child's handle kept in a step: the replay after the wait reads it back without its id.</summary>
+    [Job("job-parent-of-stored-child")]
+    public static async Task<ChildOutcomeEntry> ParentOfStoredChild(JobContext ctx, CancellationToken ct)
+    {
+        var child = await ctx.RunStepAsync("spawn", () =>
+            ctx.EnqueueChildAsync("doomed", ctx.JobNamespace, "job-child-fail", JobPayload.None)
+        );
+        return ChildOutcomeEntry.Of(await ctx.WaitChildAsync(child));
+    }
+
     /// <summary>Starts a failing child that names this job's tenant itself, so the tenant's guard reads the child's start.</summary>
     [Job("job-parent-of-tenant-named-child")]
     public static async Task<ChildOutcomeEntry> ParentOfTenantNamedChild(JobContext ctx, CancellationToken ct)

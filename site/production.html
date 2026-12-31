@@ -272,7 +272,7 @@
         <div class="vs-row" id="sequences">
           <div class="who"><b>Give every invoice the next number.</b><span>Sequences</span></div>
           <div class="why">
-            <p>A number taken in a database step is stored with the row that carries it, or given back when the step rolls back, so the series has no gap and no duplicate.</p>
+            <p>A number taken on a step's transaction is stored with the row that carries it, or given back when the step rolls back, so the series has no gap and no duplicate.</p>
             <p class="call"><code>var number = await step.NextSequenceAsync("invoice");</code></p>
             <div class="links"><a class="golink" href="/features#sequences">Invoice numbers without a gap</a></div>
           </div>

@@ -158,6 +158,12 @@ internal sealed partial class RuntimeJobContext
         CancellationToken ct
     )
     {
+        if (child.JobId == 0)
+        {
+            throw new InvalidOperationException(
+                $"Child job {child.JobRef.Bare} finished, but its row is gone and the result cannot be read."
+            );
+        }
         var (success, now) = await jobOperations.ReadSuccessAsync<TResult>(child.JobId, child.JobRef, executionNumber, ct);
         return (success, now?.JobName);
     }

@@ -6,7 +6,8 @@ namespace Acta.Tests.Architecture;
 /// <summary>
 /// Mechanical enforcement of <c>docs/architecture-decisions.md</c>, "AOT and SQL parameter metadata".
 /// Scans the AOT-compiled customer runtime (the runtime core and all three durable SQL providers) for
-/// the forbidden reflection / parameter-binding APIs.
+/// the forbidden reflection / parameter-binding APIs. The scan for blocking calls reads the same way and sits beside
+/// them, over the runtime and the packages that run with it.
 /// </summary>
 /// <remarks>
 /// Each forbidden pattern carries an allowlist of source files that legitimately use it; adding a
@@ -129,6 +130,56 @@ public sealed partial class AotPolicyTests
         new("Design sketch", new Regex(@"\bDesign\s+sketch\b", RegexOptions.Compiled), Allow()),
         new("deferred no-op", new Regex(@"\bdeferred\s+no-op\b", RegexOptions.Compiled), Allow()),
     ];
+
+    /// <summary>
+    /// Source roots a blocking call may not appear in: the runtime, and the packages whose code runs inside a handler or
+    /// beside a request. A thread held on a wait starves a worker whose handlers outnumber what they wait for.
+    /// </summary>
+    private static readonly string[] BlockingRoots = [.. RuntimeRoots, "src/Acta.EntityFrameworkCore", "src/Acta.AspNetCore"];
+
+    private static readonly ForbiddenPattern[] BlockingPatterns =
+    [
+        // One connection keeps an in-memory database, opened once where the provider is registered. SQLite's driver has
+        // no asynchronous open, and nothing waits behind this one.
+        new(
+            "synchronous connection open",
+            new Regex(@"\.Open\(\)", RegexOptions.Compiled),
+            Allow("src/Acta.Sqlite/SqliteActaExtensions.cs")
+        ),
+        // The write slot takes its own gate where a slot is counted or torn down, below a driver that is synchronous
+        // throughout. Endpoint mapping is synchronous, and a policy provider answers from memory.
+        new(
+            "blocking wait on a task or a gate",
+            new Regex(@"\.Wait\(\s*\)|\.GetAwaiter\(\)\s*\.GetResult\(\)|\bWait(All|Any)\(", RegexOptions.Compiled),
+            Allow("src/Acta.Sqlite/Services/SqliteWriteSlot.cs", "src/Acta.AspNetCore/Http/PermissionFilter.cs")
+        ),
+    ];
+
+    [Fact]
+    public void Runtime_source_makes_no_blocking_call()
+    {
+        var repoRoot = ResolveRepoRoot();
+        var files = EnumerateFiles(repoRoot, BlockingRoots).ToList();
+
+        var failures = new List<string>();
+        foreach (var pattern in BlockingPatterns)
+        {
+            foreach (var path in pattern.Violations(files, repoRoot))
+            {
+                failures.Add($"{path}: blocking call '{pattern.Name}'");
+            }
+        }
+
+        if (failures.Count > 0)
+        {
+            Assert.Fail(
+                "Blocking-call violation: a synchronous open or a wait on a task holds its thread, and a worker whose "
+                    + "handlers outnumber what they wait for stalls. Use the awaited form; a deliberate site is listed in "
+                    + "AotPolicyTests with its reason.\n\n"
+                    + string.Join("\n", failures)
+            );
+        }
+    }
 
     [Fact]
     public void Runtime_source_uses_no_forbidden_reflection_APIs()
@@ -266,7 +317,7 @@ public sealed partial class AotPolicyTests
         // nothing; flagging it keeps the ratchet accurate. Existence is the reliable signal - a "does the
         // file still trip the pattern" check would false-positive on the scanners' own parsing limits.
         var repoRoot = ResolveRepoRoot();
-        var present = EnumerateRuntimeFiles(repoRoot).Select(f => RelativeTo(repoRoot, f)).ToHashSet(StringComparer.Ordinal);
+        var present = EnumerateFiles(repoRoot, BlockingRoots).Select(f => RelativeTo(repoRoot, f)).ToHashSet(StringComparer.Ordinal);
 
         var stale = AllPatterns()
             .SelectMany(p => p.Allowlist.Select(entry => (p.Name, entry)))
@@ -292,6 +343,7 @@ public sealed partial class AotPolicyTests
             .. DataAccessSurfacePatterns,
             .. ProjectionMaterializationPatterns,
             .. SupportedSurfacePatterns,
+            .. BlockingPatterns,
         ];
 
     private static HashSet<string> Allow(params string[] files) => new(files.Select(Normalize), StringComparer.Ordinal);
@@ -300,9 +352,11 @@ public sealed partial class AotPolicyTests
 
     private static string RelativeTo(string repoRoot, string path) => Normalize(Path.GetRelativePath(repoRoot, path));
 
-    private static IEnumerable<string> EnumerateRuntimeFiles(string repoRoot)
+    private static IEnumerable<string> EnumerateRuntimeFiles(string repoRoot) => EnumerateFiles(repoRoot, RuntimeRoots);
+
+    private static IEnumerable<string> EnumerateFiles(string repoRoot, string[] roots)
     {
-        foreach (var root in RuntimeRoots)
+        foreach (var root in roots)
         {
             var dir = Path.Combine(repoRoot, root);
             if (!Directory.Exists(dir))

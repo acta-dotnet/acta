@@ -13513,7 +13513,7 @@
           },
           "createdAtUtc": {
             "type": "string",
-            "description": "When the step's row was written first, in UTC: at its success, or at an at-most-once step's start.",
+            "description": "When the step's row was first written, in UTC. This is the start if stored, otherwise the success.",
             "format": "date-time"
           },
           "modifiedAtUtc": {
@@ -13523,7 +13523,7 @@
           },
           "startedExecutionNumber": {
             "type": "integer",
-            "description": "The number of the job's execution that started an at-most-once step; a later execution keeps it. Null for an ordinary step, which is written once, when it succeeds.",
+            "description": "The execution that stored the step's start, including for recordStart and atMostOnce. A later execution keeps it. Null when only the success was stored.",
             "format": "int64",
             "nullable": true
           },

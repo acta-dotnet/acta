@@ -5,15 +5,15 @@ internal sealed class ListSequencesHandler(IDbSession session)
 {
     public async Task<ListSequencesResponse> HandleAsync(ListSequencesQuery query, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        var prefix = SequenceName.CanonicalizePrefix(query.NamePrefix);
-        if (DbStepContext.Running is { } step)
+        if (StepContext.Transactional is { } step)
         {
-            throw new InvalidOperationException(
-                $"A list of sequences inside the database step '{step.Name}' runs on another connection, and could wait without "
+            throw step.Refuse(
+                "A list of sequences after the step's first database ask runs on another connection, and could wait without "
                     + "end for a number the step has taken. List them outside the step."
             );
         }
+        ArgumentNullException.ThrowIfNull(query);
+        var prefix = SequenceName.CanonicalizePrefix(query.NamePrefix);
 
         var paging = Paging.Start(
             "ListSequences",

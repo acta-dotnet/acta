@@ -14,7 +14,7 @@ Paths are relative to the repository root.
 | --- | --- |
 | `ActaLease.tla` | Leases, renewal, reclaim and completion of one job by one or two workers. |
 | `ActaWait.tla` | Signal waits, child latches and sleeps against raises, deadlines, completion as Suspended and reclaim. |
-| `ActaStep.tla` | One named step across attempts: start, body, record, preload. |
+| `ActaStep.tla` | One named step across attempts: start, body, record, commit and preload. |
 | `ActaLease.safety.cfg`, `ActaLease.live.cfg`, `ActaWait.signal-length.cfg`, `ActaStep.ordinary.cfg` | The base configurations: a run's constants and the properties it checks. |
 | `write-configurations.sh` | Writes every other configuration from a base one. |
 | `expected.txt` | What TLC must report for each configuration. |
@@ -213,10 +213,26 @@ The temporal properties end at `Stopped`: the job finished, or the model's execu
 
 ## ActaStep
 
-One job whose handler runs one named step, as an ordinary step, a step that stores its start (`recordStart: true`), or an at-most-once step.
+One job whose handler runs one named step.
+`Mode` says whether it stores a start by request (`recordStart`), always stores one and refuses a second run (`atMostOnce`), or needs no start of its own (`ordinary`).
+In each mode the `-db` run sets `Database` and gives the body one write on the step's transaction.
+A start commits before the body runs.
+The preload is one read with the fence in its `WHERE`.
+
 `CallRetries` is how often the handler itself catches a failed step call and calls the step again in the same attempt.
-A start and a record each share-lock the job's row to their commit, so neither overlaps a change of the row's execution, and each is one action; the preload is one read with the fence in its `WHERE`.
-A step with no start is remembered before its record is sent, so a call for its name after a record that failed asks `start_job_step`, which answers the record when it landed.
+A start and a record each share-lock the job's row to commit.
+The body holds no such lock while it does its work.
+Its record takes that lock and the step row, so no reclaim or late step call can change either row between record and commit.
+The model keeps the writes private until commit by applying the record then, on the same rows.
+A crash before commit drops both writes.
+A body that throws drops its write before any failure record.
+
+With no start, the worker remembers the name before sending a record that can commit on its own.
+A repeat then asks `start_job_step` and gets the record if it landed.
+On the body's transaction the worker remembers the name after commit.
+A lost record answer there rolls back, and a lost commit answer ends the attempt.
+`rollback` is a commit that threw without landing.
+The handler can retry a failed record in the same attempt, but only another attempt can resolve a commit error.
 
 Faults: `crash`, `lose` (a call ran and its answer did not arrive), `lapse` then reclaim (the older attempt lives on beside the newer), `late` (a call the database runs after the handler gave up on it), `throw` (the body throws a failure of its own), which is not counted against `FaultBudget`.
 
@@ -227,9 +243,11 @@ Faults: `crash`, `lose` (a call ran and its answer did not arrive), `lapse` then
 | `Preload` | `src/Acta/Engine/Worker/Context/RuntimeJobContext.Steps.cs`, `TryGetPreloadedStepAsync`: none on the first execution. `src/Acta/Operations/Execution/GetJobStepState/GetJobStepState.pg.sql`, one read with the fence in its `WHERE` and no lock; `GetJobStepStateHandler.cs` beside it sorts the rows into the steps that replay and the names left to `start_job_step`. A Succeeded step left out of the replay for its size is not modelled: its start answers the record. |
 | `SkipStart` | `RuntimeJobContext.Steps.cs`, `RunStepImplAsync`: a start is asked only for an at-most-once step, a step that stores its start, or a remembered name. |
 | `StartCall` | `RuntimeJobContext.Steps.cs`; `start_job_step`, `src/Acta/Operations/Execution/StartJobStep/StartJobStep.routine.pg.sql`: the fence, `FOR SHARE`; an absent row is inserted Pending and the body invoked; Succeeded replays; Failed and Interrupted answer as they are; a Pending row under at-most-once becomes Interrupted, and is invoked again otherwise. A Failed row is thrown as `StepFailedException`, which fails the job for good (`src/Acta/Engine/Worker/NonRetryableExceptions.cs`) unless the handler catches it. The model always retries the attempt, which is what a handler that catches it and fails another way gets, and the wider of the two; a handler that catches it and returns is not modelled. |
-| `Body` | `RuntimeJobContext.Steps.cs`, `InvokeStepAsync`: an ordinary body's failure fails the attempt, and an at-most-once body's is recorded first. A body that ends the job by a control call, one that cannot tell its outcome and leaves the step started as a crash does, and a handler that catches a body's failure and calls the step again are not modelled. |
-| `RecordCall` | `RuntimeJobContext.Steps.cs`, `InvokeStepAsync`: `RememberStored` for a step with no start, then the record, sent on the hard-stop token; a record the fence let through that wrote nothing is `StepOwnershipLostException`. `RecordFailureAsync` for an at-most-once body that threw. `record_job_step`, `src/Acta/Operations/Execution/RecordJobStep/RecordJobStep.routine.pg.sql`: the fence; with no version, Succeeded is inserted unless a row holds the name; with one, the row is updated at that version. The reset count both paths also test is not modelled. |
-| `LateExec` | The same two routines, run with no caller waiting. |
+| `Body` | `RuntimeJobContext.Steps.cs`, `InvokeStepAsync`, and `src/Acta/Handlers/StepContext.cs`: the first ask starts the transaction. A throw rolls it back in `EndAsync`. Under at-most-once, `FailAsync` does that before recording the failure on another connection. Otherwise the attempt fails. |
+| `DbRecord` | `RuntimeJobContext.Steps.cs`, `RecordAndCommitAsync`, and `src/Acta/Operations/Execution/RecordJobStep/RecordJobStepHandler.cs`: the success on the body's transaction, with the same fence and version test as `RecordCall`. A stale version leaves both writes to roll back. |
+| `Commit` | `RecordAndCommitAsync` calls `CommitStepTransactionAsync`. Success stores both writes. A commit error closes the attempt to further calls (`src/Acta/Handlers/JobContext.Steps.cs`, `CommitUnknown` and `ThrowIfRefused`) and fails it even if the handler returns (`src/Acta/Engine/Worker/HandlerInvocation.cs`). |
+| `RecordCall` | `RuntimeJobContext.Steps.cs`, `InvokeStepAsync`: `RememberStored` for a step with no start, then the success when the body asked for no transaction, sent on the hard-stop token; a record the fence let through that wrote nothing is `StepOwnershipLostException`. `RecordFailureAsync` for an at-most-once body that threw. `record_job_step`, `src/Acta/Operations/Execution/RecordJobStep/RecordJobStep.routine.pg.sql`: the fence; with no version, Succeeded is inserted unless a row holds the name; with one, the row is updated at that version. The reset count both paths also test is not modelled. |
+| `LateExec` | A start or a record on its own connection, run with no caller waiting. A late record on the body's transaction has no commit and leaves nothing. |
 | `Complete`, `Claim`, `Reclaim`, `Lapse`, `Crash` | As in ActaLease, reduced to the status and the execution number. |
 
 ### ActaStep properties
@@ -240,6 +258,8 @@ Faults: `crash`, `lose` (a call ran and its answer did not arrive), `lapse` then
 | `AtMostOnce` | An at-most-once step's body starts at most once across all attempts. |
 | `RecordedNeverReruns` | No body starts in an execution claimed after the step was recorded, nor in the attempt that recorded it. |
 | `SettledStays` | A step row that is Succeeded or Interrupted does not change. |
+| `StartStored` | When a start is requested, a row exists from the moment the body begins, even after rollback. |
+| `AtomicWrite` | When the body uses the transaction, exactly one business write commits with Succeeded and none with any other outcome. |
 | `SucceededMeansRecorded` | A job that Succeeded recorded its step. It holds for a handler that lets a failed step fail the attempt. |
 | `TypeOK` | The variables it names stay in range. |
 
@@ -267,6 +287,11 @@ Every property but `TypeOK`, which only bounds the variables, has a mutation tha
 | ActaWait | `raiseOverExpired` | A raise is accepted over a Set or Expired checkpoint. | `OneOutcome` violated |
 | ActaWait | `reclaimKeepsNext` | A reclaim to Ready keeps the row's next run. | `ReadyHasDue` violated; `SleepWakes`, `SleepEnds` hold |
 | ActaWait | `sleepDropsDue` | A sleep lands Suspended with no next run. | `SleepWakes`, `SleepEnds` violated |
+| ActaStep | `unlockEarly` | Reclaim can take the job between the record and commit. | `Fence` violated |
+| ActaStep | `skipStart` | The body runs without the requested start. | `StartStored` violated |
+| ActaStep | `recordApart` | The success commits even when the body's transaction rolls back. | `AtomicWrite` violated |
+| ActaStep | `commitStale` | A record refused at a stale version still commits the body's write. | `AtomicWrite` violated |
+| ActaStep | `retryUnknown` | After a lost commit answer the handler calls the step again in the same attempt. | `RecordedNeverReruns` violated |
 | ActaStep | `noInterrupt` | `start_job_step` invokes a Pending at-most-once step again. | `AtMostOnce` violated |
 | ActaStep | `noStepFence` | A step call does not test the fence. | `Fence` violated |
 | ActaStep | `noVersionCheck` | A record ignores the row's version. | `SettledStays` violated |
@@ -320,7 +345,9 @@ Where another provider orders things differently:
 - Children beyond one latch: a child's landing inside `complete_executions`, waits on several children, the stale-latch backstop.
 - Several waits in one handler, a cleared or consumed signal, variables and typed maps.
 - A sequence number's take and a sequence's floor: each writes a row that no claim, lease, wait or step statement reads, the take on a step's or a caller's transaction.
-- A database step's transaction and commit, step results and their size limits, nested steps, steps under different names in parallel.
+- The work before the first database ask, the calls refused after it, and how the body acquires and uses its connection.
+  The step model counts one business write and leaves out its locks, the order of calls on the transaction and any effects made apart.
+- Steps that end the job by a control call or report an unknown outside effect, a handler retrying a body that threw, step results and their size limits, nested steps and steps under different names in parallel.
 - Clock error other than a stopped worker clock: drift in rate, a database clock that steps, skew between database nodes.
 - Anything past the bounds of the configurations: their numbers of executions, workers and fault events, one job, one step, one checkpoint.
   In ActaWait the clock stops at `MaxNow`, so a deadline armed too late to come due by then never fires there, and a liveness run says nothing about it.

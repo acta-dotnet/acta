@@ -33,6 +33,8 @@ internal sealed class LedgerOperations(
     /// <inheritdoc cref="GetLedgerHandler.FindAsync"/>
     internal Task<GetLedgerResponse?> FindAsync(string name, CancellationToken ct) => getLedger.FindAsync(name, ct);
 
+    internal ValueTask CheckAsync(JobRef job, CancellationToken ct) => getLedger.CheckAsync(job, ct);
+
     /// <inheritdoc cref="GetLedgerHandler.CheckPeerAsync"/>
     internal Task CheckPeerAsync(string name, CancellationToken ct) => getLedger.CheckPeerAsync(name, ct);
 }

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Acta.Postgres;
 using Acta.Sqlite;
 using Acta.Tests.Runtime;
@@ -38,6 +39,31 @@ public sealed class PeerLedgersTests
         Assert.Equal((DbProvider.Sqlite, DbProvider.Postgres), (analytics.Provider, archive.Provider));
         // A peer reaches the host's other peers too.
         Assert.Same(archive, analytics.For("archive"));
+    }
+
+    // A peer's enqueue follows the rule of every enqueue after the first ask: on the step's transaction, or refused.
+    [Fact]
+    public async Task An_enqueue_on_a_peer_after_the_first_database_ask_carries_the_steps_transaction_or_is_refused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = Build(a => a.AddLedger("analytics", l => l.UseSqlite("Data Source=analytics.db")));
+        var jobs = host.GetRequiredService<JobsOperations>();
+        var peer = (JobsOperations)jobs.For("analytics");
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var step = new StepContext(jobId: 1, _ => Task.FromResult<DbTransaction>(connection.BeginTransaction()), jobs: jobs);
+        step.Enter();
+        var transaction = await step.GetDbTransactionAsync();
+
+        // Carried: the step's own, and a parent it names is a job of the peer's, whatever its number.
+        StepContext.Enqueue(peer.Session, transaction, parentJobId: 1, host.GetRequiredService<WorkerWakeupPublisher>());
+        var apart = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            peer.EnqueueAsync(new EnqueueJobRequest("reports", "rebuild", JobPayload.None), ct)
+        );
+
+        Assert.Contains("on another ledger after the first database ask", apart.Message, StringComparison.Ordinal);
+        step.CheckForCommit();
+        await step.EndAsync();
     }
 
     [Fact]

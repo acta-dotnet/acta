@@ -196,7 +196,9 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
     )
     {
         Steps.Add((name, atMostOnce));
-        await body(new StepContext(name, JobRef));
+        var step = new StepContext(name, JobRef);
+        step.Enter(atMostOnce);
+        await body(step);
     }
 
     private protected override async Task<TResult> RunStepCoreAsync<TResult>(
@@ -208,18 +210,9 @@ internal class RecordingJobContext(IReadOnlyDictionary<string, JobStatus>? seede
     )
     {
         Steps.Add((name, atMostOnce));
-        return await body(new StepContext(name, JobRef));
-    }
-
-    private protected override async Task<TResult> RunDbStepCoreAsync<TResult>(
-        string name,
-        Func<DbStepContext, Task<TResult>> body,
-        bool storeResult,
-        CancellationToken ct
-    )
-    {
-        Steps.Add((name, false));
-        return await body(new DbStepContext(JobId, static () => throw new NotSupportedException()).For(new StepContext(name, JobRef)));
+        var step = new StepContext(name, JobRef);
+        step.Enter(atMostOnce);
+        return await body(step);
     }
 
     private protected override Task<(Guid HoldToken, long FencingToken)?> AcquireLockCoreAsync(string key, CancellationToken ct)

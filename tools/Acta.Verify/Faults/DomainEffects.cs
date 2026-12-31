@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Acta.Verify;
 
 /// <summary>
-/// The table a database step's effect is a row of: in the ledger's own database, with no unique key, so an effect
+/// The table a step's effect is a row of: in the ledger's own database, with no unique key, so an effect
 /// stored twice shows as two rows.
 /// </summary>
 internal static class DomainEffects

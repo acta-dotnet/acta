@@ -91,13 +91,6 @@ public class JobContextDeadlineTests
             CancellationToken ct
         ) => throw new NotSupportedException();
 
-        private protected override Task<TResult> RunDbStepCoreAsync<TResult>(
-            string name,
-            Func<DbStepContext, Task<TResult>> body,
-            bool storeResult,
-            CancellationToken ct
-        ) => throw new NotSupportedException();
-
         private protected override Task<(Guid HoldToken, long FencingToken)?> AcquireLockCoreAsync(string key, CancellationToken ct) =>
             throw new NotSupportedException();
 

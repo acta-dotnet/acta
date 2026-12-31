@@ -167,11 +167,11 @@ public interface IJobs
 
     /// <summary>
     /// Transactional twin of <see cref="EnqueueAsync(EnqueueJobRequest, CancellationToken)"/>, sharing the caller's open
-    /// <paramref name="transaction"/> and commit. For every transactional twin below: the caller owns the transaction
-    /// (Acta never opens, commits, rolls back, disposes, or retries it); no worker wakeup is published; the
-    /// <see cref="EnqueueJobResponse"/> is provisional until commit and dead after a rollback (SQLite hands a rolled-back
-    /// id to the next insert); any exception means rolling back the whole business transaction. No handle and no
-    /// transactional <c>CallAsync</c>: the job is invisible until commit.
+    /// <paramref name="transaction"/> and commit. Roll back your whole transaction on any exception.
+    /// Acta neither retries your transaction nor wakes a worker for it. In a step's flow, passing its transaction
+    /// queues the call and wakes a worker after commit for its own ledger only. A peer runs where the transaction is.
+    /// The receipt is provisional until commit. SQLite can reuse a rolled-back id.
+    /// No handle and no transactional <c>CallAsync</c>: the job is invisible until commit.
     /// </summary>
     [OverloadResolutionPriority(1)]
     Task<EnqueueJobResponse> EnqueueAsync(DbTransaction transaction, EnqueueJobRequest request, CancellationToken ct = default);
@@ -215,7 +215,8 @@ public interface IJobs
 
     /// <summary>
     /// Transactional twin of <see cref="EnqueueJobsAsync(IReadOnlyList{EnqueueJobRequest}, CancellationToken)"/>:
-    /// the whole batch inserts through <paramref name="transaction"/> atomically and publishes no wakeup.
+    /// the whole batch inserts through <paramref name="transaction"/> atomically. In a step's flow, passing its
+    /// transaction queues the batch. The step wakes a worker after commit for its own ledger only, never a peer.
     /// </summary>
     Task<EnqueueJobsResponse> EnqueueJobsAsync(
         DbTransaction transaction,

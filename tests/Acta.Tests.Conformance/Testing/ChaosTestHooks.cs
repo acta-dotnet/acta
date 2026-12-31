@@ -67,13 +67,34 @@ internal sealed class StoreFaultPlan
 
     private int _stepCommit;
 
-    /// <summary>Lets the next database step's commit land and then loses its answer.</summary>
+    /// <summary>Lets the next step's commit land and then loses its answer.</summary>
     public void LoseStepCommitAnswerOnce() => Interlocked.Exchange(ref _stepCommit, 1);
 
-    /// <summary>Fails the next database step's commit before it reaches the database, so nothing lands.</summary>
+    /// <summary>Fails the next step's commit before it reaches the database, so nothing lands.</summary>
     public void FailStepCommitOnce() => Interlocked.Exchange(ref _stepCommit, 2);
 
     public int TakeStepCommitFault() => Interlocked.Exchange(ref _stepCommit, 0);
+
+    private readonly TaskCompletionSource _stepOpenAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource? _stepOpenGate;
+
+    /// <summary>Holds back every step's connection until <see cref="ReleaseStepOpens"/>, as a pool with none to give does.</summary>
+    public void HoldStepOpens() =>
+        Volatile.Write(ref _stepOpenGate, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+    public void ReleaseStepOpens() => Interlocked.Exchange(ref _stepOpenGate, null)?.TrySetResult();
+
+    /// <summary>Completes once a step has asked for its connection.</summary>
+    public Task StepOpenAsked => _stepOpenAsked.Task;
+
+    public async Task BeforeStepOpenAsync(CancellationToken ct)
+    {
+        _stepOpenAsked.TrySetResult();
+        if (Volatile.Read(ref _stepOpenGate) is { } gate)
+        {
+            await gate.Task.WaitAsync(ct);
+        }
+    }
 
     private int _stepRecord;
 
@@ -83,7 +104,7 @@ internal sealed class StoreFaultPlan
     /// </summary>
     public void LoseStepRecordAnswerOnce() => Interlocked.Exchange(ref _stepRecord, 1);
 
-    /// <summary>Fails the next step's record, a database step's on its transaction too, before it reaches the database.</summary>
+    /// <summary>Fails the next step's record, including one on the body's transaction, before it reaches the database.</summary>
     public void FailStepRecordOnce() => Interlocked.Exchange(ref _stepRecord, 2);
 
     public int TakeStepRecordFault() => Interlocked.Exchange(ref _stepRecord, 0);
@@ -156,8 +177,8 @@ internal sealed class StoreFaultPlan
 
 /// <summary>
 /// The real session with the chaos hooks on the execution calls they stage: before and after the completion
-/// write, after a claim, around a database step's commit, and around a step's record. Every other call passes
-/// straight through.
+/// write, after a claim, before a step's connection opens, around its commit, and around a step's record.
+/// Every other call passes straight through.
 /// </summary>
 internal sealed class FaultInjectingSession(IDbSession inner, ISqlDialect dialect, StoreFaultPlan plan) : IDbSession
 {
@@ -171,7 +192,11 @@ internal sealed class FaultInjectingSession(IDbSession inner, ISqlDialect dialec
 
     public Task<DbConnection> OpenConnectionAsync(CancellationToken ct) => inner.OpenConnectionAsync(ct);
 
-    public DbTransaction BeginStepTransaction() => inner.BeginStepTransaction();
+    public async Task<DbTransaction> BeginStepTransactionAsync(CancellationToken ct)
+    {
+        await plan.BeforeStepOpenAsync(ct);
+        return await inner.BeginStepTransactionAsync(ct);
+    }
 
     public async Task CommitStepTransactionAsync(DbTransaction transaction)
     {

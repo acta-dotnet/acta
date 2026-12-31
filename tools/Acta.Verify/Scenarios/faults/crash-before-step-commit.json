@@ -1,0 +1,11 @@
+{
+  "title": "Crash before a step commits",
+  "question": "When a worker dies after the body wrote its row and before the step committed, does the job finish with the row stored once?",
+  "runner": "fault",
+  "work": [
+    {
+      "effect_mode": "database",
+      "boundary": "effect"
+    }
+  ]
+}

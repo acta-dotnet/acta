@@ -90,7 +90,7 @@ internal interface ISqlDialect
     DbConnection CreateConnection(string connectionString);
 
     /// <summary>
-    /// A connection for statements the application writes itself, as the body of a database step does: the provider's
+    /// A connection for statements the application writes itself, as the body of a step does: the provider's
     /// own, without what <see cref="CreateConnection"/> adds for Acta's commands alone. The default has nothing to leave out.
     /// </summary>
     DbConnection CreateCallerConnection(string connectionString) => CreateConnection(connectionString);

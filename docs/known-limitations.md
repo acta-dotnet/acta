@@ -22,7 +22,7 @@ Reprovisioning is a manual step, and it is destructive.
 
 At-least-once execution is not a limit of Acta: it is the guarantee every durable execution engine gives for an effect outside its own storage, since the effect and its record cannot commit together.
 What Acta adds is that a step recorded as succeeded does not run again, a step that repeats is handed the key it was first handed, and an at-most-once step refuses to repeat on a retry or after a crash.
-A write to the ledger's own database is inside that storage: a [database step](./developer-guide.md#database-steps) commits it with the step's record.
+A write on [the step's transaction](./developer-guide.md#using-the-database-in-a-step) commits with the step's record.
 
 Execution is at-least-once, and a handler re-enters from the top with its completed steps returning their stored results.
 That is the model, stated in full under [Execution semantics](./developer-guide.md#execution-semantics); the entries below are the limits inside it.
@@ -67,13 +67,17 @@ That is the model, stated in full under [Execution semantics](./developer-guide.
 - **An input update keeps what the job recorded under the old input.**
   The input of a job that is not executing can be updated, and neither the update nor a restart touches a step that succeeded: it returns what it computed from the old input, and signals, variables and children stay as they are.
   A job whose work must run again from the new input is enqueued as a new job, under a new idempotency key with the old job's correlation key ([what each verb does](./operator-guide.md#what-each-verb-does-from-each-status)).
-- **A database step covers the ledger's database and nothing else.**
-  A call to a provider, or a write to another database, inside its body can still repeat, and is guarded as in an ordinary step.
-  Its transaction holds its locks from the body's first read of `step.Transaction` to the commit, so a slow body holds them long.
+- **A step's transaction covers the ledger's database and nothing else.**
+  Make outside calls before the first database ask and guard them with an idempotency key.
+  A write made apart from the step stands even when the step rolls back.
+  Keep the transaction short, since it can hold locks until commit.
   On SQLite that is the database's one write lock: every other write waits for the commit, a cancel of the running job among them, so a cancel from outside reaches the body only after it.
-  A database step also stands outside the in-process queue that Acta's other writes on SQLite take turns in: it waits for that lock by itself, in no order, so when hundreds of handlers reach a database step in the same second one can take seconds, where an ordinary step's record takes its turn in the queue.
-- **A database step whose commit fails ends its attempt without knowing the outcome.**
-  The next attempt reads the step's record and either replays it or runs the body again, so the write is never doubled.
+  The step waits for that lock outside the queue Acta uses for other writes on SQLite, including a step's record when its body asks for no transaction.
+  When hundreds of handlers ask for the database in one second, each can wait seconds.
+- **A step whose commit throws ends its attempt without knowing the outcome.**
+  The next attempt replays a stored success.
+  If the commit did not land, it runs the body again unless the step runs at most once.
+  A pending at-most-once step is interrupted on re-entry.
   On the last attempt the job fails, and the step's record, where the commit landed, says the write is stored.
 - **A lookup narrows the window in which a step's effect repeats; it does not close it.**
   A body that asks the provider for its effect before it acts can still miss it: an attempt whose lease expired can be mid-call when the next one asks, and a provider can answer late.

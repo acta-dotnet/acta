@@ -25,7 +25,11 @@ internal sealed class FakeSequences : ISequences
 
     Task<long> ISequences.NextAsync(string name, CancellationToken ct) => throw new NotSupportedException();
 
-    Task<long> ISequences.NextAsync(DbTransaction transaction, string name, CancellationToken ct) => throw new NotSupportedException();
+    /// <summary>The take on a transaction, for a spec that sets it.</summary>
+    public Func<DbTransaction, string, CancellationToken, Task<long>>? Next { get; set; }
+
+    Task<long> ISequences.NextAsync(DbTransaction transaction, string name, CancellationToken ct) =>
+        Next?.Invoke(transaction, name, ct) ?? throw new NotSupportedException();
 
     Task<long> ISequences.EnsureAsync(string name, long atLeast, CancellationToken ct) => Ensure(name, atLeast, ct);
 

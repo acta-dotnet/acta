@@ -73,7 +73,8 @@ public sealed class WaitChildrenAsyncTests
     {
         var ctx = new RecordingJobContext();
         var child = await ctx.EnqueueChildAsync("only", new Probe());
-        var unstarted = new EnqueueJobResponse(0, JobRef.New(), EnqueueJobAction.Inserted);
+        // An id of 0 is a handle read back from a step's record, which the wait reads by its ref.
+        var unstarted = new EnqueueJobResponse(-1, JobRef.New(), EnqueueJobAction.Inserted);
         Func<IReadOnlyList<EnqueueJobResponse>, Task>[] joins =
         [
             children => ctx.WaitChildrenAsync(children),

@@ -4,7 +4,7 @@ namespace Acta;
 
 /// <summary>
 /// <see cref="ExecutionOperations.RecordJobStepAsync(RecordJobStepCommand, CancellationToken)"/>: one routine call
-/// records the outcome and answers its decision, in a transaction of its own or on a database step's.
+/// records the outcome and answers its decision, in a transaction of its own or on a step's.
 /// </summary>
 internal sealed class RecordJobStepHandler(IDbSession session)
 {
@@ -33,7 +33,7 @@ internal sealed class RecordJobStepHandler(IDbSession session)
                 : throw new InvalidOperationException($"{Record.Operation} returned no row; its SQL must answer exactly one.");
     }
 
-    public DbTransaction BeginStepTransaction() => session.BeginStepTransaction();
+    public Task<DbTransaction> BeginStepTransactionAsync(CancellationToken ct) => session.BeginStepTransactionAsync(ct);
 
     public Task CommitStepTransactionAsync(DbTransaction transaction) => session.CommitStepTransactionAsync(transaction);
 

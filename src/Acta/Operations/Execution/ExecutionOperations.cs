@@ -87,14 +87,14 @@ internal sealed class ExecutionOperations(
         recordJobStep.HandleAsync(command, ct);
 
     /// <summary>
-    /// <see cref="RecordJobStepAsync(RecordJobStepCommand, CancellationToken)"/> on a database step's
+    /// <see cref="RecordJobStepAsync(RecordJobStepCommand, CancellationToken)"/> on a step's
     /// <paramref name="transaction"/>, which commits the record with what the step's body wrote.
     /// </summary>
     public Task<RecordJobStepResponse> RecordJobStepAsync(RecordJobStepCommand command, DbTransaction transaction, CancellationToken ct) =>
         recordJobStep.HandleAsync(command, transaction, ct);
 
-    /// <inheritdoc cref="IDbSession.BeginStepTransaction"/>
-    public DbTransaction BeginStepTransaction() => recordJobStep.BeginStepTransaction();
+    /// <inheritdoc cref="IDbSession.BeginStepTransactionAsync"/>
+    public Task<DbTransaction> BeginStepTransactionAsync(CancellationToken ct) => recordJobStep.BeginStepTransactionAsync(ct);
 
     /// <inheritdoc cref="IDbSession.CommitStepTransactionAsync"/>
     public Task CommitStepTransactionAsync(DbTransaction transaction) => recordJobStep.CommitStepTransactionAsync(transaction);

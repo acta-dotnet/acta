@@ -13,11 +13,17 @@ internal sealed class SequencesOperations(
     public async Task<long> NextAsync(string name, CancellationToken ct = default) =>
         (await nextSequence.HandleAsync(new NextSequenceCommand(name), ct)).Number;
 
-    public async Task<long> NextAsync(DbTransaction transaction, string name, CancellationToken ct = default)
+    public Task<long> NextAsync(DbTransaction transaction, string name, CancellationToken ct = default)
     {
+        var step = NextSequenceHandler.RequireStepTransaction(transaction);
         ArgumentNullException.ThrowIfNull(transaction);
-        return (await nextSequence.HandleAsync(new NextSequenceCommand(name, transaction), ct)).Number;
+        return step is not null
+            ? step.SubmitAsync(() => name, (sequence, token) => NextSequenceAsync(transaction, sequence, token), ct)
+            : NextSequenceAsync(transaction, name, ct);
     }
+
+    internal async Task<long> NextSequenceAsync(DbTransaction transaction, string name, CancellationToken ct) =>
+        (await nextSequence.HandleAsync(new NextSequenceCommand(name, transaction), ct)).Number;
 
     public async Task<long> EnsureAsync(string name, long atLeast, CancellationToken ct = default) =>
         (await ensureSequence.HandleAsync(new EnsureSequenceCommand(name, atLeast), ct)).LastValue;

@@ -6,24 +6,24 @@ using Xunit;
 namespace Acta.Tests.Conformance.Operations.Sequences;
 
 /// <summary>
-/// Conformance for a number taken in a database step (<see cref="DbStepContext.NextSequenceAsync"/>): the number and the
+/// Conformance for a number taken in a step (<see cref="StepContext.NextSequenceAsync"/>): the number and the
 /// step's record are stored together or not at all, so a replay answers the recorded number and an attempt that stored
 /// nothing leaves no gap. The probe's sequence is named by the marker of its run.
 /// </summary>
 [ConformanceSpec(
-    "next-sequence.database-step",
-    "A number taken in a database step is stored with the step's record",
+    "next-sequence.step",
+    "A number taken in a step is stored with the step's record",
     Area = "Sequences",
-    Contract = "A replayed database step answers the number it recorded, and a body that throws or an attempt that lost its job gives its number back."
+    Contract = "A replayed step answers the number it recorded, and a body that throws or an attempt that lost its job gives its number back."
 )]
-[Deploys("job-db-step")]
+[Deploys("job-step-transaction")]
 public sealed class NextSequenceStepSpec : ActaRuntimeTestBase<ConformanceFixture, JobsOf<NextSequenceStepSpec>>
 {
     [Fact(DisplayName = "A step whose body only takes a number stores it, and the replay answers that number without a second take")]
     public async Task A_replay_answers_the_recorded_number()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (job, name) = await EnqueueAsync(DbStepProbes.TakeNumber, ct);
+        var (job, name) = await EnqueueAsync(StepTransactionProbes.TakeNumber, ct);
 
         Assert.Equal(RunOnceStatus.Suspended, await Runtime.RunOnceAsync(job, ct));
         Assert.Equal(2, await Jobs.Sequences.NextAsync(name, ct));
@@ -39,7 +39,7 @@ public sealed class NextSequenceStepSpec : ActaRuntimeTestBase<ConformanceFixtur
     public async Task A_body_that_throws_gives_the_number_back()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (job, name) = await EnqueueAsync(DbStepProbes.TakeNumberThrowOnce, ct);
+        var (job, name) = await EnqueueAsync(StepTransactionProbes.TakeNumberThrowOnce, ct);
 
         Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(job, ct));
         Assert.Equal(RunOnceStatus.Succeeded, await Runtime.RunOnceAsync(job, ct));
@@ -48,11 +48,11 @@ public sealed class NextSequenceStepSpec : ActaRuntimeTestBase<ConformanceFixtur
         Assert.Equal(2, await Jobs.Sequences.NextAsync(name, ct));
     }
 
-    [Fact(DisplayName = "A take in a step's body that does not go through the step is refused, and names the call that does")]
+    [Fact(DisplayName = "After the first ask a take off the step's transaction is refused and names the call to use")]
     public async Task A_take_apart_from_the_step_is_refused()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (job, name) = await EnqueueAsync(DbStepProbes.TakeNumberApart, ct);
+        var (job, name) = await EnqueueAsync(StepTransactionProbes.TakeNumberApart, ct);
 
         Assert.Equal(RunOnceStatus.Retrying, await Runtime.RunOnceAsync(job, ct));
 
@@ -69,9 +69,9 @@ public sealed class NextSequenceStepSpec : ActaRuntimeTestBase<ConformanceFixtur
             "SQLite runs one writer at a time, so nothing takes the job while the body holds the write lock."
         );
         var ct = TestContext.Current.CancellationToken;
-        var (job, name) = await EnqueueAsync(DbStepProbes.TakeNumberHoldOnce, ct);
+        var (job, name) = await EnqueueAsync(StepTransactionProbes.TakeNumberHoldOnce, ct);
         var lost = Runtime.RunOnceAsync(job, ct);
-        await DbStepProbes.Holding(job.JobId).WaitAsync(SpecWaits.Gate, ct);
+        await StepTransactionProbes.Holding(job.JobId).WaitAsync(SpecWaits.Gate, ct);
 
         await ChaosSpecHelpers.ExpireLeaseAsync(Db, job.JobId, ct);
         Assert.Equal(1, await ChaosSpecHelpers.ReclaimAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], ct));
@@ -79,7 +79,7 @@ public sealed class NextSequenceStepSpec : ActaRuntimeTestBase<ConformanceFixtur
         var wait = Db.Provider == DbProvider.SqlServer ? LockWait.ApplicationLock : LockWait.Row;
         await LockWaitProbe.WaitAsync(Db, "sequence_name", wait, second, ct);
 
-        DbStepProbes.Release(job.JobId);
+        StepTransactionProbes.Release(job.JobId);
         await Record.ExceptionAsync(() => lost.WaitAsync(SpecWaits.Gate, ct));
 
         Assert.Equal(RunOnceStatus.Succeeded, await second.WaitAsync(SpecWaits.Gate, ct));
@@ -100,7 +100,7 @@ public sealed class NextSequenceStepSpec : ActaRuntimeTestBase<ConformanceFixtur
     private async Task<(EnqueueJobResponse Job, string Sequence)> EnqueueAsync(string then, CancellationToken ct)
     {
         var name = Unique("invoice");
-        var run = new DbStepRun(Table: "", name, then);
-        return (await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-db-step", JobPayload.Json(run)), ct), name);
+        var run = new StepTransactionRun(Table: "", name, then);
+        return (await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-transaction", JobPayload.Json(run)), ct), name);
     }
 }

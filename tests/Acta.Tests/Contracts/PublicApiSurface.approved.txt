@@ -56,8 +56,6 @@ static class Acta.EntityFrameworkCore.ActaDbContextExtensions
 static class Acta.EntityFrameworkCore.ActaDbContextOptionsBuilderExtensions
     static TBuilder UseActa<TBuilder>(this TBuilder options) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
     static TBuilder UseActaOutbox<TBuilder>(this TBuilder options, System.Action<Acta.EntityFrameworkCore.IActaOutboxBuilder>? configure = null) where TBuilder : Microsoft.EntityFrameworkCore.DbContextOptionsBuilder
-static class Acta.EntityFrameworkCore.DbStepContextExtensions
-    static TContext Db<TContext>(this Acta.DbStepContext step) where TContext : Microsoft.EntityFrameworkCore.DbContext
 interface Acta.EntityFrameworkCore.IActaOutboxBuilder
     System.String? Schema { get;set; }
     System.String? Table { get;set; }
@@ -65,6 +63,8 @@ interface Acta.EntityFrameworkCore.IActaOutboxBuilder
 sealed class Acta.EntityFrameworkCore.StagedJob
     Acta.EnqueueJobResponse? Receipt { get; }
     System.Nullable<Acta.JobRef> Ref { get; }
+static class Acta.EntityFrameworkCore.StepContextExtensions
+    static System.Threading.Tasks.Task<TContext> GetDbContextAsync<TContext>(this Acta.StepContext step) where TContext : Microsoft.EntityFrameworkCore.DbContext
 
 ## Acta.Postgres
 static class Acta.Postgres.PostgresActaExtensions
@@ -520,13 +520,6 @@ enum Acta.DbProvider : System.Byte
     SqlServer = 1
     Sqlite = 3
     Unspecified = 0
-sealed class Acta.DbStepContext
-    System.Data.Common.DbConnection Connection { get; }
-    System.Data.Common.DbTransaction Transaction { get; }
-    System.String IdempotencyKey { get; }
-    System.String IdempotencyKeyFor(System.String discriminator)
-    System.String Name { get; }
-    System.Threading.Tasks.Task<System.Int64> NextSequenceAsync(System.String name)
 enum Acta.DeadlineBehavior : System.Byte
     Advisory = 20
     Strict = 10
@@ -1438,7 +1431,6 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task RescheduleAsync(System.TimeSpan delay, System.String? reasonMessage = null)
     System.Threading.Tasks.Task RescheduleUntilAsync(System.DateTimeOffset resumeAtUtc, System.String? reasonMessage = null)
     System.Threading.Tasks.Task ResetStateAsync()
-    System.Threading.Tasks.Task RunDbStepAsync(System.String name, System.Func<Acta.DbStepContext, System.Threading.Tasks.Task> body)
     System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false, System.Boolean recordStart = false)
     System.Threading.Tasks.Task RunStepAsync(System.String name, System.Func<System.Threading.Tasks.Task> body, System.Boolean atMostOnce = false, System.Boolean recordStart = false)
     System.Threading.Tasks.Task RunWithLockAsync(System.String key, System.Func<Acta.LockContext, System.Threading.Tasks.Task> action, System.Nullable<System.TimeSpan> timeout = null)
@@ -1488,7 +1480,6 @@ abstract class Acta.JobContext
     System.Threading.Tasks.Task<T?> WaitSignalAsync<T>(System.String name)
     System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.ChildJobHandle<TResult> child) where TResult : notnull
     System.Threading.Tasks.Task<TResult> GetChildResultAsync<TResult>(Acta.JobLookup child) where TResult : notnull
-    System.Threading.Tasks.Task<TResult> RunDbStepAsync<TResult>(System.String name, System.Func<Acta.DbStepContext, System.Threading.Tasks.Task<TResult>> body)
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<Acta.StepContext, System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false, System.Boolean recordStart = false)
     System.Threading.Tasks.Task<TResult> RunStepAsync<TResult>(System.String name, System.Func<System.Threading.Tasks.Task<TResult>> body, System.Boolean atMostOnce = false, System.Boolean recordStart = false)
     System.Threading.Tasks.Task<TResult> RunWithLockAsync<TResult>(System.String key, System.Func<Acta.LockContext, System.Threading.Tasks.Task<TResult>> action, System.Nullable<System.TimeSpan> timeout = null)
@@ -2812,10 +2803,18 @@ sealed class Acta.SqlProviderOptions
     System.String? Description { get;set; }
     System.String? DisplayName { get;set; }
     System.String? LedgerName { get;set; }
-record struct Acta.StepContext
+sealed class Acta.StepContext
     System.String IdempotencyKey { get; }
     System.String IdempotencyKeyFor(System.String discriminator)
     System.String Name { get; }
+    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync(Acta.EnqueueJobRequest request)
+    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync(Acta.EnqueueJobRequest request, System.Action<Acta.JobEnqueueOptionsBuilder> configure)
+    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync<TInput, TResult>(Acta.JobCall<TInput, TResult> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull where TResult : notnull
+    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync<TInput>(Acta.JobCall<TInput> job, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    System.Threading.Tasks.Task<Acta.EnqueueJobResponse> EnqueueAsync<TInput>(TInput input, System.Action<Acta.JobEnqueueOptionsBuilder>? configure = null) where TInput : notnull
+    System.Threading.Tasks.Task<System.Data.Common.DbConnection> GetDbConnectionAsync()
+    System.Threading.Tasks.Task<System.Data.Common.DbTransaction> GetDbTransactionAsync()
+    System.Threading.Tasks.Task<System.Int64> NextSequenceAsync(System.String name)
 sealed class Acta.StepFailedException : Acta.ActaException
     .ctor(System.String stepName, System.String? lastReasonMessage)
     System.String StepName { get; }

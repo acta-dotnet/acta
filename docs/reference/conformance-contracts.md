@@ -470,6 +470,7 @@
   - An enqueue through a peer lands in the peer addressed to it, its handle and As act there, and the host's own ledger refuses the ref
   - A peer with no ledger, an unnamed ledger or another name is refused at each call, and is reached once its ledger answers
   - A peer whose schema was never migrated is refused, and the host creates nothing in it
+  - An enqueue through a peer on a transaction of the peer's database commits and rolls back with it
 
 ### The catalog read returns every definition of one namespace
 - **Contract:** ListDefinitionContracts returns every definition of one namespace, retired ones included, with its contract, hash, status, and override-aware effective policy.
@@ -710,7 +711,7 @@
   - A late latch raise for an outcome the child no longer holds leaves the newer outcome on the parent
   - A late latch raise after the child succeeded again names no execution, so the parent reads the newest result
   - Child start is replay-deduped by name per parent
-  - WaitChildAsync returns an outcome record and never throws on child failure
+  - WaitChildAsync returns an outcome record and never throws on child failure, also for a handle a step stored
   - WaitChildrenAsync waits for all children in any completion order, woken only by the child it waits on
   - Operator cancel cascades to the non-terminal descendant subtree with reason ParentCancelled
   - A handler self-cancel cascades to its children with reason ParentCancelled
@@ -3307,15 +3308,6 @@
   - An underscore in the prefix matches only itself
   - A prefix no sequence's name can start with is refused, a percent sign included
 
-### A number taken in a database step is stored with the step's record
-- **Contract:** A replayed database step answers the number it recorded, and a body that throws or an attempt that lost its job gives its number back.
-- **Guarantees:**
-  - A step whose body only takes a number stores it, and the replay answers that number without a second take
-  - A body that throws after its take gives the number back, and the retry takes it
-  - A take in a step's body that does not go through the step is refused, and names the call that does
-  - An attempt that lost its job with a number taken gives it back to the attempt that waits for it
-  - An operator's facade answers the same counters
-
 ### A take answers the next number of its name, and a rollback gives the number back
 - **Contract:** NextSequence answers 1 for a new name and one more for each committed take, and a number whose transaction rolled back is given out again.
 - **Guarantees:**
@@ -3330,6 +3322,15 @@
   - On PostgreSQL a repeatable-read transaction whose snapshot another take has passed is asked to restart
   - A name a lane would refuse, one past 64 characters and Acta's own names are refused before anything is stored
   - Two names of 64 characters that differ in the last one are two counters
+
+### A number taken in a step is stored with the step's record
+- **Contract:** A replayed step answers the number it recorded, and a body that throws or an attempt that lost its job gives its number back.
+- **Guarantees:**
+  - A step whose body only takes a number stores it, and the replay answers that number without a second take
+  - A body that throws after its take gives the number back, and the retry takes it
+  - After the first ask a take off the step's transaction is refused and names the call to use
+  - An attempt that lost its job with a number taken gives it back to the attempt that waits for it
+  - An operator's facade answers the same counters
 
 ## Signals
 
@@ -3470,28 +3471,22 @@
 - **Guarantees:**
   - A record that landed and lost its answer is not repeated: the second call returns the stored result, and the body ran once
   - A record that left no row is made again: the second call stores the step's start, runs the body and records its result
-  - A database step whose record failed on its transaction stored nothing: the second call asks no start, and the step is one write
-  - A database step that committed is not repeated: called a second time, it returns the stored result, and the body ran once
+  - A step whose record failed on its transaction stored nothing: the second call asks no start, and the step is one write
+  - A step that committed is not repeated: called a second time, it returns the stored result, and the body ran once
 
-### RunDbStepAsync commits the body's writes with the step's record
-- **Contract:** A database step's writes on its transaction are stored with its record or not at all, and a context call in its body is refused.
+### A step takes its connection where its body asks
+- **Contract:** The first ask closes the job context and waits for a connection. A stop while opening or while the body holds the connection leaves no write.
 - **Guarantees:**
-  - The body's write and the step's record are stored together, and the step returns the body's result
-  - A body that throws leaves no row, no enqueued job and no record, and the retry stores all three under the same key
-  - A recorded database step replays its stored result without running its body
-  - A body that never reads the step's transaction records as an ordinary step
-  - A call on the job's context inside the body is refused before it writes, and the body's write rolls back
-  - A body that commits, rolls back or disposes the step's transaction fails the step for good
-  - An enqueue on the step's transaction that names the running job as its parent is refused
+  - A body that makes no database ask records its result without opening a step transaction
+  - A wait before the first ask suspends the job and the resumed body writes once
+  - Every job operation after the first ask is refused before argument checks, even when the body catches the refusal
+  - A write before the first ask stands. A later refusal lets the step commit if caught and the job retry otherwise.
+  - A loss before the first database ask interrupts an at-most-once step without repeating the body
+  - Before the first ask the step holds no connection and any requested start is already stored
+  - A step whose body asks for its transaction waits for a connection there, and its attempt goes on once one is given
+  - A discarded helper that starts an enqueue before returning still writes on the transaction that records the step
+  - A stop while a step waits for its connection ends the attempt with nothing stored
   - A stop that cancels the body before the commit rolls its write back
-  - A result that cannot be stored rolls the body's write back and fails the step for good
-  - A job enqueued on the step's transaction wakes a worker once the step has committed, and not before
-  - A commit whose answer is lost ends the attempt, and the next attempt replays the step the commit stored
-  - A commit that fails before it lands stores nothing, and the retry runs the body again
-  - A handler that catches the lost answer cannot go on: its context refuses, and the attempt still ends
-  - On the last allowed attempt a lost answer fails the job, and what the commit stored stays with its record
-  - Two attempts inside one step store it once: the attempt that lost its job stores nothing
-  - A lease that lapsed while the body held the transaction loses nothing while the attempt still holds its job
 
 ### A step row names the executions that recorded and, at most once, started it
 - **Contract:** An ordinary step's row names only the execution that recorded it, an at-most-once step's row the one that started it and, once ended, the one that ended it.
@@ -3552,6 +3547,33 @@
   - A state reset inside a step's body aborts the attempt, and the failure names the step
   - A step started twice at one version completes once, and the later completion reports StaleVersion
   - RecordJobStep reports StaleVersion rather than throwing when the step row is absent
+
+### A step commits writes on its transaction with its success
+- **Contract:** A step commits its writes with its success, leaves earlier enqueues and stored starts in place on rollback, and ends the attempt on a lost commit answer.
+- **Guarantees:**
+  - The body's write and the step's record are stored together, and the step returns the body's result
+  - A body that throws leaves no row, no enqueued job and no record, and the retry stores all three under the same key
+  - An enqueue before the first ask stands when the step's own write rolls back
+  - A recorded step replays its stored result without running its body
+  - An at-most-once step commits after a caught error and rolls back before recording a failure that escapes the body
+  - A missing commit interrupts at-most-once and allows a retry with recordStart alone
+  - A body that commits, rolls back or disposes the step's transaction fails the step for good
+  - After the first ask an enqueue is refused off the step's transaction, and on it for a child of the running job
+  - A result that cannot be stored rolls the body's write back and fails the step for good
+  - A job enqueued on the step's transaction wakes a worker once the step has committed, and not before
+  - A commit whose answer is lost ends the attempt, and the next attempt replays the step the commit stored
+  - A commit that fails before it lands stores nothing, and the retry runs the body again, also inside a step that caught the failure
+  - A handler that catches the lost answer cannot go on: its context refuses, and the attempt still ends
+  - On the last allowed attempt a lost answer fails the job, and what the commit stored stays with its record
+  - Two attempts inside one step store it once: the attempt that lost its job stores nothing
+  - A lease that lapsed while the body held the transaction loses nothing while the attempt still holds its job
+
+### A step runs its own writes in turn and waits for each
+- **Contract:** The step runs enqueues and sequence calls in the body's flow in order, waits for them and commits earlier writes after a caught error.
+- **Guarantees:**
+  - Enqueues and sequence numbers that a body runs side by side on the step's transaction are all stored with the step
+  - An enqueue through IJobs on the step's transaction that the body did not await is stored with the step
+  - A body that catches a failed enqueue or sequence call commits the earlier number and the step result
 
 ## Storage
 

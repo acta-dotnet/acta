@@ -65,14 +65,14 @@ internal sealed class JobsOperations(
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => EnqueueAsync(CreateRequest(input, configure), ct);
+        where TInput : notnull => EnqueueAsync(Independent().CreateRequest(input, configure), ct);
 
     public Task<JobHandle> EnqueueAsync<TInput>(
         JobCall<TInput> job,
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => EnqueueAsync(CreateRequest(job, configure), ct);
+        where TInput : notnull => EnqueueAsync(Independent().CreateRequest(job, configure), ct);
 
     public Task<JobHandle<TResult>> EnqueueAsync<TInput, TResult>(
         JobCall<TInput, TResult> job,
@@ -80,7 +80,13 @@ internal sealed class JobsOperations(
         CancellationToken ct = default
     )
         where TInput : notnull
-        where TResult : notnull => HandleAsync<TResult>(CreateRequest(job, configure), ct);
+        where TResult : notnull => HandleAsync<TResult>(Independent().CreateRequest(job, configure), ct);
+
+    private JobsOperations Independent()
+    {
+        StepContext.RequireEnqueueTransaction(session);
+        return this;
+    }
 
     public Task<JobOutcome> WaitAsync(JobLookup job, TimeSpan? timeout = null, CancellationToken ct = default) =>
         JobRunAndWait.WaitAsync(this, wakeup, job, timeout, ct);
@@ -105,7 +111,10 @@ internal sealed class JobsOperations(
         enqueueJobs.HandleAsync(new EnqueueJobsCommand(requests), ct);
 
     public Task<EnqueueJobResponse> EnqueueAsync(DbTransaction transaction, EnqueueJobRequest request, CancellationToken ct = default) =>
-        enqueueJob.HandleAsync(new EnqueueJobCommand(request, transaction ?? throw new ArgumentNullException(nameof(transaction))), ct);
+        EnqueueAsync(transaction, () => request, ct);
+
+    internal Task<EnqueueJobResponse> EnqueueJobAsync(DbTransaction transaction, EnqueueJobRequest request, CancellationToken ct) =>
+        enqueueJob.HandleAsync(new EnqueueJobCommand(request, transaction), ct);
 
     public Task<EnqueueJobResponse> EnqueueAsync<TInput>(
         DbTransaction transaction,
@@ -113,7 +122,7 @@ internal sealed class JobsOperations(
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => EnqueueAsync(transaction, CreateRequest(input, configure), ct);
+        where TInput : notnull => EnqueueAsync(transaction, () => CreateRequest(input, configure), ct);
 
     public Task<EnqueueJobResponse> EnqueueAsync<TInput>(
         DbTransaction transaction,
@@ -121,7 +130,7 @@ internal sealed class JobsOperations(
         Action<JobEnqueueOptionsBuilder>? configure = null,
         CancellationToken ct = default
     )
-        where TInput : notnull => EnqueueAsync(transaction, CreateRequest(job, configure), ct);
+        where TInput : notnull => EnqueueAsync(transaction, () => CreateRequest(job, configure), ct);
 
     public Task<EnqueueJobResponse> EnqueueAsync<TInput, TResult>(
         DbTransaction transaction,
@@ -130,13 +139,43 @@ internal sealed class JobsOperations(
         CancellationToken ct = default
     )
         where TInput : notnull
-        where TResult : notnull => EnqueueAsync(transaction, CreateRequest(job, configure), ct);
+        where TResult : notnull => EnqueueAsync(transaction, () => CreateRequest(job, configure), ct);
+
+    private Task<EnqueueJobResponse> EnqueueAsync(DbTransaction transaction, Func<EnqueueJobRequest> create, CancellationToken ct)
+    {
+        var step = StepContext.RequireEnqueueTransaction(session, transaction);
+        ArgumentNullException.ThrowIfNull(transaction);
+        return step is not null
+            ? step.SubmitAsync(() => StepContext.Snapshot(create()), (request, token) => EnqueueJobAsync(transaction, request, token), ct)
+            : EnqueueJobAsync(transaction, create(), ct);
+    }
 
     public Task<EnqueueJobsResponse> EnqueueJobsAsync(
         DbTransaction transaction,
         IReadOnlyList<EnqueueJobRequest> requests,
         CancellationToken ct = default
-    ) => enqueueJobs.HandleAsync(new EnqueueJobsCommand(requests, transaction ?? throw new ArgumentNullException(nameof(transaction))), ct);
+    )
+    {
+        var step = StepContext.RequireEnqueueTransaction(session, transaction);
+        ArgumentNullException.ThrowIfNull(transaction);
+        return step is not null ? step.SubmitAsync(Snapshot, WriteAsync, ct) : WriteAsync(requests, ct);
+
+        Task<EnqueueJobsResponse> WriteAsync(IReadOnlyList<EnqueueJobRequest> batch, CancellationToken token) =>
+            enqueueJobs.HandleAsync(new EnqueueJobsCommand(batch, transaction), token);
+
+        IReadOnlyList<EnqueueJobRequest> Snapshot()
+        {
+            ArgumentNullException.ThrowIfNull(requests);
+            var count = requests.Count;
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(count, EnqueueJobsHandler.MaxRows);
+            var batch = new EnqueueJobRequest[count];
+            for (var i = 0; i < batch.Length; i++)
+            {
+                batch[i] = StepContext.Snapshot(requests[i]);
+            }
+            return batch;
+        }
+    }
 
     public Task<JobOutcome> CallAsync<TInput>(
         TInput input,
@@ -379,11 +418,18 @@ internal sealed class JobsOperations(
 
     public ITags Tags => tags;
 
-    public ISequences Sequences => sequences;
+    ISequences IJobs.Sequences => sequences;
+
+    internal SequencesOperations Sequences => sequences;
+
+    /// <summary>The session of the ledger these operations write to: one for each ledger a host reaches.</summary>
+    internal IDbSession Session => session;
 
     public IOutbox Outbox => outbox.As(Actor);
 
-    public ILedger Ledger => ledger;
+    ILedger IJobs.Ledger => ledger;
+
+    internal LedgerOperations Ledger => ledger;
 
     public DbProvider? Provider => provider?.Provider;
 

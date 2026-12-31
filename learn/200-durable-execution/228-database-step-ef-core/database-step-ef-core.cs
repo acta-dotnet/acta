@@ -1,7 +1,7 @@
-// How to save through your DbContext in a database step
-// `step.Db<ShopDb>()` from `Acta.EntityFrameworkCore` hands the body of a database step your DbContext on the step's
-// transaction, so the ordinary `SaveChangesAsync` stores the order, its invoice job and the step's record together, or
-// none of them. Here the first attempt throws after its save, and two attempts store one order and one job.
+// How to save through your DbContext on a step's transaction
+// Inside `ctx.RunStepAsync`, ask for `await step.GetDbContextAsync<ShopDb>()` first. Save the order and its invoice
+// job with `SaveChangesAsync`. Acta commits both with the step's record. Here the first attempt throws after its
+// save, and two attempts store one order and one job.
 using Acta;
 using Acta.EntityFrameworkCore;
 using Acta.Learn.DatabaseStepEfCore;
@@ -32,7 +32,7 @@ builder.Services.AddActa(j =>
 });
 
 // learn: 1. Register the context with UseActa()
-// A database step makes its context from the options the context is registered with, in the container that holds
+// A step makes its context from the options the context is registered with, in the container that holds
 // Acta. `UseActa()` is the line `db.Enqueue` asks for too, and the context uses the database Acta uses, which lets one
 // transaction cover both.
 var connectionString = LocalDatabase.ResolveConnectionString(builder.Configuration, provider);
@@ -100,13 +100,12 @@ namespace Acta.Learn.DatabaseStepEfCore
         public async Task Handle(PlaceOrder input, JobContext ctx, CancellationToken ct)
         {
             // learn: 2. Ask the step for the context, and save
-            // `step.Db<ShopDb>()` makes a context for this run of the body, on the step's transaction, and the step
-            // disposes it. `db.Enqueue(order, o => ...)` builds the invoice job's input when the save writes the order,
-            // so it reads the generated id. The body saves before it returns, and Acta commits the order, the job and
-            // the step's record together. The first attempt throws after its save, and nothing of it is stored.
-            var orderId = await ctx.RunDbStepAsync("save-order", async step =>
+            // Ask for the context before any other database call on the step so its connection settings apply.
+            // The step owns the context and its transaction. The save supplies the generated order id to the invoice
+            // job. The first attempt throws after saving, so the step rolls back both the order and the job.
+            var orderId = await ctx.RunStepAsync("save-order", async step =>
             {
-                var db = step.Db<ShopDb>();
+                var db = await step.GetDbContextAsync<ShopDb>();
                 var order = new Order { Customer = input.Customer };
                 db.Orders.Add(order);
                 db.Enqueue(order, o => new SendInvoice(o.Id), o => o.CorrelationKey(input.Customer));

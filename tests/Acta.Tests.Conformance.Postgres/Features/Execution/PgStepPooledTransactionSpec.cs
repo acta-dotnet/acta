@@ -10,13 +10,13 @@ namespace Acta.Tests.Conformance.Postgres.Features.Execution;
 
 /// <summary>
 /// Npgsql keeps one transaction object for each pooled connection and revives it for that connection's next user. A
-/// database step whose body disposed its transaction and closed its connection has passed that object on, so the step
+/// step whose body disposed its transaction and closed its connection has passed that object on, so the step
 /// ends without disposing it: the next user's transaction stays open and commits.
 /// </summary>
-[Deploys("job-db-step")]
-public sealed class PgDbStepPooledTransactionSpec : ActaRuntimeTestBase<PgConformanceFixture, JobsOf<PgDbStepPooledTransactionSpec>>
+[Deploys("job-step-transaction")]
+public sealed class PgStepPooledTransactionSpec : ActaRuntimeTestBase<PgConformanceFixture, JobsOf<PgStepPooledTransactionSpec>>
 {
-    private const string ProbeTable = "acta_txn_dbstep";
+    private const string ProbeTable = "acta_txn_step";
 
     [Fact(
         DisplayName = "A body that disposes the step's transaction and connection fails the step, and the pool's next user keeps its transaction"
@@ -30,14 +30,14 @@ public sealed class PgDbStepPooledTransactionSpec : ActaRuntimeTestBase<PgConfor
             table = await Fixture.EnsureBusinessProbeTableAsync(setup, Schema.SchemaName, ProbeTable);
         }
 
-        var run = new DbStepRun(table, Unique("marker"), DbStepProbes.DisposeBoth);
+        var run = new StepTransactionRun(table, Unique("marker"), StepTransactionProbes.DisposeBoth);
         var sentinel = Unique("sentinel");
-        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-db-step", JobPayload.Json(run)), ct);
+        var enqueued = await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-transaction", JobPayload.Json(run)), ct);
 
         // The pool's next user holds the transaction object the body disposed, with a row written, while the step ends.
         DbTransaction? borrowed = null;
         string? transactionId = null;
-        DbStepProbes.AfterDisposal(enqueued.JobId, async disposed =>
+        StepTransactionProbes.AfterDisposal(enqueued.JobId, async disposed =>
         {
             borrowed = await BorrowAsync(disposed, ct);
             await using var insert = Command(borrowed, $"INSERT INTO {table} (marker) VALUES (@marker)");
@@ -61,7 +61,7 @@ public sealed class PgDbStepPooledTransactionSpec : ActaRuntimeTestBase<PgConfor
     }
 
     /// <summary>
-    /// Opens connections as a database step does, from the pool of the application's own connection string, until one
+    /// Opens connections as a step does, from the pool of the application's own connection string, until one
     /// begins the very transaction object <paramref name="disposed"/>: the connection the body gave back.
     /// </summary>
     private async Task<DbTransaction> BorrowAsync(DbTransaction disposed, CancellationToken ct)

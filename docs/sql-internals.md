@@ -511,7 +511,12 @@ Execution numbers only grow, so a worker's next execution fences out its last on
   A number drawn when the statement began would not do, since an acquire can wait on `jobs_state` while another holder comes and goes.
 - A refused routine raises `ACTA:EXECUTION_FENCED:`, while `RecordJobNote` answers that it wrote nothing and PostgreSQL/SQL Server `ResetJobState` answer no row (`ResetJobState.sqlite.sql` raises `ACTA:EXECUTION_FENCED:` through `ACTA_ERROR` so the inline batch aborts before its event insert and deletes).
   The context then marks the attempt fenced, cancels its token, and refuses its later writes without a round trip, and the executor ends the attempt as it ends a lost lease: no completion and no retry charged.
-  A database step (`RunDbStepAsync`) runs `record_job_step` on the transaction its body wrote on, on a connection of its own, and commits after it: the record takes the job's `jobs_state` row there, so a refused fence rolls the body's writes back with it, and the row stays locked from the record to the commit.
+  When the body of `RunStepAsync` asks for the database, Acta runs `record_job_step` for success on the transaction the body wrote on.
+  The record locks the job's `jobs_state` row until commit.
+  A refused fence or a stale version rolls back the body's writes.
+  With `recordStart` or `atMostOnce`, `start_job_step` has already committed the pending row before the body runs.
+  Success updates that row at the version the start returned.
+  For a known at-most-once failure Acta rolls back before recording the failure on another connection.
   An enqueue on that transaction that names the running job as its parent is refused before it runs, because it would lock the job's `jobs` row before the record locks its `jobs_state` row, the reverse of a cancel's order.
   Inside a held fence `record_job_step` still refuses a record that no longer fits: a started step's at a version that moved, a step with no start when a row holds its name, and either one when the job's reset count has moved past the one its body began under (`ResetJobState` adds one to the count, kept in the job's `sys.reset` checkpoint).
 
@@ -547,7 +552,7 @@ So in the PostgreSQL SQL, which CockroachDB runs too, a holder writes the row it
 SQL Server's `SYSUTCDATETIME()` and SQLite's clock are read by the call itself and need no such rule.
 
 - An operation that owns its transaction stamps `now()`.
-- One that also runs inside another transaction, or after a statement that waited for a lock, stamps `statement_timestamp()`, the instant of the call: an enqueue in the caller's transaction, a database step's record, every statement of a deploy, a schedule's upsert, and the definitions stamp.
+- One that also runs inside another transaction, or after a statement that waited for a lock, stamps `statement_timestamp()`, the instant of the call: an enqueue in the caller's transaction, a step's record on its body's transaction, every statement of a deploy, a schedule's upsert, and the definitions stamp.
   `now()` there is the moment that transaction opened, so a delay would count from before the enqueue.
 - One that waits for a lock and then decides what is due reads `clock_timestamp()` once the lock is held: `claim_jobs`, `reclaim_stuck_jobs`, and `reserve_rate`.
 

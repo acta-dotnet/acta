@@ -1,9 +1,10 @@
 # Job-authoring diagnostics
 
-The `[Job]` source generator reports every problem it finds in a handler, a schedule, or a payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and the analyzers in the same package report a catch or delegate wrapper that can take Acta's control flow, a recorded name that can never be valid, a discarded wait or child outcome, a wait raced with `Task.WhenAny`, and a step or a get-or-set variable declared as `object` or as a job handle.
+The `[Job]` source generator reports every problem it finds in a handler, a schedule, or a payload-format declaration as a compiler diagnostic with an `ACTA01xx` id, and the analyzers in the same package report a catch or delegate wrapper that can take Acta's control flow, a recorded name that can never be valid, a discarded wait or child outcome, a wait raced with `Task.WhenAny`, a stored value declared as `object`, as a tuple or as a job handle, and a `using` on a resource borrowed from a step.
 Each section below is one id: what the generator found, what to change, and the smallest example that clears it.
 The message you see in the build output names the exact member and variant; the id is the same for every variant of a section.
-An error stops the manifest from being generated for the offending job; a warning leaves the manifest usable.
+A generator error can exclude a job from its manifest.
+An analyzer error fails compilation independently of manifest generation.
 
 The families `ACTA02xx` (code families), `ACTA04xx` (schema model), and `ACTA05xx` (projections) belong to Acta's own build and never fire in an application.
 
@@ -324,7 +325,7 @@ _ = await ctx.WaitSignalAsync("optional", TimeSpan.FromMinutes(1));
 
 **A step, a sleep or a signal wait in a loop has the same name on every pass.**
 A name names one step, one timer or one signal of the job.
-What is reported: a `RunStepAsync`, `RunDbStepAsync`, `SleepAsync`, `SleepUntilAsync` or `WaitSignalAsync` inside a `for`, `foreach`, `while` or `do` loop, or inside a lambda handed to LINQ, `Parallel`, `List<T>.ForEach` or `Array.ForEach`, whose name is a constant or an interpolation with no hole.
+What is reported: a `RunStepAsync`, `SleepAsync`, `SleepUntilAsync` or `WaitSignalAsync` inside a `for`, `foreach`, `while` or `do` loop, or inside a lambda handed to LINQ, `Parallel`, `List<T>.ForEach` or `Array.ForEach`, whose name is a constant or an interpolation with no hole.
 
 - A step runs one body for all passes.
   Passes that run in turn replay the first pass's result without running their body.
@@ -380,7 +381,7 @@ A step's idempotency key is made from the job and the step's name.
 A `Permanent` job is one job for all its firings, and `ResetStateAsync` makes its steps run again at the next one.
 A step of one fixed name there hands its body the same key each time it runs, so a provider that still holds the key answers a later firing with the first firing's result and does nothing new.
 
-The rule reads one handler: the job declares `ScheduledDelivery.Permanent`, the handler calls `ResetStateAsync`, a `RunStepAsync` or `RunDbStepAsync` in it has a name that is a constant or an interpolation with no hole, and that step's body reads `step.IdempotencyKey`, or `step.IdempotencyKeyFor` with a constant.
+The rule reads one handler: the job declares `ScheduledDelivery.Permanent`, the handler calls `ResetStateAsync`, a `RunStepAsync` in it has a name that is a constant or an interpolation with no hole, and that step's body reads `step.IdempotencyKey`, or `step.IdempotencyKeyFor` with a constant.
 A reset or a step body in a method the handler calls is not read, and neither is a reset inside a lambda or a local function, or a discriminator built at run time; a step inside a lambda is read.
 The key is seen where it is read from the step's own parameter, so a read through another variable (`var s = step;`) is not.
 The handler's paths are not followed, so a step on a branch that ends the job before the reset is reported too.
@@ -497,7 +498,7 @@ var outcomes = await Task.WhenAll(waits);
 
 ## ACTA0163 <a id="acta0163"></a>
 
-**A step's result or a get-or-set variable is declared as `object` or as a job handle.**
+**A step result, get-or-set variable, job input or job result uses `object`, `dynamic`, a value tuple, a job handle or `StagedJob`.**
 The result is stored as JSON, and JSON does not say which .NET type it was written from, so by default what is stored for an `object` is read back as a `JsonElement`.
 A step returns the object its body made to the attempt that runs the body, and the `JsonElement` after a retry or a wait, when the handler runs again and the stored result stands in for the body.
 A cast of the result to its real type therefore works at first and throws `InvalidCastException` later.
@@ -510,16 +511,32 @@ For JSON whose shape the handler does not know, declare `JsonElement`, which a h
 JSON that can be null is the exception: a null is stored as no result, so the body returns a `JsonElement?` that is null for it.
 A job in flight keeps what it stored, so the type declared now must read that JSON ([Renaming a step, variable, signal or timer](./developer-guide.md#renaming-a-step-variable-signal-or-timer)).
 
+By default a value tuple such as `(long, string)` is stored as an empty JSON object, because its items are fields and the serializer writes no field.
+The attempt that runs a step's body gets the tuple the body made, and after a retry or a wait the same call returns default values, `(0, null)` for `(invoice.Id, invoice.Number)`, with no error.
+A job's result that is a tuple gives every reader the default values, and a job's input that is one gives them to the handler.
+The same loss affects nullable tuples, arrays, lists and dictionary values.
+A tuple as a dictionary key can instead fail serialization.
+Return or take a record, whose properties are stored: `return new Numbered(invoice.Id, invoice.Number);`.
+`System.Tuple<...>` has properties and is stored.
+
 A `JobHandle` cannot be read back at all, because it holds the `IJobs` its calls go through.
 A step whose body is a lone enqueue, `step => jobs.EnqueueAsync(new ShipOrder(id))`, has the handle as its result: the attempt that runs the body goes on, and the next execution fails the job for good with `StepResultContractMismatchException`.
 A get-or-set variable that holds a handle throws on every execution, the first included.
-Await the call in a body that returns nothing, or return the handle's `JobRef`, which is stored as its text and is what every `IJobs` call takes.
+Await the call in a body that returns nothing, or return the handle's `JobRef`, which every applicable job lookup accepts.
 
-What is reported: a call to `RunStepAsync`, `RunDbStepAsync` or `GetOrSetVariableAsync` whose type argument, written out or inferred from the body, is `object`, `object?`, `dynamic`, `JobHandle`, `JobHandle<TResult>` or a type derived from one.
-A type that only holds one of them, such as `Dictionary<string, object>` or a record with an `object` property, is not reported, though the same happens to what it holds.
-The type parameter of a generic helper is not judged, because the call does not say what it will be, and a call the compiler binds at run time, because one of its arguments is `dynamic`, is not seen.
-A variable written with `SetVariableAsync` and read back as `object` comes back as a `JsonElement` as well, and is not reported.
-A host whose own serializer or converter does restore the object switches the rule off where that holds (`#pragma warning disable ACTA0163`).
+The EF Core `StagedJob` returned by `db.Enqueue(...)` also cannot be restored.
+After `await db.SaveChangesAsync(ct)`, return the staged job's `Ref`.
+To commit the job with the step, return the receipt from `await step.EnqueueAsync(...)`.
+Replay keeps its UUID and action, with `JobId` 0 and `JobRef.Ledger` null.
+
+The analyzer checks the inferred or explicit stored type of `RunStepAsync` and `GetOrSetVariableAsync`.
+It flags `object`, `object?`, `dynamic`, `JobHandle`, derived handles including `JobHandle<TResult>`, `StagedJob` and value tuples.
+It follows array elements and generic type arguments, so `JobHandle[]`, `List<(long, string)>` and `Dictionary<string, object>` all count.
+It does not inspect a record's properties, resolve a generic helper's type parameter or analyze a dynamically dispatched call.
+The manifest generator checks the same types in each declared job input and result.
+Suppressing the diagnostic on a rejected job does not add it to the manifest.
+A variable written with `SetVariableAsync` and read back as `object` comes back as a `JsonElement` as well, and is not reported; neither is a tuple written with it, a tuple as a signal's payload, or a result read as a tuple.
+A custom converter that restores an object can justify disabling the invocation diagnostic locally.
 
 ```csharp
 // Reported: an Order on the first run, a JsonElement after a retry or a wait, and then the cast throws.
@@ -528,9 +545,65 @@ var order = (Order)await ctx.RunStepAsync<object>("load-order", async () => awai
 // Not reported: an Order on every run.
 var order = await ctx.RunStepAsync("load-order", () => orders.LoadAsync(id, ct));
 
+// Reported: the numbers on the first run, (0, null) after a retry or a wait.
+var (id, number) = await ctx.RunStepAsync("number-invoice", async () => (await NextIdAsync(ct), await NextNumberAsync(ct)));
+
+// Not reported: a record's properties are stored.
+var numbered = await ctx.RunStepAsync("number-invoice", async () => new Numbered(await NextIdAsync(ct), await NextNumberAsync(ct)));
+
+// Reported at the handler: every reader of the job's result gets (0, null).
+[Job("number-invoice")]
+public Task<(long Id, string Number)> Handle(NumberInvoice input, CancellationToken ct) => ...
+
 // Reported: the step's result is the JobHandle the enqueue answers.
 await ctx.RunStepAsync("start-shipping", step => jobs.EnqueueAsync(new ShipOrder(id)));
 
-// Not reported: the result is the job's ref.
-var shipping = await ctx.RunStepAsync("start-shipping", async step => (await jobs.EnqueueAsync(new ShipOrder(id))).JobRef);
+// Not reported: the result is the job's ref, and the step's key keeps a second run of the body from enqueuing twice.
+var shipping = await ctx.RunStepAsync("start-shipping", async step =>
+    (await jobs.EnqueueAsync(new ShipOrder(id), o => o.IdempotencyKey(step.IdempotencyKey))).JobRef);
 ```
+
+## ACTA0164 <a id="acta0164"></a>
+
+**A resource borrowed from a step is put under a `using`.**
+Acta disposes the connection, transaction and EF contexts after the step finishes, including on failure.
+Disposing one at the end of the body ends its lifetime before Acta can commit.
+
+Remove the `using`.
+A command the body creates on the connection is the body's own, and a `using` on it is right.
+
+What is reported: a `using` declaration or statement whose value is `await step.GetDbConnectionAsync()`, `await step.GetDbTransactionAsync()` or `await step.GetDbContextAsync<T>()`.
+The analyzer follows conversions, parentheses, `ConfigureAwait`, `WaitAsync` and local initializers in the same block.
+For example, `await using var c = await step.GetDbConnectionAsync().WaitAsync(ct);` is reported.
+A possible reassignment stops the check, so `c = new SqlConnection(other); await using (c) { }` after a borrowed initializer is left alone.
+The analyzer can miss an assignment of a borrowed value, disposal inside a helper or an explicit `DisposeAsync()`.
+At run time, disposing a resource can fail the step even when the analyzer misses it.
+If EF Core is involved, acquire the first context before asking for the connection or transaction.
+
+```csharp
+// Reported: the context is disposed before the step commits.
+await using var db = await step.GetDbContextAsync<ShopDb>();
+
+// Not reported: the step disposes the context.
+var db = await step.GetDbContextAsync<ShopDb>();
+
+// Not reported: the command is the body's own.
+var connection = await step.GetDbConnectionAsync();
+await using var command = connection.CreateCommand();
+command.Transaction = await step.GetDbTransactionAsync();
+```
+
+## ACTA0165 <a id="acta0165"></a>
+
+**An enqueue options builder is asynchronous.**
+An async lambda or method passed as `Action<JobEnqueueOptionsBuilder>` returns at its first unfinished await.
+The enqueue can then run without its key and the task it returns cannot report an exception the builder throws later.
+Await the value first.
+
+```csharp
+var key = await GetKeyAsync(ct);
+await step.EnqueueAsync(input, o => o.IdempotencyKey(key));
+```
+
+The analyzer checks the conversion to the action.
+It cannot see asynchronous work started inside a synchronous method.

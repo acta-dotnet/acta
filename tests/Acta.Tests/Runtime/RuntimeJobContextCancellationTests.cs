@@ -10,7 +10,7 @@ namespace Acta.Tests.Runtime;
 /// cancel of the attempt passes through with nothing recorded, and a body that ends on a token of its own has failed.
 /// A body that returns has had its effect, so its step is recorded even when the attempt was cancelled meanwhile.
 /// </summary>
-public sealed class RuntimeJobContextCancellationTests
+public sealed partial class RuntimeJobContextCancellationTests
 {
     [Fact]
     public async Task A_cancel_of_the_attempt_passes_through_an_at_most_once_step_with_no_completion_recorded()
@@ -240,7 +240,7 @@ public sealed class RuntimeJobContextCancellationTests
     }
 
     [Fact]
-    public async Task A_database_step_the_preload_left_out_for_size_replays_through_its_start_and_runs_no_body()
+    public async Task A_step_left_out_of_the_preload_replays_through_its_start_without_running_the_body()
     {
         // The stored result is over the preload's byte budget, so the preload knows the step and carries no result.
         var db = new ScriptedSession(call =>
@@ -261,7 +261,7 @@ public sealed class RuntimeJobContextCancellationTests
         var ctx = Context(db, CancellationToken.None, executionNumber: 2);
 
         // The stub session begins no transaction, and the body would throw: the replay reaches neither.
-        await ctx.RunDbStepAsync("save", _ => throw new InvalidOperationException("must replay"));
+        await ctx.RunStepAsync("save", _ => throw new InvalidOperationException("must replay"));
 
         Assert.Contains(db.Calls, call => call.Stem == "StartJobStep");
         Assert.DoesNotContain(db.Calls, call => call.Stem == "RecordJobStep");
@@ -509,6 +509,81 @@ public sealed class RuntimeJobContextCancellationTests
         await Assert.ThrowsAsync<StepOwnershipLostException>(() => ctx.RunStepAsync("charge", _ => Task.CompletedTask));
     }
 
+    [Fact]
+    public async Task Each_failure_in_a_parallel_join_keeps_its_innermost_step()
+    {
+        var ctx = Context(StepSession(), CancellationToken.None);
+        var a = new TimeoutException();
+        var b = new TimeoutException();
+        var both = Task.WhenAll(ctx.RunStepAsync("a", () => Task.FromException(a)), ctx.RunStepAsync("b", () => Task.FromException(b)));
+        await Assert.ThrowsAsync<TimeoutException>(() => both);
+        Assert.Equal("a", ctx.FailedStepName(a));
+        Assert.Equal("b", ctx.FailedStepName(b));
+    }
+
+    [Fact]
+    public async Task A_missing_typed_child_with_a_success_latch_reports_the_ref_without_reading_id_zero()
+    {
+        var child = new ChildJobHandle<int>(0, JobRef.New(), EnqueueJobAction.Inserted);
+        var db = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "ListJobsByRef" => Array.Empty<ListJobsByRefItem>(),
+                "WaitJobSignal" => new WaitJobSignalResponse(
+                    WaitJobSignalOutcomeCode.ContinueSet,
+                    1,
+                    ChildOutcomeEnvelope.Write(JobStatus.Succeeded, 1)
+                ),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var ctx = Context(db, CancellationToken.None);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ctx.WaitChildAsync(child));
+        Assert.Contains(child.JobRef.Bare.ToString(), error.Message, StringComparison.Ordinal);
+        Assert.Equal(["ListJobsByRef", "WaitJobSignal"], db.Calls.Select(c => c.Stem));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task One_read_resolves_a_group_and_checks_all_parents_before_the_wait(bool foreign)
+    {
+        var a = new JobRef(Guid.NewGuid(), "home");
+        var b = new JobRef(Guid.NewGuid(), "home");
+        var db = new ScriptedSession(call =>
+            call.Stem switch
+            {
+                "GetLedger" => new GetLedgerResponse("home", null, null),
+                "ListJobsByRef" => new ListJobsByRefItem[]
+                {
+                    new(b.Value, "test", "b", 2, foreign ? 41 : 42),
+                    new(a.Value, "test", "a", 1, 42),
+                },
+                "ListJobChildLatches" => new[] { a, b }
+                    .Select(r => new ListJobChildLatchesItem(
+                        RaiseChildLatch.Name(r.Value),
+                        1,
+                        ChildOutcomeEnvelope.Write(JobStatus.Succeeded, 1)
+                    ))
+                    .ToArray(),
+                _ => throw new NotSupportedException(call.Stem),
+            }
+        );
+        var ctx = Context(db, CancellationToken.None);
+        var wait = ctx.WaitChildrenAsync([new(0, a, EnqueueJobAction.Inserted), new(0, b, EnqueueJobAction.Inserted)]);
+        if (foreign)
+        {
+            var refusal = await Assert.ThrowsAsync<NotSupportedException>(() => wait);
+            Assert.Contains(b.Bare.ToString(), refusal.Message, StringComparison.Ordinal);
+            Assert.Equal(["GetLedger", "ListJobsByRef"], db.Calls.Select(c => c.Stem));
+        }
+        else
+        {
+            Assert.Equal([1L, 2L], (await wait).Children.Select(child => child.JobId));
+            Assert.Equal(["GetLedger", "ListJobsByRef", "ListJobChildLatches"], db.Calls.Select(c => c.Stem));
+        }
+    }
+
     private static RuntimeJobContext Context(
         ScriptedSession db,
         CancellationToken attempt,
@@ -522,7 +597,7 @@ public sealed class RuntimeJobContextCancellationTests
             namespaceId: 1,
             leaseTtlSeconds: 180,
             jobOperations: db.Services().GetRequiredService<JobsOperations>(),
-            signals: null!,
+            signals: db.Services().GetRequiredService<SignalsOperations>(),
             alerts: null!,
             executionStore: db.Services().GetRequiredService<ExecutionOperations>(),
             new ThrowingSerializerRegistry(),

@@ -5,14 +5,14 @@ internal sealed class GetCurrentSequenceHandler(IDbSession session)
 {
     public Task<GetCurrentSequenceResponse?> HandleAsync(GetCurrentSequenceQuery query, CancellationToken ct)
     {
-        var name = SequenceName.Canonicalize(query.Name);
-        if (DbStepContext.Running is { } step)
+        if (StepContext.Transactional is { } step)
         {
-            throw new InvalidOperationException(
-                $"A read of sequence '{name}' inside the database step '{step.Name}' runs on another connection, and could wait "
+            throw step.Refuse(
+                "A read of a sequence after the step's first database ask runs on another connection, and could wait "
                     + "without end for a number the step has taken. Read it outside the step."
             );
         }
+        var name = SequenceName.Canonicalize(query.Name);
 
         return session.QuerySingleAsync(
             "GetCurrentSequence",

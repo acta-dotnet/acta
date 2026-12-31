@@ -8,7 +8,7 @@ namespace Acta.Generators;
 
 /// <summary>
 /// ACTA0160: in the handler of a permanent job (<c>ScheduledDelivery</c>) that calls <c>ResetStateAsync</c>, a
-/// <c>RunStepAsync</c> or <c>RunDbStepAsync</c> whose name is the same text at every firing and whose body reads the
+/// <c>RunStepAsync</c> whose name is the same text at every firing and whose body reads the
 /// step's idempotency key, plain or with a constant discriminator. The reset makes the step run again at a later firing,
 /// and its key is made from the job and the name, so that firing is handed the key of the first. A name with a hole, a
 /// discriminator that is no constant, a body or a reset in code the handler calls, and a reset inside a lambda or a
@@ -51,7 +51,7 @@ internal sealed class RepeatedStepKeyAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        foreach (var step in calls.Where(call => call.TargetMethod.Name is "RunStepAsync" or "RunDbStepAsync"))
+        foreach (var step in calls.Where(call => call.TargetMethod.Name == "RunStepAsync"))
         {
             foreach (var argument in DurableNameCollector.NameArguments(step, jobContext))
             {

@@ -67,8 +67,7 @@ Console.WriteLine($"invoices stored: {string.Join(", ", await Invoices.NumbersAs
 // learn: end
 
 // learn: 4. Go on from numbers you already have
-// A shop that numbered its credit notes in another system stores its last number once. A sequence is never lowered, so
-// this line can stay where the application starts, and the next take answers the number after it.
+// Set the floor outside the step. It never lowers an existing counter.
 var creditNotes = series.Replace("invoice", "credit-note", StringComparison.Ordinal);
 await jobs.Sequences.EnsureAsync(creditNotes, atLeast: 104283);
 Console.WriteLine($"the credit notes go on at {await jobs.Sequences.NextAsync(creditNotes)}");
@@ -91,11 +90,13 @@ namespace Acta.Learn.SequenceNumbers
             // The step takes the number on its own transaction, so the number, the invoice and the step's record are stored
             // together or not at all. The first attempt throws after both writes: the rollback gives the number back, and
             // the second attempt takes it again. The body returns the number, so a replay answers it from the record.
-            var number = await ctx.RunDbStepAsync("number-invoice", async step =>
+            var number = await ctx.RunStepAsync("number-invoice", async step =>
             {
                 var next = await step.NextSequenceAsync(order.Series);
-                await Invoices.InsertAsync(step.Connection, step.Transaction, order.Series, next, order.Customer, ct);
-                Console.WriteLine($"[attempt {ctx.ExecutionNumber}] took number {next}");
+                var connection = await step.GetDbConnectionAsync();
+                var transaction = await step.GetDbTransactionAsync();
+                await Invoices.InsertAsync(connection, transaction, order.Series, next, order.Customer, ct);
+                Console.WriteLine($"[attempt {ctx.ExecutionNumber}] took number {next} (provisional until commit)");
                 if (order.Jam && ctx.ExecutionNumber == 1)
                 {
                     throw new InvalidOperationException("The printer jammed inside the body.");

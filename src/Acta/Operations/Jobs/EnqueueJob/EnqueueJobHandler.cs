@@ -54,11 +54,9 @@ internal sealed class EnqueueJobHandler(IDbSession session, WorkerWakeupPublishe
     public async Task<EnqueueJobResponse> HandleAsync(EnqueueJobCommand command, CancellationToken ct)
     {
         var request = command.Request;
+        StepContext.Enqueue(session, command.Transaction, request?.ParentJobId, wakeup);
+        ArgumentNullException.ThrowIfNull(request);
         (request, var row) = JobEnqueue.Prepare(request, nameof(request), _maxInlinePayloadBytes);
-        if (command.Transaction is not null)
-        {
-            DbStepContext.EnqueueInTransaction(row.ParentJobId, wakeup);
-        }
         var jobRef = command.JobRef ?? JobRef.New().Value;
 
         using var span = JobTrace.StartEnqueue(ref row, byParent: command.ParentFence is not null, session.LedgerName);

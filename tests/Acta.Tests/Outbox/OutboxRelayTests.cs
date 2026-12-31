@@ -446,7 +446,7 @@ public sealed class OutboxRelayTests
         var target = new FakeSubmission
         {
             OnEnqueue = () => throw new InvalidOperationException("the ref is taken"),
-            Held = [new ListJobsByRefItem(representative.JobRef, "orders", "another-job")],
+            Held = [new ListJobsByRefItem(representative.JobRef, "orders", "another-job", 1, null)],
         };
         var svc = new OutboxRelay(store.Source(), target.Jobs());
 

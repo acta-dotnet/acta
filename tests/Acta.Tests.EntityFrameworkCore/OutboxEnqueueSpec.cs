@@ -16,7 +16,7 @@ namespace Acta.Tests.EntityFrameworkCore;
 /// only with them, on one provider. A spec's container holds the context alone: staging needs no Acta container. Every
 /// row a spec stages carries a correlation key of its own.
 /// </summary>
-public abstract class OutboxEnqueueSpec(DbProvider provider, TestDatabases databases) : IAsyncLifetime
+public abstract partial class OutboxEnqueueSpec(DbProvider provider, TestDatabases databases) : IAsyncLifetime
 {
     private readonly List<ServiceProvider> _containers = [];
 
