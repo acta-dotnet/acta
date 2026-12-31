@@ -100,7 +100,9 @@ public readonly record struct JobLookup
     public static implicit operator JobLookup(EnqueueJobResponse outcome)
     {
         ArgumentNullException.ThrowIfNull(outcome);
-        return new JobLookup(JobLookupKind.JobId, ById(outcome.JobId).JobId, null, null, outcome.JobRef);
+        // A response read back from JSON, as a step's stored result is, carries no id: its ref addresses the job.
+        ArgumentOutOfRangeException.ThrowIfNegative(outcome.JobId, nameof(outcome));
+        return outcome.JobId > 0 ? new JobLookup(JobLookupKind.JobId, outcome.JobId, null, null, outcome.JobRef) : ByRef(outcome.JobRef);
     }
 
     /// <summary>

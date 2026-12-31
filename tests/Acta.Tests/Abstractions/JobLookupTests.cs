@@ -133,6 +133,24 @@ public class JobLookupTests
         );
     }
 
+    [Fact]
+    public void An_enqueue_response_read_back_from_json_reads_by_its_ref()
+    {
+        var stored = new EnqueueJobResponse(42, JobRef.New(), EnqueueJobAction.Inserted);
+        var options = JsonJobPayloadSerializer.DefaultJsonOptions;
+        // A step's stored result is read back this way, and the JSON carries no id.
+        var replayed = System.Text.Json.JsonSerializer.Deserialize<EnqueueJobResponse>(
+            System.Text.Json.JsonSerializer.Serialize(stored, options),
+            options
+        )!;
+
+        JobLookup job = replayed;
+
+        Assert.Equal(0, replayed.JobId);
+        Assert.Equal(JobLookupKind.JobRef, job.Kind);
+        Assert.Equal(stored.JobRef, job.JobRef);
+    }
+
     /// <summary>An enqueue's answer, a handle included, reads by its id and still names its ref when the job is gone.</summary>
     [Fact]
     public void An_enqueue_response_reads_by_id_and_keeps_its_ref_for_the_message()
