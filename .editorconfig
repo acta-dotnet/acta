@@ -534,10 +534,6 @@ dotnet_diagnostic.CA2225.severity = none
 [src/Acta/Primitives/ActaSegment.cs]
 dotnet_diagnostic.CA2225.severity = none
 
-# CS0618: the tests of IdempotencyKey, which 1.2 deletes together with them.
-[tests/Acta.Tests/Abstractions/IdempotencyKeyTests.cs]
-dotnet_diagnostic.CS0618.severity = none
-
 # CA2225: ActaKey as the first segment of another key, in ActaKey.From(order, "payment"). The call passes the key
 # and never names the segment.
 [src/Acta/Primitives/ActaKey.cs]

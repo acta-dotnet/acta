@@ -115,9 +115,6 @@ The hash and its colon take 65 of a key's 128 characters, and a period after it 
 Where two ids can both hold a colon, hash one of them to keep them apart: `From("payment", transactionId).Hashed(merchantId)`.
 A file too large to hold in memory is hashed as it is read, and makes the key its bytes would make: `await ActaKey.From("import-file").HashedAsync(stream, ct)`.
 
-**The older class `IdempotencyKey` is deleted in 1.2.**
-It gives the keys it gave in 1.1.0, and a compiler warning; write no new call to it ([moving to `ActaKey`](./release-notes.md#moving-from-idempotencykey-to-actakey)).
-
 A key is any text, as a customer's name is: surrounding whitespace is trimmed and the rest is kept exactly, with no case folding or normalization, so `Order-1` and `order-1` are two keys; an empty key, a control character such as a tab or a line break, and half of a surrogate pair are refused, and a key holds at most 128 UTF-16 units, which is what `string.Length` counts.
 Keys are namespace-scoped, never tenant-scoped.
 An enqueue for one tenant whose key another tenant's job holds is refused with `EnqueueRejectionReason.TenantMismatch`, and so is the whole batch it came in.

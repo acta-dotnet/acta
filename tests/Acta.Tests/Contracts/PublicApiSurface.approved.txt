@@ -1348,17 +1348,6 @@ interface Acta.IWorkerWakeup
 interface Acta.IWorkers
     System.Threading.Tasks.Task<Acta.GetWorkerResponse?> GetAsync(Acta.WorkerRef workerRef, System.Threading.CancellationToken ct = default)
     System.Threading.Tasks.Task<Acta.ListWorkersResponse> ListAsync(Acta.ListWorkersQuery? query = null, System.Threading.CancellationToken ct = default)
-static class Acta.IdempotencyKey
-    const System.Int32 MaxLength = 128
-    static System.String AcrossDefinitions(System.String businessKey)
-    static System.String ForDefinition(System.String definitionName, System.String businessKey)
-    static System.String ForTenant(System.String tenantName, System.String businessKey)
-    static System.String PerDay(System.String definitionName, System.String businessKey)
-    static System.String PerDay(System.String definitionName, System.String businessKey, System.DateOnly day)
-    static System.String PerHour(System.String definitionName, System.String businessKey)
-    static System.String PerHour(System.String definitionName, System.String businessKey, System.DateTimeOffset instant)
-    static System.String PerTimeBucket(System.String definitionName, System.String businessKey, System.DateTimeOffset instant, System.TimeSpan bucketSize)
-    static System.String PerTimeBucket(System.String definitionName, System.String businessKey, System.TimeSpan bucketSize)
 sealed class Acta.InvalidPageCursorException : Acta.ActaException
     .ctor(System.String message)
 sealed class Acta.InvalidQueryException : Acta.ActaException

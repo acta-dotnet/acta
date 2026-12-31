@@ -11,8 +11,7 @@ namespace Acta;
 /// segment, as in <c>ActaKey.From("invoice", customer.Id).PerMonth()</c>, and the key becomes a <see cref="string"/> by
 /// itself wherever a key is asked for: an idempotency key, a concurrency key or an alert's deduplication key. Two keys
 /// are equal when their texts are, and JSON stores a key as its text. How a value is written never changes, since keys
-/// are stored with jobs; which day an instant is in a time zone is read from the host's data for that zone. It
-/// replaces <see cref="IdempotencyKey"/>, which 1.2 deletes.
+/// are stored with jobs; which day an instant is in a time zone is read from the host's data for that zone.
 /// </summary>
 [JsonConverter(typeof(ActaKeyJsonConverter))]
 public readonly record struct ActaKey

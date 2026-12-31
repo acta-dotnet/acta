@@ -6,6 +6,7 @@ Use `ctx.RunStepAsync` for every step.
 If you used `ctx.RunDbStepAsync` in 1.1.1, [change the call and its body together](#moving-a-step-to-120).
 Keep the step's name so a stored success still replays.
 If a helper names the 1.1.1 type `DbStepContext`, change it to `StepContext`.
+The class `IdempotencyKey`, obsolete since 1.1.1, is deleted: write `ActaKey.From` ([moving to `ActaKey`](#moving-from-idempotencykey-to-actakey)).
 With EF Core, ask for the context first.
 Review enqueues, writes through injected contexts and the build errors [ACTA0163](./diagnostics.md#acta0163), [ACTA0164](./diagnostics.md#acta0164) and [ACTA0165](./diagnostics.md#acta0165) before upgrading.
 Upgrade all Acta packages together.

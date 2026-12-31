@@ -1,4 +1,4 @@
-// The dashboard's copy of the key rules the enqueue path enforces (KeySyntax and IdempotencyKey in Acta): a key is
+// The dashboard's copy of the key rules the enqueue path enforces (KeySyntax in Acta): a key is
 // any text, trimmed and kept exact, without a control character or half of a surrogate pair, is at most 128 UTF-16 code units (a string's
 // length here as in .NET), and an idempotency key never
 // starts with the reserved `sys.` prefix. The form

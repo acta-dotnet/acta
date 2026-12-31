@@ -504,7 +504,7 @@ The terms for internal structure; where each piece lives is [source layout](../C
   *Reason:* one canonical form per layer.
 - **One heartbeat rhythm:** `Advanced.HeartbeatInterval` 45s is the single setting; `Advanced.LeaseTtl` (x4, 180s) and `Advanced.WorkerDeadAfter` (x7, 315s) derive from it, and leases and worker liveness extend on one loop.
   *Reason:* one tuning constant, one mental model - and since the triple must agree across replicas with nothing able to verify that at runtime, deriving holds the ratio by construction instead of by validation.
-- **`TimeProvider`, not `DateTime.UtcNow`**, for anything driving scheduling, lease, or claim correctness; carve-outs are DB-rendered defaults, the `IdempotencyKey.Per*` convenience overloads, the clock-free wakeup hint, the deadline reads (`IsOverdue`, `TimeUntilDeadline`) of a context no worker built, the in-process wait for a rate turn, and a placeholder next run the completion overwrites in the same statement.
+- **`TimeProvider`, not `DateTime.UtcNow`**, for anything driving scheduling, lease, or claim correctness; carve-outs are DB-rendered defaults, the period calls of `ActaKey` that are given no instant, the clock-free wakeup hint, the deadline reads (`IsOverdue`, `TimeUntilDeadline`) of a context no worker built, the in-process wait for a rate turn, and a placeholder next run the completion overwrites in the same statement.
   *Reason:* testability and clock-source clarity.
 - **Per-execution DI scope.**
   Scoped services receive fresh instances per attempt.

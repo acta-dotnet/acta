@@ -908,7 +908,7 @@ A job back more than fifteen minutes after its turn takes a new one.
   An `ActaKey` in an input or a variable is stored as its text; in a column of your own store `key.ToString()`, and read a piece of a stored key with `stored.Split(':')[1]`.
   `ActaKey.TryParse(text, out var key)` reads a key from outside, such as a request's header, and answers false where `From` would throw; ASP.NET Core calls it for a parameter, so an endpoint takes `[FromHeader(Name = "Idempotency-Key")] ActaKey key` and answers 400 for a text that is no key.
   `.Hashed(url)` or `.Hashed(bytes)` takes an id over 128 characters or content as its hash, and `await key.HashedAsync(stream, ct)` content too large for memory: the segments joined by `:`, the SHA-256 of their UTF-8 bytes, lowercase hex, as `ActaName.Hashed` makes it too.
-  Never write the older class `IdempotencyKey` (`ForDefinition`, `ForTenant`, `PerDay(name, key)`): 1.2 deletes it. `o.IdempotencyKey(...)` on an enqueue is a method and stays.
+  The older class `IdempotencyKey` (`ForDefinition`, `ForTenant`, `PerDay(name, key)`) is gone since 1.2: write `ActaKey.From`. `o.IdempotencyKey(...)` on an enqueue is a method and stays.
 - A tenant is not a security boundary.
   Acta authorizes no caller by tenant: its reads filter by tenant only when asked, and its HTTP API and dashboard show every tenant to whoever holds the permission, so a tenant-facing app checks `TenantName` itself before it shows or controls a job.
 
