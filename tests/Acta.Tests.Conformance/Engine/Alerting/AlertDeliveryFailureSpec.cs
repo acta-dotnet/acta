@@ -110,12 +110,14 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         await RaiseAlertAsync(Db, "ch-log", jobId: null, ct);
 
         // The send is given up at its limit, which is already more than this pass may spend, so the pass ends there.
-        // A pass whose read of the due alerts alone spent the budget sent nothing, and is run again.
+        // A pass whose read of the due alerts alone spent the budget sent nothing, and is run again with twice the budget
+        // and the limit, so a machine under load reaches the send too.
         var budget = new AlertDeliveryBudget(Send: TimeSpan.FromMilliseconds(300), Pass: TimeSpan.FromMilliseconds(150));
         var first = await SpecWaits.RepeatUntilAsync(
             async () =>
             {
                 await RunDeliveryAsync(maxRetries: 5, ct, budget);
+                budget = new AlertDeliveryBudget(Send: budget.Send * 2, Pass: budget.Pass * 2);
                 return await ReadAlertsAsync(TestNamespaceId, ct);
             },
             alerts => alerts.Any(a => a.ChannelName == "ch-hang" && a.RetryCount > 0),
@@ -125,8 +127,12 @@ public sealed class AlertDeliveryFailureSpec : ActaStorageTestBase<ConformanceFi
         Assert.Equal((AlertDeliveryStatus.Retrying, 1), (hung.DeliveryStatusCode, hung.RetryCount));
         Assert.Equal(AlertDeliveryStatus.Pending, Assert.Single(first, a => a.ChannelName == "ch-log").DeliveryStatusCode);
 
-        // A pass with time to spare gives the hung endpoint its limit again and then reaches the alert behind it.
-        await RunDeliveryAsync(maxRetries: 5, ct, budget with { Pass = TimeSpan.FromMinutes(1) });
+        // A pass with time to spare gives the hung endpoint a limit again and then reaches the alert behind it.
+        await RunDeliveryAsync(
+            maxRetries: 5,
+            ct,
+            new AlertDeliveryBudget(Send: TimeSpan.FromMilliseconds(300), Pass: TimeSpan.FromMinutes(1))
+        );
         var second = await ReadAlertsAsync(TestNamespaceId, ct);
         Assert.Equal(AlertDeliveryStatus.Delivered, Assert.Single(second, a => a.ChannelName == "ch-log").DeliveryStatusCode);
     }
