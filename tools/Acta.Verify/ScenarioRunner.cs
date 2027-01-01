@@ -85,7 +85,7 @@ public static class ScenarioRunner
         ["drain"] = ["hold_snapshot"],
         ["competitive-parity"] = ["drain_10ms_jobs", "unpaced_jobs", "unpaced_calls", "latency_seconds"],
         ["verify"] = ["send_signal", "signal_copies"],
-        ["chaos"] = ["step_ms", "busy_kills"],
+        ["chaos"] = ["step_ms", "busy_kills", "charge_ms"],
         ["node-stop"] = ["step_ms"],
         ["storage"] = ["populations"],
     };

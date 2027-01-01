@@ -24,6 +24,9 @@
   "seconds": 420,
   "settings": {
     "step_ms": 250,
-    "busy_kills": 10
+    "busy_kills": 10,
+    "charge_ms": {
+      "sqlite": 2000
+    }
   }
 }

@@ -86,6 +86,7 @@ dotnet run -c Release --project tools/Acta.Verify -- run throughput --db pg
 - **Drains:** a cohort is enqueued before any worker starts; the report gives the steady rate on the database clock between 20% and 80% of the cohort, and the whole cohort's duration.
 - **Chaos:** workers run the crash-recovery mix (stepped jobs with tenant notes, three rate meters, lanes, at-most-once charges, and an outbox relay) on the shipped lease timings, one worker is killed every few seconds for the chaos window, and the run then quiesces and reconciles every job.
   The file writes the jobs, workers, executors, window, step time and the busy kills with reclaim it requires.
+  A charge works two steps, and the charges of one second come due together, so a fleet of few workers holds none in flight for part of every second: the file writes a longer time, `charge_ms`, for such a database, so that every kill lands while charges are in flight.
   For each lease sampled before a kill, Verify matches the job, execution and worker to exactly one recorded ending.
   A reclaim needs an orphan event and a later execution.
   A completion, retry or yield already on its way to the database can explain a sample without earning kill coverage.

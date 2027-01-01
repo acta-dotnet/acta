@@ -70,7 +70,13 @@ public static class ChaosCase
                     $"The {chaos}s chaos window ends inside the {warmup}s warm-up, so no reclaim could be observed."
                 );
             }
-            var cohort = Cohort(plan, size, (int)scenario.Setting("step_ms", environment.Provider), warmup, chaos - warmup);
+            var stepMs = (int)scenario.Setting("step_ms", environment.Provider);
+            // A charge works the time the scenario writes for the database, else the mix's steps (README, "Chaos").
+            var chargeMs = (int)(
+                scenario.SettingOrNull("charge_ms", environment.Provider)
+                ?? stepMs * plan.Policy("faults", "chaos_mix", "charge_work_steps")
+            );
+            var cohort = Cohort(plan, size, stepMs, chargeMs, warmup, chaos - warmup);
             bundle.Write(
                 $"histories/{tag}-model.json",
                 new Dictionary<string, string>
@@ -361,7 +367,7 @@ public static class ChaosCase
     /// jobs. The meters come due together at the warm-up's end and the lanes and charges spread over the rest of the
     /// chaos window, where a kill can interrupt them and its reclaim be observed.
     /// </summary>
-    private static CohortJob[] Cohort(RunPlan plan, int jobs, int stepMs, int warmup, int spread)
+    private static CohortJob[] Cohort(RunPlan plan, int jobs, int stepMs, int chargeMs, int warmup, int spread)
     {
         double Mix(string name) => plan.Policy("faults", "chaos_mix", name);
         var slice = (int)(jobs * Mix("shape_fraction"));
@@ -410,7 +416,7 @@ public static class ChaosCase
                 .Range(0, charges)
                 .Select(i => new CohortJob(
                     "at-most-once-charge",
-                    new($"charge-{i}", WorkMs: stepMs * (int)Mix("charge_work_steps"), EffectMode: "charge", AtMostOnce: true),
+                    new($"charge-{i}", WorkMs: chargeMs, EffectMode: "charge", AtMostOnce: true),
                     warmup + i % spread,
                     High: true
                 ))
