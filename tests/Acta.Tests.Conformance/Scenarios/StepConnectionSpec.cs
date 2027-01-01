@@ -110,11 +110,20 @@ public sealed class StepConnectionSpec : ActaRuntimeTestBase<ConformanceFixture,
     {
         var ct = TestContext.Current.CancellationToken;
         var (enqueued, run) = await EnqueueAsync(StepTransactionProbes.HoldBeforeAsk, ct, atMostOnce: true);
-        // Use a single tick. The test runner's retry on a fenced attempt would itself claim the replay.
+        // A claim by id is one tick, and a row that a neighbour holds for a moment answers NothingClaimed before the body
+        // ran: tick again then. Once the body holds there is no retry: the test runner's retry on a fenced attempt would
+        // itself claim the replay.
+        var holding = StepTransactionProbes.Holding(enqueued.JobId).WaitAsync(SpecWaits.Gate, ct);
         var lost = Runtime.RunOnceAsync(TestNamespace, enqueued.JobId, ct);
+        while (await Task.WhenAny(lost, holding) == lost)
+        {
+            Assert.Equal(RunOnceStatus.NothingClaimed, await lost);
+            await Task.Delay(25, ct);
+            lost = Runtime.RunOnceAsync(TestNamespace, enqueued.JobId, ct);
+        }
         try
         {
-            await StepTransactionProbes.Holding(enqueued.JobId).WaitAsync(SpecWaits.Gate, ct);
+            await holding;
             Assert.False(_faults.StepOpenAsked.IsCompleted);
             Assert.Equal(StepStatus.Pending, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
             await ChaosSpecHelpers.ExpireLeaseAsync(Db, enqueued.JobId, ct);
