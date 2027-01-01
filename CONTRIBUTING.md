@@ -1087,7 +1087,7 @@ dotnet run -c Release --project tools/Acta.Verify -- quick --db sqlite # quick b
 ```
 
 Anvil defaults to SQLite for a quick dashboard look.
-[Acta Verify](tools/Acta.Verify/README.md) is the headless benchmark and conformance standard: written scenarios run in suites, where `quick` checks a change, `check` runs every scenario briefly, and `release` is the certification record.
+[Acta Verify](tools/Acta.Verify/README.md) is the headless benchmark and conformance standard: written scenarios run in suites, where `quick` checks a change, `check` runs every scenario briefly, `certify` is what a tag waits for, and `release` is the benchmark round.
 Each run writes an evidence bundle under `artifacts/verify/` and never touches tracked documentation.
 
 ## Releasing
@@ -1097,6 +1097,8 @@ The rest is this checklist.
 
 ### The candidate
 
+- Run the checks of this section first, before any long run: `tools/releasing/checklist.sh <folder> <previous-version>` runs them one after another on the candidate, goes on past a step that fails so one run shows every failure, and writes each step's result to `<folder>/exits.txt`.
+  Only the dashboard's manual accessibility pass is left to a person.
 - Run the sequence in [Before opening a PR](#before-opening-a-pr) in Release.
   Write MSBuild properties as `-p:`, never `/p:`: Git Bash rewrites a leading slash into a path, and the build then compiles nothing and still exits 0.
 - The release diff holds no edit to a shipped migration and no destructive statement, renumbered code, reused retired id, or closed-family `255`.
@@ -1142,41 +1144,57 @@ The rest is this checklist.
 ### Two commits
 
 - The certified commit, A, is the last commit that touches code, schema, routines, tests, tools, anvil, project files, or a generated artifact.
-  Every suite, the benchmark round, and the certification run against exactly A.
-- The tag commit, B, adds only documentation after A: the benchmark report, the release notes' evidence paragraph, and the release-notes header flip.
+  Every suite and the certification run against exactly A.
+- The tag commit, B, adds only documentation after A: the release notes' evidence paragraph and the release-notes header flip, and the benchmark report when a round is published with the release.
   `A..B` touches only `docs/`, `site/`, and `README.md`.
 - A defect found by any of A's runs abandons A: the fix makes a new candidate, and every piece of evidence is re-run against it.
-  A fix that touches only `tests/` keeps the evidence, since the certification and the benchmark round measured the same binaries: the fix becomes A without a re-run, and the release notes say what it changed.
+  A fix that touches only `tests/` keeps the evidence, since the certification ran the same binaries: the fix becomes A without a re-run, and the release notes say what it changed.
   A fix under `tests/TlaModels` reruns the models it touches.
-  A fix that touches only `tools/Acta.Verify` keeps the engine evidence the same way: the cases it affects are rerun with the fixed bench against the same engine, and the evidence paragraph names those reruns.
-  A database the fix affects is run again whole (`acta-verify release --db <database>` on the fixed commit), and `publish --rerun` takes that run as the database's results when it passed there, on the same machine, both runs built from clean trees, on a commit that differs from the first run's only in `tools/Acta.Verify` and `tests/`, and the first run found no failure there.
+  A fix that touches only `tools/Acta.Verify` runs the certification again whole on the fixed commit, which takes under an hour, and the evidence paragraph says what the fix changed.
+  A change to a scenario file is a new protocol, and `publish --rerun` merges no run of another protocol into a report: a benchmark round that needs such a fix runs again whole.
 
-### Benchmark and conformance evidence
+### Certification
 
-The evidence is one [Acta Verify](tools/Acta.Verify/README.md) `release` run against A, on all three databases, which fits one night:
+The tag waits for one [Acta Verify](tools/Acta.Verify/README.md) `certify` run against A, on all three databases, which takes under an hour:
 
 ```bash
-dotnet run -c Release --project tools/Acta.Verify -- release --db all --output artifacts/verify
+dotnet run -c Release --project tools/Acta.Verify -- certify --db all --output C:/acta-bench/certify
 ```
 
+- It runs every correctness and fault scenario and the chaos run, and checks every trial's ledger against the certification checks; the chaos scenario is the certification run under the shipped lease timings.
+  It measures no speed: PASS means Acta was correct, and no speed fails a run, so the tag waits for nothing the benchmark round decides.
+- The run passes when it exits 0 for the requested scope.
+- `--output` names a folder on the drive the earlier runs used, which is C: on the bench machine.
+  SQLite's database lives inside the run's folder, so another drive gives SQLite other speeds, and `compare` refuses two runs whose drives differ.
 - A run a crash or a cancel stopped resumes when the same command runs again: the databases that finished keep their results, and the report records the resume.
-
-- Run it from a clean worktree of A on an idle box: no builds, other load tests, or disk-heavy work alongside, and the disk the databases live on checked first, since a QLC drive folded by sustained writes halves the server trials.
+- Run it from a clean worktree of A on an idle box: no builds, other load tests, or disk-heavy work alongside.
   Leave PostgreSQL autovacuum on.
 - The run starts its own PostgreSQL and SQL Server containers, one at a time, sized from the Docker VM and tuned for capacity, and records the VM, the limits, and the settings each server reads back in the bundle.
   The Compose servers stay sized for CI and serve the test suites; `--use-compose-servers` runs on them instead, and no release evidence does.
 - `dotnet run` gives the managed build, which covers SQL Server; a native publish covers only PostgreSQL and SQLite.
-- The run passes when it exits 0 for the requested scope.
-  Every trial's ledger is checked against the certification checks, and the chaos scenario is the certification run under the shipped lease timings.
-  A suite's verdict rests on correctness (safety, liveness, coverage, the ledger checks, and chaos), and where the suite holds the endurance scenario, as the release suite does, on the storage limit that scenario writes, so a PASS says nothing of speed: the comparison with the previous tag does, below.
 - The release notes' evidence paragraph names the suite and the scope that ran, and any resume.
 - It ends with the release record, so a reader can follow a claim back to what ran: the tag commit; the tree the run and the gates ran on, when its commit is not the tag's; each gate with its result and the CI runs; the bundle's run id and the `result.json` line of its `checksums.sha256`; each database server's version, the `version` in the bundle's `histories/*-settings.json`; and that each package's nuspec names the tag commit.
   It carries no machine name, no local path, and no package hash: nuget.org signs a package on arrival, so the bytes it serves are not the bytes that were packed.
-- Compare with the previous tag's bundle from the same machine: `acta-verify compare <previous> <candidate>`.
+- Remove the run's leftovers with `acta-verify cleanup --yes`.
+
+### Benchmark
+
+The benchmark round is the `release` suite, every scenario on all three databases, about five hours, and no tag waits for it:
+
+```bash
+dotnet run -c Release --project tools/Acta.Verify -- release --db all --output C:/acta-bench/release
+```
+
+- It runs unattended, every night on `main` when the tip has changed: a scheduler starts `tools/releasing/nightly.sh C:/acta-bench/release`, which runs one round for each commit and lets a round that was stopped go on the next night.
+  A problem then shows the night it lands, not on release day.
+- The disk the databases live on is checked before a round is read, since a QLC drive folded by sustained writes halves the server trials.
+- A round's verdict rests on correctness as a certification's does, and also on the storage limit the endurance scenario writes, so a PASS says nothing of speed: the comparison with the previous round does.
+- Compare with the previous round from the same machine and drive: `acta-verify compare <previous> <candidate>`.
   Rerun a scenario that reads as a regression on both trees, back to back, twice.
-  A gap that survives stops the tag until it is fixed, or accepted and named in the release notes.
-  Bundles of two measurement versions do not compare, so the first release on a new version sets its rates beside the previous report's by hand.
-- Publish the report in B with `acta-verify publish <run-directory> --to docs/reference/benchmark.md`, then remove the run's leftovers with `acta-verify cleanup --yes`.
+  A gap that survives is fixed, or named in the release notes of the release that ships it.
+  Bundles of two measurement versions do not compare, so the first round on a new version sets its rates beside the previous report's by hand.
+- Publish the report of a round that passed with `acta-verify publish <run-directory> --to docs/reference/benchmark.md`: in B when the round ran on A or on a commit whose `src/` is A's, and otherwise in a commit of its own.
+  Until then the previous report stands, and the release notes name the round they cite and its commit.
 
 ### Release notes and docs
 
@@ -1210,7 +1228,8 @@ demos/      larger multi-project apps (production shapes); consume the published
             so they are not in Acta.slnx and build independently of src/
 anvil/      Acta Anvil (interactive proof/dashboard harness)
 support/    local-hosting helpers shared by how-tos and Anvil (not shipped)
-tools/      Acta.Verify (headless evidence suite), Acta.Emit (generated references)
+tools/      Acta.Verify (headless evidence suite), Acta.Emit (generated references), releasing (the release
+            checklist and the nightly benchmark round)
 ```
 
 Where to start reading, by area:

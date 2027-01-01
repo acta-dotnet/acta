@@ -13,6 +13,7 @@ One number that is not a speed can fail a run: how much a trial of the `enduranc
 ```powershell
 dotnet run -c Release --project tools/Acta.Verify -- quick --db sqlite
 dotnet run -c Release --project tools/Acta.Verify -- check --db pg
+dotnet run -c Release --project tools/Acta.Verify -- certify --db all
 dotnet run -c Release --project tools/Acta.Verify -- release --db all
 dotnet run -c Release --project tools/Acta.Verify -- run throughput --db pg
 ```
@@ -30,9 +31,10 @@ dotnet run -c Release --project tools/Acta.Verify -- run throughput --db pg
 | `quick` | a few minutes on one database while changing code | none | 3 s |
 | `check` | every scenario, briefly | none | 10 s |
 | `ab` | two worktrees against each other | all | 10 s |
-| `release` | the certification record of a candidate commit | the headlines | 60 s, then a headline's 120 s confirmation |
+| `certify` | what a tag waits for: every correctness and fault scenario, and chaos | none | none |
+| `release` | the benchmark round: every scenario, those of `certify` included | the headlines | 60 s, then a headline's 120 s confirmation |
 
-- `release` on all three databases is the release evidence.
+- `certify` on all three databases is what a tag waits for, and `release` on all three is the benchmark round, which runs unattended and holds up no tag ([Releasing](../../CONTRIBUTING.md#releasing)).
   Performance runs one database at a time on a quiet box; correctness and faults then run on every database at once; chaos, which saturates its server with a fleet, runs one server at a time last, with SQLite's beside them.
 - A run that stops, by a crash or a cancel, resumes when the same command runs again with the same `--output`.
   A run is made of units, one phase on one database: a unit that finished keeps its results, and the others run again from their start.

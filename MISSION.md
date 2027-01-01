@@ -27,7 +27,7 @@ Become trusted infrastructure for persistent, autonomous, and outcome-driven app
 - The public API does not freeze with it; a change to it after 1.0 is minimal, or not made.
 - Every migration keeps rolling deploys working.
 - The compatibility guard checks every release against what the releases before it shipped, starting from the 1.0 contract.
-- Each release carries one certification record anyone can reproduce: the suites, the chaos run, the ledger checks, the benchmark round.
+- Each release carries one certification record anyone can reproduce: the suites, the chaos run, and the ledger checks; the benchmark round is published beside it when it passes.
 
 ### The fastest durable engine you never have to operate
 
@@ -51,7 +51,8 @@ Become trusted infrastructure for persistent, autonomous, and outcome-driven app
 
 ## How a release follows the mission
 
-- The certified commit is the last that touches code; every suite, the chaos certification, and the benchmark round run against exactly it.
+- The certified commit is the last that touches code; every suite and the chaos certification run against exactly it.
+- The benchmark round runs unattended and holds up no tag; a release cites the latest round that passed and names its commit.
 - A defect found by any of those runs makes a new candidate, and the evidence runs again.
 - The release notes name the evidence: the profile, the scope, the commit, and any rerun.
 - The front-page number comes only from the validated row of a published round, never from a drain burst or a scratch run.
