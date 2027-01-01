@@ -59,3 +59,12 @@ ACTA0162 | Acta | Warning | A durable wait of a job's context handed to Task.Whe
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
 ACTA0163 | Acta | Error | A step's result or a get-or-set variable whose type is object, dynamic or a job handle
+
+## Release 1.2.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+ACTA0164 | Acta | Error | A using or await using on the connection, the transaction or a context a step answers
+ACTA0165 | Acta | Error | An asynchronous enqueue options builder
