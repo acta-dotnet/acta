@@ -1,30 +1,30 @@
 # Acta Verify: PASS
 
-The release suite on PostgreSQL, SQL Server, SQLite, commit `a703753af`, started 2026-12-26 21:13 UTC, 4 h 45 min, on Intel(R) Core(TM) i9-14900K.
+The release suite on PostgreSQL, SQL Server, SQLite, commit `27677f243`, started 2027-01-02 08:43 UTC, 4 h 56 min, on Intel(R) Core(TM) i9-14900K.
 
 | | PostgreSQL | SQL Server | SQLite |
 |---|---|---|---|
 | Correctness | pass | pass | pass |
-| Crash-recovery chaos | pass, 1,000,000 jobs, 84 busy kills reclaimed | pass, 1,000,000 jobs, 81 busy kills reclaimed | pass, 10,000 jobs, 30 busy kills reclaimed |
-| Ledger checks | pass, 140 trials checked | pass, 140 trials checked | pass, 110 trials checked |
-| Drain | 121,578 jobs/s | 76,552 jobs/s | 7,003 jobs/s |
-| Throughput | 38,100 jobs/s | 17,168 jobs/s | 562 jobs/s |
-| Throughput, one worker | 25,202 jobs/s | 18,700 jobs/s | not written |
-| Throughput, eight workers over four namespaces | 36,252 jobs/s | 17,300 jobs/s | not written |
+| Crash-recovery chaos | pass, 1,000,000 jobs, 84 busy kills reclaimed | pass, 1,000,000 jobs, 81 busy kills reclaimed | pass, 10,000 jobs, 34 busy kills reclaimed |
+| Ledger checks | pass, 137 trials checked | pass, 146 trials checked | pass, 111 trials checked |
+| Drain | 87,964 jobs/s | 78,030 jobs/s | 10,453 jobs/s |
+| Throughput | 37,975 jobs/s | 18,200 jobs/s | 464 jobs/s |
+| Throughput, one worker | 26,437 jobs/s | 17,797 jobs/s | not written |
+| Throughput, eight workers over four namespaces | 38,100 jobs/s | 16,302 jobs/s | not written |
 
-> **38,100 fully executed, durably completed jobs per second** on PostgreSQL: 4 workers polling for work, one job per enqueue call, up to 512 calls in flight, held 120 s at 38,100/s offered, p99 931 ms, Intel(R) Core(TM) i9-14900K.
+> **37,975 fully executed, durably completed jobs per second** on PostgreSQL: 4 workers polling for work, one job per enqueue call, up to 512 calls in flight, held 120 s at 38,100/s offered, p99 921 ms, Intel(R) Core(TM) i9-14900K.
 
-> **17,168 fully executed, durably completed jobs per second** on SQL Server: 4 workers polling for work, one job per enqueue call, up to 256 calls in flight, held 120 s at 17,300/s offered, p99 1.5 s, Intel(R) Core(TM) i9-14900K.
+> **18,200 fully executed, durably completed jobs per second** on SQL Server: 4 workers polling for work, one job per enqueue call, up to 256 calls in flight, held 120 s at 18,200/s offered, p99 1.1 s, Intel(R) Core(TM) i9-14900K.
 
-> **562 fully executed, durably completed jobs per second** on SQLite: 1 worker, woken in process, one job per enqueue call, up to 8 calls in flight, held 120 s at 562/s offered, p99 74 ms, Intel(R) Core(TM) i9-14900K.
+> **464 fully executed, durably completed jobs per second** on SQLite: 1 worker, woken in process, one job per enqueue call, up to 8 calls in flight, held 120 s at 464/s offered, p99 40 ms, Intel(R) Core(TM) i9-14900K.
 
-> **25,202 fully executed, durably completed jobs per second** on PostgreSQL: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 25,400/s offered, p99 1.1 s, Intel(R) Core(TM) i9-14900K.
+> **26,437 fully executed, durably completed jobs per second** on PostgreSQL: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 26,700/s offered, p99 1.6 s, Intel(R) Core(TM) i9-14900K.
 
-> **18,700 fully executed, durably completed jobs per second** on SQL Server: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 18,700/s offered, p99 137 ms, Intel(R) Core(TM) i9-14900K.
+> **17,797 fully executed, durably completed jobs per second** on SQL Server: 1 worker, woken in process, one job per enqueue call, up to 256 calls in flight, held 120 s at 17,800/s offered, p99 117 ms, Intel(R) Core(TM) i9-14900K.
 
-> **36,252 fully executed, durably completed jobs per second** on PostgreSQL: 8 workers polling for work, one job per enqueue call, up to 512 calls in flight, held 120 s at 36,300/s offered, p99 1.7 s, Intel(R) Core(TM) i9-14900K.
+> **38,100 fully executed, durably completed jobs per second** on PostgreSQL: 8 workers polling for work, one job per enqueue call, up to 512 calls in flight, held 120 s at 38,100/s offered, p99 1.2 s, Intel(R) Core(TM) i9-14900K.
 
-> **17,300 fully executed, durably completed jobs per second** on SQL Server: 8 workers polling for work, one job per enqueue call, up to 256 calls in flight, held 120 s at 17,300/s offered, p99 1.2 s, Intel(R) Core(TM) i9-14900K.
+> **16,302 fully executed, durably completed jobs per second** on SQL Server: 8 workers polling for work, one job per enqueue call, up to 256 calls in flight, held 120 s at 16,500/s offered, p99 1.8 s, Intel(R) Core(TM) i9-14900K.
 
 ## Performance
 
@@ -36,15 +36,15 @@ The steady rate of every drain below, by the topology it ran on.
 
 | PostgreSQL | 1 worker | 2 workers | 4 workers | 8 workers |
 |---|---:|---:|---:|---:|
-| 1 namespace | 46,469 jobs/s | 58,796 jobs/s | 66,180 jobs/s | 83,283 jobs/s |
-| 2 namespaces |  | 115,869 jobs/s | 128,086 jobs/s | 121,578 jobs/s |
-| 4 namespaces |  |  | 119,469 jobs/s | 128,407 jobs/s |
+| 1 namespace | 46,846 jobs/s | 59,073 jobs/s | 59,830 jobs/s | 85,211 jobs/s |
+| 2 namespaces |  | 100,796 jobs/s | 91,188 jobs/s | 87,964 jobs/s |
+| 4 namespaces |  |  | 119,267 jobs/s | 135,578 jobs/s |
 
 | SQL Server | 1 worker | 2 workers | 4 workers | 8 workers |
 |---|---:|---:|---:|---:|
-| 1 namespace | 26,276 jobs/s | 41,213 jobs/s | 66,173 jobs/s | 69,494 jobs/s |
-| 2 namespaces |  | 54,666 jobs/s | 85,149 jobs/s | 76,552 jobs/s |
-| 4 namespaces |  |  | 79,283 jobs/s | 106,216 jobs/s |
+| 1 namespace | 36,203 jobs/s | 41,200 jobs/s | 63,773 jobs/s | 68,273 jobs/s |
+| 2 namespaces |  | 47,944 jobs/s | 75,764 jobs/s | 78,030 jobs/s |
+| 4 namespaces |  |  | 82,973 jobs/s | 114,642 jobs/s |
 
 ### Drain
 
@@ -54,9 +54,9 @@ Setup: workers: 8 on PostgreSQL, 8 on SQL Server, 1 on SQLite; namespaces: 2 on 
 
 | Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000,000 | 121,578 jobs/s | 9.85 s | 0.131 / 0.298 ms | held |
-| SQL Server | 1,000,000 | 76,552 jobs/s | 13.6 s | 3.97 / 63.4 ms | held |
-| SQLite | 100,000 | 7,003 jobs/s | 14.4 s | 0.042 / 0.124 ms | held |
+| PostgreSQL | 1,000,000 | 87,964 jobs/s | 12.6 s | 0.692 / 2.42 ms | held |
+| SQL Server | 1,000,000 | 78,030 jobs/s | 13.6 s | 2.22 / 26.4 ms | held |
+| SQLite | 100,000 | 10,453 jobs/s | 9.63 s | 0.0305 / 0.0547 ms | held |
 
 ### Sustained throughput
 
@@ -66,26 +66,28 @@ Setup: workers: 4 on PostgreSQL, 4 on SQL Server, 1 on SQLite; namespaces: 2 on 
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 40,000 | 60 s | 35,300 | 9.6 s | 0.278 / 0.504 ms | missed: backlog grew 5,597 jobs/s, 400 allowed |
-| PostgreSQL | 31,500 | 60 s | 31,566 | 921 ms | 0.119 / 0.446 ms | held |
-| PostgreSQL | 34,600 | 60 s | 34,825 | 872 ms | 0.559 / 0.85 ms | held |
-| PostgreSQL | 36,300 | 60 s | 36,293 | 906 ms | 1.31 / 13.7 ms | held |
-| PostgreSQL | 38,100 | 60 s | 38,460 | 877 ms | 1.02 / 10.5 ms | held |
-| PostgreSQL | 38,100 | 120 s | 38,153 | 931 ms | 3.86 / 8.83 ms | held |
-| SQL Server | 15,000 | 60 s | 14,999 | 1.2 s | 1.95 / 5.15 ms | held |
-| SQL Server | 17,300 | 60 s | 17,374 | 427 ms | 0.375 / 0.935 ms | held |
-| SQL Server | 23,100 | 60 s | 19,069 | 15.3 s | 0.747 / 1.25 ms | missed: backlog grew 3,542 jobs/s, 231 allowed |
-| SQL Server | 20,000 | 60 s | 18,683 | 6.6 s | 1.05 / 2.73 ms | missed: backlog grew 1,239 jobs/s, 200 allowed |
-| SQL Server | 18,200 | 60 s | 17,526 | 3.2 s | 0.375 / 1.19 ms | missed: backlog grew 286 jobs/s, 182 allowed |
-| SQL Server | 17,300 | 120 s | 17,168 | 1.5 s | 1.77 / 1.23 ms | held |
-| SQLite | 750 | 60 s | 759 | 7.9 s | 0.0196 / 0.0258 ms | missed: p99 7.9 s against a 2.0 s target |
-| SQLite | 681 | 60 s | 620 | 6.3 s | 0.0194 / 0.0245 ms | missed: backlog grew 65.4 jobs/s, 6.81 allowed |
-| SQLite | 536 | 60 s | 536 | 28 ms | 0.0248 / 0.0256 ms | held |
-| SQLite | 590 | 60 s | 577 | 1.4 s | 0.0228 / 0.025 ms | missed: backlog grew 15.3 jobs/s, 5.9 allowed |
-| SQLite | 562 | 60 s | 562 | 29 ms | 0.0232 / 0.024 ms | held |
-| SQLite | 562 | 120 s | 562 | 74 ms | 0.0241 / 0.0258 ms | held |
+| PostgreSQL | 40,000 | 60 s | 35,503 | 9.3 s | 0.306 / 0.538 ms | missed: backlog grew 5,116 jobs/s, 400 allowed |
+| PostgreSQL | 31,500 | 60 s | 31,623 | 877 ms | 0.418 / 0.129 ms | held |
+| PostgreSQL | 34,600 | 60 s | 34,614 | 951 ms | 1.59 / 10.9 ms | held |
+| PostgreSQL | 36,300 | 60 s | 35,859 | 896 ms | 1.33 / 2.38 ms | held |
+| PostgreSQL | 38,100 | 60 s | 38,291 | 868 ms | 2.26 / 6.89 ms | held |
+| PostgreSQL | 38,100 | 120 s | 37,975 | 921 ms | 1.65 / 10.3 ms | held |
+| SQL Server | 15,000 | 60 s | 14,680 | 1.0 s | 1.33 / 14.5 ms | held |
+| SQL Server | 17,300 | 60 s | 17,301 | 665 ms | 0.402 / 1.15 ms | held |
+| SQL Server | 23,100 | 60 s | 21,704 | 6.4 s | 0.401 / 0.935 ms | missed: backlog grew 791 jobs/s, 231 allowed |
+| SQL Server | 20,000 | 60 s | 19,017 | 3.8 s | 0.733 / 1.09 ms | missed: backlog grew 1,005 jobs/s, 200 allowed |
+| SQL Server | 18,200 | 60 s | 18,235 | 539 ms | 0.715 / 1.32 ms | held |
+| SQL Server | 19,100 | 60 s | 18,866 | 1.0 s | 0.344 / 1.53 ms | missed: backlog grew 238 jobs/s, 191 allowed |
+| SQL Server | 18,200 | 120 s | 18,226 | 1.1 s | 0.916 / 1.24 ms | held |
+| SQLite | 750 | 60 s | 750 | 20 ms | 0.016 / 0.0163 ms | held |
+| SQLite | 866 | 60 s | 546 | 35.4 s | 0.0248 / 0.0268 ms | missed: backlog grew 322 jobs/s, 8.66 allowed |
+| SQLite | 787 | 60 s | 808 | 11.7 s | 0.0195 / 0.0274 ms | missed: p99 11.7 s against a 2.0 s target |
+| SQLite | 750 | 120 s | 577 | 38.0 s | 0.0234 / 0.0274 ms | missed: backlog grew 190 jobs/s, 7.5 allowed |
+| SQLite | 619 | 120 s | 623 | 6.8 s | 0.0216 / 0.0277 ms | missed: p99 6.8 s against a 2.0 s target |
+| SQLite | 562 | 120 s | 553 | 2.1 s | 0.0248 / 0.0273 ms | missed: backlog grew 7.88 jobs/s, 5.62 allowed |
+| SQLite | 464 | 120 s | 464 | 40 ms | 0.0262 / 0.0279 ms | held |
 
-Result: PostgreSQL 38,100 jobs/s; SQL Server 17,168 jobs/s; SQLite 562 jobs/s.
+Result: PostgreSQL 37,975 jobs/s; SQL Server 18,200 jobs/s; SQLite 464 jobs/s.
 
 ### Sustained throughput, one worker
 
@@ -95,26 +97,26 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 20,000 | 60 s | 20,004 | 44 ms | 0.0426 / 0.0344 ms | held |
-| PostgreSQL | 23,100 | 60 s | 23,095 | 333 ms | 2.03 / 2.04 ms | held |
-| PostgreSQL | 30,800 | 60 s | 28,269 | 5.9 s | 4.12 / 9.88 ms | missed: backlog grew 2,645 jobs/s, 308 allowed |
-| PostgreSQL | 26,700 | 60 s | 26,684 | 377 ms | 1.21 / 13.1 ms | held |
-| PostgreSQL | 28,000 | 60 s | 27,938 | 222 ms | 0.127 / 0.678 ms | held |
-| PostgreSQL | 29,400 | 60 s | 28,330 | 2.5 s | 0.512 / 7.16 ms | missed: backlog grew 1,004 jobs/s, 294 allowed |
-| PostgreSQL | 28,000 | 120 s | 27,364 | 2.8 s | 0.227 / 1.76 ms | missed: backlog grew 524 jobs/s, 280 allowed |
-| PostgreSQL | 25,400 | 120 s | 25,202 | 1.1 s | 0.621 / 2.57 ms | held |
-| SQL Server | 10,000 | 60 s | 10,002 | 67 ms | 0.206 / 0.204 ms | held |
-| SQL Server | 11,500 | 60 s | 11,499 | 87 ms | 0.122 / 0.39 ms | held |
-| SQL Server | 15,400 | 60 s | 15,413 | 110 ms | 1.27 / 1.7 ms | held |
-| SQL Server | 27,400 | 60 s | 23,216 | 14.7 s | 1.63 / 1.95 ms | missed: backlog grew 2,934 jobs/s, 274 allowed |
-| SQL Server | 20,500 | 60 s | 19,442 | 3.9 s | 1.63 / 0.854 ms | missed: backlog grew 1,019 jobs/s, 205 allowed |
-| SQL Server | 17,800 | 60 s | 17,808 | 98 ms | 1.79 / 0.185 ms | held |
-| SQL Server | 18,700 | 60 s | 18,674 | 185 ms | 0.778 / 9.37 ms | held |
-| SQL Server | 19,600 | 60 s | 19,241 | 1.6 s | 2.23 / 5.17 ms | missed: backlog grew 282 jobs/s, 196 allowed |
-| SQL Server | 18,700 | 120 s | 18,715 | 137 ms | 1.29 / 1.8 ms | held |
+| PostgreSQL | 20,000 | 60 s | 19,997 | 55 ms | 0.266 / 0.0377 ms | held |
+| PostgreSQL | 23,100 | 60 s | 23,101 | 48 ms | 0.132 / 0.0493 ms | held |
+| PostgreSQL | 30,800 | 60 s | 28,533 | 5.3 s | 0.476 / 0.384 ms | missed: backlog grew 2,241 jobs/s, 308 allowed |
+| PostgreSQL | 26,700 | 60 s | 26,698 | 331 ms | 1.92 / 0.0601 ms | held |
+| PostgreSQL | 28,000 | 60 s | 27,729 | 630 ms | 4.29 / 0.165 ms | missed: backlog grew 339 jobs/s, 280 allowed |
+| PostgreSQL | 26,700 | 120 s | 26,437 | 1.6 s | 1.05 / 2.51 ms | held |
+| SQL Server | 10,000 | 60 s | 10,006 | 79 ms | 0.485 / 0.215 ms | held |
+| SQL Server | 11,500 | 60 s | 11,499 | 82 ms | 0.0372 / 0.108 ms | held |
+| SQL Server | 15,400 | 60 s | 15,388 | 115 ms | 1.56 / 3.47 ms | held |
+| SQL Server | 27,400 | 60 s | 23,994 | 10.7 s | 1.65 / 16.4 ms | missed: backlog grew 3,146 jobs/s, 274 allowed |
+| SQL Server | 20,500 | 60 s | 20,673 | 1.6 s | 0.735 / 0.177 ms | held |
+| SQL Server | 23,700 | 60 s | 20,451 | 10.0 s | 0.362 / 2.12 ms | missed: backlog grew 3,638 jobs/s, 237 allowed |
+| SQL Server | 21,500 | 60 s | 21,664 | 1.7 s | 3.22 / 0.849 ms | held |
+| SQL Server | 22,600 | 60 s | 20,181 | 8.5 s | 3.68 / 5.84 ms | missed: backlog grew 2,387 jobs/s, 226 allowed |
+| SQL Server | 21,500 | 120 s | 20,868 | 4.6 s | 1.9 / 7.17 ms | missed: backlog grew 382 jobs/s, 215 allowed |
+| SQL Server | 19,600 | 120 s | 19,328 | 2.0 s | 0.405 / 1.68 ms | missed: backlog grew 295 jobs/s, 196 allowed |
+| SQL Server | 17,800 | 120 s | 17,797 | 117 ms | 1.11 / 2.49 ms | held |
 | SQLite | | | | | | The scenario writes no rate for sqlite. |
 
-Result: PostgreSQL 25,202 jobs/s; SQL Server 18,700 jobs/s.
+Result: PostgreSQL 26,437 jobs/s; SQL Server 17,797 jobs/s.
 
 ### Sustained throughput, eight workers over four namespaces
 
@@ -124,22 +126,23 @@ Setup: workers: 8; namespaces: 4; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 40,000 | 60 s | 39,983 | 891 ms | 1.53 / 15.6 ms | held |
-| PostgreSQL | 46,200 | 60 s | 43,850 | 4.5 s | 3.27 / 21.8 ms | missed: backlog grew 2,312 jobs/s, 462 allowed |
-| PostgreSQL | 42,000 | 60 s | 41,487 | 1.0 s | 2.04 / 7.32 ms | held |
-| PostgreSQL | 44,000 | 60 s | 44,066 | 1.3 s | 2.44 / 9.25 ms | held |
-| PostgreSQL | 44,000 | 120 s | 41,092 | 9.4 s | 4.27 / 11.3 ms | missed: backlog grew 3,431 jobs/s, 440 allowed |
-| PostgreSQL | 40,000 | 120 s | 39,997 | 2.4 s | 1.9 / 3.84 ms | missed: p99 2.4 s against a 2.0 s target |
-| PostgreSQL | 36,300 | 120 s | 36,252 | 1.7 s | 3.32 / 4.38 ms | held |
-| SQL Server | 15,000 | 60 s | 15,007 | 863 ms | 0.603 / 1.85 ms | held |
-| SQL Server | 17,300 | 60 s | 17,388 | 831 ms | 0.398 / 1.89 ms | held |
-| SQL Server | 23,100 | 60 s | 16,945 | 24.0 s | 0.705 / 1.98 ms | missed: backlog grew 6,263 jobs/s, 231 allowed |
-| SQL Server | 20,000 | 60 s | 20,253 | 5.7 s | 0.37 / 1.99 ms | missed: p99 5.7 s against a 2.0 s target |
-| SQL Server | 18,200 | 60 s | 18,063 | 1.2 s | 0.38 / 1.81 ms | missed: backlog grew 199 jobs/s, 182 allowed |
-| SQL Server | 17,300 | 120 s | 17,344 | 1.2 s | 0.726 / 2.36 ms | held |
+| PostgreSQL | 40,000 | 60 s | 40,402 | 911 ms | 0.623 / 1.78 ms | held |
+| PostgreSQL | 46,200 | 60 s | 42,690 | 6.5 s | 5.38 / 14.7 ms | missed: backlog grew 3,376 jobs/s, 462 allowed |
+| PostgreSQL | 42,000 | 60 s | 42,132 | 1.2 s | 6.43 / 26 ms | held |
+| PostgreSQL | 44,000 | 60 s | 42,787 | 2.9 s | 2.75 / 20 ms | missed: backlog grew 891 jobs/s, 440 allowed |
+| PostgreSQL | 42,000 | 120 s | 40,599 | 5.9 s | 4.28 / 13.9 ms | missed: backlog grew 1,399 jobs/s, 420 allowed |
+| PostgreSQL | 38,100 | 120 s | 38,254 | 1.2 s | 6.52 / 25.8 ms | held |
+| SQL Server | 15,000 | 60 s | 15,099 | 854 ms | 1.27 / 1.47 ms | held |
+| SQL Server | 17,300 | 60 s | 17,238 | 822 ms | 0.387 / 1.83 ms | held |
+| SQL Server | 23,100 | 60 s | 17,602 | 19.1 s | 0.762 / 1.9 ms | missed: backlog grew 5,413 jobs/s, 231 allowed |
+| SQL Server | 20,000 | 60 s | 17,500 | 8.8 s | 0.714 / 2.59 ms | missed: backlog grew 2,461 jobs/s, 200 allowed |
+| SQL Server | 18,200 | 60 s | 18,285 | 835 ms | 0.29 / 2.34 ms | held |
+| SQL Server | 19,100 | 60 s | 17,788 | 5.8 s | 0.876 / 2.28 ms | missed: backlog grew 1,364 jobs/s, 191 allowed |
+| SQL Server | 18,200 | 120 s | 17,728 | 3.7 s | 0.52 / 1.79 ms | missed: p99 3.7 s against a 2.0 s target |
+| SQL Server | 16,500 | 120 s | 16,302 | 1.8 s | 0.501 / 1.95 ms | held |
 | SQLite | | | | | | The scenario writes no rate for sqlite. |
 
-Result: PostgreSQL 36,252 jobs/s; SQL Server 17,300 jobs/s.
+Result: PostgreSQL 38,100 jobs/s; SQL Server 16,302 jobs/s.
 
 ### Enqueue, one job per call
 
@@ -149,9 +152,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 10,000 | 60 s | 0 | 26 ms | 0.248 / 2.02 ms | held |
-| SQL Server | 5,000 | 60 s | 0 | 33 ms | 0.829 / 0.0703 ms | held |
-| SQLite | 200 | 60 s | 0 | 23 ms | 0.043 / 0.048 ms | held |
+| PostgreSQL | 10,000 | 60 s | 0 | 26 ms | 0.52 / 5.43 ms | held |
+| SQL Server | 5,000 | 60 s | 0 | 41 ms | 1.48 / 0.15 ms | held |
+| SQLite | 200 | 60 s | 0 | 24 ms | 0.0472 / 0.0526 ms | held |
 
 Result: PostgreSQL held 10,000/s offered; SQL Server held 5,000/s offered; SQLite held 200/s offered.
 
@@ -163,9 +166,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 10,000 | 60 s | 0 | 22 ms | 0.52 / 1.56 ms | held |
-| SQL Server | 5,000 | 60 s | 0 | 41 ms | 1.57 / 0.0438 ms | held |
-| SQLite | 5,000 | 60 s | 0 | 28 ms | 0.0302 / 0.0483 ms | held |
+| PostgreSQL | 10,000 | 60 s | 0 | 22 ms | 0.267 / 5.44 ms | held |
+| SQL Server | 5,000 | 60 s | 0 | 39 ms | 0.927 / 0.0423 ms | held |
+| SQLite | 5,000 | 60 s | 0 | 31 ms | 0.0327 / 0.0532 ms | held |
 
 Result: PostgreSQL held 10,000/s offered; SQL Server held 5,000/s offered; SQLite held 5,000/s offered.
 
@@ -177,9 +180,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 20,000 | 60 s | 0 | 50 ms | 0.533 / 0.149 ms | held |
-| SQL Server | 10,000 | 60 s | 0 | 145 ms | 0.0233 / 0.0325 ms | held |
-| SQLite | 10,000 | 60 s | 0 | 52 ms | 0.0438 / 0.131 ms | held |
+| PostgreSQL | 20,000 | 60 s | 0 | 51 ms | 0.781 / 0.148 ms | held |
+| SQL Server | 10,000 | 60 s | 0 | 152 ms | 0.73 / 0.0912 ms | held |
+| SQLite | 10,000 | 60 s | 0 | 53 ms | 0.052 / 0.168 ms | held |
 
 Result: PostgreSQL held 20,000/s offered; SQL Server held 10,000/s offered; SQLite held 10,000/s offered.
 
@@ -191,9 +194,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000,000 | 46,469 jobs/s | 22 s | 0.71 / 4.4 ms | held |
-| SQL Server | 1,000,000 | 26,276 jobs/s | 37.9 s | 1.5 / 8.68 ms | held |
-| SQLite | 50,000 | 8,905 jobs/s | 5.54 s | 0.0357 / 0.109 ms | held |
+| PostgreSQL | 1,000,000 | 46,846 jobs/s | 21.8 s | 0.769 / 5.14 ms | held |
+| SQL Server | 1,000,000 | 36,203 jobs/s | 30.8 s | 3.77 / 3.45 ms | held |
+| SQLite | 50,000 | 10,724 jobs/s | 4.66 s | 0.0401 / 0.0756 ms | held |
 
 ### Drain, two workers on one namespace
 
@@ -203,8 +206,8 @@ Setup: workers: 2; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000,000 | 58,796 jobs/s | 17.3 s | 12.9 / 62.3 ms | held |
-| SQL Server | 1,000,000 | 41,213 jobs/s | 24.6 s | 2.83 / 31.8 ms | held |
+| PostgreSQL | 1,000,000 | 59,073 jobs/s | 17.2 s | 10.6 / 48.9 ms | held |
+| SQL Server | 1,000,000 | 41,200 jobs/s | 24.5 s | 2.91 / 29.7 ms | held |
 | SQLite | | | | | The scenario writes no cohort for sqlite. |
 
 ### Drain, four workers on one namespace
@@ -215,8 +218,8 @@ Setup: workers: 4; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000,000 | 66,180 jobs/s | 15.2 s | 8.96 / 53.2 ms | held |
-| SQL Server | 1,000,000 | 66,173 jobs/s | 15.6 s | 0.287 / 2.7 ms | held |
+| PostgreSQL | 1,000,000 | 59,830 jobs/s | 16 s | 3.6 / 19.8 ms | held |
+| SQL Server | 1,000,000 | 63,773 jobs/s | 15.5 s | 4.99 / 41.7 ms | held |
 | SQLite | | | | | The scenario writes no cohort for sqlite. |
 
 ### Drain, eight workers on one namespace
@@ -227,8 +230,8 @@ Setup: workers: 8; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000,000 | 83,283 jobs/s | 12.5 s | 0.0963 / 0.221 ms | held |
-| SQL Server | 1,000,000 | 69,494 jobs/s | 15 s | 3.17 / 26.9 ms | held |
+| PostgreSQL | 1,000,000 | 85,211 jobs/s | 12.3 s | 0.0575 / 0.243 ms | held |
+| SQL Server | 1,000,000 | 68,273 jobs/s | 15.3 s | 0.206 / 1.41 ms | held |
 | SQLite | | | | | The scenario writes no cohort for sqlite. |
 
 ### Drain, two workers
@@ -239,8 +242,8 @@ Setup: workers: 2; namespaces: 2; executors per worker: the product default; enq
 
 | Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000,000 | 115,869 jobs/s | 9.17 s | 0.0942 / 0.227 ms | held |
-| SQL Server | 1,000,000 | 54,666 jobs/s | 18.6 s | 3.02 / 39 ms | held |
+| PostgreSQL | 1,000,000 | 100,796 jobs/s | 11 s | 0.0683 / 0.189 ms | held |
+| SQL Server | 1,000,000 | 47,944 jobs/s | 21.2 s | 4.63 / 41 ms | held |
 | SQLite | | | | | The scenario writes no cohort for sqlite. |
 
 ### Drain, four workers
@@ -251,8 +254,8 @@ Setup: workers: 4; namespaces: 2; executors per worker: the product default; enq
 
 | Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000,000 | 128,086 jobs/s | 8.05 s | 0.104 / 0.205 ms | held |
-| SQL Server | 1,000,000 | 85,149 jobs/s | 12.4 s | 0.111 / 0.392 ms | held |
+| PostgreSQL | 1,000,000 | 91,188 jobs/s | 11.3 s | 16.2 / 44.2 ms | held |
+| SQL Server | 1,000,000 | 75,764 jobs/s | 13.7 s | 3.52 / 23.6 ms | held |
 | SQLite | | | | | The scenario writes no cohort for sqlite. |
 
 ### Drain, four workers over four namespaces
@@ -263,8 +266,8 @@ Setup: workers: 4; namespaces: 4; executors per worker: the product default; enq
 
 | Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000,000 | 119,469 jobs/s | 8.69 s | 2.65 / 8.21 ms | held |
-| SQL Server | 1,000,000 | 79,283 jobs/s | 12.7 s | 2.51 / 23.6 ms | held |
+| PostgreSQL | 1,000,000 | 119,267 jobs/s | 8.67 s | 29.8 / 94.3 ms | held |
+| SQL Server | 1,000,000 | 82,973 jobs/s | 12.7 s | 5.98 / 69 ms | held |
 | SQLite | | | | | The scenario writes no cohort for sqlite. |
 
 ### Drain, eight workers over four namespaces
@@ -275,8 +278,8 @@ Setup: workers: 8; namespaces: 4; executors per worker: the product default; enq
 
 | Database | Jobs | Steady rate, database clock | Whole cohort | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000,000 | 128,407 jobs/s | 8.1 s | 18.9 / 54.4 ms | held |
-| SQL Server | 1,000,000 | 106,216 jobs/s | 10.8 s | 3.34 / 27.4 ms | held |
+| PostgreSQL | 1,000,000 | 135,578 jobs/s | 7.44 s | 16.2 / 49.7 ms | held |
+| SQL Server | 1,000,000 | 114,642 jobs/s | 9.25 s | 3.16 / 32.8 ms | held |
 | SQLite | | | | | The scenario writes no cohort for sqlite. |
 
 ### Throughput, 32 executors
@@ -287,9 +290,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: 32; enqueue calls in fli
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 60 s | 5,001 | 31 ms | 0.0859 / 0.0204 ms | held |
-| SQL Server | 2,500 | 60 s | 2,500 | 47 ms | 2.26 / 0.0869 ms | held |
-| SQLite | 160 | 60 s | 160 | 19 ms | 0.0266 / 0.0282 ms | held |
+| PostgreSQL | 5,000 | 60 s | 5,000 | 21 ms | 0.0565 / 0.0275 ms | held |
+| SQL Server | 2,500 | 60 s | 2,501 | 49 ms | 1.86 / 0.062 ms | held |
+| SQLite | 160 | 60 s | 160 | 20 ms | 0.0246 / 0.0278 ms | held |
 
 Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 160/s offered.
 
@@ -301,9 +304,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000 | 60 s | 1,000 | 41 ms | 0.0268 / 0.17 ms | held |
-| SQL Server | 1,000 | 60 s | 1,000 | 55 ms | 0.0644 / 0.226 ms | held |
-| SQLite | 40 | 60 s | 40 | 35 ms | 0.0296 / 0.0329 ms | held |
+| PostgreSQL | 1,000 | 60 s | 1,000 | 40 ms | 0.0318 / 0.288 ms | held |
+| SQL Server | 1,000 | 60 s | 1,000 | 62 ms | 0.0771 / 0.647 ms | held |
+| SQLite | 40 | 60 s | 40 | 25 ms | 0.0308 / 0.0335 ms | held |
 
 Result: PostgreSQL held 1,000/s offered; SQL Server held 1,000/s offered; SQLite held 40/s offered.
 
@@ -315,9 +318,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 500 | 60 s | 500 | 69 ms | 0.0225 / 0.0406 ms | held |
-| SQL Server | 500 | 60 s | 500 | 81 ms | 0.0208 / 0.0518 ms | held |
-| SQLite | 4 | 60 s | 4 | 33 ms | 0.039 / 0.102 ms | held |
+| PostgreSQL | 500 | 60 s | 500 | 68 ms | 0.0292 / 0.0219 ms | held |
+| SQL Server | 500 | 60 s | 500 | 80 ms | 0.0419 / 0.164 ms | held |
+| SQLite | 4 | 60 s | 4 | 31 ms | 0.0393 / 0.0681 ms | held |
 
 Result: PostgreSQL held 500/s offered; SQL Server held 500/s offered; SQLite held 4/s offered.
 
@@ -329,9 +332,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 50 | 60 s | 50 | 431 ms | 0.0188 / 0.0178 ms | held |
-| SQL Server | 50 | 60 s | 50 | 404 ms | 0.0148 / 0.0178 ms | held |
-| SQLite | 1 | 60 s | 1 | 73 ms | 0.102 / 0.208 ms | held |
+| PostgreSQL | 50 | 60 s | 50 | 424 ms | 0.0198 / 0.0198 ms | held |
+| SQL Server | 50 | 60 s | 50 | 415 ms | 0.0224 / 0.119 ms | held |
+| SQLite | 1 | 60 s | 1 | 77 ms | 0.0815 / 0.156 ms | held |
 
 Result: PostgreSQL held 50/s offered; SQL Server held 50/s offered; SQLite held 1/s offered.
 
@@ -343,9 +346,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 60 s | 5,000 | 2.1 s | 0.179 / 0.0223 ms | held |
-| SQL Server | 2,500 | 60 s | 2,500 | 2.1 s | 0.0437 / 0.151 ms | held |
-| SQLite | 400 | 60 s | 400 | 2.1 s | 0.0232 / 0.0613 ms | held |
+| PostgreSQL | 5,000 | 60 s | 5,000 | 2.1 s | 0.533 / 0.083 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 2.1 s | 0.0563 / 0.176 ms | held |
+| SQLite | 400 | 60 s | 400 | 2.0 s | 0.0234 / 0.0458 ms | held |
 
 Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 400/s offered.
 
@@ -357,9 +360,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 4,000 | 60 s | 4,000 | 41 ms | 0.123 / 1.46 ms | held |
-| SQL Server | 2,500 | 60 s | 2,500 | 54 ms | 0.0269 / 0.0636 ms | held |
-| SQLite | 400 | 60 s | 400 | 22 ms | 0.0215 / 0.0226 ms | held |
+| PostgreSQL | 4,000 | 60 s | 4,000 | 42 ms | 0.178 / 0.893 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 55 ms | 0.0821 / 0.118 ms | held |
+| SQLite | 400 | 60 s | 400 | 22 ms | 0.0226 / 0.0232 ms | held |
 
 Result: PostgreSQL held 4,000/s offered; SQL Server held 2,500/s offered; SQLite held 400/s offered.
 
@@ -371,9 +374,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 4,000 | 60 s | 4,000 | 31 ms | 0.168 / 0.0353 ms | held |
-| SQL Server | 2,500 | 60 s | 2,500 | 52 ms | 0.048 / 0.107 ms | held |
-| SQLite | 120 | 60 s | 120 | 20 ms | 0.0282 / 0.0371 ms | held |
+| PostgreSQL | 4,000 | 60 s | 4,001 | 30 ms | 0.117 / 0.0512 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 52 ms | 0.0388 / 0.0955 ms | held |
+| SQLite | 120 | 60 s | 120 | 31 ms | 0.0256 / 0.0278 ms | held |
 
 Result: PostgreSQL held 4,000/s offered; SQL Server held 2,500/s offered; SQLite held 120/s offered.
 
@@ -385,9 +388,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 60 s | 5,000 | 35 ms | 0.903 / 0.0286 ms | held |
-| SQL Server | 2,500 | 60 s | 2,500 | 51 ms | 0.332 / 1.82 ms | held |
-| SQLite | 320 | 60 s | 320 | 20 ms | 0.0267 / 0.0277 ms | held |
+| PostgreSQL | 5,000 | 60 s | 5,000 | 33 ms | 1.21 / 0.0284 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 51 ms | 0.122 / 0.75 ms | held |
+| SQLite | 320 | 60 s | 320 | 22 ms | 0.0267 / 0.0284 ms | held |
 
 Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 320/s offered.
 
@@ -399,9 +402,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 2,500 | 60 s | 2,499 | 338 ms | 1.54 / 0.141 ms | held |
-| SQL Server | 1,000 | 60 s | 1,000 | 45 ms | 1.68 / 0.946 ms | held |
-| SQLite | 400 | 60 s | 400 | 28 ms | 0.0236 / 0.027 ms | held |
+| PostgreSQL | 2,500 | 60 s | 2,500 | 1.1 s | 18.8 / 33.7 ms | held |
+| SQL Server | 1,000 | 60 s | 1,000 | 47 ms | 3.07 / 0.955 ms | held |
+| SQLite | 400 | 60 s | 400 | 23 ms | 0.0238 / 0.0248 ms | held |
 
 Result: PostgreSQL held 2,500/s offered; SQL Server held 1,000/s offered; SQLite held 400/s offered.
 
@@ -413,9 +416,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1,000 | 60 s | 1,000 | 684 ms | 7.92 / 0.153 ms | held |
-| SQL Server | 500 | 60 s | 500 | 55 ms | 4.52 / 7.79 ms | held |
-| SQLite | 120 | 60 s | 120 | 21 ms | 0.0278 / 0.0382 ms | held |
+| PostgreSQL | 1,000 | 60 s | 1,000 | 1.1 s | 4.99 / 50.9 ms | held |
+| SQL Server | 500 | 60 s | 500 | 53 ms | 4.42 / 1.63 ms | held |
+| SQLite | 120 | 60 s | 120 | 31 ms | 0.0305 / 0.0334 ms | held |
 
 Result: PostgreSQL held 1,000/s offered; SQL Server held 500/s offered; SQLite held 120/s offered.
 
@@ -427,9 +430,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 4,000 | 60 s | 4,001 | 32 ms | 0.0846 / 0.457 ms | held |
-| SQL Server | 2,500 | 60 s | 2,500 | 53 ms | 3.45 / 0.157 ms | held |
-| SQLite | 120 | 60 s | 120 | 21 ms | 0.0266 / 0.0326 ms | held |
+| PostgreSQL | 4,000 | 60 s | 4,000 | 33 ms | 0.15 / 0.0241 ms | held |
+| SQL Server | 2,500 | 60 s | 2,501 | 52 ms | 10.1 / 0.0783 ms | held |
+| SQLite | 120 | 60 s | 120 | 28 ms | 0.0258 / 0.0323 ms | held |
 
 Result: PostgreSQL held 4,000/s offered; SQL Server held 2,500/s offered; SQLite held 120/s offered.
 
@@ -441,9 +444,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 60 s | 5,000 | 30 ms | 0.0561 / 0.0212 ms | held |
-| SQL Server | 2,500 | 60 s | 2,500 | 46 ms | 0.222 / 0.449 ms | held |
-| SQLite | 320 | 60 s | 320 | 20 ms | 0.0266 / 0.0279 ms | held |
+| PostgreSQL | 5,000 | 60 s | 5,000 | 31 ms | 0.0989 / 0.027 ms | held |
+| SQL Server | 2,500 | 60 s | 2,500 | 40 ms | 0.126 / 0.0546 ms | held |
+| SQLite | 320 | 60 s | 320 | 36 ms | 0.0275 / 0.0293 ms | held |
 
 Result: PostgreSQL held 5,000/s offered; SQL Server held 2,500/s offered; SQLite held 320/s offered.
 
@@ -455,9 +458,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 60 s | 5,000 | 46 ms | 0.175 / 2.1 ms | held |
-| SQL Server | 1,500 | 60 s | 1,501 | 37 ms | 0.0424 / 0.0244 ms | held |
-| SQLite | 400 | 60 s | 400 | 19 ms | 0.0264 / 0.0275 ms | held |
+| PostgreSQL | 5,000 | 60 s | 5,000 | 43 ms | 0.215 / 2.58 ms | held |
+| SQL Server | 1,500 | 60 s | 1,501 | 47 ms | 0.0642 / 0.178 ms | held |
+| SQLite | 400 | 60 s | 400 | 36 ms | 0.0271 / 0.0287 ms | held |
 
 Result: PostgreSQL held 5,000/s offered; SQL Server held 1,500/s offered; SQLite held 400/s offered.
 
@@ -469,9 +472,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 5,000 | 60 s | 5,001 | 30 ms | 0.175 / 2.1 ms | held |
-| SQL Server | 1,000 | 60 s | 1,000 | 37 ms | 0.0196 / 0.0193 ms | held |
-| SQLite | 160 | 60 s | 160 | 20 ms | 0.027 / 0.0284 ms | held |
+| PostgreSQL | 5,000 | 60 s | 5,001 | 29 ms | 0.193 / 2 ms | held |
+| SQL Server | 1,000 | 60 s | 1,000 | 41 ms | 1.17 / 0.363 ms | held |
+| SQLite | 160 | 60 s | 160 | 22 ms | 0.0256 / 0.0284 ms | held |
 
 Result: PostgreSQL held 5,000/s offered; SQL Server held 1,000/s offered; SQLite held 160/s offered.
 
@@ -483,9 +486,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 250 | 60 s | 250 | 218 ms | 0.0482 / 0.301 ms | held |
-| SQL Server | 200 | 60 s | 200 | 239 ms | 0.107 / 0.579 ms | held |
-| SQLite | 24 | 60 s | 23.9 | 324 ms | 0.016 / 0.0199 ms | held |
+| PostgreSQL | 250 | 60 s | 250 | 222 ms | 0.128 / 2.47 ms | held |
+| SQL Server | 200 | 60 s | 200 | 262 ms | 0.22 / 1.3 ms | held |
+| SQLite | 24 | 60 s | 24 | 48 ms | 0.0158 / 0.0161 ms | held |
 
 Result: PostgreSQL held 250/s offered; SQL Server held 200/s offered; SQLite held 24/s offered.
 
@@ -497,8 +500,8 @@ Setup: workers: 2; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 250 | 60 s | 250 | 251 ms | 0.101 / 0.0241 ms | held |
-| SQL Server | 200 | 60 s | 200 | 6.3 s | 0.144 / 0.599 ms | held; 1 deadlocks |
+| PostgreSQL | 250 | 60 s | 250 | 246 ms | 0.166 / 0.0257 ms | held |
+| SQL Server | 200 | 60 s | 200 | 254 ms | 0.121 / 1.03 ms | held |
 | SQLite | | | | | | The scenario writes no rate for sqlite. |
 
 Result: PostgreSQL held 250/s offered; SQL Server held 200/s offered.
@@ -511,9 +514,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 250 | 60 s | 250 | 38 ms | 0.125 / 0.0522 ms | held |
-| SQL Server | 200 | 60 s | 200 | 54 ms | 0.0244 / 0.022 ms | held |
-| SQLite | 80 | 60 s | 80 | 55 ms | 0.0275 / 0.0295 ms | held |
+| PostgreSQL | 250 | 60 s | 250 | 38 ms | 0.021 / 0.0293 ms | held |
+| SQL Server | 200 | 60 s | 200 | 54 ms | 0.0313 / 0.0229 ms | held |
+| SQLite | 80 | 60 s | 80 | 59 ms | 0.029 / 0.031 ms | held |
 
 Result: PostgreSQL held 250/s offered; SQL Server held 200/s offered; SQLite held 80/s offered.
 
@@ -525,9 +528,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 600 | 60 s | 600 | 1.0 s | 0.0393 / 0.0232 ms | held |
-| SQL Server | 500 | 60 s | 500 | 1.1 s | 0.0825 / 0.392 ms | held |
-| SQLite | 80 | 60 s | 80 | 1.1 s | 0.021 / 0.0235 ms | held |
+| PostgreSQL | 600 | 60 s | 600 | 1.0 s | 0.0381 / 0.0237 ms | held |
+| SQL Server | 500 | 60 s | 500 | 1.1 s | 0.0872 / 0.331 ms | held |
+| SQLite | 80 | 60 s | 80 | 1.1 s | 0.0219 / 0.0233 ms | held |
 
 Result: PostgreSQL held 600/s offered; SQL Server held 500/s offered; SQLite held 80/s offered.
 
@@ -539,9 +542,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: 1; enqueue calls in flig
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 150 | 60 s | 150 | 30 ms | 0.0153 / 0.0185 ms | held |
-| SQL Server | 150 | 60 s | 150 | 43 ms | 0.0162 / 0.0185 ms | held |
-| SQLite | 100 | 60 s | 100 | 22 ms | 0.0245 / 0.0262 ms | held |
+| PostgreSQL | 150 | 60 s | 150 | 30 ms | 0.0154 / 0.0183 ms | held |
+| SQL Server | 150 | 60 s | 150 | 106 ms | 0.0176 / 0.0209 ms | held |
+| SQLite | 100 | 60 s | 100 | 28 ms | 0.0233 / 0.0264 ms | held |
 
 Result: PostgreSQL held 150/s offered; SQL Server held 150/s offered; SQLite held 100/s offered.
 
@@ -553,9 +556,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 60 | 60 s | 60 | 24 ms | 0.0215 / 0.023 ms | held |
-| SQL Server | 100 | 60 s | 100 | 118 ms | 0.0159 / 0.0151 ms | held |
-| SQLite | 80 | 60 s | 80 | 23 ms | 0.0247 / 0.0293 ms | held |
+| PostgreSQL | 60 | 60 s | 60 | 25 ms | 0.0228 / 0.0247 ms | held |
+| SQL Server | 100 | 60 s | 100 | 52 ms | 0.0147 / 0.0176 ms | held |
+| SQLite | 80 | 60 s | 80 | 24 ms | 0.0232 / 0.0263 ms | held |
 
 Result: PostgreSQL held 60/s offered; SQL Server held 100/s offered; SQLite held 80/s offered.
 
@@ -567,9 +570,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 1 | 60 s | 1 | 42 ms | 0.679 / 3.03 ms | held |
-| SQL Server | 1 | 60 s | 1 | 45 ms | 0.388 / 2.09 ms | held |
-| SQLite | 4 | 60 s | 4 | 26 ms | 0.0514 / 0.0749 ms | held |
+| PostgreSQL | 1 | 60 s | 1 | 46 ms | 0.788 / 4.53 ms | held |
+| SQL Server | 1 | 60 s | 1 | 48 ms | 0.508 / 1.91 ms | held |
+| SQLite | 4 | 60 s | 4 | 32 ms | 0.0539 / 0.0515 ms | held |
 
 Result: PostgreSQL held 1/s offered; SQL Server held 1/s offered; SQLite held 4/s offered.
 
@@ -581,9 +584,9 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 700 | 900 s | 626 | 1.0 s | 0.0232 / 0.085 ms | held |
-| SQL Server | 350 | 900 s | 313 | 1.0 s | 0.0986 / 0.492 ms | held |
-| SQLite | 56 | 900 s | 50.1 | 1.1 s | 0.0211 / 0.0228 ms | held |
+| PostgreSQL | 700 | 900 s | 626 | 1.0 s | 0.033 / 0.183 ms | held |
+| SQL Server | 350 | 900 s | 313 | 1.0 s | 0.09 / 0.422 ms | held |
+| SQLite | 56 | 900 s | 50.1 | 1.1 s | 0.0216 / 0.0245 ms | held |
 
 Result: PostgreSQL held 700/s offered; SQL Server held 350/s offered; SQLite held 56/s offered.
 
@@ -591,8 +594,8 @@ Storage, read before the first arrival and at the drain's end. A trial that held
 
 | Database | Offered/s | Figure | Start | End | Growth | Limit | WAL bytes per job |
 |---|---:|---|---:|---:|---:|---:|---:|
-| PostgreSQL | 700 | dead rows | 2 | 90,936 | 1.72% of all rows | 10% of all rows | 8,134 |
-| SQL Server | 350 | used log | 14.2 MB | 161.3 MB | 147.1 MB | 1,024.0 MB | - |
+| PostgreSQL | 700 | dead rows | 2 | 149,555 | 2.8% of all rows | 10% of all rows | 8,190 |
+| SQL Server | 350 | used log | 62.0 MB | 140.1 MB | 78.1 MB | 1,024.0 MB | - |
 | SQLite | 56 | -wal file | 0.5 MB | 4.1 MB | 3.6 MB | 64.0 MB | - |
 
 ### Overload, then recovery
@@ -603,12 +606,13 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 
 | Database | Offered/s | Window | Completed/s | p99 | Disk write, mean / p95 | Result |
 |---|---:|---:|---:|---:|---:|---|
-| PostgreSQL | 20,000 | 60 s | 20,001 | 57 ms | 0.45 / 0.116 ms | held |
-| PostgreSQL | 40,000 | 60 s | 33,664 | 17.1 s | 3.45 / 4.61 ms | missed: backlog grew 4,357 jobs/s, 400 allowed |
-| PostgreSQL | 100,993, then 3,366 | 60 s | 19,638 | 23.7 s | 1.68 / 0.043 ms | pass: the backlog grew, then fell back in 25.5 s |
-| SQL Server | 10,000 | 60 s | 10,001 | 78 ms | 0.0326 / 0.0827 ms | held |
-| SQL Server | 20,000 | 60 s | 19,495 | 1.6 s | 0.227 / 1.08 ms | missed: backlog grew 513 jobs/s, 200 allowed |
-| SQL Server | 58,486, then 1,950 | 60 s | 11,372 | 20.5 s | 2.83 / 0.278 ms | pass: the backlog grew, then fell back in 22.8 s |
+| PostgreSQL | 20,000 | 60 s | 19,997 | 242 ms | 1.57 / 2.5 ms | held |
+| PostgreSQL | 40,000 | 60 s | 33,607 | 18.4 s | 2.41 / 9.86 ms | missed: backlog grew 3,633 jobs/s, 400 allowed |
+| PostgreSQL | 100,820, then 3,361 | 60 s | 19,604 | 12.1 s | 1.32 / 0.366 ms | pass: the backlog grew, then fell back in 13 s |
+| SQL Server | 10,000 | 60 s | 9,999 | 80 ms | 0.0429 / 0.116 ms | held |
+| SQL Server | 20,000 | 60 s | 19,979 | 130 ms | 0.136 / 0.698 ms | held |
+| SQL Server | 40,000 | 60 s | 19,546 | 69.0 s | 2.06 / 0.829 ms | missed: backlog grew 20,365 jobs/s, 400 allowed |
+| SQL Server | 58,638, then 1,955 | 60 s | 11,403 | 17.9 s | 3.66 / 0.168 ms | pass: the backlog grew, then fell back in 19.2 s |
 | SQLite | | | | | | SQLite's one writer serves the enqueues and the worker alike, so an offer past what it absorbs queues in the caller, not in the database. |
 
 ## Correctness
@@ -645,8 +649,8 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 |---|---|---|---|
 | Crash after a checkpoint commits | pass | pass | pass |
 | Crash after an effect, before its checkpoint | pass | pass | pass |
-| Crash inside a database step | pass | pass | pass |
-| Crash after a database step commits | pass | pass | pass |
+| Crash before a step commits | pass | pass | pass |
+| Crash after a step commits | pass | pass | pass |
 | Crash inside an at-most-once step | pass | pass | pass |
 | Parent dies during fan-out | pass | pass | pass |
 | Last child against the join | pass | pass | pass |
@@ -680,26 +684,26 @@ Setup: workers: 1; namespaces: 1; executors per worker: the product default; enq
 ## How this run was made
 
 - Command: `acta-verify release --db all`.
-- Commit `a703753af70729fbddbfe9e890fe36fbd727cfed`, measurement version 4, written standard `d256e025db90`.
+- Commit `27677f2436f552b69518b67b87797f87ff29fe24`, measurement version 4, written standard `358f8c4bd327`.
 - Machine: Intel(R) Core(TM) i9-14900K, 24 cores, 32 logical processors, Microsoft Windows 10.0.26300, .NET 10.0.16.
 - Docker VM: 32 CPUs, 46.9 GB; measured containers capped at PostgreSQL 32031 MB, SQL Server 32031 MB.
 - PostgreSQL: peak 269 database connections.
-- SQL Server: peak 464 database connections.
+- SQL Server: peak 360 database connections.
 - SQLite: peak 0 database connections.
-- Wall time: performance on PostgreSQL 1 h 31 min, correctness on PostgreSQL 7 min, chaos on PostgreSQL 17 min, performance on SQL Server 1 h 25 min, correctness on SQL Server 11 min, chaos on SQL Server 28 min, performance on SQLite 50 min, correctness on SQLite 6 min, chaos on SQLite 7 min; correctness runs on every database at once, chaos one server at a time with SQLite beside them.
-- Evidence: 39.7 MB of a 50 MB budget.
+- Wall time: performance on PostgreSQL 1 h 25 min, correctness on PostgreSQL 7 min, chaos on PostgreSQL 17 min, performance on SQL Server 1 h 37 min, correctness on SQL Server 11 min, chaos on SQL Server 28 min, performance on SQLite 55 min, correctness on SQLite 7 min, chaos on SQLite 7 min; correctness runs on every database at once, chaos one server at a time with SQLite beside them.
+- Evidence: 41.7 MB of a 50 MB budget.
 - A rate holds when every scheduled arrival reached an outcome and none was refused, the backlog trend stayed within 1% of the rate, p99 stayed within the target, at most 0.1% of arrivals were picked up late by the harness, and every job reconciled. These are the rc.6 criteria.
 - p99 runs from an arrival's scheduled instant to its job's durable completion, or to the enqueue call's answer in an enqueue-only scenario. A scenario that streams arrivals to one worker in one namespace runs that worker in the process that enqueues, as a single Acta host does: it shares that process's heap and thread pool and the enqueue calls' connection pool, and each enqueue wakes it at once. A worker process claims again while its claims return jobs; after an empty claim it waits up to its 1 s safety poll.
 
 | Disk, by phase and drive | Windows counters |
 |---|---|
-| chaos \| 0 c: | write 0.26 ms mean, 1.14 ms p95, 952 writes/s, 49% idle, 1381 samples |
-| chaos \| 1 d: | write 4.08 ms mean, 7.05 ms p95, 0 writes/s, 100% idle, 1381 samples |
-| correctness \| 0 c: | write 0.26 ms mean, 1.50 ms p95, 412 writes/s, 88% idle, 347 samples |
-| correctness \| 1 d: | write 4.78 ms mean, 6.89 ms p95, 0 writes/s, 100% idle, 347 samples |
-| mssql \| 0 c: | write 0.83 ms mean, 2.11 ms p95, 2004 writes/s, 35% idle, 2546 samples |
-| mssql \| 1 d: | write 4.63 ms mean, 7.67 ms p95, 0 writes/s, 100% idle, 2546 samples |
-| pg \| 0 c: | write 1.42 ms mean, 3.25 ms p95, 1055 writes/s, 41% idle, 2719 samples |
-| pg \| 1 d: | write 4.42 ms mean, 7.54 ms p95, 0 writes/s, 100% idle, 2719 samples |
-| sqlite \| 0 c: | write 0.03 ms mean, 0.05 ms p95, 823 writes/s, 72% idle, 1517 samples |
-| sqlite \| 1 d: | write 4.38 ms mean, 7.94 ms p95, 0 writes/s, 100% idle, 1517 samples |
+| chaos \| 0 c: | write 0.23 ms mean, 1.00 ms p95, 943 writes/s, 49% idle, 1367 samples |
+| chaos \| 1 d: | write 6.59 ms mean, 7.91 ms p95, 0 writes/s, 100% idle, 1367 samples |
+| correctness \| 0 c: | write 0.23 ms mean, 0.85 ms p95, 411 writes/s, 87% idle, 352 samples |
+| correctness \| 1 d: | write 6.11 ms mean, 7.90 ms p95, 1 writes/s, 100% idle, 352 samples |
+| mssql \| 0 c: | write 0.98 ms mean, 2.34 ms p95, 2187 writes/s, 37% idle, 2914 samples |
+| mssql \| 1 d: | write 6.76 ms mean, 7.91 ms p95, 0 writes/s, 100% idle, 2914 samples |
+| pg \| 0 c: | write 1.91 ms mean, 3.39 ms p95, 1026 writes/s, 41% idle, 2554 samples |
+| pg \| 1 d: | write 6.74 ms mean, 7.93 ms p95, 0 writes/s, 100% idle, 2554 samples |
+| sqlite \| 0 c: | write 0.03 ms mean, 0.05 ms p95, 884 writes/s, 69% idle, 1670 samples |
+| sqlite \| 1 d: | write 6.87 ms mean, 7.98 ms p95, 0 writes/s, 100% idle, 1670 samples |
