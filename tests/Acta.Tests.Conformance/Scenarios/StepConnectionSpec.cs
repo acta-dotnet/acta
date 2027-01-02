@@ -105,11 +105,25 @@ public sealed class StepConnectionSpec : ActaRuntimeTestBase<ConformanceFixture,
         }
     }
 
-    [Fact(DisplayName = "A loss before the first database ask interrupts an at-most-once step without repeating the body")]
-    public async Task At_most_once_start_precedes_the_first_ask()
+    // A step is stored under its job and its name alone, so one inside another step starts and is interrupted as one
+    // that runs by itself is.
+    [Theory(
+        DisplayName = "A loss inside an at-most-once step interrupts it without repeating its body, alone or inside another step, before or after its first database ask"
+    )]
+    [InlineData(null, StepTransactionProbes.HoldBeforeAsk)]
+    [InlineData(false, StepTransactionProbes.HoldBeforeAsk)]
+    [InlineData(true, StepTransactionProbes.HoldBeforeAsk)]
+    [InlineData(null, StepTransactionProbes.HoldOnce)]
+    [InlineData(false, StepTransactionProbes.HoldOnce)]
+    [InlineData(true, StepTransactionProbes.HoldOnce)]
+    public async Task Loss_inside_an_at_most_once_step_interrupts_it(bool? outer, string then)
     {
+        Assert.SkipWhen(
+            then == StepTransactionProbes.HoldOnce && Db.Provider == DbProvider.Sqlite,
+            "SQLite runs one writer at a time, so nothing takes the job while the body holds the write lock."
+        );
         var ct = TestContext.Current.CancellationToken;
-        var (enqueued, run) = await EnqueueAsync(StepTransactionProbes.HoldBeforeAsk, ct, atMostOnce: true);
+        var (enqueued, run) = await EnqueueAsync(then, ct, atMostOnce: true, outer: outer);
         // A claim by id is one tick, and a row that a neighbour holds for a moment answers NothingClaimed before the body
         // ran: tick again then. Once the body holds there is no retry: the test runner's retry on a fenced attempt would
         // itself claim the replay.
@@ -124,8 +138,10 @@ public sealed class StepConnectionSpec : ActaRuntimeTestBase<ConformanceFixture,
         try
         {
             await holding;
-            Assert.False(_faults.StepOpenAsked.IsCompleted);
-            Assert.Equal(StepStatus.Pending, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
+            Assert.Equal(then == StepTransactionProbes.HoldOnce, _faults.StepOpenAsked.IsCompleted);
+            var started = await ReadStepsAsync(enqueued.JobId, ct);
+            Assert.Equal(outer == true ? 2 : 1, started.Count);
+            Assert.All(started, s => Assert.Equal(StepStatus.Pending, s.Status));
             await ChaosSpecHelpers.ExpireLeaseAsync(Db, enqueued.JobId, ct);
             Assert.Equal(1, await ChaosSpecHelpers.ReclaimAsync(Services, Runtime.RegisteredNamespaceIds[TestNamespace], ct));
         }
@@ -136,7 +152,29 @@ public sealed class StepConnectionSpec : ActaRuntimeTestBase<ConformanceFixture,
 
         Assert.Equal(RunOnceStatus.NothingClaimed, await lost.WaitAsync(SpecWaits.Gate, ct));
         Assert.Equal(RunOnceStatus.Failed, await Runtime.RunOnceAsync(enqueued, ct));
-        Assert.Equal(StepStatus.Interrupted, Assert.Single(await ReadStepsAsync(enqueued.JobId, ct)).Status);
+        var steps = (await ReadStepsAsync(enqueued.JobId, ct)).ToDictionary(s => s.StepName, s => s.Status);
+        if (outer == true)
+        {
+            // The step around it is interrupted first, so its body never reaches the inner step, which stays started.
+            Assert.Equal(StepStatus.Interrupted, steps[StepTransactionProbes.OuterStep]);
+            Assert.Equal(StepStatus.Pending, steps[StepTransactionProbes.Step]);
+        }
+        else
+        {
+            Assert.Equal(StepStatus.Interrupted, steps[StepTransactionProbes.Step]);
+            Assert.Single(steps);
+        }
+
+        // An ordinary step around it runs its body again, and that body finds the inner step interrupted.
+        Assert.Equal(
+            outer switch
+            {
+                null => 0,
+                false => 2,
+                true => 1,
+            },
+            StepTransactionProbes.OuterRunsOf(enqueued.JobId)
+        );
         Assert.Single(StepTransactionProbes.KeysOf(enqueued.JobId));
         Assert.Equal(0, await CountMarkersAsync(run, ct));
     }
@@ -265,12 +303,13 @@ public sealed class StepConnectionSpec : ActaRuntimeTestBase<ConformanceFixture,
         string then,
         CancellationToken ct,
         bool atMostOnce = false,
-        bool recordStart = false
+        bool recordStart = false,
+        bool? outer = null
     )
     {
         await using var connection = await Db.OpenConnectionAsync(ct);
         var table = await Fixture.EnsureBusinessProbeTableAsync(connection, Schema.SchemaName, ProbeTable);
-        var run = new StepTransactionRun(table, Unique("marker"), then, atMostOnce, recordStart);
+        var run = new StepTransactionRun(table, Unique("marker"), then, atMostOnce, recordStart, outer);
         return (await Jobs.EnqueueAsync(new EnqueueJobRequest(TestNamespace, "job-step-transaction", JobPayload.Json(run)), ct), run);
     }
 

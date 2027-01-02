@@ -3481,7 +3481,7 @@
   - A wait before the first ask suspends the job and the resumed body writes once
   - Every job operation after the first ask is refused before argument checks, even when the body catches the refusal
   - A write before the first ask stands. A later refusal lets the step commit if caught and the job retry otherwise.
-  - A loss before the first database ask interrupts an at-most-once step without repeating the body
+  - A loss inside an at-most-once step interrupts it without repeating its body, alone or inside another step, before or after its first database ask
   - Before the first ask the step holds no connection and any requested start is already stored
   - A step whose body asks for its transaction waits for a connection there, and its attempt goes on once one is given
   - A discarded helper that starts an enqueue before returning still writes on the transaction that records the step

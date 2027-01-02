@@ -8,8 +8,16 @@ namespace TestJobs;
 
 /// <summary>
 /// The marker identifies this job's business row and any job it enqueues. <paramref name="Then"/> selects the probe.
+/// <paramref name="Outer"/> runs the step inside the body of another step, an at-most-once one when true.
 /// </summary>
-public sealed record StepTransactionRun(string Table, string Marker, string Then = "", bool AtMostOnce = false, bool RecordStart = false);
+public sealed record StepTransactionRun(
+    string Table,
+    string Marker,
+    string Then = "",
+    bool AtMostOnce = false,
+    bool RecordStart = false,
+    bool? Outer = null
+);
 
 /// <summary>Input of the probe whose body writes <paramref name="Marker"/> and returns what cannot be serialized.</summary>
 public sealed record StepUnstorable(string Table, string Marker);
@@ -22,6 +30,9 @@ public sealed record StepUnstorable(string Table, string Marker);
 public sealed class StepTransactionProbes(IJobs jobs)
 {
     public const string Step = "save";
+
+    /// <summary>The step whose body runs <see cref="Step"/> when the input asks for one around it.</summary>
+    public const string OuterStep = "outer";
 
     /// <summary>The body returns before it asks for the step's transaction.</summary>
     public const string NoAsk = "no-ask";
@@ -115,6 +126,10 @@ public sealed class StepTransactionProbes(IJobs jobs)
     private static readonly ConcurrentDictionary<long, TaskCompletionSource> s_holding = new();
     private static readonly ConcurrentDictionary<long, TaskCompletionSource> s_released = new();
     private static readonly ConcurrentDictionary<long, Func<DbTransaction, Task>> s_afterDisposal = new();
+    private static readonly ConcurrentDictionary<long, int> s_outerRuns = new();
+
+    /// <summary>How often the body of <see cref="OuterStep"/> ran for the job.</summary>
+    public static int OuterRunsOf(long jobId) => s_outerRuns.GetValueOrDefault(jobId);
 
     /// <summary>The step's idempotency key as each run of the job's body read it, in order.</summary>
     public static IReadOnlyCollection<string> KeysOf(long jobId) => s_keys.GetOrAdd(jobId, static _ => new ConcurrentQueue<string>());
@@ -189,7 +204,7 @@ public sealed class StepTransactionProbes(IJobs jobs)
     {
         if (run.Then == InsideCaught)
         {
-            return await ctx.RunStepAsync("outer", async () =>
+            return await ctx.RunStepAsync(OuterStep, async () =>
             {
                 try
                 {
@@ -200,6 +215,19 @@ public sealed class StepTransactionProbes(IJobs jobs)
                     return "caught";
                 }
             });
+        }
+
+        if (run.Outer is { } outerAtMostOnce)
+        {
+            return await ctx.RunStepAsync(
+                OuterStep,
+                () =>
+                {
+                    s_outerRuns.AddOrUpdate(ctx.JobId, 1, static (_, n) => n + 1);
+                    return RunStepAsync(run, ctx, ct);
+                },
+                atMostOnce: outerAtMostOnce
+            );
         }
 
         string saved;
