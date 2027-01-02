@@ -2,20 +2,41 @@
 
 ## 1.2.0
 
+Tagged 2027-01-02.
 Use `ctx.RunStepAsync` for every step.
-If you used `ctx.RunDbStepAsync` in 1.1.1, [change the call and its body together](#moving-a-step-to-120).
-Keep the step's name so a stored success still replays.
-If a helper names the 1.1.1 type `DbStepContext`, change it to `StepContext`.
-The class `IdempotencyKey`, obsolete since 1.1.1, is deleted: write `ActaKey.From` ([moving to `ActaKey`](#moving-from-idempotencykey-to-actakey)).
+If you used `ctx.RunDbStepAsync`, [change the call and its body together](#moving-a-step-to-120): the body now awaits the database where it needs it.
+Keep the step's name, and a result type that still reads what is stored, so a stored success replays.
+Replace `DbStepContext` with `StepContext`, and rebuild every handler and helper that uses either: `StepContext` is now a class.
+The class `IdempotencyKey`, obsolete since 1.1.1, is deleted: move to `ActaKey`, and check first [which keys change](#moving-from-idempotencykey-to-actakey).
 With EF Core, ask for the context first.
-Review enqueues, writes through injected contexts and the build errors [ACTA0163](./diagnostics.md#acta0163), [ACTA0164](./diagnostics.md#acta0164) and [ACTA0165](./diagnostics.md#acta0165) before upgrading.
+Review enqueues, writes through injected contexts, the wider reach of [ACTA0163](./diagnostics.md#acta0163) and the new build errors [ACTA0164](./diagnostics.md#acta0164) and [ACTA0165](./diagnostics.md#acta0165) before upgrading.
 Upgrade all Acta packages together.
-The database schema is unchanged.
+The database schema is unchanged, and no migration ships.
+
+### Why 1.2.0 comes three days after 1.1.1
+
+A load test on 1.1.1 showed a defect that every release since 1.0.0 carries.
+On PostgreSQL and SQL Server, a step that wrote to the database held a thread while it waited for a pooled connection.
+Enough waiting steps could keep the others from giving their connections back, so connection requests timed out and jobs ran again.
+A host with seven or more cores could meet it on the default settings.
+
+Waiting a month would have left every published release exposed, with fewer handlers at once as the only advice.
+The project judged that waiting would also leave more applications with the edit to make.
+
+The old calls handed the body its connection, transaction or EF Core context directly, so a body that awaits the connection has to change.
+The project removed those calls with no release of warning, so that no caller stays on the blocking path, and removed `RunDbStepAsync` in the same release, so that you edit each step once.
+SQLite callers make the same edit, although its driver still opens a connection synchronously.
+
+The [freeze policy](./compatibility-and-support.md#freeze-policy) keeps stored data compatible across a rolling upgrade through all of 1.x.
+It keeps a change you must make for a minor release, whose notes name it first, and it asks for no earlier warning.
+
+The figures [below](#the-stall-and-what-ends-it) measure the end of the stall, not a faster engine.
+Before the tag, one run of the whole release suite passed on the code this release ships, on PostgreSQL, SQL Server and SQLite ([evidence](#evidence)).
 
 ### The stall, and what ends it
 
-In 1.1.1 `ctx.RunDbStepAsync` took its connection where its body first read `step.Transaction`, `step.Connection` or `step.Db<T>()`, and such a read cannot wait without holding its thread.
-With more steps in flight than the pool has connections, the waiting reads held the thread pool's threads, the steps that had a connection could not run on to give it back, the waits timed out, and jobs retried a minute later.
+From 1.0.0 to 1.1.1 `ctx.RunDbStepAsync` took its connection where its body first read `step.Transaction`, `step.Connection` or `step.Db<T>()`, and such a read cannot wait without holding its thread.
+With more steps in flight than the pool has connections, the waiting reads held the thread pool's threads, the steps that had a connection could not run on to give it back, the waits timed out, and jobs retried about a minute later.
 A worker runs up to 256 handlers at once and both server drivers pool 100 connections unless told otherwise, so a host with seven or more cores could meet it.
 
 PostgreSQL and SQL Server now await a pooled connection without holding a thread.
@@ -23,15 +44,19 @@ SQLite still does its database work synchronously.
 
 One worker ran 1,000 four-stage workflows of queued jobs with 256 executors and a pool of 100 connections.
 
-| Work | Synchronous open | Jobs retried | Awaited open |
+| Work | 1.1.1 | Jobs retried | 1.2.0 |
 |---|---:|---:|---:|
-| SQL Server, plain commands | 104 s | 154 | 0.90 s |
-| PostgreSQL, plain commands | 134 s | 212 | 0.37 s |
-| PostgreSQL, EF Core | 151 s | 303 | 0.70 s |
+| SQL Server, plain commands | 104 s | 154 | 0.88 s |
+| PostgreSQL, plain commands | 134 s | 212 | 0.42 s |
+| PostgreSQL, EF Core | 151 s | 303 | 0.68 s |
 
-In a separate rate test on PostgreSQL, a step that wrote to the database sustained 19.2 jobs/s before the fix and 8,890 jobs/s after it.
-Both tests measured the change to how the step opens its connection, before Acta queued calls on the step.
-The open is unchanged since those measurements.
+Each 1.2.0 figure is the median of three runs on this release's code, and no run retried a job.
+At 32 executors against 100 connections, both versions took about the same time and neither stalled.
+The release suite writes through a step only in its crash scenarios and never makes enough such steps compete for connections, so no release run could meet the stall.
+Two checks are new: a source check that rejects the blocking calls it lists, and a conformance test that holds one step's connection back and checks that the step goes on once it is given.
+Neither runs a worker against an exhausted pool.
+The test measured here does, and it is not published with this release.
+Until you upgrade, lower `MaxConcurrentExecutors` so that the workers sharing a pool run fewer handlers than it has connections, with connections left for the application's other work.
 
 ### Moving a step to 1.2.0
 
@@ -190,6 +215,76 @@ var db = await step.GetDbContextAsync<ShopDb>();
 ```
 
 Finish calls to other systems before acquiring the connection, so they hold no transaction open.
+
+### Evidence
+
+The engine was certified with one Acta Verify release run on PostgreSQL, SQL Server and SQLite, on `27677f243`, reported in [`docs/reference/benchmark.md`](./reference/benchmark.md) and on [useacta.net/benchmark](https://useacta.net/benchmark).
+Four commits follow it: `86a53e7b9` updates three of the dashboard's packages, `2f2d990cd` widens one conformance test, `1273678af` publishes the report, and the tag commit holds these notes and the site's figures.
+None changes anything the engine or Acta Verify runs.
+
+- **Result.** PASS in 4 h 56 min: every correctness, fault, and chaos scenario on every database, and every trial's ledger.
+  Of the suite's 400 cases, 381 passed, and the other 19 do not apply to their database, each for a written reason.
+  The verdict is that one run's, with no scenario run again to reach it.
+  It rests on correctness alone; the speeds below are measurements of this machine.
+- **An earlier run read inconclusive.** The day before, a release run on an earlier commit of this release read INCONCLUSIVE on one case, SQLite's chaos scenario, and so did the SQLite suite when it ran again on that commit.
+  Every job reached an allowed outcome and the ledger was clean, but no kill interrupted an at-most-once charge, which the scenario has to see before it passes.
+  Run alone, the scenario passed three times on that commit and three times on 1.1.1: on both, a kill landed about a tenth of a second after a batch of charges came due, so whether it caught one was a race of tens of milliseconds.
+  The scenario now gives a SQLite charge two seconds of work, so that one is in flight at every kill (`dd070331a`); no engine code changed for it.
+  In the run above, SQLite's kills interrupted 314 charges.
+- **Chaos certification.** On the shipped lease timings, 1,000,000 jobs on PostgreSQL and on SQL Server with a worker killed every 5 s: 84 busy kills reclaimed on PostgreSQL and 81 on SQL Server.
+  SQLite passed at 10,000 jobs, with 34 busy kills reclaimed.
+- **Throughput.** Four PostgreSQL workers polling completed 37,975 fully executed, durably completed jobs per second for 120 s, with p99 921 ms.
+  One worker, woken in process, completed 26,437 a second with p99 1.6 s.
+  SQL Server completed 18,200 a second on four workers (p99 1.1 s) and 17,797 on one (p99 117 ms); SQLite completed 464 on one worker with p99 40 ms.
+  Eight workers over four namespaces completed 38,100 a second on PostgreSQL and 16,302 on SQL Server.
+  SQLite's figure, SQL Server's on one worker and both figures over four namespaces are the highest rate held for 120 s, below a rate that held for 60 s and missed at 120; each other figure held for 120 s at the highest rate that had held for 60 s.
+- **Drain.** Eight workers over two namespaces drained a backlog of 1,000,000 jobs at 87,964 a second on PostgreSQL and 78,030 on SQL Server (the steady rate on the database clock); one SQLite worker drained 100,000 at 10,453.
+  Over four namespaces the eight drained at 135,578 on PostgreSQL and 114,642 on SQL Server.
+- **Compared with 1.1.0.** `acta-verify compare` set this run beside 1.1.0's, both on one machine and drive: 239 scenario runs passed both times, and of 108 performance readings 72 showed no clear change, 14 read faster and 22 slower.
+  Twenty of the 22 were run again on both builds, back to back, twice a build, and none stayed slower.
+  PostgreSQL's drains over two namespaces read, by the whole cohort, 75,435 a second against 93,815 on eight workers, 85,037 against 100,058 on two and 83,358 against 114,106 on four.
+  Run again, eight workers read 74,940 and 105,907 against 1.1.0's 89,254 and 95,889, two workers 71,168 and 100,536 against 103,775 and 68,231, and four workers 115,515 and 83,149 against 85,481 and 82,897.
+  These are the two bands that 1.1.0's notes record for a PostgreSQL drain on this machine, whichever build runs.
+  The drain figure above, 87,964, is a reading in the lower band, and 1.1.0's 121,578 was one in the upper: run again, that steady rate read 87,428 and 123,885 for this release and 98,348 and 121,122 for 1.1.0.
+  SQL Server's drain on two workers read 45,348 against 51,601, then 42,764 and 41,004 against 44,109 and 38,353.
+  SQLite's rate held for 120 s read 464 against 562, then 536 and 487 against 536 and 402.
+  Three p99s read far higher in the run and level when run again: SQL Server's one executor, 106 ms against 43 and then 37 and 38 against 41 and 35; PostgreSQL's mixed payloads, 1.1 s against 338 ms and then 61 and 60 ms against 62 and 61; and its payloads of 64 KB, 1.1 s against 684 ms and then 38 and 31 ms against 29 and 33.
+  Twelve more p99s read 2 to 17 ms higher: SQL Server's enqueue of one job per call, three persisted steps, parked work alongside and future high-priority work alongside, and SQLite's payloads of 256 B and of 64 KB, a thousand lanes, operator queries, parked work, future high-priority work, one executor and one hot concurrency key.
+  Run again, SQL Server's four read 38 to 63 ms against 36 to 62, and SQLite's eight 20 to 30 ms against 20 to 36.
+  Two readings were not run again and stand as read, each a p99 on one step of a ladder: SQL Server's on four workers at 17,300 a second, 665 ms against 427, in a ladder that went on to hold 18,200, and PostgreSQL's over four namespaces at 42,000 a second, 1.2 s against 1.0.
+  The faster readings were not run again either: among them SQLite's two drains (9,883 a second against 6,727, and 9,742 against 8,515), SQL Server's drain on one worker (31,357 against 25,578) and on eight over four namespaces (98,348 against 85,653), and SQL Server's ten children and a join on two workers, p99 254 ms against 6.3 s.
+  That last row is where 1.1.0's run met a deadlock, and SQL Server counted none in this run.
+  Not set side by side: the two crash scenarios around a step, rewritten with the call, and the chaos scenario, changed as above.
+- **Gates.** On `dd070331a`, two commits before the run's: the Release build, the formatter, the generated-file check with `--release`, the fast suite (5,693 passed, 3 skipped), Verify's own tests, the three conformance suites (PostgreSQL 2,358 passed and 3 skipped, SQL Server 2,340 and 5, SQLite 2,152 and 139), the EF Core suite, the how-tos' tests, every runnable how-to, the SQL Server suite with read committed snapshot off, the fast suite and the SQL Server suite on the dependency floors, the Native AOT publish, the package smoke test, the pinned names and keys with ICU, with NLS and with invariant globalization, and the dashboard's unit, build, size and browser smoke checks.
+  The SQL Server suite also passed on driver 7.1.2, the major that 1.0 hosts carry.
+  Of the commits after it, none touches the engine.
+  `058d8b3ff` and `2f2d990cd` each change one conformance test, and both are named below.
+  `27677f243`, the run's commit, changes the release steps in `CONTRIBUTING.md` and adds the suite file and the two scripts they name.
+  `86a53e7b9` came after the run, which the release steps allow only for a test or for documentation: nothing the run builds reads the dashboard's package files, and the dashboard's four checks passed on it.
+  On the tag commit's tree the Release build, the formatter, the generated-file check, the fast suite (5,693 passed, 3 skipped), Verify's own tests, the three conformance suites (PostgreSQL 2,363 passed and 3 skipped, SQL Server 2,345 and 5, SQLite 2,154 and 142), the EF Core suite and the package smoke test passed again.
+- **A step inside another step.** `2f2d990cd` widens the conformance test that loses an attempt inside an at-most-once step.
+  The step now runs alone, inside an ordinary step and inside an at-most-once step, and loses its attempt before its first database ask or with its transaction open.
+  In each layout the inner body ran once, nothing it wrote was stored and the job failed, on PostgreSQL, SQL Server, CockroachDB and YugabyteDB.
+  SQLite ran the layouts that hold no transaction open, since nothing takes a job there while a body holds the write lock.
+- **Upgrade from 1.1.1 and from 1.0.2.** The upgrade proof passed on SQLite, PostgreSQL and SQL Server from each: the packed build applied nothing to a database the published release made, finished the work that release left in flight, and the published release then started again on that database and ran one more job.
+  The work left in flight held steps: a finished step's stored result was read back, an ordinary step that lost its attempt ran again under the same key, and a started at-most-once step was not run again.
+  On PostgreSQL and SQL Server the two were also at work on one database, each claiming jobs the other enqueued and each finishing the jobs of the other's killed worker.
+- **CockroachDB and YugabyteDB.** The PostgreSQL conformance suite ran on one-node CockroachDB and on one-node YugabyteDB, each on a server made for the run, first on `dd070331a` and again on the tag commit's tree.
+  On YugabyteDB it passed both times, 2,335 tests with 26 skipped and then 2,340 with 26.
+  On CockroachDB the first run failed one test, a new one that loses an at-most-once step before its first database ask: it started its job with a single claim, that claim came back empty while a neighbour held the row, and the test timed out waiting for the step's body.
+  The test now claims until the body runs (`058d8b3ff`), and the suite then passed twice, 2,322 tests with 39 skipped, and on the tag commit's tree, 2,327 with 39.
+  The three-node run was not repeated, and 1.1.0's stands.
+- **Models.** The lease, the wait and the step are modelled in TLA+ under `tests/TlaModels`, and every configuration reported what its expected result says.
+  The step's model changed with this release: in each of its three modes it now also runs a body that writes on the step's transaction, with the record and the commit that follow, and five faults written into it each break the property named for them.
+  The model runs one step, and leaves out a step inside another.
+- **useacta.net.** The homepage states 37,975 fully executed, durably completed jobs per second on four PostgreSQL workers.
+  The benchmark report is a page of the site.
+- **Not done for this release.** The dashboard's manual accessibility pass (keyboard, a screen reader, zoom).
+  The conformance suites on the other PostgreSQL and SQL Server versions, and the suites on the .NET 11 runtime, run in GitHub's checks alone.
+  No test in the repository runs a worker against an exhausted connection pool ([the stall](#the-stall-and-what-ends-it)).
+- **Release record.** The run's bundle is `20270102T084331710Z-255dffe1360c47628d45fb4920490e70`, and the `result.json` line of its `checksums.sha256` is `ba1b46f1bbefac590e328d9b37538053abca659bbda7ea288365e4f1c6d7e742`.
+  Servers: PostgreSQL 18.6, SQL Server 2022 CU27 (16.0.4295.3), SQLite 3.54.0, CockroachDB 26.4.1, YugabyteDB 2026.1.3.1.
+  GitHub's checks had not run on this release's commits when these notes were written: they run on the tag, and the packages are published only once every check the publish job waits for is green.
 
 ## 1.1.1
 
